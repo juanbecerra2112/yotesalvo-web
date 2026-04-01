@@ -20,7 +20,7 @@ import {
   Car,
   Wrench,
   Cog,
-  SteeringWheel,
+  UserRound,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -37,7 +37,7 @@ const navItems = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
   { href: '/admin/services', icon: Wrench, label: 'Servicios' },
   { href: '/admin/clients', icon: Users, label: 'Clientes' },
-  { href: '/admin/drivers', icon: SteeringWheel, label: 'Conductores' },
+  { href: '/admin/drivers', icon: UserRound, label: 'Conductores' },
   { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
 ];
 
