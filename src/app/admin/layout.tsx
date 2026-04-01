@@ -84,15 +84,16 @@ export default function AdminLayout({
           <SidebarMenu>
             {navItems.map((item) => (
               <SidebarMenuItem key={item.label}>
-                <Link href={item.href} legacyBehavior passHref>
                   <SidebarMenuButton
+                    asChild
                     isActive={pathname === item.href}
                     tooltip={item.label}
                   >
-                    <item.icon />
-                    <span>{item.label}</span>
+                    <Link href={item.href}>
+                      <item.icon />
+                      <span>{item.label}</span>
+                    </Link>
                   </SidebarMenuButton>
-                </Link>
               </SidebarMenuItem>
             ))}
           </SidebarMenu>
@@ -142,11 +143,11 @@ function UserMenu() {
           <span>Configuración</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-         <Link href="/" passHref>
-            <DropdownMenuItem>
-              <span>Salir</span>
-            </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/">
+            <span>Salir</span>
           </Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
