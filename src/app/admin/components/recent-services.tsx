@@ -1,0 +1,79 @@
+'use client';
+
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import type { Service, ServiceStatus } from '@/lib/types';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+
+interface RecentServicesProps {
+  services: Service[];
+}
+
+const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
+  'Completado': 'default',
+  'En Progreso': 'secondary',
+  'Pendiente': 'outline',
+  'Cancelado': 'destructive',
+};
+const statusColors: Record<ServiceStatus, string> = {
+    'Completado': 'bg-green-500',
+    'En Progreso': 'bg-yellow-500',
+    'Pendiente': 'bg-orange-500',
+    'Cancelado': 'bg-red-500',
+};
+
+
+export function RecentServices({ services }: RecentServicesProps) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Servicios Recientes</CardTitle>
+        <CardDescription>
+          Un resumen de los servicios más recientes gestionados.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Estado</TableHead>
+              <TableHead>Cliente</TableHead>
+              <TableHead>Conductor</TableHead>
+              <TableHead>Servicio</TableHead>
+              <TableHead>Hora de Inicio</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {services.slice(0, 5).map((service) => (
+              <TableRow key={service.id}>
+                <TableCell>
+                  <Badge variant={statusVariant[service.status]} className="flex items-center gap-2">
+                    <span className={`h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
+                    {service.status}
+                  </Badge>
+                </TableCell>
+                <TableCell className="font-medium">{service.client.name}</TableCell>
+                <TableCell>
+                    <div className="flex items-center gap-2">
+                        <Avatar className="h-6 w-6">
+                            <AvatarImage src={service.driver.avatarUrl} alt={service.driver.name} />
+                            <AvatarFallback>{service.driver.name.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        {service.driver.name}
+                    </div>
+                </TableCell>
+                <TableCell>{service.serviceType.name}</TableCell>
+                <TableCell>
+                  {format(new Date(service.startTime), 'd MMM, HH:mm', { locale: es })}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
