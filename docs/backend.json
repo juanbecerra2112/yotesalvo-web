@@ -1,0 +1,674 @@
+{
+  "entities": {
+    "Client": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Client",
+      "type": "object",
+      "description": "Represents a customer of YOTESALVO.CL who requests services.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Client entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name or company name of the client."
+        },
+        "rut": {
+          "type": "string",
+          "description": "Chilean national identification number (RUT) for the client."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address for client communication.",
+          "format": "email"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number for the client."
+        },
+        "address": {
+          "type": "string",
+          "description": "Physical address of the client."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Any additional notes or internal comments about the client."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "rut",
+        "email",
+        "phone"
+      ]
+    },
+    "Driver": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Driver",
+      "type": "object",
+      "description": "Represents a driver employed by YOTESALVO.CL to perform services.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Driver entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the driver."
+        },
+        "rut": {
+          "type": "string",
+          "description": "Chilean national identification number (RUT) for the driver."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address for driver communication.",
+          "format": "email"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number for the driver."
+        },
+        "licenseNumber": {
+          "type": "string",
+          "description": "Driver's license number."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Indicates if the driver is currently active and available for services."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Any additional notes or internal comments about the driver."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "rut",
+        "email",
+        "phone",
+        "licenseNumber",
+        "isActive"
+      ]
+    },
+    "VehicleManufacturer": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "VehicleManufacturer",
+      "type": "object",
+      "description": "Represents a manufacturer or brand of vehicles.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the VehicleManufacturer entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the vehicle manufacturer (e.g., 'Toyota', 'Ford')."
+        },
+        "countryOfOrigin": {
+          "type": "string",
+          "description": "The country where the manufacturer is based."
+        },
+        "description": {
+          "type": "string",
+          "description": "A brief description of the manufacturer."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "VehicleModel": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "VehicleModel",
+      "type": "object",
+      "description": "Represents a specific model of a vehicle from a manufacturer.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the VehicleModel entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the vehicle model (e.g., 'Corolla', 'F-150')."
+        },
+        "manufacturerId": {
+          "type": "string",
+          "description": "Reference to VehicleManufacturer. (Relationship: VehicleManufacturer 1:N VehicleModel)"
+        },
+        "type": {
+          "type": "string",
+          "description": "Type of vehicle (e.g., 'Sedan', 'SUV', 'Hatchback')."
+        },
+        "year": {
+          "type": "number",
+          "description": "Year of the vehicle model."
+        },
+        "description": {
+          "type": "string",
+          "description": "A brief description of the vehicle model."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "manufacturerId",
+        "type",
+        "year"
+      ]
+    },
+    "Vehicle": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Vehicle",
+      "type": "object",
+      "description": "Represents an individual vehicle used for services by YOTESALVO.CL.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Vehicle entity."
+        },
+        "plateNumber": {
+          "type": "string",
+          "description": "Vehicle's license plate number."
+        },
+        "modelId": {
+          "type": "string",
+          "description": "Reference to VehicleModel. (Relationship: VehicleModel 1:N Vehicle)"
+        },
+        "color": {
+          "type": "string",
+          "description": "Color of the vehicle."
+        },
+        "vin": {
+          "type": "string",
+          "description": "Vehicle Identification Number (VIN)."
+        },
+        "currentMileage": {
+          "type": "number",
+          "description": "Current mileage of the vehicle."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Any additional notes or internal comments about the vehicle."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Indicates if the vehicle is currently active and available for services."
+        }
+      },
+      "required": [
+        "id",
+        "plateNumber",
+        "modelId",
+        "color",
+        "vin",
+        "currentMileage",
+        "isActive"
+      ]
+    },
+    "ServiceType": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ServiceType",
+      "type": "object",
+      "description": "Defines the different types of services offered by YOTESALVO.CL.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the ServiceType entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the service type (e.g., 'Conductor por Horas', 'Custodia Vehicular')."
+        },
+        "basePrice": {
+          "type": "number",
+          "description": "Base price for this service type."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit of measurement for pricing (e.g., 'hour', 'km', 'flat_rate')."
+        },
+        "description": {
+          "type": "string",
+          "description": "A detailed description of what the service type entails."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Indicates if the service type is currently offered."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "basePrice",
+        "unit",
+        "isActive"
+      ]
+    },
+    "Service": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Service",
+      "type": "object",
+      "description": "Represents an individual service instance requested by a client and assigned to a driver and vehicle.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Service entity."
+        },
+        "clientId": {
+          "type": "string",
+          "description": "Reference to Client. (Relationship: Client 1:N Service)"
+        },
+        "driverId": {
+          "type": "string",
+          "description": "Reference to Driver. (Relationship: Driver 1:N Service)"
+        },
+        "vehicleId": {
+          "type": "string",
+          "description": "Reference to Vehicle. (Relationship: Vehicle 1:N Service)"
+        },
+        "serviceTypeId": {
+          "type": "string",
+          "description": "Reference to ServiceType. (Relationship: ServiceType 1:N Service)"
+        },
+        "scheduledStartTime": {
+          "type": "string",
+          "description": "The planned start date and time of the service.",
+          "format": "date-time"
+        },
+        "scheduledEndTime": {
+          "type": "string",
+          "description": "The planned end date and time of the service.",
+          "format": "date-time"
+        },
+        "actualStartTime": {
+          "type": "string",
+          "description": "The actual start date and time of the service, reported by the driver.",
+          "format": "date-time"
+        },
+        "actualEndTime": {
+          "type": "string",
+          "description": "The actual end date and time of the service, reported by the driver.",
+          "format": "date-time"
+        },
+        "startLocation": {
+          "type": "string",
+          "description": "The starting location of the service."
+        },
+        "endLocation": {
+          "type": "string",
+          "description": "The ending location of the service."
+        },
+        "status": {
+          "type": "string",
+          "description": "Current status of the service (e.g., 'Scheduled', 'EnRoute', 'InProgress', 'Completed', 'Canceled')."
+        },
+        "totalPrice": {
+          "type": "number",
+          "description": "The final calculated total price for the service."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Internal administrative notes about the service."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the service record was created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp when the service record was last updated.",
+          "format": "date-time"
+        },
+        "serviceFormEntryId": {
+          "type": "string",
+          "description": "Reference to ServiceFormEntry, containing detailed field data for this service. (Relationship: Service 1:1 ServiceFormEntry)"
+        }
+      },
+      "required": [
+        "id",
+        "clientId",
+        "driverId",
+        "vehicleId",
+        "serviceTypeId",
+        "scheduledStartTime",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceFormEntry": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ServiceFormEntry",
+      "type": "object",
+      "description": "Stores detailed data captured by the driver during a service via the mobile portal, including photos and signatures.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the ServiceFormEntry entity."
+        },
+        "serviceId": {
+          "type": "string",
+          "description": "Reference to Service. (Relationship: Service 1:1 ServiceFormEntry)"
+        },
+        "clientNameAtService": {
+          "type": "string",
+          "description": "Name of the client as confirmed or entered by the driver at the time of service."
+        },
+        "clientRutAtService": {
+          "type": "string",
+          "description": "RUT of the client as confirmed or entered by the driver at the time of service."
+        },
+        "pickupAddress": {
+          "type": "string",
+          "description": "The actual pickup address for the service, entered by the driver."
+        },
+        "dropoffAddress": {
+          "type": "string",
+          "description": "The actual drop-off address for the service, entered by the driver."
+        },
+        "odometerStart": {
+          "type": "number",
+          "description": "Odometer reading at the start of the service, recorded by the driver."
+        },
+        "odometerEnd": {
+          "type": "number",
+          "description": "Odometer reading at the end of the service, recorded by the driver."
+        },
+        "photos": {
+          "type": "array",
+          "description": "Array of URIs pointing to photographs uploaded by the driver for service documentation.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "signatureUri": {
+          "type": "string",
+          "description": "URI pointing to the digital signature captured from the client.",
+          "format": "uri"
+        },
+        "driverNotes": {
+          "type": "string",
+          "description": "Raw notes or comments provided by the driver during the service."
+        },
+        "generatedSummary": {
+          "type": "string",
+          "description": "A concise summary of the service generated by an AI assistant, based on driver notes and photos."
+        },
+        "isCompleted": {
+          "type": "boolean",
+          "description": "Indicates if the driver has completed and submitted this service form entry."
+        },
+        "submissionDateTime": {
+          "type": "string",
+          "description": "Timestamp when the driver submitted the service form.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "serviceId",
+        "pickupAddress",
+        "dropoffAddress",
+        "isCompleted",
+        "submissionDateTime"
+      ]
+    },
+    "Notification": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Notification",
+      "type": "object",
+      "description": "Records details of automated notifications sent to clients regarding service updates and forms.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Notification entity."
+        },
+        "serviceId": {
+          "type": "string",
+          "description": "Reference to Service. (Relationship: Service 1:N Notification)"
+        },
+        "clientId": {
+          "type": "string",
+          "description": "Reference to Client, for auditing purposes. (Relationship: Client 1:N Notification)"
+        },
+        "type": {
+          "type": "string",
+          "description": "Type of notification (e.g., 'ServiceUpdate', 'ServiceCompleted', 'Reminder')."
+        },
+        "message": {
+          "type": "string",
+          "description": "The full text content of the notification sent."
+        },
+        "sentDateTime": {
+          "type": "string",
+          "description": "Timestamp when the notification was sent.",
+          "format": "date-time"
+        },
+        "isSent": {
+          "type": "boolean",
+          "description": "Indicates if the notification was successfully sent."
+        },
+        "recipientEmail": {
+          "type": "string",
+          "description": "Email address of the recipient, recorded at the time of sending.",
+          "format": "email"
+        },
+        "recipientPhone": {
+          "type": "string",
+          "description": "Phone number of the recipient, recorded at the time of sending."
+        },
+        "serviceFormUrl": {
+          "type": "string",
+          "description": "URL to the final service form or report sent to the client.",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "id",
+        "serviceId",
+        "clientId",
+        "type",
+        "message",
+        "sentDateTime",
+        "isSent"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/clients/{clientId}",
+        "definition": {
+          "entityName": "Client",
+          "schema": {
+            "$ref": "#/backend/entities/Client"
+          },
+          "description": "Top-level collection for client master data. Accessible only by administrators for CRUD operations. Clients themselves do not directly interact with this collection but their ID is used for authorization on services they request.",
+          "params": [
+            {
+              "name": "clientId",
+              "description": "Unique identifier for a client."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/drivers/{driverId}",
+        "definition": {
+          "entityName": "Driver",
+          "schema": {
+            "$ref": "#/backend/entities/Driver"
+          },
+          "description": "Top-level collection for driver master data. Accessible by administrators for CRUD operations. Individual drivers can read their own profile based on their Firebase Auth UID.",
+          "params": [
+            {
+              "name": "driverId",
+              "description": "Unique identifier for a driver, corresponding to their Firebase Auth UID."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/vehicleManufacturers/{manufacturerId}",
+        "definition": {
+          "entityName": "VehicleManufacturer",
+          "schema": {
+            "$ref": "#/backend/entities/VehicleManufacturer"
+          },
+          "description": "Top-level collection for vehicle manufacturer master data. Accessible only by administrators for CRUD operations.",
+          "params": [
+            {
+              "name": "manufacturerId",
+              "description": "Unique identifier for a vehicle manufacturer."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/vehicleModels/{modelId}",
+        "definition": {
+          "entityName": "VehicleModel",
+          "schema": {
+            "$ref": "#/backend/entities/VehicleModel"
+          },
+          "description": "Top-level collection for vehicle model master data. Accessible only by administrators for CRUD operations. References 'manufacturerId'.",
+          "params": [
+            {
+              "name": "modelId",
+              "description": "Unique identifier for a vehicle model."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/vehicles/{vehicleId}",
+        "definition": {
+          "entityName": "Vehicle",
+          "schema": {
+            "$ref": "#/backend/entities/Vehicle"
+          },
+          "description": "Top-level collection for individual vehicle master data. Accessible only by administrators for CRUD operations. References 'modelId'.",
+          "params": [
+            {
+              "name": "vehicleId",
+              "description": "Unique identifier for a vehicle."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/serviceTypes/{serviceTypeId}",
+        "definition": {
+          "entityName": "ServiceType",
+          "schema": {
+            "$ref": "#/backend/entities/ServiceType"
+          },
+          "description": "Top-level collection for service type definitions and pricing. Accessible only by administrators for CRUD operations.",
+          "params": [
+            {
+              "name": "serviceTypeId",
+              "description": "Unique identifier for a service type."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/services/{serviceId}",
+        "definition": {
+          "entityName": "Service",
+          "schema": {
+            "$ref": "#/backend/entities/Service"
+          },
+          "description": "Top-level collection for individual service instances. Includes denormalized 'clientId' and 'driverId' for authorization independence. Accessible by administrators (full CRUD), the assigned driver (read/update assigned services), and the associated client (read their own services).",
+          "params": [
+            {
+              "name": "serviceId",
+              "description": "Unique identifier for a service."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/services/{serviceId}/formEntries/{formEntryId}",
+        "definition": {
+          "entityName": "ServiceFormEntry",
+          "schema": {
+            "$ref": "#/backend/entities/ServiceFormEntry"
+          },
+          "description": "Subcollection for detailed service form entries, containing driver-captured data, photos, and signatures. Documents in this collection MUST include denormalized 'clientId' and 'driverId' from their parent 'Service' for authorization independence. Accessible by administrators (full CRUD), the assigned driver (create/read/update their assigned form entry), and the associated client (read their completed form entry).",
+          "params": [
+            {
+              "name": "serviceId",
+              "description": "Unique identifier of the parent service."
+            },
+            {
+              "name": "formEntryId",
+              "description": "Unique identifier for the service form entry. Typically 1:1 with 'serviceId'."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/notifications/{notificationId}",
+        "definition": {
+          "entityName": "Notification",
+          "schema": {
+            "$ref": "#/backend/entities/Notification"
+          },
+          "description": "Top-level collection for records of automated notifications sent to clients. Includes denormalized 'clientId' for authorization independence. Accessible by administrators (full CRUD) and the associated client (read their own notifications).",
+          "params": [
+            {
+              "name": "notificationId",
+              "description": "Unique identifier for a notification."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roles_admin/{uid}",
+        "definition": {
+          "entityName": "Role",
+          "schema": {
+            "$ref": "#/backend/entities/Role"
+          },
+          "description": "DBAC collection to identify users with administrative privileges. Document existence grants admin role. Only administrators can manage this collection.",
+          "params": [
+            {
+              "name": "uid",
+              "description": "The Firebase Authentication UID of the user with the admin role."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roles_driver/{uid}",
+        "definition": {
+          "entityName": "Role",
+          "schema": {
+            "$ref": "#/backend/entities/Role"
+          },
+          "description": "DBAC collection to identify users with driver privileges. Document existence grants driver role. Only administrators can manage this collection.",
+          "params": [
+            {
+              "name": "uid",
+              "description": "The Firebase Authentication UID of the user with the driver role."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure for 'Ruta Segura' is designed following the core principles of Authorization Independence, Structural Segregation, and DBAC, prioritizing simple, robust, and easily debuggable security rules. The strategy leverages hierarchical paths for owned data, top-level collections for master data, and critical denormalization of authorization context.\n\n**Authorization Independence (CRITICAL):**\nTo eliminate the need for `get()` calls in security rules, which break atomic operations and complicate debugging, authorization-relevant fields are denormalized into the documents where they are needed. Specifically:\n\n1.  **Service Documents (`/services/{serviceId}`):** Each `Service` document includes `clientId` and `driverId`. This allows security rules to directly check `request.auth.uid == resource.data.clientId` for clients accessing their services, or `request.auth.uid == resource.data.driverId` for drivers accessing their assigned services. No lookup of parent `Client` or `Driver` documents is required, ensuring atomic operations and clear authorization intent.\n2.  **ServiceFormEntry Documents (`/services/{serviceId}/formEntries/{formEntryId}`):** Although `ServiceFormEntry` is a subcollection of `Service`, its documents **must denormalize `clientId` and `driverId`** from their parent `Service` document at creation. This ensures that a driver can create or update their assigned service's form entry, and a client can read their completed form, purely by checking fields within the `ServiceFormEntry` document itself (`resource.data.driverId == request.auth.uid` or `resource.data.clientId == request.auth.uid`). This is paramount for the mobile driver portal's capture workflow.\n3.  **Notification Documents (`/notifications/{notificationId}`):** Each `Notification` document includes `clientId`. This allows clients to retrieve their own notifications by comparing `request.auth.uid == resource.data.clientId` without needing to perform a `get()` operation on a `Client` document.\n\n**QAPs (Rules are not Filters):**\nThe structure supports efficient and secure `list` operations through a combination of structural segregation and direct field-based filtering:\n\n1.  **Admin-managed Master Data:** Collections like `/clients`, `/drivers`, `/vehicleManufacturers`, `/vehicleModels`, `/vehicles`, and `/serviceTypes` are primarily accessible by administrators (verified via 'existence over content' roles, e.g., `/roles_admin/{uid}`). Administrators can perform unfiltered `list` operations as they have global access.\n2.  **User-specific Data (Driver/Client):** For `Service` and `Notification` collections, clients and drivers can securely list *only their own* relevant data. This is achieved by allowing `list` operations with mandatory `where` clauses on the denormalized `clientId` or `driverId` fields (e.g., `db.collection('services').where('driverId', '==', request.auth.uid).get()`). The security rules enforce that these queries must match the authenticated user's UID.\n3.  **Homogeneous Security Posture:** Each collection maintains a uniform security posture, preventing mixed access requirements within the same collection. For instance, all `Client` documents are admin-managed, simplifying rule sets. Driver-specific data (e.g., their assigned services or forms) is protected by comparing `request.auth.uid` against document fields.\n\n**DBAC and Global Roles:**\nRoles are managed via 'existence over content' collections (`/roles_admin/{uid}`, `/roles_driver/{uid}`). This approach ensures that role checks in security rules (`exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid))`) are efficient and atomic, aligning with authorization independence. The `Driver` entity itself allows drivers to read their own profile via `request.auth.uid == {driverId}`.\n\nOverall, this design ensures that the security rules are explicit, easy to write, and highly performant, directly supporting the application's features for administrators, drivers, and clients while maintaining data integrity."
+  }
+}

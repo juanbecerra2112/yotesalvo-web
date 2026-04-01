@@ -1,0 +1,284 @@
+/**
+ * This ruleset enforces a multi-tiered, role-based security model for the
+ * "Ruta Segura" application, with a strict separation between administrative
+ * master data management and operational data access for drivers and clients.
+ *
+ * Core Philosophy:
+ * The primary security philosophy is "Authorization Independence." This is
+ * achieved by denormalizing critical authorization fields (like `clientId`
+ * and `driverId`) directly onto the documents being secured (e.g., `Service`,
+ * `ServiceFormEntry`). This strategy eliminates slow, costly, and non-atomic
+ * `get()` calls in rules, resulting in a more performant, secure, and
+ * maintainable system.
+ *
+ * Data Structure:
+ * - Master Data: Top-level collections like `/clients`, `/drivers`, and
+ *   `/vehicles` are managed exclusively by administrators.
+ * - Operational Data: Collections like `/services` and `/notifications`
+ *   contain denormalized IDs to grant access to specific drivers or clients.
+ * - Roles: Global roles (admin, driver) are managed in dedicated top-level
+ *   collections (`/roles_admin`, `/roles_driver`) using a "document existence"
+ *   pattern for efficient lookups.
+ *
+ * Key Security Decisions:
+ * - Admin Supremacy: Users with an 'admin' role have full CRUD access to all
+ *   master data collections. They are the only users who can create, update,
+ *   or delete core entities like clients, drivers, vehicles, and services.
+ * - Driver Access: Drivers can read their own profile and read/update
+ *   services they are assigned to. They can also create/update the detailed
+ *   form entries for those services.
+ * - Client Access: Clients have read-only access to their own services,
+ *   completed service forms, and notifications. They cannot write any data.
+ * - Default Deny: Access is implicitly denied. All permissions must be
+ *   explicitly granted. There are no public write operations.
+ * - Query Security: Listing documents in shared collections (`services`,
+ *   `notifications`) is permitted for authenticated users, but security relies
+ *   on mandatory client-side queries (e.g., `where('clientId', '==', auth.uid)`)
+ *   to filter for their own data. Individual document reads are still protected.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+
+    /**
+     * Checks if a user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the authenticated user has an admin role.
+     * Role is granted by the existence of a document in the /roles_admin collection.
+     */
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    /**
+     * Checks if the authenticated user has a driver role.
+     * Role is granted by the existence of a document in the /roles_driver collection.
+     */
+    function isDriver() {
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
+
+    /**
+     * Checks if the authenticated user's UID matches the provided userId.
+     * Used for direct document ownership checks.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Checks if the document being accessed already exists.
+     * CRITICAL for all update and delete operations.
+     */
+    function isExistingDoc() {
+      return resource != null;
+    }
+
+    /**
+     * Checks if the user is the client associated with a record
+     * via a denormalized 'clientId' field.
+     */
+    function isClientOfRecord(docData) {
+      return isSignedIn() && request.auth.uid == docData.clientId;
+    }
+
+    /**
+     * Checks if the user is the driver associated with a record
+     * via a denormalized 'driverId' field.
+     */
+    function isAssignedDriver(docData) {
+      return isSignedIn() && request.auth.uid == docData.driverId;
+    }
+    
+    /**
+     * On update, ensures critical relational IDs on a Service cannot be changed.
+     */
+    function isServiceRelationalDataImmutable() {
+      return request.resource.data.clientId == resource.data.clientId &&
+             request.resource.data.driverId == resource.data.driverId;
+    }
+    
+    /**
+     * On create, ensures the form entry's serviceId matches the path.
+     */
+    function isFormEntryDataValidForCreate(serviceId) {
+        return request.resource.data.serviceId == serviceId;
+    }
+
+    /**
+     * On update, ensures critical relational IDs on a Form Entry cannot be changed.
+     */
+    function isFormEntryRelationalDataImmutable() {
+        return request.resource.data.serviceId == resource.data.serviceId &&
+               request.resource.data.clientId == resource.data.clientId &&
+               request.resource.data.driverId == resource.data.driverId;
+    }
+
+    // -------------------------------------------------------------------------
+    // Master Data Collections (Admin-Only)
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Manages client master data. Only administrators can perform any operation.
+     * @path /clients/{clientId}
+     * @allow (create) An admin creates a new client document.
+     * @deny (get) A non-admin user (driver, client) tries to read a client document.
+     * @principle Restricts master data management to privileged admin roles.
+     */
+    match /clients/{clientId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Manages driver profiles. Admins have full control.
+     *              A driver can read their own profile, but cannot modify it.
+     * @path /drivers/{driverId}
+     * @allow (get) A driver whose auth UID matches {driverId} reads their own profile.
+     * @deny (update) A driver attempts to change their own isActive status.
+     * @deny (list) A non-admin user attempts to list all drivers.
+     * @principle Enforces admin control over master data while allowing self-read for profile data.
+     */
+    match /drivers/{driverId} {
+      allow get: if isAdmin() || isOwner(driverId);
+      allow list: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if isAdmin() && isExistingDoc();
+    }
+
+    /**
+     * @description Manages vehicle manufacturer master data. Only admins have access.
+     * @path /vehicleManufacturers/{manufacturerId}
+     * @allow (get) An admin reads a manufacturer document.
+     * @deny (create) A driver attempts to add a new manufacturer.
+     * @principle Restricts master data management to privileged admin roles.
+     */
+    match /vehicleManufacturers/{manufacturerId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Manages vehicle model master data. Only admins have access.
+     * @path /vehicleModels/{modelId}
+     * @allow (update) An admin updates the year of a vehicle model.
+     * @deny (list) Any non-admin user tries to list vehicle models.
+     * @principle Restricts master data management to privileged admin roles.
+     */
+    match /vehicleModels/{modelId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Manages individual vehicle master data. Only admins have access.
+     * @path /vehicles/{vehicleId}
+     * @allow (delete) An admin deletes a decommissioned vehicle.
+     * @deny (get) A client attempts to read vehicle data directly.
+     * @principle Restricts master data management to privileged admin roles.
+     */
+    match /vehicles/{vehicleId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Manages service type definitions and pricing. Only admins have access.
+     * @path /serviceTypes/{serviceTypeId}
+     * @allow (create) An admin adds a new type of service.
+     * @deny (update) A driver tries to change the price of a service.
+     * @principle Restricts master data management to privileged admin roles.
+     */
+    match /serviceTypes/{serviceTypeId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Operational Data Collections (Shared Access)
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Manages individual service instances. Admins have full control.
+     *              Assigned drivers can read/update, and clients can read-only.
+     * @path /services/{serviceId}
+     * @allow (get) The client whose UID is in the document's 'clientId' field reads the service.
+     * @allow (update) The driver whose UID is in the 'driverId' field updates the service status.
+     * @deny (update) A client attempts to change the scheduled start time of their service.
+     * @deny (create) A driver attempts to create a new service for a client.
+     * @principle Enforces shared access based on denormalized IDs within the document,
+     *            avoiding cross-document lookups.
+     */
+    match /services/{serviceId} {
+      allow get: if isAdmin() || isAssignedDriver(resource.data) || isClientOfRecord(resource.data);
+      allow list: if isSignedIn(); // Requires client-side query to filter by clientId or driverId
+      allow create: if isAdmin();
+      allow update: if (isAdmin() || isAssignedDriver(resource.data)) && isExistingDoc() && isServiceRelationalDataImmutable();
+      allow delete: if isAdmin() && isExistingDoc();
+
+      /**
+       * @description Manages detailed service form entries captured by drivers.
+       * @path /services/{serviceId}/formEntries/{formEntryId}
+       * @allow (create) An assigned driver creates a new form entry for their service.
+       * @allow (get) A client reads the completed form entry for their service.
+       * @deny (update) A client attempts to modify the driver's notes on a form entry.
+       * @deny (delete) A driver attempts to delete a submitted form entry.
+       * @principle Secures a subcollection based on denormalized IDs from its parent,
+       *            ensuring authorization independence.
+       */
+      match /formEntries/{formEntryId} {
+        allow get: if isAdmin() || isAssignedDriver(resource.data) || isClientOfRecord(resource.data);
+        allow list: if isSignedIn(); // Requires client-side query to filter by clientId or driverId
+        allow create: if (isAdmin() || (isDriver() && isAssignedDriver(request.resource.data))) && isFormEntryDataValidForCreate(serviceId);
+        allow update: if (isAdmin() || isAssignedDriver(resource.data)) && isExistingDoc() && isFormEntryRelationalDataImmutable();
+        allow delete: if isAdmin() && isExistingDoc();
+      }
+    }
+
+    /**
+     * @description Manages records of notifications sent to clients. Admins have full control,
+     *              while clients can only read notifications sent to them.
+     * @path /notifications/{notificationId}
+     * @allow (get) A client reads a notification where their UID matches the 'clientId' field.
+     * @deny (create) A client or driver attempts to create a notification record.
+     * @deny (list) An unauthenticated user tries to list all notifications.
+     * @principle Enforces read access for record owners based on a denormalized ID.
+     */
+    match /notifications/{notificationId} {
+      allow get: if isAdmin() || isClientOfRecord(resource.data);
+      allow list: if isSignedIn(); // Requires client-side query to filter by clientId
+      allow create: if isAdmin();
+      allow update, delete: if isAdmin() && isExistingDoc();
+    }
+
+    // -------------------------------------------------------------------------
+    // Role Management Collections (Admin-Only)
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Manages admin role grants. Only other admins can manage this collection.
+     * @path /roles_admin/{uid}
+     * @allow (create) An existing admin grants admin privileges to another user.
+     * @deny (get) A non-admin user tries to check if another user is an admin.
+     * @principle Protects role-granting collections to prevent privilege escalation.
+     */
+    match /roles_admin/{uid} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Manages driver role grants. Only admins can manage this collection.
+     * @path /roles_driver/{uid}
+     * @allow (delete) An admin revokes driver privileges from a user.
+     * @deny (create) A driver attempts to grant another user driver privileges.
+     * @principle Protects role-granting collections to prevent privilege escalation.
+     */
+    match /roles_driver/{uid} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+  }
+}
