@@ -13,7 +13,6 @@ import {
   SidebarInset,
   SidebarTrigger,
 } from '@/components/ui/sidebar';
-import Logo from '@/components/logo';
 import {
   LayoutDashboard,
   Users,
@@ -21,9 +20,21 @@ import {
   Wrench,
   Cog,
   UserRound,
+  Tv,
+  Map,
+  Bookmark,
+  Briefcase,
+  FileText,
+  Send,
+  Calendar,
+  DollarSign,
+  UserCircle,
+  Building,
+  Truck,
+  Database,
+  User,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,11 +45,23 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 const navItems = [
-  { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '/admin/services', icon: Wrench, label: 'Servicios' },
-  { href: '/admin/clients', icon: Users, label: 'Clientes' },
-  { href: '/admin/drivers', icon: UserRound, label: 'Conductores' },
-  { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
+    { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
+    { href: '#', icon: Tv, label: 'Monitor' },
+    { href: '#', icon: Map, label: 'Mapa Colaboradores' },
+    { href: '/admin/services', icon: Wrench, label: 'Servicios' },
+    { href: '#', icon: Bookmark, label: 'Servicios Reservados' },
+    { href: '#', icon: Briefcase, label: 'Prestadores' },
+    { href: '#', icon: FileText, label: 'PreFacturas' },
+    { href: '#', icon: Send, label: 'Servicios Publicados' },
+    { href: '#', icon: Calendar, label: 'Agendamiento' },
+    { href: '#', icon: DollarSign, label: 'Costos' },
+    { href: '/admin/clients', icon: Users, label: 'Clientes' },
+    { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
+    { href: '#', icon: UserCircle, label: 'Usuarios' },
+    { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
+    { href: '#', icon: Building, label: 'Empresa' },
+    { href: '#', icon: Truck, label: 'Proveedores' },
+    { href: '#', icon: Database, label: 'Datos Maestros' },
 ];
 
 export default function AdminLayout({
@@ -51,16 +74,16 @@ export default function AdminLayout({
   return (
     <SidebarProvider>
       <Sidebar>
-        <SidebarHeader className="p-4">
-          <Link href="/admin" className="flex items-center gap-2">
-            <Logo className="w-8 h-8 text-primary" />
-            <span className="text-xl font-semibold">Ruta Segura</span>
-          </Link>
+        <SidebarHeader className="p-4 border-b">
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold">JUAN BECERRA DIAZ</span>
+            <span className="text-xs text-muted-foreground">j.becerra@yotesalvo.cl</span>
+          </div>
         </SidebarHeader>
         <SidebarContent>
           <SidebarMenu>
             {navItems.map((item) => (
-              <SidebarMenuItem key={item.href}>
+              <SidebarMenuItem key={item.label}>
                 <Link href={item.href} legacyBehavior passHref>
                   <SidebarMenuButton
                     isActive={pathname === item.href}
@@ -76,8 +99,11 @@ export default function AdminLayout({
         </SidebarContent>
       </Sidebar>
       <SidebarInset>
-        <header className="flex h-14 items-center gap-4 border-b bg-card px-6">
+        <header className="flex h-14 items-center gap-4 border-b bg-primary text-primary-foreground px-6">
           <SidebarTrigger className="lg:hidden" />
+           <Link href="/admin" className="hidden lg:block text-primary-foreground">
+            <span className="text-xl font-bold tracking-tight">YOTESALVO.CL</span>
+          </Link>
           <div className="flex-1">
             {/* Can add breadcrumbs or page title here */}
           </div>
@@ -95,20 +121,18 @@ function UserMenu() {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="relative h-8 w-8 rounded-full"
+          size="icon"
+          className="rounded-full h-9 w-9 hover:bg-white/20"
         >
-          <Avatar className="h-8 w-8">
-            <AvatarImage src="https://picsum.photos/seed/admin/100/100" alt="@admin" />
-            <AvatarFallback>AD</AvatarFallback>
-          </Avatar>
+          <User className="h-5 w-5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56" align="end" forceMount>
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">Admin</p>
+            <p className="text-sm font-medium leading-none">Juan Becerra Diaz</p>
             <p className="text-xs leading-none text-muted-foreground">
-              admin@yotesalvo.cl
+              j.becerra@yotesalvo.cl
             </p>
           </div>
         </DropdownMenuLabel>
