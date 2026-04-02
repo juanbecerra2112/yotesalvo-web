@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useMemo } from 'react';
@@ -7,6 +6,7 @@ import { useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase
 import { doc, collection } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { useParams } from 'next/navigation';
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
@@ -24,12 +24,13 @@ type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; 
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
 
-export default function ServiceDetailsPage({ params }: { params: { serviceId: string } }) {
-    const { serviceId } = params;
+export default function ServiceDetailsPage() {
+    const params = useParams();
+    const serviceId = params.serviceId as string;
     const firestore = useFirestore();
 
     // Memoize references
-    const serviceRef = useMemoFirebase(() => firestore ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
+    const serviceRef = useMemoFirebase(() => (firestore && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
     
     // Fetch data
     const { data: service, isLoading: isLoadingService } = useDoc<RawService>(serviceRef);
