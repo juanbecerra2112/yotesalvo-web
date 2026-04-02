@@ -25,10 +25,11 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string
 
 
 export default function ServiceDetailsPage({ params }: { params: { serviceId: string } }) {
+    const { serviceId } = params;
     const firestore = useFirestore();
 
     // Memoize references
-    const serviceRef = useMemoFirebase(() => firestore ? doc(firestore, 'services', params.serviceId) : null, [firestore, params.serviceId]);
+    const serviceRef = useMemoFirebase(() => firestore ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
     
     // Fetch data
     const { data: service, isLoading: isLoadingService } = useDoc<RawService>(serviceRef);
