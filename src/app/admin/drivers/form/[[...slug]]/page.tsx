@@ -6,7 +6,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useFirestore, useDoc, useMemoFirebase, useStorage } from '@/firebase';
-import { collection, doc, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
@@ -129,7 +129,7 @@ export default function DriverFormPage() {
     const onSubmit = async (formData: DriverFormData) => {
         if (!firestore || !storage) return;
 
-        const effectiveDriverId = isEditMode ? driverId : doc(collection(firestore, 'drivers')).id;
+        const effectiveDriverId = isEditMode ? driverId! : doc(collection(firestore, 'drivers')).id;
 
         try {
             const uploadedImageUrls: { [key: string]: string } = {};
@@ -153,7 +153,7 @@ export default function DriverFormPage() {
                 await updateDoc(doc(firestore, 'drivers', driverId!), dataToSave);
                 toast({ title: "Colaborador Actualizado", description: "El colaborador ha sido actualizado exitosamente." });
             } else {
-                await updateDoc(doc(firestore, 'drivers', effectiveDriverId), dataToSave);
+                await setDoc(doc(firestore, 'drivers', effectiveDriverId), dataToSave);
                 toast({ title: "Colaborador Creado", description: "El nuevo colaborador ha sido creado exitosamente." });
             }
             router.push('/admin/drivers');
@@ -193,10 +193,12 @@ export default function DriverFormPage() {
             <Card>
                 <CardHeader><CardTitle>Información Personal</CardTitle></CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="space-y-2 lg:col-span-1">
-                        <Label htmlFor="id">ID</Label>
-                        <Input id="id" value={driverId || ''} readOnly className="font-mono" />
-                    </div>
+                    {isEditMode && (
+                        <div className="space-y-2">
+                            <Label htmlFor="id">ID</Label>
+                            <Input id="id" value={driverId || ''} readOnly className="font-mono" />
+                        </div>
+                    )}
                     <div className="space-y-2">
                         <Label htmlFor="rut">RUT</Label>
                         <Input id="rut" {...register('rut')} />

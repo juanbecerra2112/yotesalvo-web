@@ -128,10 +128,12 @@ export default function CompanyFormPage() {
                     <CardTitle>Información de la Empresa</CardTitle>
                 </CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <div className="space-y-2 lg:col-span-1">
-                        <Label htmlFor="id">ID</Label>
-                        <Input id="id" value={companyId || ''} readOnly className="font-mono" />
-                    </div>
+                    {isEditMode && (
+                        <div className="space-y-2 lg:col-span-1">
+                            <Label htmlFor="id">ID</Label>
+                            <Input id="id" value={companyId || ''} readOnly className="font-mono" />
+                        </div>
+                    )}
                     <div className="space-y-2">
                         <Label htmlFor="rut">RUT</Label>
                         <Input id="rut" {...register('rut')} />

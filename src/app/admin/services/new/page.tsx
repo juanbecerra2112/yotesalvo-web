@@ -1,3 +1,5 @@
+'use client';
+
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -8,8 +10,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
+import { useFirestore } from "@/firebase";
+import { collection, doc } from "firebase/firestore";
+import { useEffect, useState } from "react";
 
 export default function NewServicePage() {
+    const firestore = useFirestore();
+    const [serviceId, setServiceId] = useState('');
+
+    useEffect(() => {
+        // Generate a new service ID when the component mounts and firestore is available
+        if (firestore) {
+            const newServiceRef = doc(collection(firestore, 'services'));
+            setServiceId(newServiceRef.id);
+        }
+    }, [firestore]);
+
     return (
         <div className="flex flex-col gap-6">
             <header className="flex items-center gap-4">
@@ -47,7 +63,7 @@ export default function NewServicePage() {
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="id">ID</Label>
-                            <Input id="id" readOnly />
+                            <Input id="id" value={serviceId} readOnly />
                         </div>
                          <div className="space-y-2">
                             <Label htmlFor="status">Estado</Label>
