@@ -108,8 +108,8 @@ export default function MasterDataPage() {
 
             // 2. Process rows
             for (const row of json) {
-                const brandName = row[marcaHeader]?.trim();
-                const modelName = row[modeloHeader]?.trim();
+                const brandName = row[marcaHeader] ? String(row[marcaHeader]).trim() : '';
+                const modelName = row[modeloHeader] ? String(row[modeloHeader]).trim() : '';
                 
                 if (!brandName || !modelName) continue;
 
