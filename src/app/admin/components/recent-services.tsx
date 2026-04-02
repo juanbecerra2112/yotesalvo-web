@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +28,12 @@ const statusColors: Record<ServiceStatus, string> = {
 
 
 export function RecentServices({ services }: RecentServicesProps) {
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
   return (
     <Card>
       <CardHeader>
@@ -67,7 +74,7 @@ export function RecentServices({ services }: RecentServicesProps) {
                 </TableCell>
                 <TableCell>{service.serviceType.name}</TableCell>
                 <TableCell>
-                  {format(new Date(service.startTime), 'd MMM, HH:mm', { locale: es })}
+                  {isClient ? format(new Date(service.startTime), 'd MMM, HH:mm', { locale: es }) : null}
                 </TableCell>
               </TableRow>
             ))}
