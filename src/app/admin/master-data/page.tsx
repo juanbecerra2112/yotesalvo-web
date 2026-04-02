@@ -71,9 +71,17 @@ export default function MasterDataPage() {
             const workbook = XLSX.read(data);
             const sheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[sheetName];
-            const json = XLSX.utils.sheet_to_json<{ Marca: string; Modelo: string }>(worksheet);
+            const json = XLSX.utils.sheet_to_json<any>(worksheet);
 
-            if (json.length === 0 || !json[0].hasOwnProperty('Marca') || !json[0].hasOwnProperty('Modelo')) {
+            if (json.length === 0) {
+                 throw new Error("El archivo Excel está vacío.");
+            }
+
+            const headers = Object.keys(json[0]);
+            const marcaHeader = headers.find(h => h.trim().toLowerCase() === 'marca');
+            const modeloHeader = headers.find(h => h.trim().toLowerCase() === 'modelo');
+
+            if (!marcaHeader || !modeloHeader) {
                 throw new Error("El archivo Excel debe tener las columnas 'Marca' y 'Modelo'.");
             }
 
@@ -81,41 +89,56 @@ export default function MasterDataPage() {
             const manufacturersRef = collection(firestore, 'vehicleManufacturers');
             const modelsRef = collection(firestore, 'vehicleModels');
 
-            // 1. Fetch existing manufacturers to avoid duplicates
-            const existingManSnapshot = await getDocs(manufacturersRef);
+            // 1. Fetch existing data to avoid duplicates
+            const [existingManSnapshot, existingModelsSnapshot] = await Promise.all([
+                getDocs(manufacturersRef),
+                getDocs(modelsRef),
+            ]);
+            
             const existingManMap = new Map<string, string>(
-                existingManSnapshot.docs.map(doc => [doc.data().name.toLowerCase(), doc.id])
+                existingManSnapshot.docs.map(d => [d.data().name.toLowerCase(), d.id])
+            );
+
+            const existingModelsSet = new Set<string>(
+                existingModelsSnapshot.docs.map(d => {
+                    const data = d.data();
+                    return `${data.manufacturerId}_${data.name.toLowerCase()}`;
+                })
             );
 
             // 2. Process rows
             for (const row of json) {
-                const brandName = row.Marca?.trim();
-                const modelName = row.Modelo?.trim();
+                const brandName = row[marcaHeader]?.trim();
+                const modelName = row[modeloHeader]?.trim();
                 
                 if (!brandName || !modelName) continue;
 
                 let manufacturerId = existingManMap.get(brandName.toLowerCase());
 
-                // 3. If manufacturer doesn't exist, create it
+                // 3. If manufacturer doesn't exist, create it and add to map
                 if (!manufacturerId) {
                     const newManRef = doc(manufacturersRef);
                     manufacturerId = newManRef.id;
                     batch.set(newManRef, {
                         name: brandName,
-                        countryOfOrigin: 'Desconocido',
+                        countryOfOrigin: 'Desconocido', // Default value
                     });
-                    // Add to map to avoid creating it again in this same batch
                     existingManMap.set(brandName.toLowerCase(), manufacturerId); 
                 }
 
-                // 4. Create the model, linked to the manufacturer
-                const modelDocRef = doc(modelsRef);
-                batch.set(modelDocRef, {
-                    name: modelName,
-                    manufacturerId: manufacturerId,
-                    type: 'Desconocido',
-                    year: new Date().getFullYear(),
-                });
+                // 4. If model doesn't exist, create it
+                const modelKey = `${manufacturerId}_${modelName.toLowerCase()}`;
+                if (!existingModelsSet.has(modelKey)) {
+                    const modelDocRef = doc(modelsRef);
+                    batch.set(modelDocRef, {
+                        name: modelName,
+                        manufacturerId: manufacturerId,
+                        type: 'Desconocido', // Default value
+                        year: new Date().getFullYear(), // Default value
+                    });
+                    // Add to set to handle duplicates within the same file
+                    existingModelsSet.add(modelKey);
+                }
             }
 
             // 5. Commit all writes at once
@@ -123,7 +146,7 @@ export default function MasterDataPage() {
 
             toast({
                 title: 'Importación Exitosa',
-                description: `Se han procesado ${json.length} registros. Los datos se reflejarán en las tablas.`,
+                description: `Se han procesado ${json.length} registros.`,
             });
 
         } catch (error: any) {
