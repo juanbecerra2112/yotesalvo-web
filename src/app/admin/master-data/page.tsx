@@ -1,8 +1,9 @@
 import { vehicleManufacturers, vehicleModels } from '@/lib/data';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { MoreHorizontal, PlusCircle } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { MoreHorizontal, PlusCircle, Upload } from 'lucide-react';
 import type { Metadata } from 'next';
 import {
     DropdownMenu,
@@ -26,6 +27,27 @@ export default function MasterDataPage() {
             Gestiona los fabricantes y modelos de vehículos.
         </p>
       </header>
+
+      <Card>
+        <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+                <Upload className="h-5 w-5" />
+                Importar desde Excel
+            </CardTitle>
+            <CardDescription>
+                Carga un archivo Excel (.xlsx) para añadir masivamente fabricantes y modelos. El archivo debe tener las columnas 'Marca' y 'Modelo'.
+            </CardDescription>
+        </CardHeader>
+        <CardContent>
+            <div className="flex items-center gap-4">
+                <Input type="file" accept=".xlsx, .xls" className="flex-grow" />
+                <Button>Importar</Button>
+            </div>
+             <p className="text-xs text-muted-foreground mt-2">
+                Nota: La funcionalidad de carga de archivos no está implementada. Este es un marcador de posición visual.
+            </p>
+        </CardContent>
+      </Card>
 
       <Tabs defaultValue="manufacturers">
         <TabsList className="grid w-full grid-cols-2">
