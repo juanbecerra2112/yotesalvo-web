@@ -21,6 +21,8 @@ export const vehicleManufacturers: VehicleManufacturer[] = [
     { id: '6', name: 'Nissan', countryOfOrigin: 'Japón' },
     { id: '7', name: 'Volkswagen', countryOfOrigin: 'Alemania' },
     { id: '8', name: 'BMW', countryOfOrigin: 'Alemania' },
+    { id: '9', name: 'Abarth', countryOfOrigin: 'Italia' },
+    { id: '10', name: 'Alfa Romeo', countryOfOrigin: 'Italia' },
   ];
   
   export const vehicleModels: VehicleModel[] = [
@@ -32,6 +34,30 @@ export const vehicleManufacturers: VehicleManufacturer[] = [
       { id: '6', name: 'Versa', manufacturer: vehicleManufacturers[5] },
       { id: '7', name: 'Golf', manufacturer: vehicleManufacturers[6] },
       { id: '8', name: 'Serie 3', manufacturer: vehicleManufacturers[7] },
+      // From user's file
+      { id: '9', name: 'Punto Evo', manufacturer: vehicleManufacturers[8] },
+      { id: '10', name: 'Punto', manufacturer: vehicleManufacturers[8] },
+      { id: '11', name: 'Grande Punto', manufacturer: vehicleManufacturers[8] },
+      { id: '12', name: '695', manufacturer: vehicleManufacturers[8] },
+      { id: '13', name: '500c', manufacturer: vehicleManufacturers[8] },
+      { id: '14', name: '500', manufacturer: vehicleManufacturers[8] },
+      { id: '15', name: 'Sprint', manufacturer: vehicleManufacturers[9] },
+      { id: '16', name: 'Spider', manufacturer: vehicleManufacturers[9] },
+      { id: '17', name: 'Mito', manufacturer: vehicleManufacturers[9] },
+      { id: '18', name: 'Gtv', manufacturer: vehicleManufacturers[9] },
+      { id: '19', name: 'Gt', manufacturer: vehicleManufacturers[9] },
+      { id: '20', name: 'Giulietta', manufacturer: vehicleManufacturers[9] },
+      { id: '21', name: 'Crosswagon', manufacturer: vehicleManufacturers[9] },
+      { id: '22', name: 'Brera', manufacturer: vehicleManufacturers[9] },
+      { id: '23', name: '166', manufacturer: vehicleManufacturers[9] },
+      { id: '24', name: '164', manufacturer: vehicleManufacturers[9] },
+      { id: '25', name: '159', manufacturer: vehicleManufacturers[9] },
+      { id: '26', name: '156', manufacturer: vehicleManufacturers[9] },
+      { id: '27', name: '155', manufacturer: vehicleManufacturers[9] },
+      { id: '28', name: '147', manufacturer: vehicleManufacturers[9] },
+      { id: '29', name: '146', manufacturer: vehicleManufacturers[9] },
+      { id: '30', name: '145', manufacturer: vehicleManufacturers[9] },
+      { id: '31', name: '90', manufacturer: vehicleManufacturers[9] },
   ];
 
 export const vehicles: Vehicle[] = [
