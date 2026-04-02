@@ -12,8 +12,20 @@ export interface Client {
 export interface Driver {
   id: string;
   name: string;
-  avatarUrl: string;
-  phone: string;
+  lastName1?: string;
+  lastName2?: string;
+  rut?: string;
+  email: string;
+  phone?: string;
+  address?: string;
+  hireDate?: string; // ISO String
+  associatedVehicles?: string;
+  isActive: boolean;
+  profilePictureUrl?: string;
+  idCardFrontUrl?: string;
+  idCardBackUrl?: string;
+  licenseFrontUrl?: string;
+  licenseBackUrl?: string;
 }
 
 export interface VehicleManufacturer {

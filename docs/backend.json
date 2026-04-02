@@ -56,11 +56,19 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Driver entity."
+          "description": "Unique identifier for the Driver entity, corresponds to Firebase Auth UID."
         },
         "name": {
           "type": "string",
-          "description": "Full name of the driver."
+          "description": "First name of the driver."
+        },
+        "lastName1": {
+          "type": "string",
+          "description": "First last name of the driver (paternal)."
+        },
+        "lastName2": {
+          "type": "string",
+          "description": "Second last name of the driver (maternal)."
         },
         "rut": {
           "type": "string",
@@ -68,33 +76,60 @@
         },
         "email": {
           "type": "string",
-          "description": "Email address for driver communication.",
+          "description": "Email address for driver communication and login.",
           "format": "email"
         },
         "phone": {
           "type": "string",
           "description": "Contact phone number for the driver."
         },
-        "licenseNumber": {
+        "address": {
           "type": "string",
-          "description": "Driver's license number."
+          "description": "Home address of the driver."
+        },
+        "hireDate": {
+          "type": "string",
+          "description": "The date the driver was hired.",
+          "format": "date-time"
+        },
+        "associatedVehicles": {
+          "type": "string",
+          "description": "Text field for associated vehicles."
         },
         "isActive": {
           "type": "boolean",
           "description": "Indicates if the driver is currently active and available for services."
         },
-        "notes": {
+        "profilePictureUrl": {
           "type": "string",
-          "description": "Any additional notes or internal comments about the driver."
+          "description": "URL of the driver's profile photo.",
+          "format": "uri"
+        },
+        "idCardFrontUrl": {
+          "type": "string",
+          "description": "URL of the driver's ID card (front).",
+          "format": "uri"
+        },
+        "idCardBackUrl": {
+          "type": "string",
+          "description": "URL of the driver's ID card (back).",
+          "format": "uri"
+        },
+        "licenseFrontUrl": {
+          "type": "string",
+          "description": "URL of the driver's license (front).",
+          "format": "uri"
+        },
+        "licenseBackUrl": {
+          "type": "string",
+          "description": "URL of the driver's license (back).",
+          "format": "uri"
         }
       },
       "required": [
         "id",
         "name",
-        "rut",
         "email",
-        "phone",
-        "licenseNumber",
         "isActive"
       ]
     },

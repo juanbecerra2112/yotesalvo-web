@@ -54,7 +54,9 @@ export function RecentServices({ services }: RecentServicesProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {services.slice(0, 5).map((service) => (
+            {services.slice(0, 5).map((service) => {
+              const driverFullName = [service.driver.name, service.driver.lastName1, service.driver.lastName2].filter(Boolean).join(' ');
+              return (
               <TableRow key={service.id}>
                 <TableCell>
                   <Badge variant={statusVariant[service.status]} className="flex items-center gap-2">
@@ -66,10 +68,10 @@ export function RecentServices({ services }: RecentServicesProps) {
                 <TableCell>
                     <div className="flex items-center gap-2">
                         <Avatar className="h-6 w-6">
-                            <AvatarImage src={service.driver.avatarUrl} alt={service.driver.name} />
-                            <AvatarFallback>{service.driver.name.charAt(0)}</AvatarFallback>
+                            <AvatarImage src={service.driver.profilePictureUrl} alt={driverFullName} />
+                            <AvatarFallback>{driverFullName.charAt(0)}</AvatarFallback>
                         </Avatar>
-                        {service.driver.name}
+                        {driverFullName}
                     </div>
                 </TableCell>
                 <TableCell>{service.serviceType.name}</TableCell>
@@ -77,7 +79,7 @@ export function RecentServices({ services }: RecentServicesProps) {
                   {isClient ? format(new Date(service.startTime), 'd MMM, HH:mm', { locale: es }) : null}
                 </TableCell>
               </TableRow>
-            ))}
+            )})}
           </TableBody>
         </Table>
       </CardContent>

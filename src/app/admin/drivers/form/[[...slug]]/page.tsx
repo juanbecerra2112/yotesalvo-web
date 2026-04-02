@@ -1,0 +1,261 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import { useFirestore, useDoc, useMemoFirebase, useStorage } from '@/firebase';
+import { collection, doc, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { useToast } from '@/hooks/use-toast';
+import Link from 'next/link';
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from '@/components/ui/skeleton';
+import { ChevronLeft, Loader2, Upload, User, Image as ImageIcon } from 'lucide-react';
+import { DatePicker } from '@/components/ui/date-picker';
+import Image from 'next/image';
+import { Checkbox } from '@/components/ui/checkbox';
+
+const driverSchema = z.object({
+  name: z.string().min(1, 'El nombre es requerido.').transform(val => val.toUpperCase()),
+  lastName1: z.string().optional().transform(val => val ? val.toUpperCase() : val),
+  lastName2: z.string().optional().transform(val => val ? val.toUpperCase() : val),
+  rut: z.string().optional().transform(val => val ? val.toUpperCase() : val),
+  email: z.string().email('Email no válido.'),
+  phone: z.string().optional(),
+  address: z.string().optional().transform(val => val ? val.toUpperCase() : val),
+  hireDate: z.date().optional(),
+  associatedVehicles: z.string().optional().transform(val => val ? val.toUpperCase() : val),
+  isActive: z.boolean().default(true),
+});
+
+type DriverFormData = z.infer<typeof driverSchema>;
+
+type ImageFileState = {
+    file: File | null;
+    preview: string | null;
+    currentUrl: string | null;
+};
+
+const initialImageState: ImageFileState = { file: null, preview: null, currentUrl: null };
+
+function ImageUploadField({ label, imageState, onFileChange }: { label: string; imageState: ImageFileState; onFileChange: (file: File | null) => void; }) {
+    return (
+        <div className="space-y-2 col-span-1">
+            <Label>{label}</Label>
+            <Card>
+                <CardContent className="p-2 flex flex-col items-center justify-center gap-2">
+                    <div className="w-full aspect-video rounded-md border border-dashed flex items-center justify-center bg-muted/40">
+                         {imageState.preview ? (
+                            <Image src={imageState.preview} alt="Vista previa" width={170} height={95} className="object-cover rounded-md" />
+                        ) : imageState.currentUrl ? (
+                            <Image src={imageState.currentUrl} alt="Imagen actual" width={170} height={95} className="object-cover rounded-md" />
+                        ) : (
+                            <ImageIcon className="h-10 w-10 text-muted-foreground" />
+                        )}
+                    </div>
+                    <Input
+                        type="file"
+                        accept="image/*"
+                        className="text-xs"
+                        onChange={(e) => onFileChange(e.target.files ? e.target.files[0] : null)}
+                    />
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
+export default function DriverFormPage() {
+    const params = useParams();
+    const router = useRouter();
+    const { toast } = useToast();
+    const firestore = useFirestore();
+    const storage = useStorage();
+
+    const driverId = params.slug?.[0] as string | undefined;
+    const isEditMode = !!driverId;
+
+    const driverRef = useMemoFirebase(() => (firestore && driverId) ? doc(firestore, 'drivers', driverId) : null, [firestore, driverId]);
+    const { data: driverData, isLoading: isLoadingDriver } = useDoc<any>(driverRef);
+
+    const [profilePic, setProfilePic] = useState<ImageFileState>(initialImageState);
+    const [idFront, setIdFront] = useState<ImageFileState>(initialImageState);
+    const [idBack, setIdBack] = useState<ImageFileState>(initialImageState);
+    const [licenseFront, setLicenseFront] = useState<ImageFileState>(initialImageState);
+    const [licenseBack, setLicenseBack] = useState<ImageFileState>(initialImageState);
+
+    const imageStates = { profilePictureUrl: { state: profilePic, set: setProfilePic }, idCardFrontUrl: { state: idFront, set: setIdFront }, idCardBackUrl: { state: idBack, set: setIdBack }, licenseFrontUrl: { state: licenseFront, set: setLicenseFront }, licenseBackUrl: { state: licenseBack, set: setLicenseBack } };
+
+    const { register, handleSubmit, control, setValue, formState: { errors, isSubmitting } } = useForm<DriverFormData>({
+        resolver: zodResolver(driverSchema),
+    });
+
+    useEffect(() => {
+        if (isEditMode && driverData) {
+            Object.keys(driverData).forEach(key => {
+                if (key in driverSchema.shape) {
+                    const value = driverData[key];
+                    if (key === 'hireDate' && value) {
+                        setValue(key, new Date(value));
+                    } else {
+                        setValue(key as keyof DriverFormData, value);
+                    }
+                }
+            });
+
+            // Set current image URLs
+            Object.entries(imageStates).forEach(([key, { set }]) => {
+                if (driverData[key]) {
+                    set(s => ({ ...s, currentUrl: driverData[key] }));
+                }
+            });
+        }
+    }, [driverData, isEditMode, setValue, imageStates]);
+
+    const handleFileChange = (setter: React.Dispatch<React.SetStateAction<ImageFileState>>) => (file: File | null) => {
+        if (file) {
+            setter({ file, preview: URL.createObjectURL(file), currentUrl: null });
+        } else {
+            setter(s => ({ ...s, file: null, preview: null }));
+        }
+    };
+
+    const onSubmit = async (formData: DriverFormData) => {
+        if (!firestore || !storage) return;
+
+        const effectiveDriverId = isEditMode ? driverId : doc(collection(firestore, 'drivers')).id;
+
+        try {
+            const uploadedImageUrls: { [key: string]: string } = {};
+            
+            for (const [key, { state }] of Object.entries(imageStates)) {
+                if (state.file) {
+                    const storageRef = ref(storage, `drivers/${effectiveDriverId}/${key}_${Date.now()}`);
+                    await uploadBytes(storageRef, state.file);
+                    const url = await getDownloadURL(storageRef);
+                    uploadedImageUrls[key] = url;
+                }
+            }
+
+            const dataToSave = {
+                ...formData,
+                hireDate: formData.hireDate ? formData.hireDate.toISOString() : null,
+                ...uploadedImageUrls,
+            };
+
+            if (isEditMode) {
+                await updateDoc(doc(firestore, 'drivers', driverId!), dataToSave);
+                toast({ title: "Colaborador Actualizado", description: "El colaborador ha sido actualizado exitosamente." });
+            } else {
+                await updateDoc(doc(firestore, 'drivers', effectiveDriverId), dataToSave);
+                toast({ title: "Colaborador Creado", description: "El nuevo colaborador ha sido creado exitosamente." });
+            }
+            router.push('/admin/drivers');
+            router.refresh();
+        } catch (error) {
+            console.error("Error saving driver:", error);
+            toast({ variant: 'destructive', title: "Error", description: "Ocurrió un error al guardar el colaborador." });
+        }
+    };
+    
+    if (isLoadingDriver && isEditMode) return <div>Cargando...</div>;
+
+    return (
+        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+            <header className="flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                     <Button asChild variant="outline" size="icon" className="h-7 w-7">
+                        <Link href="/admin/drivers">
+                            <ChevronLeft className="h-4 w-4" />
+                            <span className="sr-only">Volver</span>
+                        </Link>
+                    </Button>
+                    <div>
+                        <h1 className="text-xl font-semibold md:text-2xl">{isEditMode ? 'Editar Colaborador' : 'Añadir Colaborador'}</h1>
+                        <p className="text-sm text-muted-foreground">{driverData?.email}</p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" type="button" onClick={() => router.push('/admin/drivers')}>Cancelar</Button>
+                    <Button type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                        Guardar Cambios
+                    </Button>
+                </div>
+            </header>
+
+            <Card>
+                <CardHeader><CardTitle>Información Personal</CardTitle></CardHeader>
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="space-y-2 lg:col-span-1">
+                        <Label htmlFor="id">ID</Label>
+                        <Input id="id" value={driverId || ''} readOnly className="font-mono" />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="rut">RUT</Label>
+                        <Input id="rut" {...register('rut')} />
+                        {errors.rut && <p className="text-sm font-medium text-destructive">{errors.rut.message}</p>}
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="name">Nombre</Label>
+                        <Input id="name" {...register('name')} />
+                        {errors.name && <p className="text-sm font-medium text-destructive">{errors.name.message}</p>}
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="lastName1">Primer Apellido</Label>
+                        <Input id="lastName1" {...register('lastName1')} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="lastName2">Segundo Apellido</Label>
+                        <Input id="lastName2" {...register('lastName2')} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="email">Correo Electrónico</Label>
+                        <Input id="email" type="email" {...register('email')} />
+                         {errors.email && <p className="text-sm font-medium text-destructive">{errors.email.message}</p>}
+                    </div>
+                     <div className="space-y-2">
+                        <Label htmlFor="phone">Teléfono</Label>
+                        <Input id="phone" type="tel" {...register('phone')} />
+                    </div>
+                    <div className="space-y-2 lg:col-span-2">
+                        <Label htmlFor="address">Dirección</Label>
+                        <Input id="address" {...register('address')} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label>Fecha de Ingreso</Label>
+                        <Controller name="hireDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                    </div>
+                    <div className="space-y-2 lg:col-span-2">
+                        <Label htmlFor="associatedVehicles">Vehículos Asociados</Label>
+                        <Input id="associatedVehicles" {...register('associatedVehicles')} />
+                    </div>
+                    <div className="flex items-center space-x-2 pt-6">
+                        <Controller name="isActive" control={control} render={({ field }) => <Checkbox id="isActive" checked={field.value} onCheckedChange={field.onChange} />} />
+                        <Label htmlFor="isActive">Usuario Activo</Label>
+                    </div>
+                </CardContent>
+            </Card>
+
+             <Card>
+                <CardHeader>
+                    <CardTitle>Documentos y Fotografías</CardTitle>
+                    <CardDescription>Sube los documentos requeridos para el colaborador.</CardDescription>
+                </CardHeader>
+                <CardContent className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                   <ImageUploadField label="Foto de Perfil" imageState={profilePic} onFileChange={(file) => handleFileChange(imageStates.profilePictureUrl.set) (file)} />
+                   <ImageUploadField label="Carnet Frontal" imageState={idFront} onFileChange={(file) => handleFileChange(imageStates.idCardFrontUrl.set) (file)} />
+                   <ImageUploadField label="Carnet Trasero" imageState={idBack} onFileChange={(file) => handleFileChange(imageStates.idCardBackUrl.set) (file)} />
+                   <ImageUploadField label="Licencia Frontal" imageState={licenseFront} onFileChange={(file) => handleFileChange(imageStates.licenseFrontUrl.set) (file)} />
+                   <ImageUploadField label="Licencia Trasera" imageState={licenseBack} onFileChange={(file) => handleFileChange(imageStates.licenseBackUrl.set) (file)} />
+                </CardContent>
+            </Card>
+        </form>
+    );
+}
