@@ -19,7 +19,7 @@ import { ChevronLeft } from 'lucide-react';
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
 
 // Define the raw types as they are in Firestore
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; };
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; startLocation: string; endLocation: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
@@ -113,11 +113,13 @@ export default function ServiceDetailsPage() {
         client,
         vehicle,
         driver,
-        serviceType
+        serviceType,
+        startLocation,
+        endLocation,
     } = fullServiceData as any; // Use any to simplify access to potentially missing nested data
 
     const formattedDate = fullServiceData.scheduledStartTime ? format(new Date(fullServiceData.scheduledStartTime), 'yyyy-MM-dd') : '';
-    const dayOfWeek = fullServiceData.scheduledStartTime ? format(new Date(fullServiceData.scheduledStartTime), 'eeee', { locale: es }) : '';
+    const formattedTime = fullServiceData.scheduledStartTime ? format(new Date(fullServiceData.scheduledStartTime), 'HH:mm') : '';
     const nameParts = client?.name.split(' ') || [''];
 
     return (
@@ -159,31 +161,35 @@ export default function ServiceDetailsPage() {
                         </div>
                          <div className="space-y-2">
                             <Label htmlFor="client-service">Nº servicio cliente</Label>
-                            <Input id="client-service" value={''} readOnly />
+                            <Input id="client-service" value={client?.company || ''} readOnly />
                         </div>
                          <div className="space-y-2">
                             <Label htmlFor="date">Fecha</Label>
                             <Input id="date" type="date" value={formattedDate} readOnly/>
                         </div>
                          <div className="space-y-2">
-                            <Label htmlFor="day">Día</Label>
-                            <Input id="day" value={dayOfWeek} readOnly />
-                        </div>
-                         <div className="space-y-2">
-                            <Label htmlFor="client-order">Nº Orden de cliente</Label>
-                            <Input id="client-order" value={''} readOnly />
+                            <Label htmlFor="hour">Hora</Label>
+                            <Input id="hour" value={formattedTime} readOnly />
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="company">Empresa</Label>
                              <Input id="company" value={client?.company || ''} readOnly />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="contract">Contrata</Label>
+                            <Label htmlFor="contract">Contrato</Label>
                             <Input id="contract" value={''} readOnly />
                         </div>
                          <div className="space-y-2 col-span-full">
-                            <Label htmlFor="service-cause">Causa servicio</Label>
+                            <Label htmlFor="service-cause">Prestación</Label>
                             <Input id="service-cause" value={serviceType?.name || ''} readOnly />
+                        </div>
+                        <div className="space-y-2 col-span-full">
+                            <Label htmlFor="start-location">Direccion Origen</Label>
+                            <Input id="start-location" value={startLocation || ''} readOnly />
+                        </div>
+                        <div className="space-y-2 col-span-full">
+                            <Label htmlFor="end-location">Direccion Destino</Label>
+                            <Input id="end-location" value={endLocation || ''} readOnly />
                         </div>
                          <div className="space-y-2 col-span-full">
                             <Label htmlFor="observations">Observaciones</Label>
