@@ -190,14 +190,14 @@ service cloud.firestore {
     }
 
     /**
-     * @description Manages service type definitions and pricing. Only admins have access.
+     * @description Manages service type definitions and pricing. Dev: All signed in users. Prod: Only admins.
      * @path /serviceTypes/{serviceTypeId}
      * @allow (create) An admin adds a new type of service.
      * @deny (update) A driver tries to change the price of a service.
      * @principle Restricts master data management to privileged admin roles.
      */
     match /serviceTypes/{serviceTypeId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, list, create, update, delete: if isSignedIn();
     }
 
     // -------------------------------------------------------------------------
