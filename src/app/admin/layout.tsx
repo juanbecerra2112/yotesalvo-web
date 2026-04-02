@@ -46,7 +46,7 @@ import {
 
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
-    { href: '#', icon: Tv, label: 'Monitor' },
+    { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '#', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
     { href: '#', icon: Bookmark, label: 'Servicios Reservados' },
