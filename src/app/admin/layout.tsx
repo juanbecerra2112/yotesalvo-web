@@ -61,7 +61,7 @@ const navItems = [
     { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
     { href: '#', icon: Building, label: 'Empresa' },
     { href: '#', icon: Truck, label: 'Proveedores' },
-    { href: '#', icon: Database, label: 'Datos Maestros' },
+    { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
 ];
 
 export default function AdminLayout({

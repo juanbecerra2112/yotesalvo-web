@@ -1,4 +1,4 @@
-import type { Service, Client, Driver, Vehicle, ServiceType, VehicleModel } from './types';
+import type { Service, Client, Driver, Vehicle, ServiceType, VehicleModel, VehicleManufacturer } from './types';
 
 export const drivers: Driver[] = [
   { id: '1', name: 'Carlos Rojas', avatarUrl: 'https://picsum.photos/seed/101/100/100', phone: '+56987654321' },
@@ -12,12 +12,27 @@ export const clients: Client[] = [
   { id: '3', name: 'Sofía Castro', phone: '+56966667777', email: 'sofia.castro@example.com', company: 'Global Solutions' },
 ];
 
-export const vehicleModels: VehicleModel[] = [
-    { id: '1', make: 'Toyota', model: 'Corolla' },
-    { id: '2', make: 'Hyundai', model: 'Tucson' },
-    { id: '3', make: 'Kia', model: 'Rio 4' },
-    { id: '4', make: 'Chevrolet', model: 'Onix' },
-];
+export const vehicleManufacturers: VehicleManufacturer[] = [
+    { id: '1', name: 'Toyota', countryOfOrigin: 'Japón' },
+    { id: '2', name: 'Hyundai', countryOfOrigin: 'Corea del Sur' },
+    { id: '3', name: 'Kia', countryOfOrigin: 'Corea del Sur' },
+    { id: '4', name: 'Chevrolet', countryOfOrigin: 'EE.UU.' },
+    { id: '5', name: 'Ford', countryOfOrigin: 'EE.UU.' },
+    { id: '6', name: 'Nissan', countryOfOrigin: 'Japón' },
+    { id: '7', name: 'Volkswagen', countryOfOrigin: 'Alemania' },
+    { id: '8', name: 'BMW', countryOfOrigin: 'Alemania' },
+  ];
+  
+  export const vehicleModels: VehicleModel[] = [
+      { id: '1', name: 'Corolla', manufacturer: vehicleManufacturers[0] },
+      { id: '2', name: 'Tucson', manufacturer: vehicleManufacturers[1] },
+      { id: '3', name: 'Rio 4', manufacturer: vehicleManufacturers[2] },
+      { id: '4', name: 'Onix', manufacturer: vehicleManufacturers[3] },
+      { id: '5', name: 'F-150', manufacturer: vehicleManufacturers[4] },
+      { id: '6', name: 'Versa', manufacturer: vehicleManufacturers[5] },
+      { id: '7', name: 'Golf', manufacturer: vehicleManufacturers[6] },
+      { id: '8', name: 'Serie 3', manufacturer: vehicleManufacturers[7] },
+  ];
 
 export const vehicles: Vehicle[] = [
   { id: '1', model: vehicleModels[0], year: 2022, licensePlate: 'ABCD12', vin: 'VIN1234567890', color: 'Gris' },

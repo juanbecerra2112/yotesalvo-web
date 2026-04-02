@@ -47,7 +47,7 @@ export default function VehiclesPage() {
             <TableBody>
               {vehicles.map((vehicle) => (
                 <TableRow key={vehicle.id}>
-                  <TableCell className="font-medium">{vehicle.model.make} {vehicle.model.model}</TableCell>
+                  <TableCell className="font-medium">{vehicle.model.manufacturer.name} {vehicle.model.name}</TableCell>
                   <TableCell>{vehicle.year}</TableCell>
                   <TableCell>{vehicle.licensePlate}</TableCell>
                   <TableCell>{vehicle.color}</TableCell>

@@ -15,10 +15,16 @@ export interface Driver {
   phone: string;
 }
 
+export interface VehicleManufacturer {
+  id: string;
+  name: string;
+  countryOfOrigin: string;
+}
+
 export interface VehicleModel {
     id: string;
-    make: string;
-    model: string;
+    name: string; // Formerly 'model'
+    manufacturer: VehicleManufacturer; // Formerly 'make'
 }
 
 export interface Vehicle {
