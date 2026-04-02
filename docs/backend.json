@@ -525,6 +525,72 @@
         "sentDateTime",
         "isSent"
       ]
+    },
+    "Company": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Company",
+      "type": "object",
+      "description": "Represents a client company.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Company."
+        },
+        "rut": {
+          "type": "string",
+          "description": "Chilean national identification number (RUT) for the company."
+        },
+        "name": {
+          "type": "string",
+          "description": "Official name of the company."
+        },
+        "razonSocial": {
+          "type": "string",
+          "description": "The legal name of the company (business name)."
+        },
+        "direccion": {
+          "type": "string",
+          "description": "Physical address of the company."
+        },
+        "comuna": {
+          "type": "string",
+          "description": "The municipality or district where the company is located."
+        },
+        "ciudad": {
+          "type": "string",
+          "description": "The city where the company is located."
+        },
+        "giro": {
+          "type": "string",
+          "description": "The business activity or line of business of the company."
+        },
+        "correoElectronico": {
+          "type": "string",
+          "description": "Main email address for the company.",
+          "format": "email"
+        },
+        "nombreContacto": {
+          "type": "string",
+          "description": "Full name of the primary contact person."
+        },
+        "rutContacto": {
+          "type": "string",
+          "description": "RUT of the primary contact person."
+        },
+        "telefonoContacto": {
+          "type": "string",
+          "description": "Phone number of the primary contact person."
+        },
+        "correoElectronicoContacto": {
+          "type": "string",
+          "description": "Email address of the primary contact person.",
+          "format": "email"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
     }
   },
   "auth": {
@@ -711,6 +777,22 @@
             {
               "name": "uid",
               "description": "The Firebase Authentication UID of the user with the driver role."
+            }
+          ]
+        }
+      },
+       {
+        "path": "/companies/{companyId}",
+        "definition": {
+          "entityName": "Company",
+          "schema": {
+            "$ref": "#/backend/entities/Company"
+          },
+          "description": "Top-level collection for client company master data. Accessible only by administrators for CRUD operations.",
+          "params": [
+            {
+              "name": "companyId",
+              "description": "Unique identifier for a company."
             }
           ]
         }

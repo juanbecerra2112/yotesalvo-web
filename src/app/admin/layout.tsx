@@ -59,7 +59,7 @@ const navItems = [
     { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
     { href: '#', icon: UserCircle, label: 'Usuarios' },
     { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
-    { href: '#', icon: Building, label: 'Empresa' },
+    { href: '/admin/companies', icon: Building, label: 'Empresa' },
     { href: '#', icon: Truck, label: 'Proveedores' },
     { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
 ];

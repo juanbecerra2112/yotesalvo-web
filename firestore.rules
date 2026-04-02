@@ -199,6 +199,14 @@ service cloud.firestore {
     match /serviceTypes/{serviceTypeId} {
       allow get, list, create, update, delete: if isSignedIn();
     }
+    
+    /**
+     * @description Manages client company master data. Dev: All signed in users. Prod: Only admins.
+     * @path /companies/{companyId}
+     */
+    match /companies/{companyId} {
+      allow get, list, create, update, delete: if isSignedIn();
+    }
 
     // -------------------------------------------------------------------------
     // Operational Data Collections (Shared Access)

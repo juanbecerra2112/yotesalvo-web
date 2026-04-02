@@ -75,3 +75,19 @@ export interface Service {
   aiSummary?: string;
   anomaliesDetected?: boolean;
 }
+
+export interface Company {
+  id: string;
+  rut?: string;
+  name: string;
+  razonSocial?: string;
+  direccion?: string;
+  comuna?: string;
+  ciudad?: string;
+  giro?: string;
+  correoElectronico?: string;
+  nombreContacto?: string;
+  rutContacto?: string;
+  telefonoContacto?: string;
+  correoElectronicoContacto?: string;
+}
