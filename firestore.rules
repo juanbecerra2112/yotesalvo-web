@@ -162,7 +162,8 @@ service cloud.firestore {
      * @principle Restricts master data management to privileged admin roles.
      */
     match /vehicleManufacturers/{manufacturerId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
     }
 
     /**
@@ -173,7 +174,8 @@ service cloud.firestore {
      * @principle Restricts master data management to privileged admin roles.
      */
     match /vehicleModels/{modelId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
     }
 
     /**
