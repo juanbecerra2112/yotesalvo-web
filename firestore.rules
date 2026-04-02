@@ -149,7 +149,7 @@ service cloud.firestore {
      * @principle Enforces admin control over master data while allowing self-read for profile data.
      */
     match /drivers/{driverId} {
-      allow get: if isAdmin() || isOwner(driverId);
+      allow get: if isSignedIn();
       allow list: if isSignedIn();
       allow create: if isSignedIn();
       allow update, delete: if isAdmin() && isExistingDoc();
