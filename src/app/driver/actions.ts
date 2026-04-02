@@ -7,7 +7,7 @@ import { z } from 'zod';
 const completeServiceSchema = z.object({
   serviceId: z.string(),
   driverId: z.string(),
-  driverNotes: z.string().min(1, 'Las notas del conductor son requeridas.'),
+  driverNotes: z.string().min(1, 'Las notas del conductor son requeridas.').transform(val => val.toUpperCase()),
   photos: z.array(z.instanceof(File)).refine(files => files.length > 0, 'Se requiere al menos una foto.'),
   clientSignature: z.string().optional(),
 });

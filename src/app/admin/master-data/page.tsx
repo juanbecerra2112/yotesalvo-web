@@ -94,14 +94,14 @@ export default function MasterDataPage() {
                 if (!manufacturerId) {
                     const newManRef = doc(manufacturersRef);
                     manufacturerId = newManRef.id;
-                    batch.set(newManRef, { name: brandName, countryOfOrigin: 'Desconocido' });
+                    batch.set(newManRef, { name: brandName.toUpperCase(), countryOfOrigin: 'DESCONOCIDO' });
                     existingManMap.set(brandName.toLowerCase(), manufacturerId);
                 }
 
                 const modelKey = `${manufacturerId}_${modelName.toLowerCase()}`;
                 if (!existingModelsSet.has(modelKey)) {
                     const modelDocRef = doc(modelsRef);
-                    batch.set(modelDocRef, { name: modelName, manufacturerId: manufacturerId, type: 'Desconocido', year: new Date().getFullYear() });
+                    batch.set(modelDocRef, { name: modelName.toUpperCase(), manufacturerId: manufacturerId, type: 'DESCONOCIDO', year: new Date().getFullYear() });
                     existingModelsSet.add(modelKey);
                 }
             }
@@ -150,7 +150,7 @@ export default function MasterDataPage() {
                 const description = String(row[descHeader] || '').trim();
 
                 const newServiceTypeRef = doc(serviceTypesRef);
-                batch.set(newServiceTypeRef, { name, basePrice: isNaN(basePrice) ? 0 : basePrice, unit, description, isActive: true });
+                batch.set(newServiceTypeRef, { name: name.toUpperCase(), basePrice: isNaN(basePrice) ? 0 : basePrice, unit: unit.toUpperCase(), description: description.toUpperCase(), isActive: true });
                 existingNames.add(name.toLowerCase());
             }
             await batch.commit();
@@ -252,23 +252,23 @@ export default function MasterDataPage() {
                 const clientName = String(row[headerMap.clientName!] || 'N/A');
                 const companyName = headerMap.company ? String(row[headerMap.company] || '') : '';
                 const clientId = await getOrCreateId(clientName, clientMap, collection(firestore, 'clients'), {
-                    name: clientName,
+                    name: clientName.toUpperCase(),
                     phone: String(row[headerMap.clientPhone!] || ''),
-                    company: companyName,
+                    company: companyName.toUpperCase(),
                     email: '', rut: '', address: '', notes: ''
                 });
 
                 // Driver
                 const driverName = String(row[headerMap.driverName!] || 'N/A');
                 const driverId = await getOrCreateId(driverName, driverMap, collection(firestore, 'drivers'), {
-                    name: driverName,
+                    name: driverName.toUpperCase(),
                     phone: '', email: '', rut: '', licenseNumber: '', isActive: true
                 });
 
                 // Service Type
                 const serviceTypeName = String(row[headerMap.serviceTypeName!] || 'N/A');
                 const serviceTypeId = await getOrCreateId(serviceTypeName, serviceTypeMap, collection(firestore, 'serviceTypes'), {
-                    name: serviceTypeName,
+                    name: serviceTypeName.toUpperCase(),
                     basePrice: parseFloat(String(row[headerMap.price!] || '0')),
                     unit: 'N/A', isActive: true
                 });
@@ -281,7 +281,7 @@ export default function MasterDataPage() {
                     const modelName = String(row[headerMap.vehicleModel!] || 'Desconocido');
 
                     const manufacturerId = await getOrCreateId(brandName, manuMap, collection(firestore, 'vehicleManufacturers'), {
-                        name: brandName, countryOfOrigin: 'Desconocido'
+                        name: brandName.toUpperCase(), countryOfOrigin: 'DESCONOCIDO'
                     });
 
                     const modelKey = `${normalize(modelName)}_${manufacturerId}`;
@@ -289,14 +289,14 @@ export default function MasterDataPage() {
                     if (!modelId) {
                         const newModelRef = doc(collection(firestore, 'vehicleModels'));
                         modelId = newModelRef.id;
-                        batch.set(newModelRef, { name: modelName, manufacturerId: manufacturerId, type: 'Desconocido', year: new Date().getFullYear() });
+                        batch.set(newModelRef, { name: modelName.toUpperCase(), manufacturerId: manufacturerId, type: 'DESCONOCIDO', year: new Date().getFullYear() });
                         modelMap.set(modelKey, modelId);
                     }
 
                     const newVehicleRef = doc(collection(firestore, 'vehicles'));
                     vehicleId = newVehicleRef.id;
                     batch.set(newVehicleRef, {
-                        plateNumber: plate, modelId: modelId, color: 'Desconocido', vin: '', currentMileage: 0, isActive: true
+                        plateNumber: plate.toUpperCase(), modelId: modelId, color: 'DESCONOCIDO', vin: '', currentMileage: 0, isActive: true
                     });
                     vehicleMap.set(normalize(plate), vehicleId);
                 }
@@ -329,18 +329,18 @@ export default function MasterDataPage() {
                 const serviceRef = doc(firestore, 'services', serviceId);
                 batch.set(serviceRef, {
                     id: serviceId,
-                    status: String(row[headerMap.status!] || 'Pendiente'),
+                    status: String(row[headerMap.status!] || 'Pendiente').toUpperCase(),
                     clientId,
                     driverId,
                     vehicleId,
                     serviceTypeId,
                     scheduledStartTime,
-                    origin: String(row[headerMap.origin!] || ''),
-                    destination: String(row[headerMap.destination!] || ''),
+                    origin: String(row[headerMap.origin!] || '').toUpperCase(),
+                    destination: String(row[headerMap.destination!] || '').toUpperCase(),
                     totalPrice: parseFloat(String(row[headerMap.price!] || '0')),
                     valorColaborador: parseFloat(String(row[headerMap.valorColaborador!] || '0')),
-                    contract: headerMap.contract ? String(row[headerMap.contract] || '') : '',
-                    notes: String(row[headerMap.notes!] || ''),
+                    contract: headerMap.contract ? String(row[headerMap.contract] || '').toUpperCase() : '',
+                    notes: String(row[headerMap.notes!] || '').toUpperCase(),
                     createdAt: new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
                 });

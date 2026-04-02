@@ -177,12 +177,12 @@ export default function VehicleFormPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                             <Label htmlFor="plateNumber">Patente</Label>
-                            <Input id="plateNumber" {...register('plateNumber')} className="uppercase" />
+                            <Input id="plateNumber" {...register('plateNumber')} />
                             {errors.plateNumber && <p className="text-sm font-medium text-destructive">{errors.plateNumber.message}</p>}
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="color">Color</Label>
-                            <Input id="color" {...register('color')} className="uppercase" />
+                            <Input id="color" {...register('color')} />
                             {errors.color && <p className="text-sm font-medium text-destructive">{errors.color.message}</p>}
                         </div>
 

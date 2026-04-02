@@ -2,75 +2,72 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: Arial, Helvetica, sans-serif;
-}
-
 @layer base {
   :root {
-    --background: 240 5% 96%; /* Light gray page background */
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 225 43% 17%; /* Dark navy blue for header */
+    --background: 220 19% 18%; /* #262C38 */
+    --foreground: 210 40% 98%;
+    --card: 220 19% 22%; /* slightly lighter than background */
+    --card-foreground: 210 40% 98%;
+    --popover: 220 19% 18%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 218 81% 45%; /* #1755CC */
     --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 347 77% 51%; /* Red for buttons */
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 84.2% 60.2%;
+    --secondary: 217 33% 25%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217 33% 25%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 190 83% 60%; /* #44CCEB */
+    --accent-foreground: 222.2 47.4% 11.2%; /* This should be dark for a light accent */
+    --destructive: 0 63% 31%;
     --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221 83% 47%;
+    --border: 217 33% 25%;
+    --input: 217 33% 25%;
+    --ring: 218 81% 53%;
     --radius: 0.5rem;
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 347 77% 51%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 220 19% 14%; /* Darker than background */
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-primary: 190 83% 60%; /* accent color */
+    --sidebar-primary-foreground: 222.2 47.4% 11.2%;
+    --sidebar-accent: 217 33% 25%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 217 33% 25%;
+    --sidebar-ring: 190 83% 60%;
   }
 
   .dark {
-    --background: 222 16% 19%;
+    /* Same as root since it's a dark theme by default */
+    --background: 220 19% 18%;
     --foreground: 210 40% 98%;
-    --card: 222 16% 22%;
+    --card: 220 19% 22%;
     --card-foreground: 210 40% 98%;
-    --popover: 222 16% 19%;
+    --popover: 220 19% 18%;
     --popover-foreground: 210 40% 98%;
-    --primary: 225 43% 17%;
+    --primary: 218 81% 45%;
     --primary-foreground: 210 40% 98%;
     --secondary: 217 33% 25%;
     --secondary-foreground: 210 40% 98%;
     --muted: 217 33% 25%;
     --muted-foreground: 215 20% 65%;
-    --accent: 347 77% 51%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 190 83% 60%;
+    --accent-foreground: 222.2 47.4% 11.2%;
     --destructive: 0 63% 31%;
     --destructive-foreground: 210 40% 98%;
     --border: 217 33% 25%;
     --input: 217 33% 25%;
-    --ring: 221 83% 47%;
-    --sidebar-background: 222 16% 16%;
+    --ring: 218 81% 53%;
+    --sidebar-background: 220 19% 14%;
     --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 221 83% 57%;
-    --sidebar-primary-foreground: 210 40% 98%;
+    --sidebar-primary: 190 83% 60%;
+    --sidebar-primary-foreground: 222.2 47.4% 11.2%;
     --sidebar-accent: 217 33% 25%;
     --sidebar-accent-foreground: 210 40% 98%;
     --sidebar-border: 217 33% 25%;
-    --sidebar-ring: 221 83% 47%;
+    --sidebar-ring: 190 83% 60%;
   }
 }
 
@@ -80,5 +77,16 @@ body {
   }
   body {
     @apply bg-background text-foreground;
+  }
+  
+  input[type="text"],
+  input[type="email"],
+  input[type="tel"],
+  textarea {
+    @apply uppercase;
+  }
+
+  ::placeholder {
+    @apply normal-case;
   }
 }
