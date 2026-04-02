@@ -223,17 +223,6 @@ export default function MonitorPage() {
     resolvedVehiclesMap,
     serviceTypeMap,
   ]);
-  
-  const groupedServices = useMemo(() => {
-    return filteredAndSortedServices.reduce((acc, service) => {
-      const dateKey = format(parseISO(service.scheduledStartTime), 'EEEE, dd-MM-yyyy', { locale: es });
-      if (!acc[dateKey]) {
-        acc[dateKey] = [];
-      }
-      acc[dateKey].push(service);
-      return acc;
-    }, {} as Record<string, FullService[]>);
-  }, [filteredAndSortedServices]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -309,13 +298,14 @@ export default function MonitorPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className='whitespace-nowrap'>Hora Pactada</TableHead>
+                  <TableHead className='whitespace-nowrap'>Fecha</TableHead>
+                  <TableHead className='whitespace-nowrap'>Hora</TableHead>
                   <TableHead className='whitespace-nowrap'>Empresa</TableHead>
-                  <TableHead className='whitespace-nowrap'>N Servicio Empresa</TableHead>
+                  <TableHead className='whitespace-nowrap'>Expediente</TableHead>
                   <TableHead className='whitespace-nowrap'>Prestación</TableHead>
-                  <TableHead className='whitespace-nowrap'>Estado</TableHead>
+                  <TableHead className='whitespace-nowrap'>Estado Prestación</TableHead>
                   <TableHead className='whitespace-nowrap'>Cliente</TableHead>
-                  <TableHead className='whitespace-nowrap'>Origen</TableHead>
+                  <TableHead className='whitespace-nowrap'>Dirección Origen</TableHead>
                   <TableHead className='whitespace-nowrap'>Patente</TableHead>
                   <TableHead className='whitespace-nowrap'>Marca</TableHead>
                   <TableHead className='whitespace-nowrap'>Modelo</TableHead>
@@ -327,48 +317,39 @@ export default function MonitorPage() {
                 {isLoading ? (
                     Array.from({length: 10}).map((_, i) => (
                         <TableRow key={i}>
-                            <TableCell colSpan={12}><Skeleton className="h-6 w-full" /></TableCell>
+                            <TableCell colSpan={13}><Skeleton className="h-6 w-full" /></TableCell>
                         </TableRow>
                     ))
                 ) : (
-                    Object.entries(groupedServices).map(([date, servicesInGroup]) => (
-                        <React.Fragment key={date}>
-                             <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                <TableCell colSpan={12} className="font-bold text-muted-foreground">
-                                    {date}
-                                </TableCell>
-                            </TableRow>
-                            {servicesInGroup.map((service) => (
-                                 <TableRow key={service.id}>
-                                    <TableCell>{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
-                                    <TableCell>{service.client.company || 'N/A'}</TableCell>
-                                    <TableCell className="font-mono text-xs">{service.id}</TableCell>
-                                    <TableCell>{service.serviceType.name}</TableCell>
-                                    <TableCell>{service.status}</TableCell>
-                                    <TableCell>{service.client.name}</TableCell>
-                                    <TableCell className="max-w-xs truncate">{service.startLocation}</TableCell>
-                                    <TableCell>{service.vehicle.plateNumber}</TableCell>
-                                    <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
-                                    <TableCell>{service.vehicle.model.name}</TableCell>
-                                    <TableCell>{service.driver.name}</TableCell>
-                                    <TableCell>
-                                    <div className="flex gap-1">
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800"><FileText className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"><User className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"><User className="h-4 w-4" /></Button>
-                                    </div>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                            }
-                        </React.Fragment>
+                    filteredAndSortedServices.map((service) => (
+                         <TableRow key={service.id}>
+                            <TableCell>{format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })}</TableCell>
+                            <TableCell>{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
+                            <TableCell>{service.client.company || 'N/A'}</TableCell>
+                            <TableCell className="font-mono text-xs">{service.id}</TableCell>
+                            <TableCell>{service.serviceType.name}</TableCell>
+                            <TableCell>{service.status}</TableCell>
+                            <TableCell>{service.client.name}</TableCell>
+                            <TableCell className="max-w-xs truncate">{service.startLocation}</TableCell>
+                            <TableCell>{service.vehicle.plateNumber}</TableCell>
+                            <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
+                            <TableCell>{service.vehicle.model.name}</TableCell>
+                            <TableCell>{service.driver.name}</TableCell>
+                            <TableCell>
+                            <div className="flex gap-1">
+                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800"><FileText className="h-4 w-4" /></Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"><User className="h-4 w-4" /></Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"><User className="h-4 w-4" /></Button>
+                            </div>
+                            </TableCell>
+                        </TableRow>
                     ))
                 )}
                 {!isLoading && filteredAndSortedServices.length === 0 && (
                     <TableRow>
-                        <TableCell colSpan={12} className="text-center text-muted-foreground">
+                        <TableCell colSpan={13} className="text-center text-muted-foreground">
                             No se encontraron servicios para las fechas seleccionadas.
                         </TableCell>
                     </TableRow>
