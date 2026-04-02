@@ -34,6 +34,7 @@ interface RawVehicleModel {
 interface FullVehicle {
     id: string;
     plateNumber: string;
+    color: string;
     model: {
         id: string;
         name: string;
@@ -70,6 +71,7 @@ export default function VehiclesPage() {
                 return {
                     id: vehicle.id,
                     plateNumber: vehicle.plateNumber,
+                    color: vehicle.color,
                     model: {
                         id: model.id,
                         name: model.name,
@@ -109,6 +111,7 @@ export default function VehiclesPage() {
                 <TableHead>Patente</TableHead>
                 <TableHead>Marca</TableHead>
                 <TableHead>Modelo</TableHead>
+                <TableHead>Color</TableHead>
                 <TableHead><span className="sr-only">Acciones</span></TableHead>
               </TableRow>
             </TableHeader>
@@ -116,6 +119,7 @@ export default function VehiclesPage() {
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}>
+                        <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                         <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                         <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                         <TableCell><Skeleton className="h-5 w-24" /></TableCell>
@@ -132,6 +136,7 @@ export default function VehiclesPage() {
                         <TableCell className="font-medium">{vehicle.plateNumber}</TableCell>
                         <TableCell>{vehicle.model.manufacturer.name}</TableCell>
                         <TableCell>{vehicle.model.name}</TableCell>
+                        <TableCell>{vehicle.color}</TableCell>
                         <TableCell>
                             <div className='flex justify-end'>
                                 <DropdownMenu>
@@ -154,7 +159,7 @@ export default function VehiclesPage() {
               )}
                {!isLoading && fullVehicles.length === 0 && (
                     <TableRow>
-                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">
                             No se encontraron vehículos.
                         </TableCell>
                     </TableRow>
