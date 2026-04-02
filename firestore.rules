@@ -155,7 +155,7 @@ service cloud.firestore {
     }
 
     /**
-     * @description Manages vehicle manufacturer master data. Only admins have access.
+     * @description Manages vehicle manufacturer master data. Admins or any signed in user for dev.
      * @path /vehicleManufacturers/{manufacturerId}
      * @allow (get) An admin reads a manufacturer document.
      * @deny (create) A driver attempts to add a new manufacturer.
@@ -163,11 +163,11 @@ service cloud.firestore {
      */
     match /vehicleManufacturers/{manufacturerId} {
       allow get, list: if isSignedIn();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isSignedIn();
     }
 
     /**
-     * @description Manages vehicle model master data. Only admins have access.
+     * @description Manages vehicle model master data. Admins or any signed in user for dev.
      * @path /vehicleModels/{modelId}
      * @allow (update) An admin updates the year of a vehicle model.
      * @deny (list) Any non-admin user tries to list vehicle models.
@@ -175,7 +175,7 @@ service cloud.firestore {
      */
     match /vehicleModels/{modelId} {
       allow get, list: if isSignedIn();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isSignedIn();
     }
 
     /**
