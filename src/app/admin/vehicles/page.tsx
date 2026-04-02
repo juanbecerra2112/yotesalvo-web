@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 
@@ -97,9 +98,11 @@ export default function VehiclesPage() {
                 Gestiona la flota de vehículos.
             </p>
         </div>
-        <Button disabled>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Añadir Vehículo
+        <Button asChild>
+            <Link href="/admin/vehicles/form">
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Añadir Vehículo
+            </Link>
         </Button>
       </header>
       
@@ -148,7 +151,9 @@ export default function VehiclesPage() {
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                     <DropdownMenuLabel>Acciones</DropdownMenuLabel>
-                                    <DropdownMenuItem disabled>Editar</DropdownMenuItem>
+                                    <DropdownMenuItem asChild>
+                                        <Link href={`/admin/vehicles/form/${vehicle.id}`}>Editar</Link>
+                                    </DropdownMenuItem>
                                     <DropdownMenuItem disabled>Eliminar</DropdownMenuItem>
                                 </DropdownMenuContent>
                                 </DropdownMenu>
