@@ -20,8 +20,8 @@ import { ChevronLeft, Loader2 } from 'lucide-react';
 import type { VehicleManufacturer } from '@/lib/types';
 
 const vehicleSchema = z.object({
-  plateNumber: z.string().min(3, { message: "La patente es requerida." }),
-  color: z.string().min(3, { message: "El color es requerido." }),
+  plateNumber: z.string().min(3, { message: "La patente es requerida." }).transform(val => val.toUpperCase()),
+  color: z.string().min(3, { message: "El color es requerido." }).transform(val => val.toUpperCase()),
   manufacturerId: z.string().min(1, { message: "Debe seleccionar una marca." }),
   modelId: z.string().min(1, { message: "Debe seleccionar un modelo." }),
 });
@@ -177,12 +177,12 @@ export default function VehicleFormPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                             <Label htmlFor="plateNumber">Patente</Label>
-                            <Input id="plateNumber" {...register('plateNumber')} />
+                            <Input id="plateNumber" {...register('plateNumber')} className="uppercase" />
                             {errors.plateNumber && <p className="text-sm font-medium text-destructive">{errors.plateNumber.message}</p>}
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="color">Color</Label>
-                            <Input id="color" {...register('color')} />
+                            <Input id="color" {...register('color')} className="uppercase" />
                             {errors.color && <p className="text-sm font-medium text-destructive">{errors.color.message}</p>}
                         </div>
 
