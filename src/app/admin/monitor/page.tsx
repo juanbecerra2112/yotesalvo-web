@@ -337,7 +337,11 @@ export default function MonitorPage() {
                             <TableCell>{service.driver.name}</TableCell>
                             <TableCell>
                             <div className="flex gap-1">
-                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800"><FileText className="h-4 w-4" /></Button>
+                                <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800">
+                                  <Link href={`/admin/services/${service.id}`}>
+                                    <FileText className="h-4 w-4" />
+                                  </Link>
+                                </Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"><User className="h-4 w-4" /></Button>
