@@ -19,7 +19,7 @@ import { ChevronLeft } from 'lucide-react';
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
 
 // Define the raw types as they are in Firestore
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; startLocation: string; endLocation: string; };
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
@@ -114,10 +114,13 @@ export default function ServiceDetailsPage() {
         vehicle,
         driver,
         serviceType,
-        startLocation,
-        endLocation,
+        origin,
+        destination,
+        totalPrice,
+        valorColaborador,
     } = fullServiceData as any; // Use any to simplify access to potentially missing nested data
 
+    const rentabilidad = (totalPrice || 0) - (valorColaborador || 0);
     const formattedDate = fullServiceData.scheduledStartTime ? format(new Date(fullServiceData.scheduledStartTime), 'yyyy-MM-dd') : '';
     const formattedTime = fullServiceData.scheduledStartTime ? format(new Date(fullServiceData.scheduledStartTime), 'HH:mm') : '';
     const nameParts = client?.name.split(' ') || [''];
@@ -185,11 +188,11 @@ export default function ServiceDetailsPage() {
                         </div>
                         <div className="space-y-2 col-span-full">
                             <Label htmlFor="start-location">Direccion Origen</Label>
-                            <Input id="start-location" value={startLocation || ''} readOnly />
+                            <Input id="start-location" value={origin || ''} readOnly />
                         </div>
                         <div className="space-y-2 col-span-full">
                             <Label htmlFor="end-location">Direccion Destino</Label>
-                            <Input id="end-location" value={endLocation || ''} readOnly />
+                            <Input id="end-location" value={destination || ''} readOnly />
                         </div>
                          <div className="space-y-2 col-span-full">
                             <Label htmlFor="observations">Observaciones</Label>
@@ -260,6 +263,34 @@ export default function ServiceDetailsPage() {
                     </div>
                 </CardContent>
             </Card>
+
+            {/* Valores y Asignación */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Valores y Asignación</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="driver-name">Colaborador</Label>
+                            <Input id="driver-name" value={driver?.name || 'No asignado'} readOnly />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="service-value">Valor</Label>
+                            <Input id="service-value" value={totalPrice?.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' }) ?? '$0'} readOnly />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="collaborator-value">Valor Colaborador</Label>
+                            <Input id="collaborator-value" value={valorColaborador?.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' }) ?? '$0'} readOnly />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="profitability">Rentabilidad</Label>
+                            <Input id="profitability" value={rentabilidad.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })} readOnly />
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
         </div>
     )
 }
+

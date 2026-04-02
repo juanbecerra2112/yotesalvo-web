@@ -6,6 +6,7 @@ export interface Client {
   phone: string;
   email: string;
   company?: string;
+  rut?: string;
 }
 
 export interface Driver {
@@ -53,9 +54,12 @@ export interface Service {
   status: ServiceStatus;
   origin: string;
   destination: string;
+  totalPrice?: number;
+  valorColaborador?: number;
   driverNotes?: string;
   photos?: string[]; // URLs of uploaded photos
   clientSignature?: string; // URL or data URI of signature
   aiSummary?: string;
   anomaliesDetected?: boolean;
 }
+

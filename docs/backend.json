@@ -295,11 +295,11 @@
           "description": "The actual end date and time of the service, reported by the driver.",
           "format": "date-time"
         },
-        "startLocation": {
+        "origin": {
           "type": "string",
           "description": "The starting location of the service."
         },
-        "endLocation": {
+        "destination": {
           "type": "string",
           "description": "The ending location of the service."
         },
@@ -310,6 +310,10 @@
         "totalPrice": {
           "type": "number",
           "description": "The final calculated total price for the service."
+        },
+        "valorColaborador": {
+          "type": "number",
+          "description": "Cost of the service for the collaborator."
         },
         "notes": {
           "type": "string",

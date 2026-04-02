@@ -201,6 +201,7 @@ export default function MasterDataPage() {
                 origin: getHeader(['direccion origen']),
                 destination: getHeader(['direccion destino']),
                 price: getHeader(['valor']),
+                valorColaborador: getHeader(['valor colaborador']),
                 notes: getHeader(['observaciones']),
             };
             
@@ -330,9 +331,10 @@ export default function MasterDataPage() {
                     vehicleId,
                     serviceTypeId,
                     scheduledStartTime,
-                    startLocation: String(row[headerMap.origin!] || ''),
-                    endLocation: String(row[headerMap.destination!] || ''),
+                    origin: String(row[headerMap.origin!] || ''),
+                    destination: String(row[headerMap.destination!] || ''),
                     totalPrice: parseFloat(String(row[headerMap.price!] || '0')),
+                    valorColaborador: parseFloat(String(row[headerMap.valorColaborador!] || '0')),
                     notes: String(row[headerMap.notes!] || ''),
                     createdAt: new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
@@ -615,3 +617,4 @@ export default function MasterDataPage() {
         </div>
     );
 }
+
