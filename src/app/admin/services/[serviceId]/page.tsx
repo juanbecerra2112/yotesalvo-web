@@ -118,6 +118,7 @@ export default function ServiceDetailsPage() {
         destination,
         totalPrice,
         valorColaborador,
+        contract,
     } = fullServiceData as any; // Use any to simplify access to potentially missing nested data
 
     const rentabilidad = (totalPrice || 0) - (valorColaborador || 0);
@@ -180,7 +181,7 @@ export default function ServiceDetailsPage() {
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="contract">Contrato</Label>
-                            <Input id="contract" value={''} readOnly />
+                            <Input id="contract" value={contract || ''} readOnly />
                         </div>
                          <div className="space-y-2 col-span-full">
                             <Label htmlFor="service-cause">Prestación</Label>
@@ -293,4 +294,3 @@ export default function ServiceDetailsPage() {
         </div>
     )
 }
-

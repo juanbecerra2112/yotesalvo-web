@@ -56,10 +56,10 @@ export interface Service {
   destination: string;
   totalPrice?: number;
   valorColaborador?: number;
+  contract?: string;
   driverNotes?: string;
   photos?: string[]; // URLs of uploaded photos
   clientSignature?: string; // URL or data URI of signature
   aiSummary?: string;
   anomaliesDetected?: boolean;
 }
-

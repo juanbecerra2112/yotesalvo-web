@@ -27,6 +27,10 @@
           "type": "string",
           "description": "Contact phone number for the client."
         },
+        "company": {
+          "type": "string",
+          "description": "Company name if the client is a business."
+        },
         "address": {
           "type": "string",
           "description": "Physical address of the client."
@@ -314,6 +318,10 @@
         "valorColaborador": {
           "type": "number",
           "description": "Cost of the service for the collaborator."
+        },
+        "contract": {
+          "type": "string",
+          "description": "Contract identifier associated with the service."
         },
         "notes": {
           "type": "string",

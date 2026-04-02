@@ -191,6 +191,8 @@ export default function MasterDataPage() {
                 status: getHeader(['estado servicio']),
                 clientName: getHeader(['cliente']),
                 clientPhone: getHeader(['telefono']),
+                company: getHeader(['empresa']),
+                contract: getHeader(['contrato']),
                 driverName: getHeader(['colaborador']),
                 vehiclePlate: getHeader(['patente']),
                 vehicleBrand: getHeader(['marca']),
@@ -248,9 +250,11 @@ export default function MasterDataPage() {
 
                 // Client
                 const clientName = String(row[headerMap.clientName!] || 'N/A');
+                const companyName = headerMap.company ? String(row[headerMap.company] || '') : '';
                 const clientId = await getOrCreateId(clientName, clientMap, collection(firestore, 'clients'), {
                     name: clientName,
                     phone: String(row[headerMap.clientPhone!] || ''),
+                    company: companyName,
                     email: '', rut: '', address: '', notes: ''
                 });
 
@@ -335,6 +339,7 @@ export default function MasterDataPage() {
                     destination: String(row[headerMap.destination!] || ''),
                     totalPrice: parseFloat(String(row[headerMap.price!] || '0')),
                     valorColaborador: parseFloat(String(row[headerMap.valorColaborador!] || '0')),
+                    contract: headerMap.contract ? String(row[headerMap.contract] || '') : '',
                     notes: String(row[headerMap.notes!] || ''),
                     createdAt: new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
@@ -617,4 +622,3 @@ export default function MasterDataPage() {
         </div>
     );
 }
-
