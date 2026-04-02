@@ -2,16 +2,16 @@
 
 import { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, doc, writeBatch, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, writeBatch, getDocs, query, where, CollectionReference, DocumentData } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 
 import { useToast } from '@/hooks/use-toast';
-import type { VehicleManufacturer, VehicleModel, ServiceType } from '@/lib/types';
+import type { VehicleManufacturer, VehicleModel, ServiceType, Service, Client, Driver } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MoreHorizontal, PlusCircle, Upload, Loader2 } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Upload, Loader2, Wrench } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -21,6 +21,9 @@ import {
   } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@/components/ui/badge';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 export default function MasterDataPage() {
     const { toast } = useToast();
@@ -30,52 +33,37 @@ export default function MasterDataPage() {
     const [isImportingVehicles, setIsImportingVehicles] = useState(false);
     const [serviceTypeFile, setServiceTypeFile] = useState<File | null>(null);
     const [isImportingServiceTypes, setIsImportingServiceTypes] = useState(false);
+    const [serviceFile, setServiceFile] = useState<File | null>(null);
+    const [isImportingServices, setIsImportingServices] = useState(false);
 
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
     const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+    const servicesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'services') : null, [firestore]);
+    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
+    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<Omit<VehicleManufacturer, 'id'>>(manufacturersQuery);
     const { data: models, isLoading: isLoadingModels } = useCollection<Omit<VehicleModel, 'id'|'manufacturer'> & { manufacturerId: string }>(modelsQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<Omit<ServiceType, 'id'>>(serviceTypesQuery);
+    const { data: services, isLoading: isLoadingServices } = useCollection<Omit<Service, 'id'|'client'|'driver'|'vehicle'|'serviceType'> & {clientId: string, driverId: string, vehicleId: string, serviceTypeId: string}>(servicesQuery);
+    const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
+    const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
-    const manufacturerMap = useMemo(() => {
-        if (!manufacturers) return new Map<string, string>();
-        return new Map(manufacturers.map(m => [m.id, m.name]));
-    }, [manufacturers]);
+    const manufacturerMap = useMemo(() => new Map(manufacturers?.map(m => [m.id, m.name])), [manufacturers]);
+    const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c.name])), [clients]);
+    const driverMap = useMemo(() => new Map(drivers?.map(d => [d.id, d.name])), [drivers]);
+    const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map(st => [st.id, st.name])), [serviceTypes]);
 
-    const handleVehicleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = (setter: React.Dispatch<React.SetStateAction<File | null>>) => (event: React.ChangeEvent<HTMLInputElement>) => {
         if (event.target.files) {
-            setVehicleFile(event.target.files[0]);
-        }
-    };
-    
-    const handleServiceTypeFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        if (event.target.files) {
-            setServiceTypeFile(event.target.files[0]);
+            setter(event.target.files[0]);
         }
     };
 
     const handleVehicleImport = async () => {
-        if (!vehicleFile) {
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'Por favor, selecciona un archivo para importar.',
-            });
-            return;
-        }
-        if (!firestore) {
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'No se pudo conectar a la base de datos.',
-            });
-            return;
-        }
-
+        if (!vehicleFile || !firestore) return;
         setIsImportingVehicles(true);
-
         try {
             const data = await vehicleFile.arrayBuffer();
             const workbook = XLSX.read(data);
@@ -83,82 +71,44 @@ export default function MasterDataPage() {
             const worksheet = workbook.Sheets[sheetName];
             const json = XLSX.utils.sheet_to_json<any>(worksheet);
 
-            if (json.length === 0) {
-                 throw new Error("El archivo Excel está vacío.");
-            }
+            if (json.length === 0) throw new Error("El archivo Excel está vacío.");
 
             const headers = Object.keys(json[0]);
             const marcaHeader = headers.find(h => h.trim().toLowerCase() === 'marca');
             const modeloHeader = headers.find(h => h.trim().toLowerCase() === 'modelo');
-
-            if (!marcaHeader || !modeloHeader) {
-                throw new Error("El archivo Excel debe tener las columnas 'Marca' y 'Modelo'.");
-            }
+            if (!marcaHeader || !modeloHeader) throw new Error("El archivo debe tener las columnas 'Marca' y 'Modelo'.");
 
             const batch = writeBatch(firestore);
             const manufacturersRef = collection(firestore, 'vehicleManufacturers');
             const modelsRef = collection(firestore, 'vehicleModels');
-
-            const [existingManSnapshot, existingModelsSnapshot] = await Promise.all([
-                getDocs(manufacturersRef),
-                getDocs(modelsRef),
-            ]);
-            
-            const existingManMap = new Map<string, string>(
-                existingManSnapshot.docs.map(d => [d.data().name.toLowerCase(), d.id])
-            );
-
-            const existingModelsSet = new Set<string>(
-                existingModelsSnapshot.docs.map(d => {
-                    const data = d.data();
-                    return `${data.manufacturerId}_${data.name.toLowerCase()}`;
-                })
-            );
+            const [existingManSnapshot, existingModelsSnapshot] = await Promise.all([getDocs(manufacturersRef), getDocs(modelsRef)]);
+            const existingManMap = new Map<string, string>(existingManSnapshot.docs.map(d => [d.data().name.toLowerCase(), d.id]));
+            const existingModelsSet = new Set<string>(existingModelsSnapshot.docs.map(d => `${d.data().manufacturerId}_${d.data().name.toLowerCase()}`));
 
             for (const row of json) {
-                const brandName = row[marcaHeader] ? String(row[marcaHeader]).trim() : '';
-                const modelName = row[modeloHeader] ? String(row[modeloHeader]).trim() : '';
-                
+                const brandName = String(row[marcaHeader] || '').trim();
+                const modelName = String(row[modeloHeader] || '').trim();
                 if (!brandName || !modelName) continue;
 
                 let manufacturerId = existingManMap.get(brandName.toLowerCase());
-
                 if (!manufacturerId) {
                     const newManRef = doc(manufacturersRef);
                     manufacturerId = newManRef.id;
-                    batch.set(newManRef, {
-                        name: brandName,
-                        countryOfOrigin: 'Desconocido',
-                    });
-                    existingManMap.set(brandName.toLowerCase(), manufacturerId); 
+                    batch.set(newManRef, { name: brandName, countryOfOrigin: 'Desconocido' });
+                    existingManMap.set(brandName.toLowerCase(), manufacturerId);
                 }
 
                 const modelKey = `${manufacturerId}_${modelName.toLowerCase()}`;
                 if (!existingModelsSet.has(modelKey)) {
                     const modelDocRef = doc(modelsRef);
-                    batch.set(modelDocRef, {
-                        name: modelName,
-                        manufacturerId: manufacturerId,
-                        type: 'Desconocido',
-                        year: new Date().getFullYear(),
-                    });
+                    batch.set(modelDocRef, { name: modelName, manufacturerId: manufacturerId, type: 'Desconocido', year: new Date().getFullYear() });
                     existingModelsSet.add(modelKey);
                 }
             }
-
             await batch.commit();
-
-            toast({
-                title: 'Importación Exitosa',
-                description: `Se han procesado ${json.length} registros de vehículos.`,
-            });
-
+            toast({ title: 'Importación Exitosa', description: `Se han procesado ${json.length} registros de vehículos.` });
         } catch (error: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Error durante la importación',
-                description: error.message || 'No se pudo procesar el archivo Excel.',
-            });
+            toast({ variant: 'destructive', title: 'Error de Importación', description: error.message || 'No se pudo procesar el archivo.' });
         } finally {
             setIsImportingVehicles(false);
             setVehicleFile(null);
@@ -168,74 +118,45 @@ export default function MasterDataPage() {
     };
     
     const handleServiceTypeImport = async () => {
-        if (!serviceTypeFile) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Por favor, selecciona un archivo para importar.' });
-            return;
-        }
-        if (!firestore) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo conectar a la base de datos.' });
-            return;
-        }
-    
+        if (!serviceTypeFile || !firestore) return;
         setIsImportingServiceTypes(true);
-    
         try {
             const data = await serviceTypeFile.arrayBuffer();
             const workbook = XLSX.read(data);
             const sheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[sheetName];
             const json = XLSX.utils.sheet_to_json<any>(worksheet);
-    
+
             if (json.length === 0) throw new Error("El archivo Excel está vacío.");
-    
+
             const headers = Object.keys(json[0]);
             const nameHeader = headers.find(h => h.trim().toLowerCase() === 'nombre');
             const priceHeader = headers.find(h => h.trim().toLowerCase() === 'precio base');
             const unitHeader = headers.find(h => h.trim().toLowerCase() === 'unidad');
             const descHeader = headers.find(h => h.trim().toLowerCase() === 'descripcion');
-    
-            if (!nameHeader || !priceHeader || !unitHeader ) {
-                throw new Error("El archivo debe tener las columnas 'Nombre', 'Precio Base' y 'Unidad'.");
-            }
-    
+            if (!nameHeader || !priceHeader || !unitHeader) throw new Error("Faltan las columnas 'Nombre', 'Precio Base' y 'Unidad'.");
+
             const batch = writeBatch(firestore);
             const serviceTypesRef = collection(firestore, 'serviceTypes');
-    
             const existingSnapshot = await getDocs(serviceTypesRef);
             const existingNames = new Set(existingSnapshot.docs.map(d => d.data().name.toLowerCase()));
-    
+
             for (const row of json) {
-                const name = row[nameHeader] ? String(row[nameHeader]).trim() : '';
+                const name = String(row[nameHeader] || '').trim();
                 if (!name || existingNames.has(name.toLowerCase())) continue;
-    
-                const basePrice = row[priceHeader] ? parseFloat(String(row[priceHeader])) : 0;
-                const unit = row[unitHeader] ? String(row[unitHeader]).trim() : 'N/A';
-                const description = row[descHeader] ? String(row[descHeader]).trim() : '';
-    
+
+                const basePrice = parseFloat(String(row[priceHeader] || '0'));
+                const unit = String(row[unitHeader] || 'N/A').trim();
+                const description = String(row[descHeader] || '').trim();
+
                 const newServiceTypeRef = doc(serviceTypesRef);
-                batch.set(newServiceTypeRef, {
-                    name,
-                    basePrice: isNaN(basePrice) ? 0 : basePrice,
-                    unit,
-                    description,
-                    isActive: true,
-                });
-                existingNames.add(name.toLowerCase()); 
+                batch.set(newServiceTypeRef, { name, basePrice: isNaN(basePrice) ? 0 : basePrice, unit, description, isActive: true });
+                existingNames.add(name.toLowerCase());
             }
-    
             await batch.commit();
-    
-            toast({
-                title: 'Importación Exitosa',
-                description: `Se han procesado ${json.length} tipos de servicio.`,
-            });
-    
+            toast({ title: 'Importación Exitosa', description: `Se han procesado ${json.length} tipos de servicio.` });
         } catch (error: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Error durante la importación',
-                description: error.message || 'No se pudo procesar el archivo Excel.',
-            });
+            toast({ variant: 'destructive', title: 'Error de Importación', description: error.message || 'No se pudo procesar el archivo.' });
         } finally {
             setIsImportingServiceTypes(false);
             setServiceTypeFile(null);
@@ -243,30 +164,201 @@ export default function MasterDataPage() {
             if (fileInput) fileInput.value = '';
         }
     };
+    
+    const handleServiceImport = async () => {
+        if (!serviceFile || !firestore) return;
+        setIsImportingServices(true);
+    
+        try {
+            const data = await serviceFile.arrayBuffer();
+            const workbook = XLSX.read(data);
+            const sheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[sheetName];
+            const json = XLSX.utils.sheet_to_json<any>(worksheet);
+    
+            if (json.length === 0) throw new Error("El archivo de servicios está vacío.");
+    
+            const batch = writeBatch(firestore);
+            
+            const normalize = (str: string) => str.toLowerCase().trim();
+
+            // Flexible header mapping
+            const headers = Object.keys(json[0]);
+            const getHeader = (keys: string[]) => headers.find(h => keys.includes(normalize(h)));
+
+            const headerMap = {
+                serviceId: getHeader(['servicio id']),
+                status: getHeader(['estado servicio']),
+                clientName: getHeader(['cliente']),
+                clientPhone: getHeader(['telefono']),
+                driverName: getHeader(['colaborador']),
+                vehiclePlate: getHeader(['patente']),
+                vehicleBrand: getHeader(['marca']),
+                vehicleModel: getHeader(['modelo']),
+                serviceTypeName: getHeader(['prestacion']),
+                startTime: getHeader(['fecha', 'hora']),
+                origin: getHeader(['direccion origen']),
+                destination: getHeader(['direccion destino']),
+                price: getHeader(['valor']),
+                notes: getHeader(['observaciones']),
+            };
+            
+            if (!headerMap.serviceId || !headerMap.clientName || !headerMap.driverName || !headerMap.vehiclePlate) {
+                throw new Error("Columnas requeridas faltantes. Asegúrate de tener 'Servicio ID', 'Cliente', 'Colaborador' y 'Patente'.");
+            }
+    
+            // Pre-fetch all necessary data
+            const [clientsSnap, driversSnap, vehiclesSnap, serviceTypesSnap, manuSnap, modelsSnap, servicesSnap] = await Promise.all([
+                getDocs(collection(firestore, 'clients')),
+                getDocs(collection(firestore, 'drivers')),
+                getDocs(collection(firestore, 'vehicles')),
+                getDocs(collection(firestore, 'serviceTypes')),
+                getDocs(collection(firestore, 'vehicleManufacturers')),
+                getDocs(collection(firestore, 'vehicleModels')),
+                getDocs(collection(firestore, 'services')),
+            ]);
+    
+            const clientMap = new Map(clientsSnap.docs.map(d => [normalize(d.data().name), d.id]));
+            const driverMap = new Map(driversSnap.docs.map(d => [normalize(d.data().name), d.id]));
+            const vehicleMap = new Map(vehiclesSnap.docs.map(d => [normalize(d.data().plateNumber), d.id]));
+            const serviceTypeMap = new Map(serviceTypesSnap.docs.map(d => [normalize(d.data().name), d.id]));
+            const manuMap = new Map(manuSnap.docs.map(d => [normalize(d.data().name), d.id]));
+            const modelMap = new Map(modelsSnap.docs.map(d => [`${normalize(d.data().name)}_${d.data().manufacturerId}`, d.id]));
+            const serviceIdSet = new Set(servicesSnap.docs.map(d => d.id));
+
+            const getOrCreateId = async (
+                name: string, 
+                map: Map<string, string>, 
+                ref: CollectionReference<DocumentData>, 
+                data: object
+            ): Promise<string> => {
+                const normalizedName = normalize(name);
+                if (map.has(normalizedName)) return map.get(normalizedName)!;
+                const newDocRef = doc(ref);
+                batch.set(newDocRef, data);
+                map.set(normalizedName, newDocRef.id);
+                return newDocRef.id;
+            };
+    
+            for (const row of json) {
+                const serviceId = String(row[headerMap.serviceId!]);
+                if (!serviceId || serviceIdSet.has(serviceId)) continue;
+
+                // Client
+                const clientName = String(row[headerMap.clientName!] || 'N/A');
+                const clientId = await getOrCreateId(clientName, clientMap, collection(firestore, 'clients'), {
+                    name: clientName,
+                    phone: String(row[headerMap.clientPhone!] || ''),
+                    email: '', rut: '', address: '', notes: ''
+                });
+
+                // Driver
+                const driverName = String(row[headerMap.driverName!] || 'N/A');
+                const driverId = await getOrCreateId(driverName, driverMap, collection(firestore, 'drivers'), {
+                    name: driverName,
+                    phone: '', email: '', rut: '', licenseNumber: '', isActive: true
+                });
+
+                // Service Type
+                const serviceTypeName = String(row[headerMap.serviceTypeName!] || 'N/A');
+                const serviceTypeId = await getOrCreateId(serviceTypeName, serviceTypeMap, collection(firestore, 'serviceTypes'), {
+                    name: serviceTypeName,
+                    basePrice: parseFloat(String(row[headerMap.price!] || '0')),
+                    unit: 'N/A', isActive: true
+                });
+
+                // Vehicle
+                const plate = String(row[headerMap.vehiclePlate!] || 'N/A');
+                let vehicleId = vehicleMap.get(normalize(plate));
+                if (!vehicleId) {
+                    const brandName = String(row[headerMap.vehicleBrand!] || 'Desconocido');
+                    const modelName = String(row[headerMap.vehicleModel!] || 'Desconocido');
+
+                    const manufacturerId = await getOrCreateId(brandName, manuMap, collection(firestore, 'vehicleManufacturers'), {
+                        name: brandName, countryOfOrigin: 'Desconocido'
+                    });
+
+                    const modelKey = `${normalize(modelName)}_${manufacturerId}`;
+                    let modelId = modelMap.get(modelKey);
+                    if (!modelId) {
+                        const newModelRef = doc(collection(firestore, 'vehicleModels'));
+                        modelId = newModelRef.id;
+                        batch.set(newModelRef, { name: modelName, manufacturerId: manufacturerId, type: 'Desconocido', year: new Date().getFullYear() });
+                        modelMap.set(modelKey, modelId);
+                    }
+
+                    const newVehicleRef = doc(collection(firestore, 'vehicles'));
+                    vehicleId = newVehicleRef.id;
+                    batch.set(newVehicleRef, {
+                        plateNumber: plate, modelId: modelId, color: 'Desconocido', vin: '', currentMileage: 0, isActive: true
+                    });
+                    vehicleMap.set(normalize(plate), vehicleId);
+                }
+
+                // Service Date
+                const excelDate = row['Fecha'];
+                let scheduledStartTime = new Date().toISOString();
+                if (excelDate) {
+                    const date = XLSX.SSF.parse_date_code(excelDate);
+                    const time = row['Hora'] ? XLSX.SSF.parse_date_code(row['Hora']) : {H:0, M:0, S:0};
+                    scheduledStartTime = new Date(date.y, date.m - 1, date.d, time.H, time.M, time.S).toISOString();
+                }
+
+                const serviceRef = doc(firestore, 'services', serviceId);
+                batch.set(serviceRef, {
+                    id: serviceId,
+                    status: String(row[headerMap.status!] || 'Pendiente'),
+                    clientId,
+                    driverId,
+                    vehicleId,
+                    serviceTypeId,
+                    scheduledStartTime,
+                    startLocation: String(row[headerMap.origin!] || ''),
+                    endLocation: String(row[headerMap.destination!] || ''),
+                    totalPrice: parseFloat(String(row[headerMap.price!] || '0')),
+                    notes: String(row[headerMap.notes!] || ''),
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                });
+                serviceIdSet.add(serviceId);
+            }
+    
+            await batch.commit();
+            toast({ title: 'Importación Exitosa', description: `Se han procesado ${json.length} servicios.` });
+    
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error de Importación', description: error.message || 'No se pudo procesar el archivo de servicios.' });
+        } finally {
+            setIsImportingServices(false);
+            setServiceFile(null);
+            const fileInput = document.getElementById('service-excel-file') as HTMLInputElement;
+            if (fileInput) fileInput.value = '';
+        }
+    };
+
 
     return (
         <div className="flex flex-col gap-6">
             <header>
                 <h1 className="text-3xl font-bold tracking-tight">Datos Maestros</h1>
                 <p className="text-muted-foreground">
-                    Gestiona los catálogos de tu sistema.
+                    Gestiona los catálogos e importa datos a tu sistema.
                 </p>
             </header>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2"><Upload className="h-5 w-5" />Importar Vehículos</CardTitle>
                         <CardDescription>
-                            Carga un archivo Excel (.xlsx) con columnas 'Marca' y 'Modelo'.
+                            Carga un Excel (.xlsx) con columnas 'Marca' y 'Modelo'.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <div className="flex items-center gap-4">
-                            <Input id="vehicle-excel-file" type="file" accept=".xlsx, .xls" className="flex-grow" onChange={handleVehicleFileChange} disabled={isImportingVehicles} />
+                            <Input id="vehicle-excel-file" type="file" accept=".xlsx, .xls" className="flex-grow" onChange={handleFileChange(setVehicleFile)} disabled={isImportingVehicles} />
                             <Button onClick={handleVehicleImport} disabled={!vehicleFile || isImportingVehicles}>
-                                {isImportingVehicles ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                                {isImportingVehicles ? 'Importando...' : 'Importar'}
+                                {isImportingVehicles ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Importar'}
                             </Button>
                         </div>
                     </CardContent>
@@ -275,27 +367,80 @@ export default function MasterDataPage() {
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2"><Upload className="h-5 w-5" />Importar Tipos de Servicio</CardTitle>
                         <CardDescription>
-                             Carga un archivo Excel (.xlsx) con 'Nombre', 'Precio Base', 'Unidad' y 'Descripcion'.
+                             Carga un Excel (.xlsx) con 'Nombre', 'Precio Base', etc.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <div className="flex items-center gap-4">
-                            <Input id="servicetype-excel-file" type="file" accept=".xlsx, .xls" className="flex-grow" onChange={handleServiceTypeFileChange} disabled={isImportingServiceTypes} />
+                            <Input id="servicetype-excel-file" type="file" accept=".xlsx, .xls" className="flex-grow" onChange={handleFileChange(setServiceTypeFile)} disabled={isImportingServiceTypes} />
                             <Button onClick={handleServiceTypeImport} disabled={!serviceTypeFile || isImportingServiceTypes}>
-                                {isImportingServiceTypes ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                                {isImportingServiceTypes ? 'Importando...' : 'Importar'}
+                                {isImportingServiceTypes ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Importar'}
+                            </Button>
+                        </div>
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2"><Wrench className="h-5 w-5" />Importar Servicios</CardTitle>
+                        <CardDescription>
+                             Carga un Excel (.xlsx) con el detalle de los servicios.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex items-center gap-4">
+                            <Input id="service-excel-file" type="file" accept=".xlsx, .xls" className="flex-grow" onChange={handleFileChange(setServiceFile)} disabled={isImportingServices} />
+                            <Button onClick={handleServiceImport} disabled={!serviceFile || isImportingServices}>
+                                {isImportingServices ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Importar'}
                             </Button>
                         </div>
                     </CardContent>
                 </Card>
             </div>
 
-            <Tabs defaultValue="manufacturers">
-                <TabsList className="grid w-full grid-cols-3">
+            <Tabs defaultValue="services">
+                <TabsList className="grid w-full grid-cols-4">
+                    <TabsTrigger value="services">Servicios</TabsTrigger>
                     <TabsTrigger value="manufacturers">Fabricantes</TabsTrigger>
                     <TabsTrigger value="models">Modelos</TabsTrigger>
                     <TabsTrigger value="service-types">Tipos de Servicio</TabsTrigger>
                 </TabsList>
+                 <TabsContent value="services">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Servicios</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>ID Servicio</TableHead>
+                                        <TableHead>Cliente</TableHead>
+                                        <TableHead>Conductor</TableHead>
+                                        <TableHead>Fecha</TableHead>
+                                        <TableHead>Estado</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {isLoadingServices ? (
+                                        Array.from({ length: 5 }).map((_, i) => (
+                                            <TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
+                                        ))
+                                    ) : (
+                                        services?.map((service) => (
+                                            <TableRow key={service.id}>
+                                                <TableCell className="font-mono text-xs">{service.id}</TableCell>
+                                                <TableCell>{clientMap.get(service.clientId) || 'Desconocido'}</TableCell>
+                                                <TableCell>{driverMap.get(service.driverId) || 'Desconocido'}</TableCell>
+                                                <TableCell>{service.scheduledStartTime ? format(new Date(service.scheduledStartTime), 'd MMM yyyy, HH:mm', { locale: es }) : 'N/A'}</TableCell>
+                                                <TableCell><Badge>{service.status}</Badge></TableCell>
+                                            </TableRow>
+                                        ))
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
                 <TabsContent value="manufacturers">
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between">
