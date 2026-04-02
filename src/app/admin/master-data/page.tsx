@@ -196,7 +196,8 @@ export default function MasterDataPage() {
                 vehicleBrand: getHeader(['marca']),
                 vehicleModel: getHeader(['modelo']),
                 serviceTypeName: getHeader(['prestacion']),
-                startTime: getHeader(['fecha', 'hora']),
+                date: getHeader(['fecha']),
+                time: getHeader(['hora']),
                 origin: getHeader(['direccion origen']),
                 destination: getHeader(['direccion destino']),
                 price: getHeader(['valor']),
@@ -296,12 +297,28 @@ export default function MasterDataPage() {
                 }
 
                 // Service Date
-                const excelDate = row['Fecha'];
+                const excelDate = headerMap.date ? row[headerMap.date] : undefined;
+                const excelTime = headerMap.time ? row[headerMap.time] : undefined;
                 let scheduledStartTime = new Date().toISOString();
+
                 if (excelDate) {
-                    const date = XLSX.SSF.parse_date_code(excelDate);
-                    const time = row['Hora'] ? XLSX.SSF.parse_date_code(row['Hora']) : {H:0, M:0, S:0};
-                    scheduledStartTime = new Date(date.y, date.m - 1, date.d, time.H, time.M, time.S).toISOString();
+                    const dateParts = XLSX.SSF.parse_date_code(excelDate);
+                    
+                    let timeParts = { H: 0, M: 0, S: 0 };
+                    if (excelTime) {
+                        const parsedTime = XLSX.SSF.parse_date_code(excelTime);
+                        if (parsedTime) { // Check if parsing was successful
+                            timeParts = parsedTime;
+                        }
+                    }
+
+                    if (dateParts) { // Check if date was parsed correctly
+                        const constructedDate = new Date(Date.UTC(dateParts.y, dateParts.m - 1, dateParts.d, timeParts.H, timeParts.M, timeParts.S));
+                        // Check if the constructed date is valid
+                        if (!isNaN(constructedDate.getTime())) {
+                            scheduledStartTime = constructedDate.toISOString();
+                        }
+                    }
                 }
 
                 const serviceRef = doc(firestore, 'services', serviceId);
