@@ -1,9 +1,10 @@
-import { serviceTypes } from '@/lib/data';
+import { services } from '@/lib/data';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -11,28 +12,38 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
   } from '@/components/ui/dropdown-menu';
+import { Badge } from '@/components/ui/badge';
+import type { ServiceStatus } from '@/lib/types';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
   
 export const metadata: Metadata = {
-    title: 'Tipos de Servicio | Ruta Segura',
+    title: 'Servicios | Ruta Segura',
 };
 
-export default function ServiceTypesPage() {
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(price);
-  };
+const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
+  'Completado': 'default',
+  'En Progreso': 'secondary',
+  'Pendiente': 'outline',
+  'Cancelado': 'destructive',
+};
+
+export default function ServicesPage() {
     
   return (
     <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between">
         <div>
-            <h1 className="text-3xl font-bold tracking-tight">Tipos de Servicio</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Servicios</h1>
             <p className="text-muted-foreground">
-                Gestiona los servicios ofrecidos y sus tarifas.
+                Gestiona todos los servicios de la plataforma.
             </p>
         </div>
-        <Button>
+        <Button asChild>
+          <Link href="/admin/services/new">
             <PlusCircle className="mr-2 h-4 w-4" />
             Añadir Servicio
+          </Link>
         </Button>
       </header>
       
@@ -41,16 +52,24 @@ export default function ServiceTypesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Nombre del Servicio</TableHead>
-                <TableHead className="text-right">Tarifa</TableHead>
+                <TableHead>ID</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Servicio</TableHead>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Estado</TableHead>
                 <TableHead><span className="sr-only">Acciones</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {serviceTypes.map((service) => (
+              {services.map((service) => (
                 <TableRow key={service.id}>
-                  <TableCell className="font-medium">{service.name}</TableCell>
-                  <TableCell className="text-right">{formatPrice(service.price)}</TableCell>
+                  <TableCell className="font-mono text-xs">{service.id}</TableCell>
+                  <TableCell className="font-medium">{service.client.name}</TableCell>
+                  <TableCell>{service.serviceType.name}</TableCell>
+                  <TableCell>{format(new Date(service.startTime), 'd MMM yyyy, HH:mm', { locale: es })}</TableCell>
+                  <TableCell>
+                      <Badge variant={statusVariant[service.status]}>{service.status}</Badge>
+                  </TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -61,8 +80,9 @@ export default function ServiceTypesPage() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Acciones</DropdownMenuLabel>
+                        <DropdownMenuItem>Ver Detalles</DropdownMenuItem>
                         <DropdownMenuItem>Editar</DropdownMenuItem>
-                        <DropdownMenuItem>Eliminar</DropdownMenuItem>
+                        <DropdownMenuItem>Cancelar</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
