@@ -226,11 +226,19 @@ export default function MonitorPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight">Monitor</h1>
-        <p className="text-muted-foreground">
-          Visualización de las prestaciones del día.
-        </p>
+      <header className="flex items-center justify-between">
+        <div>
+            <h1 className="text-3xl font-bold tracking-tight">Monitor</h1>
+            <p className="text-muted-foreground">
+              Visualización de las prestaciones del día.
+            </p>
+        </div>
+        <Button asChild>
+            <Link href="/admin/services/new">
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Agregar servicio
+            </Link>
+        </Button>
       </header>
 
       <Card>
@@ -285,12 +293,6 @@ export default function MonitorPage() {
                   className="w-64"
                 />
               </div>
-              <Button asChild>
-                <Link href="/admin/services/new">
-                  <PlusCircle />
-                  Agregar servicio
-                </Link>
-              </Button>
             </div>
           </div>
 
@@ -330,7 +332,7 @@ export default function MonitorPage() {
                             <TableCell>{service.serviceType.name}</TableCell>
                             <TableCell>{service.status}</TableCell>
                             <TableCell>{service.client.name}</TableCell>
-                            <TableCell className="max-w-xs truncate">{service.startLocation}</TableCell>
+                            <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
                             <TableCell>{service.vehicle.plateNumber}</TableCell>
                             <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
                             <TableCell>{service.vehicle.model.name}</TableCell>
