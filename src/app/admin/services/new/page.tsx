@@ -9,19 +9,20 @@ import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
 import { ChevronLeft, PlusCircle, Trash2 } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
-import { collection, doc } from "firebase/firestore";
+import { collection, doc, query, where, getDocs } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver } from "@/lib/types";
 import { DatePicker } from "@/components/ui/date-picker";
+import { Combobox } from "@/components/ui/combobox";
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO'];
 
 const defaultPrestacion = {
     serviceTypeId: '',
-    status: 'POR ASIGNAR',
+    status: 'POR ASIGNAR' as ServiceStatus,
     driverId: '',
     scheduledDate: undefined,
     scheduledTime: '',
@@ -34,6 +35,12 @@ const defaultPrestacion = {
     notes: '',
 };
 
+interface RawVehicleModel {
+    id: string;
+    name: string;
+    manufacturerId: string;
+}
+
 export default function NewServicePage() {
     const firestore = useFirestore();
     const [serviceId, setServiceId] = useState('');
@@ -41,9 +48,9 @@ export default function NewServicePage() {
     const [isClient, setIsClient] = useState(false);
 
     // React Hook Form setup
-    const { register, control, handleSubmit, watch, formState: { errors } } = useForm({
+    const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm({
         defaultValues: {
-            status: 'POR ASIGNAR',
+            status: 'POR ASIGNAR' as ServiceStatus,
             companyId: '',
             contract: '',
             observations: '',
@@ -80,7 +87,7 @@ export default function NewServicePage() {
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     
     const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const { data: models, isLoading: isLoadingModels } = useCollection<any>(modelsQuery);
+    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
     
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
@@ -89,6 +96,17 @@ export default function NewServicePage() {
         if (!models || !selectedManufacturerId) return [];
         return models.filter(model => model.manufacturerId === selectedManufacturerId);
     }, [models, selectedManufacturerId]);
+
+    // Options for Comboboxes
+    const manufacturerOptions = useMemo(() => {
+        if (!manufacturers) return [];
+        return manufacturers.map(m => ({ value: m.id, label: m.name }));
+    }, [manufacturers]);
+
+    const modelOptions = useMemo(() => {
+        if (!filteredModels) return [];
+        return filteredModels.map(m => ({ value: m.id, label: m.name }));
+    }, [filteredModels]);
 
     // Effects for initialization
     useEffect(() => {
@@ -102,6 +120,33 @@ export default function NewServicePage() {
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
     }, [firestore]);
+
+    const handlePlateBlur = async () => {
+        const plateNumber = getValues('vehiclePlate');
+        if (!firestore || !plateNumber) return;
+    
+        const vehiclesRef = collection(firestore, 'vehicles');
+        const q = query(vehiclesRef, where("plateNumber", "==", plateNumber.toUpperCase()));
+        
+        try {
+            const querySnapshot = await getDocs(q);
+            if (!querySnapshot.empty) {
+                const vehicleDoc = querySnapshot.docs[0];
+                const vehicleData = vehicleDoc.data();
+                const model = models?.find(m => m.id === vehicleData.modelId);
+                
+                if (model) {
+                    setValue('vehicleColor', vehicleData.color || '', { shouldValidate: true });
+                    setValue('vehicleManufacturerId', model.manufacturerId || '', { shouldValidate: true });
+                    setTimeout(() => {
+                        setValue('vehicleModelId', vehicleData.modelId || '', { shouldValidate: true });
+                    }, 100); // Timeout allows filteredModels to update
+                }
+            }
+        } catch (error) {
+            console.error("Error fetching vehicle by plate:", error);
+        }
+    };
 
     const onSubmit = (data: any) => {
         console.log(data);
@@ -213,7 +258,7 @@ export default function NewServicePage() {
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="space-y-2"><Label>Patente</Label><Input {...register('vehiclePlate')} /></div>
+                        <div className="space-y-2"><Label>Patente</Label><Input {...register('vehiclePlate')} onBlur={handlePlateBlur} /></div>
                         <div className="space-y-2"><Label>Color</Label><Input {...register('vehicleColor')} /></div>
                         <div className="space-y-2">
                             <Label>Marca</Label>
@@ -221,14 +266,16 @@ export default function NewServicePage() {
                                 name="vehicleManufacturerId"
                                 control={control}
                                 render={({ field }) => (
-                                     <Select onValueChange={field.onChange} value={field.value}>
-                                        <SelectTrigger><SelectValue placeholder="--SELECCIONAR--" /></SelectTrigger>
-                                        <SelectContent>
-                                            {isLoadingManufacturers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                manufacturers?.map(man => ( <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem> ))
-                                            }
-                                        </SelectContent>
-                                    </Select>
+                                     <Combobox
+                                        options={manufacturerOptions}
+                                        value={field.value}
+                                        onChange={(value) => {
+                                            field.onChange(value);
+                                            setValue('vehicleModelId', ''); // Reset model when manufacturer changes
+                                        }}
+                                        placeholder="Buscar marca..."
+                                        disabled={isLoadingManufacturers}
+                                     />
                                 )}
                             />
                         </div>
@@ -238,17 +285,14 @@ export default function NewServicePage() {
                                 name="vehicleModelId"
                                 control={control}
                                 render={({ field }) => (
-                                    <Select onValueChange={field.onChange} value={field.value} disabled={!selectedManufacturerId || isLoadingModels}>
-                                        <SelectTrigger><SelectValue placeholder="--SELECCIONAR--" /></SelectTrigger>
-                                        <SelectContent>
-                                            {filteredModels.length > 0 ?
-                                                filteredModels.map(model => ( <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem> ))
-                                                : <SelectItem value="no-models" disabled>
-                                                    {selectedManufacturerId ? 'No hay modelos' : 'Seleccione marca'}
-                                                  </SelectItem>
-                                            }
-                                        </SelectContent>
-                                    </Select>
+                                    <Combobox
+                                        options={modelOptions}
+                                        value={field.value}
+                                        onChange={field.onChange}
+                                        placeholder="Buscar modelo..."
+                                        disabled={!selectedManufacturerId || isLoadingModels}
+                                        notFoundMessage={selectedManufacturerId ? 'No hay modelos' : 'Seleccione una marca'}
+                                    />
                                 )}
                             />
                         </div>
