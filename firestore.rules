@@ -231,6 +231,20 @@ service cloud.firestore {
       allow delete: if isAdmin() && isExistingDoc();
 
       /**
+       * @description Manages the chronological event log (bitácora) for a service.
+       * @path /services/{serviceId}/logs/{logId}
+       * @allow (read) Any authenticated user can read log entries, aligning with parent service access.
+       * @allow (create) Any authenticated user can create new log entries.
+       * @deny (update, delete) Log entries are immutable to preserve the audit trail.
+       * @principle Provides access to the log for anyone who can view the service,
+       *            while ensuring the integrity and immutability of the historical record.
+       */
+      match /logs/{logId} {
+        allow read, create: if isSignedIn();
+        allow update, delete: if false;
+      }
+
+      /**
        * @description Manages detailed service form entries captured by drivers.
        * @path /services/{serviceId}/formEntries/{formEntryId}
        * @allow (create) An assigned driver creates a new form entry for their service.
