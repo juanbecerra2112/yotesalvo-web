@@ -23,6 +23,7 @@ export default function NewServicePage() {
     const [serviceId, setServiceId] = useState('');
     const [billingPeriod, setBillingPeriod] = useState('');
     const [selectedManufacturerId, setSelectedManufacturerId] = useState('');
+    const [isClient, setIsClient] = useState(false);
 
 
     const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
@@ -43,6 +44,7 @@ export default function NewServicePage() {
     }, [models, selectedManufacturerId]);
 
     useEffect(() => {
+        setIsClient(true);
         if (firestore) {
             // Generate a new service ID
             const newServiceRef = doc(collection(firestore, 'services'));
@@ -67,7 +69,7 @@ export default function NewServicePage() {
                     </Button>
                     <div>
                         <h1 className="text-xl font-semibold md:text-2xl">Agregar Servicio</h1>
-                        <p className="text-sm text-muted-foreground">ID: {serviceId}</p>
+                        <p className="text-sm text-muted-foreground">ID: {isClient ? serviceId : '...'}</p>
                     </div>
                 </div>
             </header>
@@ -96,7 +98,7 @@ export default function NewServicePage() {
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="billing-period">Periodo de facturación</Label>
-                            <Input id="billing-period" value={billingPeriod} readOnly />
+                            <Input id="billing-period" value={isClient ? billingPeriod : '...'} readOnly />
                         </div>
                          <div className="space-y-2">
                             <Label htmlFor="status">Estado</Label>
