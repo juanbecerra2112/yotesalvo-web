@@ -1,27 +1,202 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection } from 'firebase/firestore';
-import { format } from 'date-fns';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
 
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChevronLeft, History } from 'lucide-react';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { useToast } from '@/hooks/use-toast';
+import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X } from 'lucide-react';
 
-import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceLog } from '@/lib/types';
 
 // Define the raw types as they are in Firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
+
+function ServiceLogSection({ serviceId }: { serviceId: string }) {
+    const firestore = useFirestore();
+    const storage = getStorage();
+    const { user } = useUser();
+    const { toast } = useToast();
+
+    const [message, setMessage] = useState('');
+    const [files, setFiles] = useState<File[]>([]);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const logsQuery = useMemoFirebase(() =>
+        firestore ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null
+    , [firestore, serviceId]);
+    const { data: logs, isLoading: isLoadingLogs } = useCollection<ServiceLog>(logsQuery);
+    
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files) {
+            setFiles(prev => [...prev, ...Array.from(e.target.files!)]);
+        }
+    };
+
+    const removeFile = (indexToRemove: number) => {
+        setFiles(prev => prev.filter((_, index) => index !== indexToRemove));
+    };
+
+    const handleSubmit = async () => {
+        if (!message.trim() && files.length === 0) return;
+        if (!user || !firestore) {
+            toast({ variant: 'destructive', title: 'Error', description: 'No estás autenticado.' });
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            const attachmentUrls: { url: string, name: string, type: string }[] = [];
+            for (const file of files) {
+                const storageRef = ref(storage, `services/${serviceId}/logs/${Date.now()}_${file.name}`);
+                await uploadBytes(storageRef, file);
+                const url = await getDownloadURL(storageRef);
+                attachmentUrls.push({ url, name: file.name, type: file.type });
+            }
+            
+            const logData = {
+                serviceId,
+                userId: user.uid,
+                userName: user.displayName || user.email || 'Usuario Anónimo',
+                userAvatar: user.photoURL,
+                timestamp: serverTimestamp(),
+                eventType: 'COMENTARIO',
+                description: message,
+                attachments: attachmentUrls,
+            };
+
+            await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
+
+            setMessage('');
+            setFiles([]);
+            toast({ title: 'Éxito', description: 'Tu comentario ha sido añadido a la bitácora.' });
+
+        } catch (error) {
+            console.error("Error adding log:", error);
+            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo añadir el comentario a la bitácora.' });
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+    
+    return (
+        <Card id="log">
+            <CardHeader>
+                <CardTitle>Bitácora del Servicio</CardTitle>
+                <CardDescription>Historial de eventos y documentos de la prestación.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <div className="space-y-6">
+                    {isLoadingLogs ? (
+                        <div className="space-y-4">
+                            <Skeleton className="h-16 w-full" />
+                            <Skeleton className="h-16 w-full" />
+                        </div>
+                    ) : logs && logs.length > 0 ? (
+                        logs.map(log => (
+                            <div key={log.id} className="flex items-start gap-3 sm:gap-4">
+                                <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
+                                    <AvatarImage src={log.userAvatar || undefined} />
+                                    <AvatarFallback>{log.userName.charAt(0)}</AvatarFallback>
+                                </Avatar>
+                                <div className="rounded-lg border bg-background p-3 flex-1">
+                                    <div className="flex justify-between items-center mb-1">
+                                        <p className="font-semibold text-sm">{log.userName}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : 'justo ahora'}
+                                        </p>
+                                    </div>
+                                    <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
+                                    {log.attachments && log.attachments.length > 0 && (
+                                        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                                            {log.attachments.map((att, index) => (
+                                                <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
+                                                    {att.type.startsWith('image/') ? (
+                                                        <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" />
+                                                    ) : (
+                                                        <div className="flex flex-col items-center justify-center gap-2 p-2 border rounded-md aspect-square bg-muted/50">
+                                                            <FileIcon className="h-8 w-8 text-muted-foreground" />
+                                                            <span className="text-xs text-center text-muted-foreground truncate w-full">{att.name}</span>
+                                                        </div>
+                                                    )}
+                                                </a>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <div className="text-center text-muted-foreground py-8">
+                            <p>La bitácora de este servicio está vacía.</p>
+                            <p className="text-xs mt-2">Añade el primer comentario para iniciar el historial.</p>
+                        </div>
+                    )}
+                </div>
+
+                <div className="flex items-start gap-3 sm:gap-4 pt-6 mt-6 border-t">
+                    <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
+                        <AvatarImage src={user?.photoURL || undefined} />
+                        <AvatarFallback>{(user?.displayName || user?.email || 'U').charAt(0)}</AvatarFallback>
+                    </Avatar>
+                    <div className="w-full space-y-3">
+                        <Textarea
+                            value={message}
+                            onChange={(e) => setMessage(e.target.value)}
+                            placeholder="Escribe un comentario... Se notificará al equipo."
+                            className="min-h-[100px]"
+                        />
+                        {files.length > 0 && (
+                             <div className="space-y-2">
+                                {files.map((file, index) => (
+                                    <div key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
+                                        <span className="truncate">{file.name}</span>
+                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeFile(index)}>
+                                            <X className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <div className="flex justify-between items-center">
+                            <div>
+                                <Button type="button" variant="ghost" size="sm" asChild>
+                                    <label htmlFor="log-file-upload" className="cursor-pointer flex items-center gap-2">
+                                        <Paperclip className="h-4 w-4" />
+                                        Adjuntar archivo
+                                    </label>
+                                </Button>
+                                <Input id="log-file-upload" type="file" multiple onChange={handleFileChange} className="hidden" />
+                            </div>
+                            <Button onClick={handleSubmit} disabled={isSubmitting || (!message.trim() && files.length === 0)}>
+                                {isSubmitting ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Send className="mr-2 h-4 w-4" />
+                                )}
+                                Enviar
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
 
 
 export default function ServiceDetailsPage() {
@@ -300,19 +475,7 @@ export default function ServiceDetailsPage() {
                 </CardContent>
             </Card>
 
-            {/* Bitácora */}
-            <Card id="log">
-                <CardHeader>
-                    <CardTitle>Bitácora del Servicio</CardTitle>
-                    <CardDescription>Historial de eventos y documentos de la prestación.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="text-center text-muted-foreground py-8">
-                        <p>La bitácora de este servicio está vacía.</p>
-                        <p className="text-xs mt-2">Los eventos como la creación, asignación y finalización aparecerán aquí.</p>
-                    </div>
-                </CardContent>
-            </Card>
+            <ServiceLogSection serviceId={serviceId} />
         </div>
     )
 }

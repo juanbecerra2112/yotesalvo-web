@@ -1,3 +1,5 @@
+import type { Timestamp } from 'firebase/firestore';
+
 export type ServiceStatus =
   | 'POR ASIGNAR'
   | 'ASIGNADO'
@@ -101,4 +103,14 @@ export interface Company {
   correoElectronicoContacto?: string;
 }
 
-    
+export interface ServiceLog {
+  id: string;
+  serviceId: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string | null;
+  timestamp: Timestamp;
+  eventType: string;
+  description: string;
+  attachments?: { url: string; name: string; type: string }[];
+}
