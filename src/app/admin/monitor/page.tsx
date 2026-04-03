@@ -328,7 +328,7 @@ export default function MonitorPage() {
                             <TableCell>{format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })}</TableCell>
                             <TableCell>{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
                             <TableCell>{service.client.company || 'N/A'}</TableCell>
-                            <TableCell className="font-mono text-xs">{service.id}</TableCell>
+                            <TableCell className="font-mono text-xs">{service.prestacionIdentifier}</TableCell>
                             <TableCell>{service.serviceType.name}</TableCell>
                             <TableCell>{service.status}</TableCell>
                             <TableCell>{service.client.name}</TableCell>
