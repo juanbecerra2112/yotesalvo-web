@@ -10,9 +10,9 @@ export const metadata: Metadata = {
 
 export default function DashboardPage() {
   const todayServices = services; // In a real app, you'd filter this
-  const completedCount = todayServices.filter(s => s.status === 'Completado').length;
-  const inProgressCount = todayServices.filter(s => s.status === 'En Progreso').length;
-  const pendingCount = todayServices.filter(s => s.status === 'Pendiente').length;
+  const finalizadosCount = todayServices.filter(s => s.status === 'FINALIZADO' || s.status === 'CERRADO').length;
+  const enCursoCount = todayServices.filter(s => s.status === 'EN CURSO').length;
+  const pendientesCount = todayServices.filter(s => s.status === 'POR ASIGNAR' || s.status === 'ASIGNADO').length;
   
   return (
     <div className="flex flex-col gap-6">
@@ -23,9 +23,9 @@ export default function DashboardPage() {
         </p>
       </header>
       <StatsCards
-        completed={completedCount}
-        inProgress={inProgressCount}
-        pending={pendingCount}
+        finalizados={finalizadosCount}
+        enCurso={enCursoCount}
+        pendientes={pendientesCount}
         total={todayServices.length}
       />
       <RecentServices services={todayServices} />

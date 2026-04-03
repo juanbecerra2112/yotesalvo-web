@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useFormState } from 'react-dom';
 import { completeService } from '@/app/driver/actions';
-import type { Service } from '@/lib/types';
+import type { Service, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,6 +18,8 @@ import Image from 'next/image';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, useFormField } from '@/components/ui/form';
 
 const initialState = { success: false, message: '', errors: {} };
+const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
+
 
 function SubmitButton() {
     // This is a workaround to get form status inside a form that uses useFormState
@@ -70,14 +72,14 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     }
   };
   
-  if (service.status === 'Completado') {
+  if (terminalStatuses.includes(service.status)) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="flex items-center gap-2"><CheckCircle className="text-green-500" /> Servicio Completado</CardTitle>
+                <CardTitle className="flex items-center gap-2"><CheckCircle className="text-green-500" /> Servicio Concluido</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-                <p className="text-sm text-muted-foreground">Este servicio ya ha sido completado y no puede ser modificado.</p>
+                <p className="text-sm text-muted-foreground">Este servicio ya ha sido concluido (Estado: {service.status}) y no puede ser modificado.</p>
                 {service.aiSummary && (
                      <Alert>
                         <AlertTriangle className="h-4 w-4" />

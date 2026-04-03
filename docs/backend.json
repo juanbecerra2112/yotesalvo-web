@@ -344,7 +344,16 @@
         },
         "status": {
           "type": "string",
-          "description": "Current status of the service (e.g., 'Scheduled', 'EnRoute', 'InProgress', 'Completed', 'Canceled')."
+          "description": "Current status of the service.",
+          "enum": [
+            "POR ASIGNAR",
+            "ASIGNADO",
+            "EN CURSO",
+            "FINALIZADO",
+            "FALLIDO",
+            "ANULADO",
+            "CERRADO"
+          ]
         },
         "totalPrice": {
           "type": "number",

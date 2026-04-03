@@ -22,10 +22,13 @@ export const metadata: Metadata = {
 };
 
 const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
-  'Completado': 'default',
-  'En Progreso': 'secondary',
-  'Pendiente': 'outline',
-  'Cancelado': 'destructive',
+  'FINALIZADO': 'default',
+  'CERRADO': 'default',
+  'EN CURSO': 'secondary',
+  'ASIGNADO': 'secondary',
+  'POR ASIGNAR': 'outline',
+  'ANULADO': 'destructive',
+  'FALLIDO': 'destructive',
 };
 
 export default function ServicesPage() {

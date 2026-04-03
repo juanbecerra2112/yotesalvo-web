@@ -14,16 +14,23 @@ interface RecentServicesProps {
 }
 
 const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
-  'Completado': 'default',
-  'En Progreso': 'secondary',
-  'Pendiente': 'outline',
-  'Cancelado': 'destructive',
+  'FINALIZADO': 'default',
+  'CERRADO': 'default',
+  'EN CURSO': 'secondary',
+  'ASIGNADO': 'secondary',
+  'POR ASIGNAR': 'outline',
+  'ANULADO': 'destructive',
+  'FALLIDO': 'destructive',
 };
+
 const statusColors: Record<ServiceStatus, string> = {
-    'Completado': 'bg-green-500',
-    'En Progreso': 'bg-yellow-500',
-    'Pendiente': 'bg-orange-500',
-    'Cancelado': 'bg-red-500',
+    'FINALIZADO': 'bg-green-500',
+    'CERRADO': 'bg-green-700',
+    'EN CURSO': 'bg-yellow-500',
+    'ASIGNADO': 'bg-blue-500',
+    'POR ASIGNAR': 'bg-orange-500',
+    'ANULADO': 'bg-red-500',
+    'FALLIDO': 'bg-red-700',
 };
 
 

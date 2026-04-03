@@ -9,11 +9,16 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 const statusColors: Record<ServiceStatus, string> = {
-    'Completado': 'bg-green-500',
-    'En Progreso': 'bg-yellow-500',
-    'Pendiente': 'bg-orange-500',
-    'Cancelado': 'bg-red-500',
+    'FINALIZADO': 'bg-green-500',
+    'CERRADO': 'bg-green-700',
+    'EN CURSO': 'bg-yellow-500',
+    'ASIGNADO': 'bg-blue-500',
+    'POR ASIGNAR': 'bg-orange-500',
+    'ANULADO': 'bg-red-500',
+    'FALLIDO': 'bg-red-700',
 };
+
+const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO'];
 
 export default function DriverDashboard({ params }: { params: { driverId: string }}) {
     const driver = drivers.find(d => d.id === params.driverId);
@@ -21,13 +26,16 @@ export default function DriverDashboard({ params }: { params: { driverId: string
         return <div className="p-4 text-center">Conductor no encontrado.</div>
     }
 
-    const driverServices = services.filter(s => s.driver.id === params.driverId && s.status !== 'Completado' && s.status !== 'Cancelado');
+    const driverServices = services.filter(s => 
+        s.driver.id === params.driverId && 
+        activeServiceStatuses.includes(s.status)
+    );
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
             <header className="flex items-center gap-4">
                 <Avatar className="h-16 w-16 border-2 border-primary">
-                    <AvatarImage src={driver.avatarUrl} alt={driver.name} />
+                    <AvatarImage src={driver.profilePictureUrl} alt={driver.name} />
                     <AvatarFallback>{driver.name.substring(0,2)}</AvatarFallback>
                 </Avatar>
                 <div>
@@ -46,7 +54,7 @@ export default function DriverDashboard({ params }: { params: { driverId: string
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
                                         <CardTitle className="text-lg">{service.serviceType.name}</CardTitle>
-                                        <Badge variant={service.status === 'En Progreso' ? 'secondary' : 'outline'}>
+                                        <Badge variant={service.status === 'EN CURSO' ? 'secondary' : 'outline'}>
                                             <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
                                             {service.status}
                                         </Badge>

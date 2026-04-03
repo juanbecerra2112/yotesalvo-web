@@ -5,17 +5,17 @@ import { CheckCircle, Clock, Loader, Wrench } from 'lucide-react';
 
 interface StatsCardsProps {
   total: number;
-  completed: number;
-  inProgress: number;
-  pending: number;
+  finalizados: number;
+  enCurso: number;
+  pendientes: number;
 }
 
-export function StatsCards({ total, completed, inProgress, pending }: StatsCardsProps) {
+export function StatsCards({ total, finalizados, enCurso, pendientes }: StatsCardsProps) {
   const stats = [
     { title: 'Total de Servicios', value: total, icon: Wrench, color: 'text-primary' },
-    { title: 'Completados', value: completed, icon: CheckCircle, color: 'text-green-500' },
-    { title: 'En Progreso', value: inProgress, icon: Loader, color: 'text-yellow-500' },
-    { title: 'Pendientes', value: pending, icon: Clock, color: 'text-orange-500' },
+    { title: 'Finalizados', value: finalizados, icon: CheckCircle, color: 'text-green-500' },
+    { title: 'En Curso', value: enCurso, icon: Loader, color: 'text-yellow-500' },
+    { title: 'Pendientes', value: pendientes, icon: Clock, color: 'text-orange-500' },
   ];
 
   return (

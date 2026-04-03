@@ -1,4 +1,11 @@
-export type ServiceStatus = 'Pendiente' | 'En Progreso' | 'Completado' | 'Cancelado';
+export type ServiceStatus =
+  | 'POR ASIGNAR'
+  | 'ASIGNADO'
+  | 'EN CURSO'
+  | 'FINALIZADO'
+  | 'FALLIDO'
+  | 'ANULADO'
+  | 'CERRADO';
 
 export interface Client {
   id: string;

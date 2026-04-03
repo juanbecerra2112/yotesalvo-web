@@ -15,8 +15,9 @@ import { collection, doc } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import type { Company, ServiceType, VehicleManufacturer, VehicleModel } from "@/lib/types";
+import type { Company, ServiceType, VehicleManufacturer, VehicleModel, ServiceStatus } from "@/lib/types";
 
+const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO'];
 
 export default function NewServicePage() {
     const firestore = useFirestore();
@@ -44,18 +45,18 @@ export default function NewServicePage() {
     }, [models, selectedManufacturerId]);
 
     useEffect(() => {
+        // This ensures the code runs only on the client
         setIsClient(true);
         if (firestore) {
-            // Generate a new service ID
             const newServiceRef = doc(collection(firestore, 'services'));
             setServiceId(newServiceRef.id);
 
-            // Set billing period automatically
             const now = new Date();
             const period = format(now, 'MMMM yyyy', { locale: es });
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
     }, [firestore]);
+
 
     return (
         <div className="flex flex-col gap-6">
@@ -102,16 +103,14 @@ export default function NewServicePage() {
                         </div>
                          <div className="space-y-2">
                             <Label htmlFor="status">Estado</Label>
-                            <Select>
+                            <Select defaultValue="POR ASIGNAR">
                                 <SelectTrigger id="status">
                                     <SelectValue placeholder="Seleccionar..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="solicitud">SOLICITUD</SelectItem>
-                                    <SelectItem value="en-progreso">EN PROGRESO</SelectItem>
-                                    <SelectItem value="pendiente">PENDIENTE</SelectItem>
-                                    <SelectItem value="completado">COMPLETADO</SelectItem>
-                                    <SelectItem value="cancelado">CANCELADO</SelectItem>
+                                    {serviceStatuses.map(status => (
+                                        <SelectItem key={status} value={status}>{status}</SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
                         </div>
