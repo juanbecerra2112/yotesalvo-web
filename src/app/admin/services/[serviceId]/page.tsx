@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, History } from 'lucide-react';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
 
@@ -141,7 +141,15 @@ export default function ServiceDetailsPage() {
                         <p className="text-sm text-muted-foreground">ID: {id}</p>
                     </div>
                 </div>
-                <Button disabled>Guardar Cambios</Button>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" asChild>
+                        <Link href="#log">
+                            <History className="mr-2 h-4 w-4" />
+                            Ver Bitácora
+                        </Link>
+                    </Button>
+                    <Button disabled>Guardar Cambios</Button>
+                </div>
             </header>
 
             {/* Datos Servicio */}
@@ -288,6 +296,20 @@ export default function ServiceDetailsPage() {
                             <Label htmlFor="profitability">Rentabilidad</Label>
                             <Input id="profitability" value={rentabilidad.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })} readOnly />
                         </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Bitácora */}
+            <Card id="log">
+                <CardHeader>
+                    <CardTitle>Bitácora del Servicio</CardTitle>
+                    <CardDescription>Historial de eventos y documentos de la prestación.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div className="text-center text-muted-foreground py-8">
+                        <p>La bitácora de este servicio está vacía.</p>
+                        <p className="text-xs mt-2">Los eventos como la creación, asignación y finalización aparecerán aquí.</p>
                     </div>
                 </CardContent>
             </Card>

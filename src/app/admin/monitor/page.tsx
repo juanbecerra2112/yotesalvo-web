@@ -44,6 +44,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   FileText,
+  History,
   MapPin,
   MessageSquare,
   User,
@@ -339,10 +340,15 @@ export default function MonitorPage() {
                             <TableCell>{service.driver.name}</TableCell>
                             <TableCell>
                             <div className="flex gap-1">
-                                <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800">
+                                <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación">
                                   <Link href={`/admin/services/${service.id}`}>
                                     <FileText className="h-4 w-4" />
                                   </Link>
+                                </Button>
+                                <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora">
+                                    <Link href={`/admin/services/${service.id}#log`}>
+                                        <History className="h-4 w-4" />
+                                    </Link>
                                 </Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
