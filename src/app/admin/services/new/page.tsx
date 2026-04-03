@@ -24,6 +24,7 @@ import { useRouter } from "next/navigation";
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO'];
 
 const defaultPrestacion = {
+    prestacionIdentifier: '',
     serviceTypeId: '',
     status: 'POR ASIGNAR' as ServiceStatus,
     driverId: '',
@@ -243,6 +244,7 @@ export default function NewServicePage() {
                 const serviceData = {
                     id: newServiceRef.id,
                     expedienteId: serviceId,
+                    prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
                     clientId: clientId,
                     vehicleId: vehicleId,
                     serviceTypeId: prestacion.serviceTypeId,
@@ -441,7 +443,11 @@ export default function NewServicePage() {
                             )}
 
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="space-y-2 lg:col-span-2">
+                                <div className="space-y-2">
+                                    <Label>ID Prestación</Label>
+                                    <Input {...register(`prestaciones.${index}.prestacionIdentifier`)} placeholder="ID personalizado" />
+                                </div>
+                                <div className="space-y-2">
                                     <Label>Prestación</Label>
                                      <Controller
                                         name={`prestaciones.${index}.serviceTypeId`}
@@ -541,3 +547,5 @@ export default function NewServicePage() {
         </form>
     )
 }
+
+    

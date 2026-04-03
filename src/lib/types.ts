@@ -65,6 +65,7 @@ export interface ServiceType {
 export interface Service {
   id: string;
   expedienteId?: string;
+  prestacionIdentifier?: string;
   client: Client;
   driver: Driver;
   vehicle: Vehicle;
@@ -99,3 +100,5 @@ export interface Company {
   telefonoContacto?: string;
   correoElectronicoContacto?: string;
 }
+
+    
