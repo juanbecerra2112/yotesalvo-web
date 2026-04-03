@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X } from 'lucide-react';
+import Image from 'next/image';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceLog } from '@/lib/types';
 
@@ -44,6 +45,24 @@ function ServiceLogSection({ serviceId }: { serviceId: string }) {
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
             setFiles(prev => [...prev, ...Array.from(e.target.files!)]);
+        }
+    };
+    
+    const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+        const items = e.clipboardData.items;
+        const imageFiles: File[] = [];
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.indexOf('image') !== -1) {
+                const blob = items[i].getAsFile();
+                if (blob) {
+                    const file = new File([blob], `pasted-image-${Date.now()}.${blob.type.split('/')[1] || 'png'}`, { type: blob.type });
+                    imageFiles.push(file);
+                }
+            }
+        }
+        if (imageFiles.length > 0) {
+            setFiles(prev => [...prev, ...imageFiles]);
+            e.preventDefault();
         }
     };
 
@@ -157,7 +176,8 @@ function ServiceLogSection({ serviceId }: { serviceId: string }) {
                         <Textarea
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
-                            placeholder="Escribe un comentario... Se notificará al equipo."
+                            onPaste={handlePaste}
+                            placeholder="Escribe un comentario o pega una imagen... Se notificará al equipo."
                             className="min-h-[100px]"
                         />
                         {files.length > 0 && (
