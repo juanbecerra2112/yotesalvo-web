@@ -2,9 +2,9 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
 import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp } from 'firebase/firestore';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
@@ -29,7 +29,7 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string
 
 function ServiceLogSection({ serviceId }: { serviceId: string }) {
     const firestore = useFirestore();
-    const storage = getStorage();
+    const storage = useStorage();
     const { user } = useUser();
     const { toast } = useToast();
 
@@ -72,8 +72,8 @@ function ServiceLogSection({ serviceId }: { serviceId: string }) {
 
     const handleSubmit = async () => {
         if (!message.trim() && files.length === 0) return;
-        if (!user || !firestore) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No estás autenticado.' });
+        if (!user || !firestore || !storage) {
+            toast({ variant: 'destructive', title: 'Error', description: 'No estás autenticado o los servicios de Firebase no están disponibles.' });
             return;
         }
 
