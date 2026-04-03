@@ -12,7 +12,6 @@ import {
   SidebarMenuButton,
   SidebarInset,
   SidebarTrigger,
-  SidebarRail,
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
@@ -76,7 +75,7 @@ export default function AdminLayout({
     <SidebarProvider>
       <Sidebar collapsible="icon">
         <SidebarHeader className="p-4 border-b">
-          <div className="flex flex-col">
+          <div className="flex flex-col group-data-[state=collapsed]:hidden">
             <span className="text-sm font-semibold">JUAN BECERRA DIAZ</span>
             <span className="text-xs text-muted-foreground">j.becerra@yotesalvo.cl</span>
           </div>
@@ -99,11 +98,10 @@ export default function AdminLayout({
             ))}
           </SidebarMenu>
         </SidebarContent>
-        <SidebarRail />
       </Sidebar>
       <SidebarInset>
         <header className="flex h-14 items-center gap-4 border-b bg-primary text-primary-foreground px-6">
-          <SidebarTrigger className="lg:hidden" />
+          <SidebarTrigger />
            <Link href="/admin" className="hidden lg:block text-primary-foreground">
             <span className="text-xl font-bold tracking-tight">YOTESALVO.CL</span>
           </Link>
