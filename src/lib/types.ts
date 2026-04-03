@@ -64,6 +64,7 @@ export interface ServiceType {
 
 export interface Service {
   id: string;
+  expedienteId?: string;
   client: Client;
   driver: Driver;
   vehicle: Vehicle;

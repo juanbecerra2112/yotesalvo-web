@@ -7,9 +7,9 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2 } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2 } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
-import { collection, doc, query, where, getDocs } from "firebase/firestore";
+import { collection, doc, query, where, getDocs, writeBatch } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format } from "date-fns";
@@ -17,6 +17,9 @@ import { es } from "date-fns/locale";
 import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver } from "@/lib/types";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/ui/combobox";
+import { useToast } from "@/hooks/use-toast";
+import { useRouter } from "next/navigation";
+
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO'];
 
@@ -24,7 +27,7 @@ const defaultPrestacion = {
     serviceTypeId: '',
     status: 'POR ASIGNAR' as ServiceStatus,
     driverId: '',
-    scheduledDate: undefined,
+    scheduledDate: undefined as Date | undefined,
     scheduledTime: '',
     valor: '',
     valorColaborador: '',
@@ -43,12 +46,15 @@ interface RawVehicleModel {
 
 export default function NewServicePage() {
     const firestore = useFirestore();
+    const { toast } = useToast();
+    const router = useRouter();
+
     const [serviceId, setServiceId] = useState('');
     const [billingPeriod, setBillingPeriod] = useState('');
     const [isClient, setIsClient] = useState(false);
 
     // React Hook Form setup
-    const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm({
+    const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting } } = useForm({
         defaultValues: {
             status: 'POR ASIGNAR' as ServiceStatus,
             companyId: '',
@@ -148,9 +154,124 @@ export default function NewServicePage() {
         }
     };
 
-    const onSubmit = (data: any) => {
-        console.log(data);
-        // Here you would handle form submission to Firestore
+    const onSubmit = async (data: any) => {
+        if (!firestore) {
+            toast({ variant: 'destructive', title: "Error", description: "La base de datos no está disponible." });
+            return;
+        }
+    
+        const batch = writeBatch(firestore);
+    
+        try {
+            // --- 1. Get or Create Client ---
+            let clientId = '';
+            const clientName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
+            
+            if (data.clientRut) {
+                const clientsRef = collection(firestore, 'clients');
+                const clientQuery = query(clientsRef, where("rut", "==", data.clientRut.toUpperCase()));
+                const clientSnapshot = await getDocs(clientQuery);
+    
+                if (!clientSnapshot.empty) {
+                    clientId = clientSnapshot.docs[0].id;
+                    const clientDocRef = doc(firestore, 'clients', clientId);
+                    batch.update(clientDocRef, {
+                        name: clientName,
+                        email: data.clientEmail,
+                        phone: data.clientPhone,
+                        company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
+                    });
+                }
+            }
+            
+            if (!clientId) {
+                const newClientRef = doc(collection(firestore, 'clients'));
+                clientId = newClientRef.id;
+                batch.set(newClientRef, {
+                    id: clientId,
+                    name: clientName,
+                    rut: data.clientRut.toUpperCase(),
+                    email: data.clientEmail,
+                    phone: data.clientPhone,
+                    company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
+                });
+            }
+    
+            // --- 2. Get or Create Vehicle ---
+            let vehicleId = '';
+            const plateNumber = data.vehiclePlate.toUpperCase();
+            if (plateNumber) {
+                const vehiclesRef = collection(firestore, 'vehicles');
+                const vehicleQuery = query(vehiclesRef, where("plateNumber", "==", plateNumber));
+                const vehicleSnapshot = await getDocs(vehicleQuery);
+    
+                if (!vehicleSnapshot.empty) {
+                    vehicleId = vehicleSnapshot.docs[0].id;
+                } else {
+                    const newVehicleRef = doc(vehiclesRef);
+                    vehicleId = newVehicleRef.id;
+                    batch.set(newVehicleRef, {
+                        plateNumber: plateNumber,
+                        color: data.vehicleColor.toUpperCase(),
+                        modelId: data.vehicleModelId,
+                        vin: '',
+                        currentMileage: 0,
+                        isActive: true,
+                    });
+                }
+            }
+    
+            // --- 3. Create Service documents for each Prestación ---
+            for (const prestacion of data.prestaciones) {
+                if (!prestacion.serviceTypeId) continue; 
+    
+                const newServiceRef = doc(collection(firestore, 'services'));
+    
+                const scheduledDate = prestacion.scheduledDate;
+                const scheduledTime = prestacion.scheduledTime; 
+                let scheduledStartTimeISO = new Date().toISOString();
+                if (scheduledDate) {
+                    const finalDate = new Date(scheduledDate);
+                    if (scheduledTime) {
+                        const [hours, minutes] = scheduledTime.split(':');
+                        finalDate.setHours(parseInt(hours, 10));
+                        finalDate.setMinutes(parseInt(minutes, 10));
+                    }
+                    scheduledStartTimeISO = finalDate.toISOString();
+                }
+    
+                const serviceData = {
+                    id: newServiceRef.id,
+                    expedienteId: serviceId,
+                    clientId: clientId,
+                    vehicleId: vehicleId,
+                    serviceTypeId: prestacion.serviceTypeId,
+                    driverId: prestacion.driverId || '',
+                    status: prestacion.status,
+                    scheduledStartTime: scheduledStartTimeISO,
+                    origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
+                    destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
+                    totalPrice: parseFloat(prestacion.valor || '0'),
+                    valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
+                    contract: data.contract.toUpperCase(),
+                    notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                };
+    
+                batch.set(newServiceRef, serviceData);
+            }
+    
+            await batch.commit();
+    
+            toast({ title: "Servicio Creado", description: "El expediente y sus prestaciones han sido guardados." });
+            router.push('/admin/monitor');
+            router.refresh();
+    
+        } catch (error) {
+            console.error("Error creating service:", error);
+            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el servicio: ${error}` });
+        }
     };
 
 
@@ -267,7 +388,7 @@ export default function NewServicePage() {
                                 control={control}
                                 render={({ field }) => (
                                      <Combobox
-                                        options={manufacturerOptions}
+                                        options={manufacturerOptions ?? []}
                                         value={field.value}
                                         onChange={(value) => {
                                             field.onChange(value);
@@ -286,7 +407,7 @@ export default function NewServicePage() {
                                 control={control}
                                 render={({ field }) => (
                                     <Combobox
-                                        options={modelOptions}
+                                        options={modelOptions ?? []}
                                         value={field.value}
                                         onChange={field.onChange}
                                         placeholder="Buscar modelo..."
@@ -409,8 +530,13 @@ export default function NewServicePage() {
             </Card>
 
             <div className="flex justify-end gap-2 mt-4">
-                <Button type="button" variant="outline" onClick={() => router.back()}>Cancelar</Button>
-                <Button type="submit">Guardar Servicio</Button>
+                <Button type="button" variant="outline" asChild>
+                    <Link href="/admin/monitor">Cancelar</Link>
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    Guardar Servicio
+                </Button>
             </div>
         </form>
     )

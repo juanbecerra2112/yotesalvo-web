@@ -298,6 +298,10 @@
           "type": "string",
           "description": "Unique identifier for the Service entity."
         },
+        "expedienteId": {
+            "type": "string",
+            "description": "Identifier to group multiple services (prestaciones) that belong to the same parent job or expediente."
+        },
         "clientId": {
           "type": "string",
           "description": "Reference to Client. (Relationship: Client 1:N Service)"
