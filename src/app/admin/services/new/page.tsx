@@ -7,25 +7,69 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2 } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
 import { collection, doc } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
+import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver } from "@/lib/types";
-import { Separator } from "@/components/ui/separator";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO'];
+
+const defaultPrestacion = {
+    serviceTypeId: '',
+    status: 'POR ASIGNAR',
+    driverId: '',
+    scheduledDate: undefined,
+    scheduledTime: '',
+    valor: '',
+    valorColaborador: '',
+    origin: '',
+    originRef: '',
+    destination: '',
+    destinationRef: '',
+    notes: '',
+};
 
 export default function NewServicePage() {
     const firestore = useFirestore();
     const [serviceId, setServiceId] = useState('');
     const [billingPeriod, setBillingPeriod] = useState('');
-    const [selectedManufacturerId, setSelectedManufacturerId] = useState('');
     const [isClient, setIsClient] = useState(false);
 
+    // React Hook Form setup
+    const { register, control, handleSubmit, watch, formState: { errors } } = useForm({
+        defaultValues: {
+            status: 'POR ASIGNAR',
+            companyId: '',
+            contract: '',
+            observations: '',
+            clientRut: '',
+            clientName: '',
+            clientLastName1: '',
+            clientLastName2: '',
+            clientEmail: '',
+            clientPhone: '',
+            vehiclePlate: '',
+            vehicleColor: '',
+            vehicleManufacturerId: '',
+            vehicleModelId: '',
+            prestaciones: [defaultPrestacion]
+        }
+    });
 
+    const { fields, append, remove } = useFieldArray({
+        control,
+        name: "prestaciones"
+    });
+    
+    const selectedManufacturerId = watch('vehicleManufacturerId');
+
+
+    // Firestore data fetching
     const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
     const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
 
@@ -46,6 +90,7 @@ export default function NewServicePage() {
         return models.filter(model => model.manufacturerId === selectedManufacturerId);
     }, [models, selectedManufacturerId]);
 
+    // Effects for initialization
     useEffect(() => {
         setIsClient(true);
         if (firestore) {
@@ -58,9 +103,14 @@ export default function NewServicePage() {
         }
     }, [firestore]);
 
+    const onSubmit = (data: any) => {
+        console.log(data);
+        // Here you would handle form submission to Firestore
+    };
+
 
     return (
-        <div className="flex flex-col gap-6">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
              <header className="flex items-center justify-between">
                  <div className="flex items-center gap-4">
                     <Button asChild variant="outline" size="icon" className="h-7 w-7">
@@ -79,53 +129,61 @@ export default function NewServicePage() {
             {/* Datos Servicio */}
             <Card>
                 <CardHeader>
-                    <CardTitle>Datos Servicio</CardTitle>
+                    <CardTitle>Datos del Servicio</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div className="space-y-2">
-                            <Label htmlFor="status">Estado</Label>
-                            <Select defaultValue="POR ASIGNAR">
-                                <SelectTrigger id="status">
-                                    <SelectValue placeholder="Seleccionar..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {serviceStatuses.map(status => (
-                                        <SelectItem key={status} value={status}>{status}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <Label htmlFor="status">Estado General</Label>
+                            <Controller
+                                name="status"
+                                control={control}
+                                render={({ field }) => (
+                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <SelectTrigger id="status"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            {serviceStatuses.map(status => (
+                                                <SelectItem key={status} value={status}>{status}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="billing-period">Periodo de facturación</Label>
-                            <Input id="billing-period" value={isClient ? billingPeriod : '...'} readOnly />
+                            <Label>Periodo de facturación</Label>
+                            <Input value={isClient ? billingPeriod : '...'} readOnly />
                         </div>
 
                          <div className="space-y-2">
-                            <Label htmlFor="company">Empresa</Label>
-                            <Select>
-                                <SelectTrigger id="company">
-                                    <SelectValue placeholder="Seleccionar..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {isLoadingCompanies ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                        companies?.map(company => (
-                                            <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>
-                                        ))
-                                    }
-                                </SelectContent>
-                            </Select>
+                            <Label htmlFor="companyId">Contrato (Empresa)</Label>
+                             <Controller
+                                name="companyId"
+                                control={control}
+                                render={({ field }) => (
+                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <SelectTrigger id="companyId"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                                        <SelectContent>
+                                            {isLoadingCompanies ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                                companies?.map(company => (
+                                                    <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>
+                                                ))
+                                            }
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
                         </div>
                         
                         <div className="space-y-2">
                             <Label htmlFor="contract">Contrato</Label>
-                            <Input id="contract" />
+                            <Input id="contract" {...register('contract')} />
                         </div>
 
                         <div className="space-y-2 col-span-full">
-                            <Label htmlFor="observations">Observaciones</Label>
-                            <Textarea id="observations" rows={3} />
+                            <Label htmlFor="observations">Observaciones Generales</Label>
+                            <Textarea id="observations" rows={2} {...register('observations')} />
                         </div>
                     </div>
                 </CardContent>
@@ -138,30 +196,12 @@ export default function NewServicePage() {
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="client-rut">RUT</Label>
-                            <Input id="client-rut" />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="client-name">Nombre</Label>
-                            <Input id="client-name" />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="client-lastname1">Primer Apellido</Label>
-                            <Input id="client-lastname1" />
-                        </div>
-                         <div className="space-y-2">
-                            <Label htmlFor="client-lastname2">Segundo Apellido</Label>
-                            <Input id="client-lastname2" />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="client-email">Email</Label>
-                            <Input id="client-email" type="email" />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="client-phone">Teléfono</Label>
-                            <Input id="client-phone" type="tel" />
-                        </div>
+                        <div className="space-y-2"><Label>RUT</Label><Input {...register('clientRut')} /></div>
+                        <div className="space-y-2"><Label>Nombres</Label><Input {...register('clientName')} /></div>
+                        <div className="space-y-2"><Label>Primer Apellido</Label><Input {...register('clientLastName1')} /></div>
+                        <div className="space-y-2"><Label>Segundo Apellido</Label><Input {...register('clientLastName2')} /></div>
+                        <div className="space-y-2"><Label>Email</Label><Input type="email" {...register('clientEmail')} /></div>
+                        <div className="space-y-2"><Label>Teléfono</Label><Input type="tel" {...register('clientPhone')} /></div>
                     </div>
                 </CardContent>
             </Card>
@@ -173,46 +213,44 @@ export default function NewServicePage() {
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="space-y-2"><Label>Patente</Label><Input {...register('vehiclePlate')} /></div>
+                        <div className="space-y-2"><Label>Color</Label><Input {...register('vehicleColor')} /></div>
                         <div className="space-y-2">
-                            <Label htmlFor="vehicle-plate">Patente</Label>
-                            <Input id="vehicle-plate" />
+                            <Label>Marca</Label>
+                            <Controller
+                                name="vehicleManufacturerId"
+                                control={control}
+                                render={({ field }) => (
+                                     <Select onValueChange={field.onChange} value={field.value}>
+                                        <SelectTrigger><SelectValue placeholder="--SELECCIONAR--" /></SelectTrigger>
+                                        <SelectContent>
+                                            {isLoadingManufacturers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                                manufacturers?.map(man => ( <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem> ))
+                                            }
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="vehicle-color">Color</Label>
-                            <Input id="vehicle-color" />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="vehicle-make">Marca</Label>
-                            <Select onValueChange={setSelectedManufacturerId}>
-                                <SelectTrigger id="vehicle-make">
-                                    <SelectValue placeholder="--SELECCIONAR--" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {isLoadingManufacturers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                        manufacturers?.map(man => (
-                                            <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>
-                                        ))
-                                    }
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="vehicle-model">Modelo</Label>
-                             <Select disabled={!selectedManufacturerId || isLoadingModels}>
-                                <SelectTrigger id="vehicle-model">
-                                    <SelectValue placeholder="--SELECCIONAR--" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {filteredModels.length > 0 ?
-                                        filteredModels.map(model => (
-                                            <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>
-                                        ))
-                                        : <SelectItem value="no-models" disabled>
-                                            {selectedManufacturerId ? 'No hay modelos para esta marca' : 'Seleccione una marca primero'}
-                                          </SelectItem>
-                                    }
-                                </SelectContent>
-                            </Select>
+                            <Label>Modelo</Label>
+                             <Controller
+                                name="vehicleModelId"
+                                control={control}
+                                render={({ field }) => (
+                                    <Select onValueChange={field.onChange} value={field.value} disabled={!selectedManufacturerId || isLoadingModels}>
+                                        <SelectTrigger><SelectValue placeholder="--SELECCIONAR--" /></SelectTrigger>
+                                        <SelectContent>
+                                            {filteredModels.length > 0 ?
+                                                filteredModels.map(model => ( <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem> ))
+                                                : <SelectItem value="no-models" disabled>
+                                                    {selectedManufacturerId ? 'No hay modelos' : 'Seleccione marca'}
+                                                  </SelectItem>
+                                            }
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
                         </div>
                     </div>
                 </CardContent>
@@ -222,106 +260,114 @@ export default function NewServicePage() {
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                     <CardTitle>Prestaciones</CardTitle>
-                    <Button variant="outline" size="sm" disabled>
+                    <Button type="button" variant="outline" size="sm" onClick={() => append(defaultPrestacion)}>
                         <PlusCircle className="mr-2 h-4 w-4" />
                         Añadir Prestación
                     </Button>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    {/* Prestacion 1 */}
-                    <div className="p-4 border rounded-lg space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div className="space-y-2 lg:col-span-2">
-                                <Label>Prestación</Label>
-                                <Select>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Seleccionar..." />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                            serviceTypes?.map(st => (
-                                                <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>
-                                            ))
-                                        }
-                                    </SelectContent>
-                                </Select>
+                    {fields.map((field, index) => (
+                         <div key={field.id} className="p-4 border rounded-lg space-y-4 relative">
+                             {index > 0 && (
+                                <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 text-destructive hover:bg-destructive/10" onClick={() => remove(index)}>
+                                    <Trash2 className="h-4 w-4" />
+                                    <span className="sr-only">Anular Prestación</span>
+                                </Button>
+                            )}
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="space-y-2 lg:col-span-2">
+                                    <Label>Prestación</Label>
+                                     <Controller
+                                        name={`prestaciones.${index}.serviceTypeId`}
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                                                <SelectContent>
+                                                    {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                                        serviceTypes?.map(st => ( <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem> ))
+                                                    }
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Estado Prestación</Label>
+                                    <Controller
+                                        name={`prestaciones.${index}.status`}
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                <SelectTrigger><SelectValue/></SelectTrigger>
+                                                <SelectContent>
+                                                    {serviceStatuses.map(status => ( <SelectItem key={status} value={status}>{status}</SelectItem> ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Colaborador</Label>
+                                     <Controller
+                                        name={`prestaciones.${index}.driverId`}
+                                        control={control}
+                                        render={({ field }) => (
+                                             <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                <SelectTrigger><SelectValue placeholder="-- Asignar --" /></SelectTrigger>
+                                                <SelectContent>
+                                                    {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                                        drivers?.map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
+                                                    }
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                </div>
+                            </div>
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="space-y-2">
+                                    <Label>Fecha Pactada</Label>
+                                     <Controller
+                                        name={`prestaciones.${index}.scheduledDate`}
+                                        control={control}
+                                        render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />}
+                                    />
+                                </div>
+                                <div className="space-y-2"><Label>Hora Pactada</Label><Input type="time" {...register(`prestaciones.${index}.scheduledTime`)} /></div>
+                                <div className="space-y-2"><Label>Valor</Label><Input type="number" placeholder="0" {...register(`prestaciones.${index}.valor`)} /></div>
+                                <div className="space-y-2"><Label>Valor Colaborador</Label><Input type="number" placeholder="0" {...register(`prestaciones.${index}.valorColaborador`)} /></div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Dirección Origen</Label>
+                                <div className="grid grid-cols-3 gap-4">
+                                    <Input placeholder="Dirección" className="col-span-2" {...register(`prestaciones.${index}.origin`)} />
+                                    <Input placeholder="Referencia" {...register(`prestaciones.${index}.originRef`)} />
+                                </div>
                             </div>
                             <div className="space-y-2">
-                                <Label>Estado</Label>
-                                <Select defaultValue="POR ASIGNAR">
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Seleccionar..." />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {serviceStatuses.map(status => (
-                                            <SelectItem key={status} value={status}>{status}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Label>Dirección Destino</Label>
+                                <div className="grid grid-cols-3 gap-4">
+                                    <Input placeholder="Dirección" className="col-span-2" {...register(`prestaciones.${index}.destination`)} />
+                                    <Input placeholder="Referencia" {...register(`prestaciones.${index}.destinationRef`)} />
+                                </div>
                             </div>
                             <div className="space-y-2">
-                                <Label>Colaborador</Label>
-                                <Select>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="-- Asignar --" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                            drivers?.map(driver => (
-                                                <SelectItem key={driver.id} value={driver.id}>{driver.name}</SelectItem>
-                                            ))
-                                        }
-                                    </SelectContent>
-                                </Select>
+                                <Label>Observaciones de la prestación</Label>
+                                <Textarea rows={2} {...register(`prestaciones.${index}.notes`)} />
                             </div>
                         </div>
-
-                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div className="space-y-2">
-                                <Label>Fecha Pactada</Label>
-                                <Input type="date" />
-                            </div>
-                             <div className="space-y-2">
-                                <Label>Hora Pactada</Label>
-                                <Input type="time" />
-                            </div>
-                             <div className="space-y-2">
-                                <Label>Valor</Label>
-                                <Input type="number" placeholder="0.0"/>
-                            </div>
-                             <div className="space-y-2">
-                                <Label>Valor Colaborador</Label>
-                                <Input type="number" placeholder="0.0"/>
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label>Dirección Origen</Label>
-                            <div className="grid grid-cols-2 gap-4">
-                                <Input placeholder="Dirección" />
-                                <Input placeholder="Referencia" />
-                            </div>
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Dirección Destino</Label>
-                            <div className="grid grid-cols-2 gap-4">
-                                <Input placeholder="Dirección" />
-                                <Input placeholder="Referencia" />
-                            </div>
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Observaciones de la prestación</Label>
-                            <Textarea rows={2} />
-                        </div>
-
-                    </div>
+                    ))}
                 </CardContent>
             </Card>
 
             <div className="flex justify-end gap-2 mt-4">
-                <Button variant="outline">Cancelar</Button>
-                <Button>Guardar Servicio</Button>
+                <Button type="button" variant="outline" onClick={() => router.back()}>Cancelar</Button>
+                <Button type="submit">Guardar Servicio</Button>
             </div>
-        </div>
+        </form>
     )
 }
