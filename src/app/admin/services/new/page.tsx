@@ -7,13 +7,14 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, PlusCircle } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
 import { collection, doc } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver } from "@/lib/types";
+import { Separator } from "@/components/ui/separator";
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO'];
 
@@ -63,7 +64,7 @@ export default function NewServicePage() {
              <header className="flex items-center justify-between">
                  <div className="flex items-center gap-4">
                     <Button asChild variant="outline" size="icon" className="h-7 w-7">
-                        <Link href="/admin/services">
+                        <Link href="/admin/monitor">
                             <ChevronLeft className="h-4 w-4" />
                             <span className="sr-only">Volver</span>
                         </Link>
@@ -102,7 +103,7 @@ export default function NewServicePage() {
                         </div>
 
                          <div className="space-y-2">
-                            <Label htmlFor="company">Contrato (Empresa)</Label>
+                            <Label htmlFor="company">Empresa</Label>
                             <Select>
                                 <SelectTrigger id="company">
                                     <SelectValue placeholder="Seleccionar..." />
@@ -117,54 +118,12 @@ export default function NewServicePage() {
                             </Select>
                         </div>
                         
-                         <div className="space-y-2">
-                            <Label htmlFor="date">Fecha</Label>
-                            <Input id="date" type="date" />
+                        <div className="space-y-2">
+                            <Label htmlFor="contract">Contrato</Label>
+                            <Input id="contract" />
                         </div>
-                         <div className="space-y-2">
-                            <Label htmlFor="hour">Hora</Label>
-                            <Input id="hour" type="time" />
-                        </div>
-                        
+
                         <div className="space-y-2 col-span-full">
-                            <Label htmlFor="service-cause">Prestación</Label>
-                            <Select>
-                                <SelectTrigger id="service-cause">
-                                    <SelectValue placeholder="Seleccionar..." />
-                                </SelectTrigger>
-                                 <SelectContent>
-                                    {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                        serviceTypes?.map(st => (
-                                            <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>
-                                        ))
-                                    }
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="space-y-2 col-span-full grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="start-location">Direccion Origen</Label>
-                                <Input id="start-location" />
-                            </div>
-                             <div className="space-y-2">
-                                <Label htmlFor="start-reference">Referencia Origen</Label>
-                                <Input id="start-reference" />
-                            </div>
-                        </div>
-
-                        <div className="space-y-2 col-span-full grid grid-cols-1 md:grid-cols-2 gap-4">
-                             <div className="space-y-2">
-                                <Label htmlFor="end-location">Direccion Destino</Label>
-                                <Input id="end-location" />
-                            </div>
-                             <div className="space-y-2">
-                                <Label htmlFor="end-reference">Referencia Destino</Label>
-                                <Input id="end-reference" />
-                            </div>
-                        </div>
-
-                         <div className="space-y-2 col-span-full">
                             <Label htmlFor="observations">Observaciones</Label>
                             <Textarea id="observations" rows={3} />
                         </div>
@@ -259,40 +218,102 @@ export default function NewServicePage() {
                 </CardContent>
             </Card>
 
-            {/* Valores y Asignación */}
+             {/* Prestaciones */}
             <Card>
-                <CardHeader>
-                    <CardTitle>Valores y Asignación</CardTitle>
+                <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle>Prestaciones</CardTitle>
+                    <Button variant="outline" size="sm" disabled>
+                        <PlusCircle className="mr-2 h-4 w-4" />
+                        Añadir Prestación
+                    </Button>
                 </CardHeader>
-                <CardContent>
-                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <CardContent className="space-y-4">
+                    {/* Prestacion 1 */}
+                    <div className="p-4 border rounded-lg space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="space-y-2 lg:col-span-2">
+                                <Label>Prestación</Label>
+                                <Select>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Seleccionar..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                            serviceTypes?.map(st => (
+                                                <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>
+                                            ))
+                                        }
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Estado</Label>
+                                <Select defaultValue="POR ASIGNAR">
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Seleccionar..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {serviceStatuses.map(status => (
+                                            <SelectItem key={status} value={status}>{status}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Colaborador</Label>
+                                <Select>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="-- Asignar --" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                            drivers?.map(driver => (
+                                                <SelectItem key={driver.id} value={driver.id}>{driver.name}</SelectItem>
+                                            ))
+                                        }
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+
+                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="space-y-2">
+                                <Label>Fecha Pactada</Label>
+                                <Input type="date" />
+                            </div>
+                             <div className="space-y-2">
+                                <Label>Hora Pactada</Label>
+                                <Input type="time" />
+                            </div>
+                             <div className="space-y-2">
+                                <Label>Valor</Label>
+                                <Input type="number" placeholder="0.0"/>
+                            </div>
+                             <div className="space-y-2">
+                                <Label>Valor Colaborador</Label>
+                                <Input type="number" placeholder="0.0"/>
+                            </div>
+                        </div>
+
                         <div className="space-y-2">
-                            <Label htmlFor="driver">Colaborador</Label>
-                            <Select>
-                                <SelectTrigger id="driver">
-                                    <SelectValue placeholder="-- Asignar --" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                     {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                        drivers?.map(driver => (
-                                            <SelectItem key={driver.id} value={driver.id}>{driver.name}</SelectItem>
-                                        ))
-                                    }
-                                </SelectContent>
-                            </Select>
+                            <Label>Dirección Origen</Label>
+                            <div className="grid grid-cols-2 gap-4">
+                                <Input placeholder="Dirección" />
+                                <Input placeholder="Referencia" />
+                            </div>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="service-value">Valor</Label>
-                            <Input id="service-value" type="number" placeholder="0.0"/>
-                        </div>
-                         <div className="space-y-2">
-                            <Label htmlFor="collaborator-value">Valor Colaborador</Label>
-                            <Input id="collaborator-value" type="number" placeholder="0.0"/>
+                            <Label>Dirección Destino</Label>
+                            <div className="grid grid-cols-2 gap-4">
+                                <Input placeholder="Dirección" />
+                                <Input placeholder="Referencia" />
+                            </div>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="profitability">Rentabilidad</Label>
-                            <Input id="profitability" readOnly placeholder="0.0" />
+                            <Label>Observaciones de la prestación</Label>
+                            <Textarea rows={2} />
                         </div>
+
                     </div>
                 </CardContent>
             </Card>
