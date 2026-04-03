@@ -6,8 +6,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Checkbox } from "@/components/ui/checkbox"
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
@@ -15,7 +13,7 @@ import { collection, doc } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import type { Company, ServiceType, VehicleManufacturer, VehicleModel, ServiceStatus } from "@/lib/types";
+import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver } from "@/lib/types";
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO'];
 
@@ -39,13 +37,15 @@ export default function NewServicePage() {
     const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
     const { data: models, isLoading: isLoadingModels } = useCollection<any>(modelsQuery);
     
+    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
+    const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+
     const filteredModels = useMemo(() => {
         if (!models || !selectedManufacturerId) return [];
         return models.filter(model => model.manufacturerId === selectedManufacturerId);
     }, [models, selectedManufacturerId]);
 
     useEffect(() => {
-        // This ensures the code runs only on the client
         setIsClient(true);
         if (firestore) {
             const newServiceRef = doc(collection(firestore, 'services'));
@@ -83,7 +83,26 @@ export default function NewServicePage() {
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div className="space-y-2">
-                            <Label htmlFor="company">Empresa</Label>
+                            <Label htmlFor="status">Estado</Label>
+                            <Select defaultValue="POR ASIGNAR">
+                                <SelectTrigger id="status">
+                                    <SelectValue placeholder="Seleccionar..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {serviceStatuses.map(status => (
+                                        <SelectItem key={status} value={status}>{status}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="billing-period">Periodo de facturación</Label>
+                            <Input id="billing-period" value={isClient ? billingPeriod : '...'} readOnly />
+                        </div>
+
+                         <div className="space-y-2">
+                            <Label htmlFor="company">Contrato (Empresa)</Label>
                             <Select>
                                 <SelectTrigger id="company">
                                     <SelectValue placeholder="Seleccionar..." />
@@ -97,28 +116,8 @@ export default function NewServicePage() {
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="billing-period">Periodo de facturación</Label>
-                            <Input id="billing-period" value={isClient ? billingPeriod : '...'} readOnly />
-                        </div>
+                        
                          <div className="space-y-2">
-                            <Label htmlFor="status">Estado</Label>
-                            <Select defaultValue="POR ASIGNAR">
-                                <SelectTrigger id="status">
-                                    <SelectValue placeholder="Seleccionar..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {serviceStatuses.map(status => (
-                                        <SelectItem key={status} value={status}>{status}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                         <div className="space-y-2">
-                            <Label htmlFor="client-service">Nº servicio cliente</Label>
-                            <Input id="client-service" />
-                        </div>
-                        <div className="space-y-2">
                             <Label htmlFor="date">Fecha</Label>
                             <Input id="date" type="date" />
                         </div>
@@ -126,10 +125,7 @@ export default function NewServicePage() {
                             <Label htmlFor="hour">Hora</Label>
                             <Input id="hour" type="time" />
                         </div>
-                         <div className="space-y-2">
-                            <Label htmlFor="contract">Contrato</Label>
-                            <Input id="contract" />
-                        </div>
+                        
                         <div className="space-y-2 col-span-full">
                             <Label htmlFor="service-cause">Prestación</Label>
                             <Select>
@@ -145,17 +141,32 @@ export default function NewServicePage() {
                                 </SelectContent>
                             </Select>
                         </div>
-                         <div className="space-y-2 col-span-full">
-                            <Label htmlFor="start-location">Direccion Origen</Label>
-                            <Input id="start-location" />
+
+                        <div className="space-y-2 col-span-full grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="start-location">Direccion Origen</Label>
+                                <Input id="start-location" />
+                            </div>
+                             <div className="space-y-2">
+                                <Label htmlFor="start-reference">Referencia Origen</Label>
+                                <Input id="start-reference" />
+                            </div>
                         </div>
-                        <div className="space-y-2 col-span-full">
-                            <Label htmlFor="end-location">Direccion Destino</Label>
-                            <Input id="end-location" />
+
+                        <div className="space-y-2 col-span-full grid grid-cols-1 md:grid-cols-2 gap-4">
+                             <div className="space-y-2">
+                                <Label htmlFor="end-location">Direccion Destino</Label>
+                                <Input id="end-location" />
+                            </div>
+                             <div className="space-y-2">
+                                <Label htmlFor="end-reference">Referencia Destino</Label>
+                                <Input id="end-reference" />
+                            </div>
                         </div>
+
                          <div className="space-y-2 col-span-full">
                             <Label htmlFor="observations">Observaciones</Label>
-                            <Textarea id="observations" rows={4} />
+                            <Textarea id="observations" rows={3} />
                         </div>
                     </div>
                 </CardContent>
@@ -248,124 +259,44 @@ export default function NewServicePage() {
                 </CardContent>
             </Card>
 
-            {/* Prestaciones */}
+            {/* Valores y Asignación */}
             <Card>
                 <CardHeader>
-                    <CardTitle>Prestaciones</CardTitle>
+                    <CardTitle>Valores y Asignación</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div className="mb-4 flex gap-2">
-                        <Button variant="outline">Añadir Prestación</Button>
-                        <Button variant="destructive">Eliminar Examen/s</Button>
-                    </div>
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead><Checkbox /></TableHead>
-                                    <TableHead>Prestación</TableHead>
-                                    <TableHead>Estado</TableHead>
-                                    <TableHead>Colaborador</TableHead>
-                                    <TableHead>Precio</TableHead>
-                                    <TableHead>Costo Prestador</TableHead>
-                                    <TableHead>Identificador</TableHead>
-                                    <TableHead>Dirección Origen</TableHead>
-                                    <TableHead>Referencia Origen</TableHead>
-                                    <TableHead>Dirección Destino</TableHead>
-                                    <TableHead>Referencia Destino</TableHead>
-                                    <TableHead>Fecha Pactada</TableHead>
-                                    <TableHead>Hora Pactada</TableHead>
-                                    <TableHead>Observaciones</TableHead>
-                                    <TableHead>Informe Final</TableHead>
-                                    <TableHead>Estado</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {/* Dynamic rows would go here */}
-                                <TableRow>
-                                    <TableCell colSpan={16} className="text-center text-muted-foreground">No hay prestaciones añadidas.</TableCell>
-                                </TableRow>
-                            </TableBody>
-                        </Table>
-                    </div>
-                     <div className="flex justify-end gap-8 mt-4">
-                        <div className="text-right">
-                            <p className="text-sm text-muted-foreground">Total Cliente</p>
-                            <p className="font-bold">0.0</p>
+                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="driver">Colaborador</Label>
+                            <Select>
+                                <SelectTrigger id="driver">
+                                    <SelectValue placeholder="-- Asignar --" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                     {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                        drivers?.map(driver => (
+                                            <SelectItem key={driver.id} value={driver.id}>{driver.name}</SelectItem>
+                                        ))
+                                    }
+                                </SelectContent>
+                            </Select>
                         </div>
-                         <div className="text-right">
-                            <p className="text-sm text-muted-foreground">Total Prestadores</p>
-                            <p className="font-bold">0.0</p>
+                        <div className="space-y-2">
+                            <Label htmlFor="service-value">Valor</Label>
+                            <Input id="service-value" type="number" placeholder="0.0"/>
+                        </div>
+                         <div className="space-y-2">
+                            <Label htmlFor="collaborator-value">Valor Colaborador</Label>
+                            <Input id="collaborator-value" type="number" placeholder="0.0"/>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="profitability">Rentabilidad</Label>
+                            <Input id="profitability" readOnly placeholder="0.0" />
                         </div>
                     </div>
                 </CardContent>
             </Card>
 
-            {/* Costos */}
-            <Card>
-                <CardHeader>
-                    <CardTitle>Costos</CardTitle>
-                </CardHeader>
-                <CardContent>
-                     <div className="mb-4 flex gap-2">
-                        <Button variant="outline">Añadir Costo</Button>
-                        <Button variant="destructive">Eliminar Seleccionado</Button>
-                    </div>
-                     <div className="overflow-x-auto">
-                        <Table>
-                             <TableHeader>
-                                <TableRow>
-                                    <TableHead><Checkbox /></TableHead>
-                                    <TableHead>Costo</TableHead>
-                                    <TableHead>Proveedor</TableHead>
-                                    <TableHead>Identificador</TableHead>
-                                    <TableHead>Precio</TableHead>
-                                    <TableHead>Costo</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                             <TableBody>
-                                <TableRow>
-                                    <TableCell colSpan={6} className="text-center text-muted-foreground">No hay costos añadidos.</TableCell>
-                                </TableRow>
-                            </TableBody>
-                        </Table>
-                    </div>
-                    <div className="flex justify-end gap-8 mt-4">
-                        <div className="text-right">
-                            <p className="text-sm text-muted-foreground">Total Cliente</p>
-                            <p className="font-bold">0.0</p>
-                        </div>
-                         <div className="text-right">
-                            <p className="text-sm text-muted-foreground">Total Costos</p>
-                            <p className="font-bold">0.0</p>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-
-            {/* Resumen */}
-            <Card>
-                <CardHeader>
-                    <CardTitle>Resumen</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-2">
-                            <Label>Total Cliente</Label>
-                            <Input readOnly defaultValue="0.0" />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Total Costos</Label>
-                            <Input readOnly defaultValue="0.0" />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Utilidad</Label>
-                            <Input readOnly defaultValue="0.0" />
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-            
             <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline">Cancelar</Button>
                 <Button>Guardar Servicio</Button>
