@@ -124,42 +124,53 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Master Data Collections (Admin-Only)
+    // Master Data Collections (Admin-Only for writes, Read for any signed-in user for dev)
     // -------------------------------------------------------------------------
 
     match /clients/{clientId} {
-      allow read, write: if isAdmin();
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /drivers/{driverId} {
       // WARNING: Insecure rule for demonstration. Allows any authenticated user to read profiles.
-      // In production, this should be restricted (e.g., `if isAdmin() || isOwner(driverId)`).
-      allow get: if isSignedIn();
-      allow list: if isAdmin();
+      allow read: if isSignedIn();
       allow create, update, delete: if isAdmin();
     }
 
     match /vehicleManufacturers/{manufacturerId} {
-      allow read, write: if isAdmin();
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /vehicleModels/{modelId} {
-      allow read, write: if isAdmin();
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /vehicles/{vehicleId} {
-      allow read, write: if isAdmin();
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /serviceTypes/{serviceTypeId} {
-      allow read, write: if isAdmin();
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
       match /comunaRates/{rateId} {
-        allow read, write: if isAdmin();
+        allow read: if isSignedIn();
+        allow write: if isAdmin();
       }
     }
     
     match /companies/{companyId} {
-      allow read, write: if isAdmin();
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     // -------------------------------------------------------------------------
@@ -169,8 +180,7 @@ service cloud.firestore {
     match /services/{serviceId} {
       // WARNING: Insecure rule for demonstration. Allows any authenticated user to read/list services.
       // In production, this rule must be more specific to enforce that users can only query their own services.
-      // e.g. `allow list: if request.query.keys().hasAny(['clientId', 'driverId']);` and then check ownership.
-      // The current client query `where('driverId', '==', driverId)` requires this open rule to work without a full login system.
+      // e.g. `allow list: if request.query.where.get('driverId')[2] == request.auth.uid;`
       allow read: if isSignedIn();
       
       // Admins and authenticated users (for dev) can create services.
