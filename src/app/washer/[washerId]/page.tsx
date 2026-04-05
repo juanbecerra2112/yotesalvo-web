@@ -4,15 +4,16 @@ import Link from 'next/link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, Car } from 'lucide-react';
+import { ArrowRight, Clock, Car, AlertTriangle, User } from 'lucide-react';
 import { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
-import { format } from 'date-fns';
+import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useDoc, useUser } from '@/firebase';
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -29,6 +30,7 @@ const statusColors: Record<ServiceStatus, string> = {
 };
 
 const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'PENDIENTE REVISION'];
+const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
 export default function WasherDashboard() {
     const params = useParams();
@@ -53,7 +55,6 @@ export default function WasherDashboard() {
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
-    // Fetch ALL services, just like the admin panel does. We will filter client-side.
     const servicesQuery = useMemoFirebase(() => 
         firestore && user
             ? query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc')) 
@@ -67,34 +68,45 @@ export default function WasherDashboard() {
 
     const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole || isLoadingServiceTypes;
     
-    const serviceTypeMap = useMemo(() => {
-        if (!serviceTypes) return new Map();
-        return new Map(serviceTypes.map(st => [st.id, st]));
+    const washServiceTypeId = useMemo(() => {
+        if (!serviceTypes) return null;
+        return serviceTypes.find(st => st.name.toUpperCase().trim() === 'LAVADO')?.id || null;
     }, [serviceTypes]);
     
-    // Process services: filter for the specific washer and service type client-side
-    const washerServices = useMemo(() => {
-        if (!allServices || !washerId || serviceTypeMap.size === 0) return [];
-        return allServices
-            .filter(service => {
-                const isCorrectDriver = service.driverId === washerId;
-                
-                const serviceType = serviceTypeMap.get(service.serviceTypeId);
-                const isWashService = serviceType?.name.toUpperCase().trim() === 'LAVADO';
+    const processedServices = useMemo(() => {
+        if (!allServices || !washServiceTypeId) return [];
 
-                if (!isCorrectDriver || !isWashService) {
-                    return false;
-                }
+        const today = startOfDay(new Date());
+        
+        let servicesToFilter: Service[];
 
-                // If the user is an admin, show all services for this washer, regardless of status.
-                // Otherwise, only show active (non-terminal) services.
-                if (isAdmin) {
-                    return true;
-                }
-                
-                return activeServiceStatuses.includes(service.status);
-            });
-    }, [allServices, washerId, isAdmin, serviceTypeMap]);
+        if (isAdmin) {
+            // Admin sees all wash services
+            servicesToFilter = allServices.filter(s => s.serviceTypeId === washServiceTypeId);
+        } else {
+            // Washer sees only their own active wash services
+            servicesToFilter = allServices.filter(s => 
+                s.driverId === washerId && 
+                s.serviceTypeId === washServiceTypeId &&
+                activeServiceStatuses.includes(s.status)
+            );
+        }
+
+        return servicesToFilter.map(service => {
+            const serviceDate = new Date(service.scheduledStartTime);
+            const isOverdue = isBefore(serviceDate, today) && !terminalStatuses.includes(service.status);
+            return { ...service, isOverdue };
+        }).filter(service => {
+            if (isAdmin) {
+                const serviceDate = new Date(service.scheduledStartTime);
+                // Admin sees future services AND past overdue services
+                return !isBefore(serviceDate, today) || service.isOverdue;
+            }
+            // For non-admin, all their services are already pre-filtered to be active, so we show them all.
+            return true; 
+        }).sort((a, b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
+
+    }, [allServices, washerId, isAdmin, washServiceTypeId]);
 
 
     if (isLoading) {
@@ -118,7 +130,6 @@ export default function WasherDashboard() {
         )
     }
 
-    // Only block if the washer profile is not found AND the user is not an admin
     if (!washer && !isAdmin) {
         return <div className="p-4 text-center">Perfil de lavador no encontrado.</div>
     }
@@ -142,12 +153,15 @@ export default function WasherDashboard() {
             </header>
 
             <section>
-                <h2 className="text-xl font-semibold mb-4">Mi Agenda de Lavados</h2>
-                {washerServices.length > 0 ? (
+                <h2 className="text-xl font-semibold mb-4">{isAdmin ? 'Agenda de Lavados (Vista Admin)' : 'Mi Agenda de Lavados'}</h2>
+                {processedServices.length > 0 ? (
                     <div className="space-y-4">
-                    {washerServices.map(service => (
+                    {processedServices.map(service => (
                         <Link href={`/washer/${washerId}/service/${service.id}`} key={service.id} className="block group">
-                            <Card className="transition-all duration-300 ease-in-out hover:border-primary">
+                            <Card className={cn(
+                                "transition-all duration-300 ease-in-out hover:border-primary",
+                                service.isOverdue && "border-destructive/40 bg-destructive/5 hover:border-destructive"
+                            )}>
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
                                         <CardTitle className="text-lg">{service.vehicleManufacturerName} {service.vehicleModelName}</CardTitle>
@@ -159,6 +173,12 @@ export default function WasherDashboard() {
                                     <p className="text-sm text-muted-foreground">Patente: {service.vehiclePlateNumber}</p>
                                 </CardHeader>
                                 <CardContent className="space-y-3 text-sm">
+                                    {service.isOverdue && (
+                                        <div className="flex items-center gap-3 text-destructive font-medium">
+                                            <AlertTriangle className="h-4 w-4" />
+                                            <span>Servicio Atrasado</span>
+                                        </div>
+                                    )}
                                     <div className="flex items-center gap-3">
                                         <Clock className="h-4 w-4 text-muted-foreground" />
                                         <span>{isClient && service.scheduledStartTime ? format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : 'Cargando...'}</span>
@@ -167,6 +187,12 @@ export default function WasherDashboard() {
                                         <Car className="h-4 w-4 text-muted-foreground" />
                                         <span>Cliente: {service.clientName}</span>
                                     </div>
+                                    {isAdmin && (
+                                        <div className="flex items-center gap-3">
+                                            <User className="h-4 w-4 text-muted-foreground" />
+                                            <span>Asignado a: {service.driverName}</span>
+                                        </div>
+                                    )}
                                 </CardContent>
                                 <CardFooter className="text-xs text-primary flex justify-end items-center">
                                     Registrar Lavado <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
