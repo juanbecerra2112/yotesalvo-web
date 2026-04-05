@@ -364,7 +364,8 @@
             "FINALIZADO",
             "FALLIDO",
             "ANULADO",
-            "CERRADO"
+            "CERRADO",
+            "PENDIENTE REVISION"
           ]
         },
         "totalPrice": {
@@ -396,6 +397,23 @@
         "serviceFormEntryId": {
           "type": "string",
           "description": "Reference to ServiceFormEntry, containing detailed field data for this service. (Relationship: Service 1:1 ServiceFormEntry)"
+        },
+        "preInvoiceNumber": {
+          "type": "string",
+          "description": "The number assigned to the group of services in a pre-invoice."
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "description": "The official invoice number from the billing system."
+        },
+        "invoiceUrl": {
+          "type": "string",
+          "description": "URL of the uploaded final invoice file.",
+          "format": "uri"
+        },
+        "isInvoiceGenerated": {
+          "type": "boolean",
+          "description": "Flag indicating if the service has been invoiced."
         }
       },
       "required": [

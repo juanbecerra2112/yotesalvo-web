@@ -92,6 +92,10 @@ export interface Service {
   clientSignature?: string; // URL or data URI of signature
   aiSummary?: string;
   anomaliesDetected?: boolean;
+  preInvoiceNumber?: string;
+  invoiceNumber?: string;
+  invoiceUrl?: string;
+  isInvoiceGenerated?: boolean;
 }
 
 export interface Company {
