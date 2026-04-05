@@ -101,10 +101,10 @@ service cloud.firestore {
       // GET: Drivers can get their assigned services, and clients can get their own.
       allow get: if (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
       
-      // LIST: A driver can run queries on the services collection.
-      // The actual documents returned are secured by the `get` rule above.
-      // The client-side query MUST filter by `driverId` for the query to succeed.
-      allow list: if isDriver();
+      // LIST: An admin can list all services. A driver can run queries on the services collection.
+      // The actual documents returned for a driver are secured by the `get` rule above.
+      // A driver's client-side query MUST filter by `driverId` for the query to succeed.
+      allow list: if isAdmin() || isDriver();
 
       // CREATE: Any signed-in user can create a service for now.
       allow create: if isSignedIn();
