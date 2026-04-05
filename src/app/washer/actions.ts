@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 const completeWashSchema = z.object({
   washerId: z.string(),
-  plateNumber: z.string().min(1, 'La patente es requerida.'),
+  serviceId: z.string(),
   notes: z.string().min(1, 'Las notas son requeridas.').transform(val => val.toUpperCase()),
   photos: z.array(z.instanceof(File)).refine(files => files.length > 0, 'Se requiere al menos una foto.'),
 });
@@ -17,7 +17,7 @@ type FormState = {
   summary?: string;
   anomaliesDetected?: boolean;
   errors?: {
-    plateNumber?: string[];
+    serviceId?: string[];
     notes?: string[];
     photos?: string[];
     _form?: string;
@@ -33,7 +33,7 @@ async function fileToDataUri(file: File): Promise<string> {
 export async function completeWash(_prevState: FormState, formData: FormData): Promise<FormState> {
   const rawFormData = {
     washerId: formData.get('washerId'),
-    plateNumber: formData.get('plateNumber'),
+    serviceId: formData.get('serviceId'),
     notes: formData.get('notes'),
     photos: formData.getAll('photos').filter(p => p instanceof File && p.size > 0),
   };
@@ -48,24 +48,26 @@ export async function completeWash(_prevState: FormState, formData: FormData): P
     };
   }
   
-  const { notes, photos, plateNumber, washerId } = validatedFields.data;
+  const { notes, photos, serviceId, washerId } = validatedFields.data;
 
   try {
     const photoDataUris = await Promise.all(photos.map(fileToDataUri));
     
-    // Call the GenAI flow, reusing the one for service summary
+    // In a real app, you would fetch the service to get the plate number.
+    // For now, we'll just use the serviceId in the summary notes.
     const result = await generateServiceSummary({
-      driverNotes: `Reporte de lavado para vehículo patente ${plateNumber}: ${notes}`,
+      driverNotes: `Reporte de lavado para servicio ID ${serviceId}: ${notes}`,
       photoDataUris,
     });
 
-    // In a real app, you would create a "Wash" service record in the database,
-    // associate it with the vehicle, washer, and save the notes and photo URLs.
-    console.log('Wash completed for plate:', plateNumber);
+    // In a real app, you would update the service document in Firestore.
+    // E.g., set status to 'FINALIZADO', save photo URLs, and the AI summary.
+    console.log('Wash completed for service:', serviceId);
     console.log('AI Summary:', result);
     
-    // Revalidate the washer's page if they have a list of completed washes in the future
+    // Revalidate paths to reflect the change in status
     revalidatePath(`/washer/${washerId}`);
+    revalidatePath(`/washer/${washerId}/service/${serviceId}`);
     
     return {
       success: true,

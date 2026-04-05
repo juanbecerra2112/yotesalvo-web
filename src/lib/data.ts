@@ -71,6 +71,7 @@ export const serviceTypes: ServiceType[] = [
     { id: '1', name: 'Conductor de Reemplazo', price: 25000 },
     { id: '2', name: 'Custodia Vehicular (Urbano)', price: 40000 },
     { id: '3', name: 'Custodia Vehicular (Interurbano)', price: 75000 },
+    { id: '4', name: 'LAVADO', basePrice: 15000, unit: 'UNIDAD', isActive: true },
 ];
 
 
@@ -134,5 +135,27 @@ export const services: Service[] = [
     status: 'ANULADO',
     origin: 'Costanera Center',
     destination: 'Parque Arauco',
+  },
+  {
+    id: 'S006',
+    client: clients[0],
+    driver: drivers[3], // Maria Gonzalez (LAVADOR)
+    vehicle: vehicles[0],
+    serviceType: serviceTypes[3], // LAVADO
+    startTime: '2024-04-03T11:00:00.000Z',
+    status: 'ASIGNADO',
+    origin: 'Estacionamiento YOTESALVO',
+    destination: 'Estacionamiento YOTESALVO',
+  },
+  {
+    id: 'S007',
+    client: clients[1],
+    driver: drivers[3], // Maria Gonzalez (LAVADOR)
+    vehicle: vehicles[1],
+    serviceType: serviceTypes[3], // LAVADO
+    startTime: '2024-04-03T14:00:00.000Z',
+    status: 'ASIGNADO',
+    origin: 'Estacionamiento YOTESALVO',
+    destination: 'Estacionamiento YOTESALVO',
   },
 ];

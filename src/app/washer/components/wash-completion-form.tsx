@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useActionState } from 'react';
 import { completeWash } from '@/app/washer/actions';
+import type { Service, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,6 +15,7 @@ import { Camera, FileText, Car, AlertTriangle, CheckCircle, Loader2 } from 'luci
 import Image from 'next/image';
 
 const initialState = { success: false, message: '', errors: {} };
+const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
 function SubmitButton() {
     // This is a workaround to get form status inside a form that uses useFormState
@@ -44,17 +46,14 @@ function SubmitButton() {
     )
 }
 
-export default function WashCompletionForm({ washerId }: { washerId: string }) {
+export default function WashCompletionForm({ service }: { service: Service }) {
   const [state, formAction] = useActionState(completeWash, initialState);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
-  const [formKey, setFormKey] = useState(Date.now()); // to reset the form
-
+  
   useEffect(() => {
     if (state.success) {
       setShowSuccessDialog(true);
-      setPhotoPreviews([]);
-      setFormKey(Date.now()); // This will force the form to re-render with initial values
     }
   }, [state.success]);
 
@@ -65,30 +64,33 @@ export default function WashCompletionForm({ washerId }: { washerId: string }) {
       setPhotoPreviews(newPreviews);
     }
   };
+  
+  if (terminalStatuses.includes(service.status)) {
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2"><CheckCircle className="text-green-500" /> Lavado Concluido</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <p className="text-sm text-muted-foreground">Este servicio de lavado ya ha sido concluido (Estado: {service.status}) y no puede ser modificado.</p>
+            </CardContent>
+        </Card>
+    );
+  }
 
   return (
     <>
-      <form key={formKey} action={formAction}>
-        <input type="hidden" name="washerId" value={washerId} />
+      <form action={formAction}>
+        <input type="hidden" name="washerId" value={service.driver.id} />
+        <input type="hidden" name="serviceId" value={service.id} />
         <Card>
           <CardHeader>
             <CardTitle>Reporte de Lavado</CardTitle>
             <CardDescription>
-              Completa la información para registrar el lavado de un vehículo.
+              Completa la información para registrar el lavado del vehículo <strong className="font-mono">{service.vehicle.licensePlate}</strong>.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="plateNumber" className="flex items-center gap-2"><Car className="h-4 w-4" />Patente del Vehículo</Label>
-              <Input
-                id="plateNumber"
-                name="plateNumber"
-                placeholder="Ej: ABCD12"
-                required
-              />
-               {state.errors?.plateNumber && <p className="text-sm font-medium text-destructive">{state.errors.plateNumber[0]}</p>}
-            </div>
-
             <div className="space-y-2">
               <Label htmlFor="notes" className="flex items-center gap-2"><FileText className="h-4 w-4" />Observaciones</Label>
               <Textarea
@@ -152,7 +154,7 @@ export default function WashCompletionForm({ washerId }: { washerId: string }) {
                 </Alert>
             )}
              <DialogClose asChild>
-                <Button className="w-full">Cerrar y Registrar Nuevo Lavado</Button>
+                <Button className="w-full">Cerrar</Button>
              </DialogClose>
           </div>
         </DialogContent>
