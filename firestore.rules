@@ -82,24 +82,26 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
 
     match /services/{serviceId} {
-      // Admins have full read access (get + list).
-      allow read: if isAdmin();
-      
-      // Drivers can list their own services by querying their driverId.
-      allow list: if isDriver() && request.query.where.get('driverId')[2] == request.auth.uid;
-      
-      // A specific document can be read by its assigned driver or client.
-      allow get: if (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
+      // READ:
+      // - Admins can read (get/list) everything.
+      // - Drivers can list their own services.
+      // - A specific doc can be read by the assigned driver or client of record.
+      allow get: if isAdmin() || (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
+      allow list: if isAdmin() || (isDriver() && request.query.where.get('driverId')[2] == request.auth.uid);
 
-      // Admins can write. Drivers can update their assigned services.
-      allow write: if isAdmin();
-      allow update: if isDriver() && isAssignedDriver(resource.data);
-      allow create: if isSignedIn(); // Allow any authenticated user to create (for now)
+      // WRITE:
+      // - Admins have full access.
+      // - Drivers can update their assigned services.
+      // - Any signed-in user can create a service (for now).
+      allow create: if isSignedIn();
+      allow update: if isAdmin() || (isDriver() && isAssignedDriver(resource.data));
+      allow delete: if isAdmin();
 
       // Sub-collections
       match /logs/{logId} {
         // Allow access if user is admin or the assigned driver of the parent service.
-        allow read, create: if isAdmin() || (isDriver() && exists(/databases/$(database)/documents/services/$(serviceId)));
+        // This rule uses get() which is generally discouraged, but necessary here without denormalization.
+        allow read, create: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
         allow update, delete: if false; // Logs are immutable
       }
 
