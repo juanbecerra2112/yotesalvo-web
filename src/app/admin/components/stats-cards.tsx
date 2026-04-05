@@ -1,16 +1,18 @@
 'use client';
 
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { CheckCircle, Clock, Loader, Wrench } from 'lucide-react';
 
 interface StatsCardsProps {
+  isLoading: boolean;
   total: number;
   finalizados: number;
   enCurso: number;
   pendientes: number;
 }
 
-export function StatsCards({ total, finalizados, enCurso, pendientes }: StatsCardsProps) {
+export function StatsCards({ isLoading, total, finalizados, enCurso, pendientes }: StatsCardsProps) {
   const stats = [
     { title: 'Total de Servicios', value: total, icon: Wrench, color: 'text-primary' },
     { title: 'Finalizados', value: finalizados, icon: CheckCircle, color: 'text-green-500' },
@@ -27,7 +29,11 @@ export function StatsCards({ total, finalizados, enCurso, pendientes }: StatsCar
             <stat.icon className={`h-4 w-4 text-muted-foreground ${stat.color}`} />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stat.value}</div>
+             {isLoading ? (
+                <Skeleton className="h-7 w-12" />
+            ) : (
+                <div className="text-2xl font-bold">{stat.value}</div>
+            )}
           </CardContent>
         </Card>
       ))}

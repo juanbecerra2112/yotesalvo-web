@@ -8,9 +8,11 @@ import type { Service, ServiceStatus } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface RecentServicesProps {
-  services: Service[];
+  services: Service[] | null;
+  isLoading: boolean;
 }
 
 const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
@@ -40,12 +42,29 @@ const statusColors: Record<ServiceStatus, string> = {
 };
 
 
-export function RecentServices({ services }: RecentServicesProps) {
+export function RecentServices({ services, isLoading }: RecentServicesProps) {
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  const renderSkeleton = () => (
+    Array.from({ length: 5 }).map((_, i) => (
+        <TableRow key={i}>
+            <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell>
+            <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+            <TableCell>
+                <div className="flex items-center gap-2">
+                    <Skeleton className="h-6 w-6 rounded-full" />
+                    <Skeleton className="h-5 w-24" />
+                </div>
+            </TableCell>
+            <TableCell><Skeleton className="h-5 w-28" /></TableCell>
+            <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+        </TableRow>
+    ))
+  );
 
   return (
     <Card>
@@ -67,37 +86,46 @@ export function RecentServices({ services }: RecentServicesProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {services.slice(0, 5).map((service) => {
-              const driverFullName = service.driverName || 'POR ASIGNAR';
-              return (
-              <TableRow key={service.id}>
-                <TableCell>
-                  <Badge variant={statusVariant[service.status]} className="flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
-                    {service.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="font-medium">{service.clientName}</TableCell>
-                <TableCell>
-                    <div className="flex items-center gap-2">
-                        <Avatar className="h-6 w-6">
-                            <AvatarImage src={service.driver?.profilePictureUrl} alt={driverFullName} />
-                            <AvatarFallback>{driverFullName.charAt(0)}</AvatarFallback>
-                        </Avatar>
-                        {driverFullName}
-                    </div>
-                </TableCell>
-                <TableCell>{service.serviceTypeName}</TableCell>
-                <TableCell>
-                  {isClient ? format(new Date(service.scheduledStartTime), 'd MMM, HH:mm', { locale: es }) : null}
-                </TableCell>
-              </TableRow>
-            )})}
+            {isLoading ? renderSkeleton() :
+            services && services.length > 0 ? (
+                services.slice(0, 5).map((service) => {
+                const driverFullName = service.driverName || 'POR ASIGNAR';
+                return (
+                <TableRow key={service.id}>
+                    <TableCell>
+                    <Badge variant={statusVariant[service.status]} className="flex items-center gap-2">
+                        <span className={`h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
+                        {service.status}
+                    </Badge>
+                    </TableCell>
+                    <TableCell className="font-medium">{service.clientName}</TableCell>
+                    <TableCell>
+                        <div className="flex items-center gap-2">
+                            <Avatar className="h-6 w-6">
+                                <AvatarImage src={service.driver?.profilePictureUrl} alt={driverFullName} />
+                                <AvatarFallback>{driverFullName.charAt(0)}</AvatarFallback>
+                            </Avatar>
+                            {driverFullName}
+                        </div>
+                    </TableCell>
+                    <TableCell>{service.serviceTypeName}</TableCell>
+                    <TableCell>
+                    {isClient && service.scheduledStartTime ? format(new Date(service.scheduledStartTime), 'd MMM, HH:mm', { locale: es }) : null}
+                    </TableCell>
+                </TableRow>
+                )
+            })
+            ) : (
+                <TableRow>
+                    <TableCell colSpan={5} className="text-center text-muted-foreground h-24">
+                        No se encontraron servicios.
+                    </TableCell>
+                </TableRow>
+            )
+            }
           </TableBody>
         </Table>
       </CardContent>
     </Card>
   );
 }
-
-    

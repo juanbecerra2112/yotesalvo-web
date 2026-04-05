@@ -1,19 +1,43 @@
-import { services } from '@/lib/data';
+'use client';
+
+import { useMemo } from 'react';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
+import type { Service } from '@/lib/types';
+
 import { StatsCards } from './components/stats-cards';
 import { RecentServices } from './components/recent-services';
-import type { Metadata } from 'next';
-
-export const metadata: Metadata = {
-  title: 'Dashboard | Ruta Segura',
-};
-
 
 export default function DashboardPage() {
-  const todayServices = services; // In a real app, you'd filter this
-  const finalizadosCount = todayServices.filter(s => s.status === 'FINALIZADO' || s.status === 'CERRADO').length;
-  const enCursoCount = todayServices.filter(s => s.status === 'EN CURSO').length;
-  const pendientesCount = todayServices.filter(s => s.status === 'POR ASIGNAR' || s.status === 'ASIGNADO').length;
+  const firestore = useFirestore();
+  const { user, isUserLoading } = useUser();
+
+  const servicesQuery = useMemoFirebase(
+    () => (firestore && user)
+        ? query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'))
+        : null,
+    [firestore, user]
+  );
   
+  const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+
+  const isLoading = isUserLoading || isLoadingServices;
+
+  const stats = useMemo(() => {
+    if (!services) return { total: 0, finalizados: 0, enCurso: 0, pendientes: 0 };
+    
+    const finalizadosCount = services.filter(s => s.status === 'FINALIZADO' || s.status === 'CERRADO').length;
+    const enCursoCount = services.filter(s => s.status === 'EN CURSO').length;
+    const pendientesCount = services.filter(s => ['POR ASIGNAR', 'ASIGNADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'].includes(s.status)).length;
+    
+    return {
+      total: services.length,
+      finalizados: finalizadosCount,
+      enCurso: enCursoCount,
+      pendientes: pendientesCount
+    };
+  }, [services]);
+
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -23,12 +47,13 @@ export default function DashboardPage() {
         </p>
       </header>
       <StatsCards
-        finalizados={finalizadosCount}
-        enCurso={enCursoCount}
-        pendientes={pendientesCount}
-        total={todayServices.length}
+        isLoading={isLoading}
+        total={stats.total}
+        finalizados={stats.finalizados}
+        enCurso={stats.enCurso}
+        pendientes={stats.pendientes}
       />
-      <RecentServices services={todayServices} />
+      <RecentServices services={services} isLoading={isLoading} />
     </div>
   );
 }
