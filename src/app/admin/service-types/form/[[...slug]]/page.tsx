@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, doc, addDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
@@ -57,11 +57,12 @@ export default function ServiceTypeFormPage() {
     const router = useRouter();
     const { toast } = useToast();
     const firestore = useFirestore();
+    const { user, isUserLoading: isAuthLoading } = useUser();
 
     const serviceTypeId = params.slug?.[0] as string | undefined;
     const isEditMode = !!serviceTypeId;
 
-    const serviceTypeRef = useMemoFirebase(() => (firestore && serviceTypeId) ? doc(firestore, 'serviceTypes', serviceTypeId) : null, [firestore, serviceTypeId]);
+    const serviceTypeRef = useMemoFirebase(() => (firestore && user && serviceTypeId) ? doc(firestore, 'serviceTypes', serviceTypeId) : null, [firestore, user, serviceTypeId]);
     const { data: serviceTypeData, isLoading: isLoadingServiceType } = useDoc<ServiceType>(serviceTypeRef);
 
     const { register, handleSubmit, control, setValue, watch, formState: { errors, isSubmitting } } = useForm<ServiceTypeFormData>({
@@ -82,7 +83,7 @@ export default function ServiceTypeFormPage() {
     const watchedName = watch('name');
     const isConductorRT = useMemo(() => watchedName?.toUpperCase() === 'CONDUCTOR REVISION TECNICA', [watchedName]);
     
-    const comunaRatesRef = useMemoFirebase(() => (firestore && isEditMode && isConductorRT) ? collection(firestore, 'serviceTypes', serviceTypeId!, 'comunaRates') : null, [firestore, isEditMode, serviceTypeId, isConductorRT]);
+    const comunaRatesRef = useMemoFirebase(() => (firestore && user && isEditMode && isConductorRT) ? collection(firestore, 'serviceTypes', serviceTypeId!, 'comunaRates') : null, [firestore, user, isEditMode, serviceTypeId, isConductorRT]);
     const { data: comunaRates, isLoading: isLoadingRates } = useCollection<ServiceComunaRate>(comunaRatesRef);
 
     useEffect(() => {
@@ -174,7 +175,7 @@ export default function ServiceTypeFormPage() {
         }
     };
     
-    if ((isLoadingServiceType || isLoadingRates) && isEditMode) {
+    if ((isAuthLoading || isLoadingServiceType || isLoadingRates) && isEditMode) {
         return (
              <div className="flex flex-col gap-6">
                 <header className="flex items-center gap-4">

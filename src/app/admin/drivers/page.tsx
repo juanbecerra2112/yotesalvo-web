@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import Link from 'next/link';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, doc, updateDoc } from 'firebase/firestore';
 import type { Driver } from '@/lib/types';
 import { format, isBefore, addDays } from 'date-fns';
@@ -26,9 +26,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
   
 export default function DriversPage() {
   const firestore = useFirestore();
+  const { user, isUserLoading } = useUser();
   const { toast } = useToast();
-  const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
-  const { data: drivers, isLoading } = useCollection<Driver>(driversQuery);
+  const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
+  const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+
+  const isLoading = isUserLoading || isLoadingDrivers;
 
   const activeDrivers = useMemo(() => drivers?.filter(d => d.isActive !== false) ?? [], [drivers]);
   const inactiveDrivers = useMemo(() => drivers?.filter(d => d.isActive === false) ?? [], [drivers]);

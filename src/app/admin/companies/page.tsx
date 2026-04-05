@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Company } from '@/lib/types';
 
@@ -21,8 +21,11 @@ import { Skeleton } from '@/components/ui/skeleton';
   
 export default function CompaniesPage() {
   const firestore = useFirestore();
-  const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
-  const { data: companies, isLoading } = useCollection<Company>(companiesQuery);
+  const { user, isUserLoading } = useUser();
+  const companiesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'companies') : null, [firestore, user]);
+  const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
+
+  const isLoading = isUserLoading || isLoadingCompanies;
 
   return (
     <div className="flex flex-col gap-6">

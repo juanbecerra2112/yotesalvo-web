@@ -30,7 +30,7 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string
 function ServiceLogSection({ serviceId }: { serviceId: string }) {
     const firestore = useFirestore();
     const storage = useStorage();
-    const { user } = useUser();
+    const { user, isUserLoading: isAuthLoading } = useUser();
     const { toast } = useToast();
 
     const [message, setMessage] = useState('');
@@ -38,8 +38,8 @@ function ServiceLogSection({ serviceId }: { serviceId: string }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const logsQuery = useMemoFirebase(() =>
-        firestore ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null
-    , [firestore, serviceId]);
+        (firestore && user) ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null
+    , [firestore, user, serviceId]);
     const { data: logs, isLoading: isLoadingLogs } = useCollection<ServiceLog>(logsQuery);
     
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -120,7 +120,7 @@ function ServiceLogSection({ serviceId }: { serviceId: string }) {
             </CardHeader>
             <CardContent>
                 <div className="space-y-6">
-                    {isLoadingLogs ? (
+                    {(isAuthLoading || isLoadingLogs) ? (
                         <div className="space-y-4">
                             <Skeleton className="h-16 w-full" />
                             <Skeleton className="h-16 w-full" />
@@ -223,19 +223,20 @@ export default function ServiceDetailsPage() {
     const params = useParams();
     const serviceId = params.serviceId as string;
     const firestore = useFirestore();
+    const { user, isUserLoading: isAuthLoading } = useUser();
 
     // Memoize references
-    const serviceRef = useMemoFirebase(() => (firestore && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
+    const serviceRef = useMemoFirebase(() => (firestore && user && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
     
     // Fetch data
     const { data: service, isLoading: isLoadingService } = useDoc<RawService>(serviceRef);
     
-    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
-    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
-    const vehiclesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicles') : null, [firestore]);
-    const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
-    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+    const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
+    const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
+    const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
+    const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
+    const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
+    const serviceTypesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'serviceTypes') : null, [firestore, user]);
 
     const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
@@ -244,7 +245,7 @@ export default function ServiceDetailsPage() {
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const isLoading = isLoadingService || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
+    const isLoading = isAuthLoading || isLoadingService || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
 
     // Create lookup maps
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);

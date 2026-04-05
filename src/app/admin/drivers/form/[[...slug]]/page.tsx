@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useFirestore, useDoc, useMemoFirebase, useStorage } from '@/firebase';
+import { useFirestore, useDoc, useMemoFirebase, useStorage, useUser } from '@/firebase';
 import { collection, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
@@ -81,11 +81,12 @@ export default function DriverFormPage() {
     const { toast } = useToast();
     const firestore = useFirestore();
     const storage = useStorage();
+    const { user, isUserLoading: isAuthLoading } = useUser();
 
     const driverId = params.slug?.[0] as string | undefined;
     const isEditMode = !!driverId;
 
-    const driverRef = useMemoFirebase(() => (firestore && driverId) ? doc(firestore, 'drivers', driverId) : null, [firestore, driverId]);
+    const driverRef = useMemoFirebase(() => (firestore && user && driverId) ? doc(firestore, 'drivers', driverId) : null, [firestore, user, driverId]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc<any>(driverRef);
 
     const [profilePic, setProfilePic] = useState<ImageFileState>(initialImageState);
@@ -170,7 +171,7 @@ export default function DriverFormPage() {
         }
     };
     
-    if (isLoadingDriver && isEditMode) return <div>Cargando...</div>;
+    if ((isAuthLoading || isLoadingDriver) && isEditMode) return <div>Cargando...</div>;
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">

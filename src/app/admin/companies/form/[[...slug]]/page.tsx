@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useFirestore, useDoc, useMemoFirebase, useUser } from '@/firebase';
 import { collection, doc, addDoc, updateDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
@@ -40,11 +40,12 @@ export default function CompanyFormPage() {
     const router = useRouter();
     const { toast } = useToast();
     const firestore = useFirestore();
+    const { user, isUserLoading: isAuthLoading } = useUser();
 
     const companyId = params.slug?.[0] as string | undefined;
     const isEditMode = !!companyId;
 
-    const companyRef = useMemoFirebase(() => (firestore && companyId) ? doc(firestore, 'companies', companyId) : null, [firestore, companyId]);
+    const companyRef = useMemoFirebase(() => (firestore && user && companyId) ? doc(firestore, 'companies', companyId) : null, [firestore, user, companyId]);
     const { data: companyData, isLoading: isLoadingCompany } = useDoc<Company>(companyRef);
 
     const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<CompanyFormData>({
@@ -80,7 +81,7 @@ export default function CompanyFormPage() {
         }
     };
     
-    if (isLoadingCompany && isEditMode) {
+    if ((isAuthLoading || isLoadingCompany) && isEditMode) {
         return (
              <div className="flex flex-col gap-6">
                 <header className="flex items-center gap-4">

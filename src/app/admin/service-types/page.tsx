@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { ServiceType } from '@/lib/types';
 
@@ -22,8 +22,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function ServiceTypesPage() {
     const firestore = useFirestore();
-    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
-    const { data: serviceTypes, isLoading } = useCollection<ServiceType>(serviceTypesQuery);
+    const { user, isUserLoading } = useUser();
+    const serviceTypesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'serviceTypes') : null, [firestore, user]);
+    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+
+    const isLoading = isUserLoading || isLoadingServiceTypes;
 
     const formatCurrency = (value?: number) => {
         if (typeof value !== 'number') return 'N/A';

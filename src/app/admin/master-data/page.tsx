@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, doc, writeBatch, getDocs, query, where, CollectionReference, DocumentData, DocumentReference } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 
@@ -29,6 +29,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 export default function MasterDataPage() {
     const { toast } = useToast();
     const firestore = useFirestore();
+    const { user, isUserLoading: isAuthLoading } = useUser();
 
     const [vehicleFile, setVehicleFile] = useState<File | null>(null);
     const [isImportingVehicles, setIsImportingVehicles] = useState(false);
@@ -49,12 +50,12 @@ export default function MasterDataPage() {
     }, [cleanupCutoffDate]);
 
 
-    const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
-    const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
-    const servicesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'services') : null, [firestore]);
-    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
-    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
+    const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
+    const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
+    const serviceTypesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'serviceTypes') : null, [firestore, user]);
+    const servicesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'services') : null, [firestore, user]);
+    const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
+    const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
     
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<Omit<VehicleManufacturer, 'id'>>(manufacturersQuery);
     const { data: models, isLoading: isLoadingModels } = useCollection<Omit<VehicleModel, 'id'|'manufacturer'> & { manufacturerId: string }>(modelsQuery);
@@ -62,6 +63,8 @@ export default function MasterDataPage() {
     const { data: services, isLoading: isLoadingServices } = useCollection<Omit<Service, 'id'|'client'|'driver'|'vehicle'|'serviceType'> & {clientId: string, driverId: string, vehicleId: string, serviceTypeId: string}>(servicesQuery);
     const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+
+    const isLoading = isAuthLoading || isLoadingManufacturers || isLoadingModels || isLoadingServiceTypes || isLoadingServices || isLoadingClients || isLoadingDrivers;
 
     const manufacturerMap = useMemo(() => new Map(manufacturers?.map(m => [m.id, m.name])), [manufacturers]);
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c.name])), [clients]);
@@ -538,7 +541,7 @@ export default function MasterDataPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {isLoadingServices ? (
+                                    {isLoading ? (
                                         Array.from({ length: 5 }).map((_, i) => (
                                             <TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
                                         ))
@@ -574,7 +577,7 @@ export default function MasterDataPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {isLoadingManufacturers ? (
+                                    {isLoading ? (
                                         Array.from({ length: 5 }).map((_, i) => (
                                             <TableRow key={i}>
                                                 <TableCell><Skeleton className="h-5 w-24" /></TableCell>
@@ -623,7 +626,7 @@ export default function MasterDataPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {isLoadingModels ? (
+                                    {isLoading ? (
                                         Array.from({ length: 5 }).map((_, i) => (
                                             <TableRow key={i}>
                                                 <TableCell><Skeleton className="h-5 w-24" /></TableCell>
@@ -674,7 +677,7 @@ export default function MasterDataPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {isLoadingServiceTypes ? (
+                                    {isLoading ? (
                                         Array.from({ length: 5 }).map((_, i) => (
                                             <TableRow key={i}>
                                                 <TableCell><Skeleton className="h-5 w-24" /></TableCell>

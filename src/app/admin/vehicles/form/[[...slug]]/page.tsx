@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, doc, getDocs, query, where, addDoc, updateDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
@@ -39,17 +39,18 @@ export default function VehicleFormPage() {
     const router = useRouter();
     const { toast } = useToast();
     const firestore = useFirestore();
+    const { user, isUserLoading: isAuthLoading } = useUser();
 
     const vehicleId = params.slug?.[0] as string | undefined;
     const isEditMode = !!vehicleId;
 
-    const vehicleRef = useMemoFirebase(() => (firestore && vehicleId) ? doc(firestore, 'vehicles', vehicleId) : null, [firestore, vehicleId]);
+    const vehicleRef = useMemoFirebase(() => (firestore && user && vehicleId) ? doc(firestore, 'vehicles', vehicleId) : null, [firestore, user, vehicleId]);
     const { data: vehicleData, isLoading: isLoadingVehicle } = useDoc<any>(vehicleRef);
     
-    const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
+    const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
 
-    const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
+    const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
     const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
     
     const { register, handleSubmit, control, watch, setValue, formState: { errors, isSubmitting } } = useForm<VehicleFormData>({
@@ -131,7 +132,7 @@ export default function VehicleFormPage() {
         }
     };
     
-    const isLoading = isLoadingVehicle || isLoadingManufacturers || isLoadingModels;
+    const isLoading = isAuthLoading || isLoadingVehicle || isLoadingManufacturers || isLoadingModels;
 
     if (isLoading && isEditMode) {
         return (
