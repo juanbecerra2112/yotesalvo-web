@@ -41,6 +41,14 @@ export default function WasherDashboard() {
         setIsClient(true);
     }, []);
 
+    // Check for admin role
+    const adminRoleRef = useMemoFirebase(
+        () => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null,
+        [firestore, user]
+    );
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = !!adminRole;
+
     // Data Fetching
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
@@ -54,7 +62,7 @@ export default function WasherDashboard() {
     
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices;
+    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole;
     
     // Process services: filter for the specific washer and service type client-side
     const washerServices = useMemo(() => {
@@ -91,21 +99,26 @@ export default function WasherDashboard() {
         )
     }
 
-    if (!washer) {
+    // Only block if the washer profile is not found AND the user is not an admin
+    if (!washer && !isAdmin) {
         return <div className="p-4 text-center">Perfil de lavador no encontrado.</div>
     }
+
+    const displayName = washer?.name || `Colaborador #${washerId}`;
+    const displayAvatar = washer?.profilePictureUrl;
+    const displayRole = washer?.collaboratorType || (isAdmin ? 'VISOR ADMIN' : 'LAVADOR');
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
             <header className="flex items-center gap-4">
                 <Avatar className="h-16 w-16 border-2 border-primary">
-                    <AvatarImage src={washer.profilePictureUrl} alt={washer.name} />
-                    <AvatarFallback>{washer.name.substring(0,2)}</AvatarFallback>
+                    <AvatarImage src={displayAvatar} alt={displayName} />
+                    <AvatarFallback>{displayName.substring(0,2)}</AvatarFallback>
                 </Avatar>
                 <div>
                     <p className="text-muted-foreground">Bienvenido,</p>
-                    <h1 className="text-2xl font-bold">{washer.name}</h1>
-                    <p className="text-sm font-semibold text-primary">ROL: LAVADOR</p>
+                    <h1 className="text-2xl font-bold">{displayName}</h1>
+                    <p className="text-sm font-semibold text-primary">ROL: {displayRole}</p>
                 </div>
             </header>
 
@@ -114,7 +127,7 @@ export default function WasherDashboard() {
                 {washerServices.length > 0 ? (
                     <div className="space-y-4">
                     {washerServices.map(service => (
-                        <Link href={`/washer/${washer.id}/service/${service.id}`} key={service.id} className="block group">
+                        <Link href={`/washer/${washerId}/service/${service.id}`} key={service.id} className="block group">
                             <Card className="transition-all duration-300 ease-in-out hover:border-primary">
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
