@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import type { Metadata } from 'next';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy } from 'firebase/firestore';
 import {
@@ -49,7 +48,9 @@ import {
   MessageSquare,
   User,
   PlusCircle,
+  AlertTriangle,
 } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 
@@ -72,8 +73,11 @@ type FullVehicle = Vehicle & {
   model: VehicleModel & { manufacturer: VehicleManufacturer };
 };
 
-type FullService = Service & {
-  vehicle: FullVehicle;
+type FullService = RawService & {
+    client: Client;
+    driver: Driver | undefined;
+    vehicle: FullVehicle;
+    serviceType: ServiceType;
 };
 
 export default function MonitorPage() {
@@ -192,22 +196,17 @@ export default function MonitorPage() {
     return map;
   }, [vehicles, models, manufacturers, modelMap, manufacturerMap]);
 
-  const filteredAndSortedServices = useMemo(() => {
-    if (!services || !dateFrom || !dateTo) {
-      return [];
-    }
+  const processedServices = useMemo(() => {
+    if (!services) return [];
     
-    const start = startOfDay(dateFrom);
-    const end = endOfDay(dateTo);
-
     return services
       .map((service) => {
         const client = clientMap.get(service.clientId);
         const driver = driverMap.get(service.driverId);
         const vehicle = resolvedVehiclesMap.get(service.vehicleId);
         const serviceType = serviceTypeMap.get(service.serviceTypeId);
-
-        if (client && driver && vehicle && serviceType) {
+        
+        if (client && vehicle && serviceType) {
           return {
             ...service,
             client,
@@ -218,20 +217,76 @@ export default function MonitorPage() {
         }
         return null;
       })
-      .filter((s): s is FullService => {
-        if (!s) return false;
-        const serviceDate = parseISO(s.scheduledStartTime);
-        return isWithinInterval(serviceDate, { start, end });
-      });
-  }, [
-    services,
-    dateFrom,
-    dateTo,
-    clientMap,
-    driverMap,
-    resolvedVehiclesMap,
-    serviceTypeMap,
-  ]);
+      .filter((s): s is FullService => s !== null);
+  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
+
+  const filteredAndSortedServices = useMemo(() => {
+    if (!processedServices || !dateFrom || !dateTo) {
+      return [];
+    }
+
+    const now = new Date();
+    const today = startOfDay(now);
+    const filterStart = startOfDay(dateFrom);
+    const filterEnd = endOfDay(dateTo);
+    
+    const alertServices = new Map<string, FullService>();
+    const regularServices = new Map<string, FullService>();
+
+    const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO'];
+
+    for (const service of processedServices) {
+        const serviceDate = parseISO(service.scheduledStartTime);
+        
+        const isOverdue = serviceDate < today && !terminalStatuses.includes(service.status);
+        const isUnassigned = serviceDate <= endOfDay(now) && !service.driver;
+
+        if (isOverdue || isUnassigned) {
+            alertServices.set(service.id, service);
+        }
+
+        const isInDateFilter = isWithinInterval(serviceDate, { start: filterStart, end: filterEnd });
+        if (isInDateFilter && !alertServices.has(service.id)) {
+            regularServices.set(service.id, service);
+        }
+    }
+
+    const sortedAlerts = [...alertServices.values()].sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+    const sortedRegular = [...regularServices.values()].sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+    
+    return [...sortedAlerts, ...sortedRegular];
+
+  }, [processedServices, dateFrom, dateTo]);
+
+  const getRowHighlight = (service: FullService) => {
+    const now = new Date();
+    const serviceDate = parseISO(service.scheduledStartTime);
+    const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO'];
+  
+    // Condition 1: Overdue (most critical)
+    const isOverdue = serviceDate < startOfDay(now) && !terminalStatuses.includes(service.status);
+    if (isOverdue) {
+      return { 
+        className: 'bg-red-900/40 hover:bg-red-900/60', 
+        tooltip: 'Alerta: Servicio atrasado y no finalizado.',
+        Icon: AlertTriangle 
+      };
+    }
+  
+    // Condition 2: Unassigned
+    const isUnassigned = !service.driver;
+    const isTodayOrPastUnassigned = serviceDate <= endOfDay(now) && isUnassigned;
+    if (isTodayOrPastUnassigned) {
+       return { 
+        className: 'bg-orange-800/40 hover:bg-orange-800/60', 
+        tooltip: 'Alerta: Servicio sin colaborador asignado.',
+        Icon: AlertTriangle 
+      };
+    }
+    
+    return null;
+  };
+
 
   return (
     <div className="flex flex-col gap-6">
@@ -332,20 +387,36 @@ export default function MonitorPage() {
                         </TableRow>
                     ))
                 ) : (
-                    filteredAndSortedServices.map((service) => (
-                         <TableRow key={service.id}>
-                            <TableCell>{format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })}</TableCell>
-                            <TableCell>{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
-                            <TableCell>{service.client.company || 'N/A'}</TableCell>
-                            <TableCell className="font-mono text-xs">{service.prestacionIdentifier}</TableCell>
-                            <TableCell>{service.serviceType.name}</TableCell>
-                            <TableCell>{service.status}</TableCell>
-                            <TableCell>{service.client.name}</TableCell>
+                    filteredAndSortedServices.map((service) => {
+                         const highlight = getRowHighlight(service);
+                         return (
+                         <TableRow key={service.id} className={cn(highlight?.className)}>
+                            <TableCell className="whitespace-nowrap">
+                                {highlight ? (
+                                    <TooltipProvider>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <highlight.Icon className="h-4 w-4 mr-2 -ml-1 inline-block" />
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                                <p>{highlight.tooltip}</p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </TooltipProvider>
+                                ) : null}
+                                {format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.client.company || 'N/A'}</TableCell>
+                            <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.status}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
                             <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
-                            <TableCell>{service.vehicle.plateNumber}</TableCell>
-                            <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
-                            <TableCell>{service.vehicle.model.name}</TableCell>
-                            <TableCell>{service.driver.name}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.vehicle.plateNumber}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.vehicle.model.manufacturer.name}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.vehicle.model.name}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.driver ? service.driver.name : 'POR ASIGNAR'}</TableCell>
                             <TableCell>
                             <div className="flex gap-1">
                                 <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación">
@@ -365,7 +436,8 @@ export default function MonitorPage() {
                             </div>
                             </TableCell>
                         </TableRow>
-                    ))
+                         );
+                    })
                 )}
                 {!isLoading && filteredAndSortedServices.length === 0 && (
                     <TableRow>
