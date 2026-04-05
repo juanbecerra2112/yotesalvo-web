@@ -197,6 +197,10 @@ service cloud.firestore {
      */
     match /serviceTypes/{serviceTypeId} {
       allow get, list, create, update, delete: if isSignedIn();
+      
+      match /comunaRates/{rateId} {
+        allow read, list, create, update, delete: if isSignedIn();
+      }
     }
     
     /**
@@ -232,8 +236,7 @@ service cloud.firestore {
       /**
        * @description Manages the chronological event log (bitácora) for a service.
        * @path /services/{serviceId}/logs/{logId}
-       * @allow (read) Any authenticated user can read log entries, aligning with parent service access.
-       * @allow (create) Any authenticated user can create new log entries.
+       * @allow (read, create) Any authenticated user can read log entries and create new ones.
        * @deny (update, delete) Log entries are immutable to preserve the audit trail.
        * @principle Provides access to the log for anyone who can view the service,
        *            while ensuring the integrity and immutability of the historical record.
@@ -305,3 +308,5 @@ service cloud.firestore {
     }
   }
 }
+
+    

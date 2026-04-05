@@ -122,4 +122,13 @@ export interface ServiceLog {
   attachments?: { url: string; name: string; type: string }[];
 }
 
+export interface ServiceComunaRate {
+  id: string;
+  serviceTypeId: string;
+  comunaName: string;
+  clientPrice: number;
+  collaboratorCost?: number;
+}
+    
+
     

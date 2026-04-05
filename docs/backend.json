@@ -665,6 +665,40 @@
         "id",
         "name"
       ]
+    },
+    "ServiceComunaRate": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ServiceComunaRate",
+      "type": "object",
+      "description": "Defines a specific price for a service type within a specific comuna.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the rate."
+        },
+        "serviceTypeId": {
+          "type": "string",
+          "description": "Reference to the parent ServiceType."
+        },
+        "comunaName": {
+          "type": "string",
+          "description": "Name of the comuna this rate applies to."
+        },
+        "clientPrice": {
+          "type": "number",
+          "description": "Price charged to the client for this service in this comuna."
+        },
+        "collaboratorCost": {
+          "type": "number",
+          "description": "Cost of the service for the collaborator in this comuna."
+        }
+      },
+      "required": [
+        "id",
+        "serviceTypeId",
+        "comunaName",
+        "clientPrice"
+      ]
     }
   },
   "auth": {
@@ -767,6 +801,26 @@
             {
               "name": "serviceTypeId",
               "description": "Unique identifier for a service type."
+            }
+          ]
+        }
+      },
+       {
+        "path": "/serviceTypes/{serviceTypeId}/comunaRates/{rateId}",
+        "definition": {
+          "entityName": "ServiceComunaRate",
+          "schema": {
+            "$ref": "#/backend/entities/ServiceComunaRate"
+          },
+          "description": "Stores pricing for a service type specific to a comuna.",
+          "params": [
+            {
+              "name": "serviceTypeId",
+              "description": "The ID of the parent service type."
+            },
+            {
+              "name": "rateId",
+              "description": "Unique identifier for the comuna-specific rate."
             }
           ]
         }
