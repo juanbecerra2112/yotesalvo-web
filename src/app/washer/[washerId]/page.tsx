@@ -10,7 +10,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
 import { useState, useEffect, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useDoc, useUser } from '@/firebase';
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -42,6 +42,7 @@ export default function WasherDashboard() {
     const params = useParams();
     const washerId = params.washerId as string;
     const firestore = useFirestore();
+    const { user, isUserLoading: isAuthLoading } = useUser();
     const [isClient, setIsClient] = useState(false);
 
     useEffect(() => {
@@ -52,12 +53,12 @@ export default function WasherDashboard() {
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
-    // Fetch services assigned to this washer
+    // Fetch services assigned to this washer - WAIT for user to be authenticated
     const servicesQuery = useMemoFirebase(() => 
-        firestore && washerId 
+        firestore && washerId && user
             ? query(collection(firestore, 'services'), where('driverId', '==', washerId), orderBy('scheduledStartTime', 'asc')) 
             : null, 
-    [firestore, washerId]);
+    [firestore, washerId, user]);
     
     const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
 
@@ -74,7 +75,7 @@ export default function WasherDashboard() {
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const isLoading = isLoadingWasher || isLoadingServices || isLoadingClients || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
+    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingClients || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
 
     // Memoized maps for joining data
     const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
@@ -103,7 +104,7 @@ export default function WasherDashboard() {
             .filter(st => st.name.toUpperCase() === 'LAVADO')
             .map(st => st.id);
 
-        return services
+        const processed = services
             .filter(service => 
                 lavadoServiceTypeIds.includes(service.serviceTypeId) &&
                 activeServiceStatuses.includes(service.status)
@@ -118,6 +119,10 @@ export default function WasherDashboard() {
                 return null;
             })
             .filter((s): s is FullService => s !== null);
+        
+        // The original query sorts by scheduledStartTime asc, so we replicate that here.
+        processed.sort((a,b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
+        return processed;
 
     }, [services, serviceTypeMap, clientMap, resolvedVehiclesMap]);
 
