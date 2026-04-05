@@ -79,9 +79,15 @@ type FullService = Service & {
 export default function MonitorPage() {
   const firestore = useFirestore();
 
-  const [dateFrom, setDateFrom] = useState<Date | undefined>(new Date());
-  const [dateTo, setDateTo] = useState<Date | undefined>(new Date());
+  const [dateFrom, setDateFrom] = useState<Date | undefined>();
+  const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Set initial dates on the client to avoid hydration mismatch
+  useEffect(() => {
+    setDateFrom(new Date());
+    setDateTo(new Date());
+  }, []);
 
   // Data fetching from Firestore
   const servicesQuery = useMemoFirebase(
@@ -187,10 +193,12 @@ export default function MonitorPage() {
   }, [vehicles, models, manufacturers, modelMap, manufacturerMap]);
 
   const filteredAndSortedServices = useMemo(() => {
-    if (!services) return [];
-
-    const start = dateFrom ? startOfDay(dateFrom) : new Date(0);
-    const end = dateTo ? endOfDay(dateTo) : new Date();
+    if (!services || !dateFrom || !dateTo) {
+      return [];
+    }
+    
+    const start = startOfDay(dateFrom);
+    const end = endOfDay(dateTo);
 
     return services
       .map((service) => {
