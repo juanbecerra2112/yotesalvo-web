@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useFormState } from 'react-dom';
+import { useState, useEffect, useActionState } from 'react';
 import { completeService } from '@/app/driver/actions';
 import type { Service, ServiceStatus } from '@/lib/types';
 
@@ -53,7 +52,7 @@ function SubmitButton() {
 
 
 export default function ServiceCompletionForm({ service }: { service: Service }) {
-  const [state, formAction] = useFormState(completeService, initialState);
+  const [state, formAction] = useActionState(completeService, initialState);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
 

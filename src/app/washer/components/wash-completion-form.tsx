@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useFormState } from 'react-dom';
+import { useState, useEffect, useActionState } from 'react';
 import { completeWash } from '@/app/washer/actions';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -46,7 +45,7 @@ function SubmitButton() {
 }
 
 export default function WashCompletionForm({ washerId }: { washerId: string }) {
-  const [state, formAction] = useFormState(completeWash, initialState);
+  const [state, formAction] = useActionState(completeWash, initialState);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [formKey, setFormKey] = useState(Date.now()); // to reset the form
