@@ -44,6 +44,14 @@ service cloud.firestore {
     function isClientOfRecord(docData) {
       return isSignedIn() && request.auth.uid == docData.clientId;
     }
+    
+    // Safely checks if a driver is querying for their own services.
+    // This prevents errors on queries without a `where` clause because Firestore
+    // rules do NOT short-circuit OR conditions.
+    function isDriverQueryingOwnServices() {
+        return request.query.where.get('driverId') != null && 
+               request.query.where.get('driverId')[2] == request.auth.uid;
+    }
 
     // -------------------------------------------------------------------------
     // Role Management Collections
@@ -99,7 +107,9 @@ service cloud.firestore {
       // - Drivers can list their own services.
       // - A specific doc can be read by the assigned driver or client of record.
       allow get: if isAdmin() || (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
-      allow list: if isAdmin() || (isDriver() && request.query.where.get('driverId')[2] == request.auth.uid);
+      
+      // The `isDriverQueryingOwnServices()` function safely checks the query parameters.
+      allow list: if isAdmin() || (isDriver() && isDriverQueryingOwnServices());
 
       // WRITE:
       // - Admins have full access.
