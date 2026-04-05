@@ -45,27 +45,29 @@ export default function WasherDashboard() {
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
-    // Fetch services assigned to this washer - WAIT for user to be authenticated
+    // Fetch ALL services, just like the admin panel does. We will filter client-side.
     const servicesQuery = useMemoFirebase(() => 
-        firestore && washerId && user
-            ? query(collection(firestore, 'services'), where('driverId', '==', washerId), orderBy('scheduledStartTime', 'asc')) 
+        firestore && user
+            ? query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc')) 
             : null, 
-    [firestore, washerId, user]);
+    [firestore, user]);
     
-    const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+    const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
     const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices;
     
-    // Process services: filter for "LAVADO"
+    // Process services: filter for the specific washer and service type client-side
     const washerServices = useMemo(() => {
-        if (!services) return [];
-        return services
+        if (!allServices || !washerId) return [];
+        return allServices
             .filter(service => 
+                service.driverId === washerId &&
                 service.serviceTypeName?.toUpperCase() === 'LAVADO' &&
                 activeServiceStatuses.includes(service.status)
             )
-            .sort((a,b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
-    }, [services]);
+            // The query already sorts by scheduledStartTime
+            // .sort((a,b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
+    }, [allServices, washerId]);
 
 
     if (isLoading) {
@@ -150,5 +152,3 @@ export default function WasherDashboard() {
         </main>
     );
 }
-
-    
