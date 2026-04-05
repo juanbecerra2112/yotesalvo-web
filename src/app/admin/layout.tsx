@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
-import { useUser, useAuth } from '@/firebase';
+import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
+
 
 import {
   SidebarProvider,
@@ -38,6 +40,7 @@ import {
   Database,
   User,
   LogOut,
+  Terminal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -49,6 +52,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+
 
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
@@ -97,6 +102,48 @@ function FullPageLoader() {
         </div>
     );
 }
+
+function AdminDebugBanner() {
+    const { user, isUserLoading } = useUser();
+    const firestore = useFirestore();
+
+    const adminRoleRef = useMemoFirebase(
+        () => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null,
+        [firestore, user]
+    );
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    
+    if (isUserLoading || isLoadingRole) {
+        return (
+            <Alert className="mb-4">
+                <Terminal className="h-4 w-4" />
+                <AlertTitle>Verificando permisos...</AlertTitle>
+                <AlertDescription>
+                    <Skeleton className="h-4 w-full" />
+                </AlertDescription>
+            </Alert>
+        )
+    }
+
+    if (!adminRole) {
+        return (
+            <Alert variant="destructive" className="mb-4">
+                <Terminal className="h-4 w-4" />
+                <AlertTitle>¡Acceso Denegado como Administrador!</AlertTitle>
+                <AlertDescription>
+                    <p>No tienes el rol de administrador con el usuario actual.</p>
+                    <p className="mt-2 font-mono text-xs"><b>UID Actual:</b> {user?.uid || 'No autenticado'}</p>
+                    <p className="mt-2">
+                        <b>Solución:</b> Haz clic en el ícono de usuario (arriba a la derecha), selecciona "Salir" y vuelve a iniciar sesión con tu cuenta de administrador. Si el problema persiste, asegúrate de haber creado el documento de rol en Firestore correctamente.
+                    </p>
+                </AlertDescription>
+            </Alert>
+        )
+    }
+
+    return null; // Don't show anything if everything is fine
+}
+
 
 export default function AdminLayout({
   children,
@@ -156,7 +203,10 @@ export default function AdminLayout({
           </div>
           <UserMenu />
         </header>
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="flex-1 p-4 sm:p-6">
+            <AdminDebugBanner />
+            {children}
+        </main>
       </SidebarInset>
     </SidebarProvider>
   );
