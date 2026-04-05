@@ -81,6 +81,9 @@ export interface Service {
   serviceType: ServiceType;
   startTime: string; // ISO date string
   endTime?: string; // ISO date string
+  actualStartTime?: string; // ISO date string
+  actualEndTime?: string; // ISO date string
+  kmsRecorridos?: number;
   status: ServiceStatus;
   origin: string;
   destination: string;

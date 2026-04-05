@@ -10,7 +10,7 @@ import * as XLSX from 'xlsx';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
-import type { Service, Client, ServiceType, Company } from '@/lib/types';
+import type { Service, Client, ServiceType, Company, Vehicle, VehicleManufacturer, VehicleModel } from '@/lib/types';
 
 // Components
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -37,12 +37,21 @@ type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'servic
     invoiceNumber?: string;
     invoiceUrl?: string;
     isInvoiceGenerated?: boolean;
+    expedienteId?: string;
+    actualStartTime?: string;
+    actualEndTime?: string;
+    kmsRecorridos?: number;
 };
+type RawVehicle = Omit<Vehicle, 'id' | 'model'> & { id: string, modelId: string };
+type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer'> & { id: string, manufacturerId: string };
+type FullVehicle = Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer } };
+
 
 // Combined type
 type FullService = RawService & {
     client: Client;
     serviceType: ServiceType;
+    vehicle: FullVehicle;
 };
 
 
@@ -77,18 +86,47 @@ export default function PreInvoicesPage() {
     const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
     const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+    const vehiclesQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'vehicles') : null), [firestore]);
+    const modelsQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'vehicleModels') : null), [firestore]);
+    const manufacturersQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'vehicleManufacturers') : null), [firestore]);
+
 
     const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
     const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<RawVehicle>(vehiclesQuery);
+    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
+    const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
 
-    const isLoading = isLoadingServices || isLoadingClients || isLoadingCompanies || isLoadingServiceTypes;
+    const isLoading = isLoadingServices || isLoadingClients || isLoadingCompanies || isLoadingServiceTypes || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
 
     // Data processing and filtering
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
     const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map(st => [st.id, st])), [serviceTypes]);
     const companyMap = useMemo(() => new Map(companies?.map(c => [c.id, c])), [companies]);
+
+    const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
+    const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])),[manufacturers]);
+    const resolvedVehiclesMap = useMemo(() => {
+        const map = new Map<string, FullVehicle>();
+        if (vehicles && modelMap.size > 0 && manufacturerMap.size > 0) {
+            vehicles.forEach((vehicle) => {
+                const model = modelMap.get(vehicle.modelId);
+                const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
+                if (model && manufacturer) {
+                map.set(vehicle.id, {
+                    ...vehicle,
+                    model: {
+                    ...model,
+                    manufacturer: manufacturer,
+                    },
+                } as FullVehicle);
+                }
+            });
+        }
+        return map;
+    }, [vehicles, modelMap, manufacturerMap]);
 
     const filteredServices = useMemo(() => {
         if (!services || !date) return [];
@@ -103,9 +141,10 @@ export default function PreInvoicesPage() {
             .map(service => {
                 const client = clientMap.get(service.clientId);
                 const serviceType = serviceTypeMap.get(service.serviceTypeId);
-                if (!client || !serviceType) return null;
+                const vehicle = resolvedVehiclesMap.get(service.vehicleId);
+                if (!client || !serviceType || !vehicle) return null;
                 
-                return { ...service, client, serviceType } as FullService;
+                return { ...service, client, serviceType, vehicle } as FullService;
             })
             .filter((s): s is FullService => {
                 if (s === null) return false;
@@ -132,7 +171,7 @@ export default function PreInvoicesPage() {
                 return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
             });
 
-    }, [services, date, companyId, serviceTypeId, minValue, maxValue, clientMap, serviceTypeMap, companyMap]);
+    }, [services, date, companyId, serviceTypeId, minValue, maxValue, clientMap, serviceTypeMap, companyMap, resolvedVehiclesMap]);
     
     const totals = useMemo(() => {
         const neto = filteredServices.reduce((acc, service) => acc + (service.totalPrice || 0), 0);
@@ -173,17 +212,17 @@ export default function PreInvoicesPage() {
 
     const handleExport = () => {
         const dataToExport = filteredServices.map(s => ({
-            'ID Servicio': s.id,
-            'Fecha': format(new Date(s.scheduledStartTime), 'dd-MM-yyyy HH:mm'),
-            'Empresa': s.client.company || 'N/A',
+            'Fecha': format(new Date(s.scheduledStartTime), 'dd-MM-yyyy'),
+            'Expediente': s.expedienteId || s.id,
+            'Servicio': s.serviceType.name,
             'Cliente': s.client.name,
-            'Prestación': s.serviceType.name,
-            'Valor': s.totalPrice || 0,
-            'Estado': s.status,
-            'Origen': s.origin,
-            'Destino': s.destination,
-            'Facturado': s.isInvoiceGenerated ? 'Sí' : 'No',
-            'Nº Factura': s.invoiceNumber || ''
+            'Marca': s.vehicle.model.manufacturer.name,
+            'Matricula': s.vehicle.plateNumber,
+            'Modelo': s.vehicle.model.name,
+            'HORA LLEGADA': s.actualStartTime ? format(new Date(s.actualStartTime), 'HH:mm') : 'N/A',
+            'HORA TERMINO': s.actualEndTime ? format(new Date(s.actualEndTime), 'HH:mm') : 'N/A',
+            'KMS Recorridos': s.kmsRecorridos ?? 'N/A',
+            'Costo Servicio NETO': s.totalPrice || 0,
         }));
 
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
@@ -324,77 +363,79 @@ export default function PreInvoicesPage() {
                 </div>
             </CardHeader>
             <CardContent>
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead className="w-12">
-                                <Checkbox
-                                    onCheckedChange={handleSelectAll}
-                                    checked={isAllSelected ? true : isSomeSelected ? 'indeterminate' : false}
-                                    disabled={filteredServices.filter(s => !s.isInvoiceGenerated).length === 0}
-                                />
-                            </TableHead>
-                            <TableHead>Fecha</TableHead>
-                            <TableHead>Empresa</TableHead>
-                            <TableHead>Cliente</TableHead>
-                            <TableHead>Prestación</TableHead>
-                            <TableHead>Nº Factura</TableHead>
-                            <TableHead className="text-right">Valor</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {isLoading ? (
-                            Array.from({length: 5}).map((_, i) => (
-                                <TableRow key={i}><TableCell colSpan={7}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
-                            ))
-                        ) : filteredServices.length > 0 ? (
-                            filteredServices.map(service => (
-                                <TableRow key={service.id} 
-                                    data-state={selectedServices.includes(service.id) ? 'selected' : undefined}
-                                    className={cn(service.isInvoiceGenerated && "bg-muted/50 text-muted-foreground")}
-                                >
-                                    <TableCell>
-                                        <Checkbox 
-                                            checked={selectedServices.includes(service.id)}
-                                            onCheckedChange={(checked) => {
-                                                setSelectedServices(
-                                                    checked 
-                                                        ? [...selectedServices, service.id] 
-                                                        : selectedServices.filter((id) => id !== service.id)
-                                                )
-                                            }}
-                                            disabled={!!service.isInvoiceGenerated}
-                                        />
-                                    </TableCell>
-                                    <TableCell>{format(new Date(service.scheduledStartTime), 'dd MMM yyyy, HH:mm', { locale: es })}</TableCell>
-                                    <TableCell>{service.client.company || 'N/A'}</TableCell>
-                                    <TableCell>{service.client.name}</TableCell>
-                                    <TableCell>{service.serviceType.name}</TableCell>
-                                    <TableCell>
-                                        {service.invoiceUrl ? (
-                                            <Button asChild variant="link" className="p-0 h-auto font-mono text-xs">
-                                                <a href={service.invoiceUrl} target="_blank" rel="noopener noreferrer">
-                                                    {service.invoiceNumber || 'Ver Factura'}
-                                                </a>
-                                            </Button>
-                                        ) : service.preInvoiceNumber ? (
-                                            <span className="font-mono text-xs text-muted-foreground">{service.preInvoiceNumber}</span>
-                                        ) : null}
-                                    </TableCell>
-                                    <TableCell className="text-right font-mono">
-                                        {(service.totalPrice || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                <div className="relative w-full overflow-auto">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="w-12">
+                                    <Checkbox
+                                        onCheckedChange={handleSelectAll}
+                                        checked={isAllSelected ? true : isSomeSelected ? 'indeterminate' : false}
+                                        disabled={filteredServices.filter(s => !s.isInvoiceGenerated).length === 0}
+                                    />
+                                </TableHead>
+                                <TableHead>Fecha</TableHead>
+                                <TableHead>Expediente</TableHead>
+                                <TableHead>Servicio</TableHead>
+                                <TableHead>Cliente</TableHead>
+                                <TableHead>Marca</TableHead>
+                                <TableHead>Matricula</TableHead>
+                                <TableHead>Modelo</TableHead>
+                                <TableHead>Hora Llegada</TableHead>
+                                <TableHead>Hora Termino</TableHead>
+                                <TableHead>KMS Recorridos</TableHead>
+                                <TableHead className="text-right">Costo Servicio NETO</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {isLoading ? (
+                                Array.from({length: 5}).map((_, i) => (
+                                    <TableRow key={i}><TableCell colSpan={12}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
+                                ))
+                            ) : filteredServices.length > 0 ? (
+                                filteredServices.map(service => (
+                                    <TableRow key={service.id} 
+                                        data-state={selectedServices.includes(service.id) ? 'selected' : undefined}
+                                        className={cn(service.isInvoiceGenerated && "bg-muted/50 text-muted-foreground")}
+                                    >
+                                        <TableCell>
+                                            <Checkbox 
+                                                checked={selectedServices.includes(service.id)}
+                                                onCheckedChange={(checked) => {
+                                                    setSelectedServices(
+                                                        checked 
+                                                            ? [...selectedServices, service.id] 
+                                                            : selectedServices.filter((id) => id !== service.id)
+                                                    )
+                                                }}
+                                                disabled={!!service.isInvoiceGenerated}
+                                            />
+                                        </TableCell>
+                                        <TableCell>{format(new Date(service.scheduledStartTime), 'dd-MM-yyyy')}</TableCell>
+                                        <TableCell>{service.expedienteId || service.id}</TableCell>
+                                        <TableCell>{service.serviceType.name}</TableCell>
+                                        <TableCell>{service.client.name}</TableCell>
+                                        <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
+                                        <TableCell>{service.vehicle.plateNumber}</TableCell>
+                                        <TableCell>{service.vehicle.model.name}</TableCell>
+                                        <TableCell>{service.actualStartTime ? format(new Date(service.actualStartTime), 'HH:mm') : 'N/A'}</TableCell>
+                                        <TableCell>{service.actualEndTime ? format(new Date(service.actualEndTime), 'HH:mm') : 'N/A'}</TableCell>
+                                        <TableCell>{service.kmsRecorridos ?? 'N/A'}</TableCell>
+                                        <TableCell className="text-right font-mono">
+                                            {(service.totalPrice || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                        </TableCell>
+                                    </TableRow>
+                                ))
+                            ) : (
+                                <TableRow>
+                                    <TableCell colSpan={12} className="text-center text-muted-foreground py-10">
+                                        No se encontraron servicios con los filtros seleccionados.
                                     </TableCell>
                                 </TableRow>
-                            ))
-                        ) : (
-                            <TableRow>
-                                <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
-                                    No se encontraron servicios con los filtros seleccionados.
-                                </TableCell>
-                            </TableRow>
-                        )}
-                    </TableBody>
-                </Table>
+                            )}
+                        </TableBody>
+                    </Table>
+                </div>
             </CardContent>
             </Card>
         </div>

@@ -398,6 +398,10 @@
           "type": "string",
           "description": "Reference to ServiceFormEntry, containing detailed field data for this service. (Relationship: Service 1:1 ServiceFormEntry)"
         },
+        "kmsRecorridos": {
+          "type": "number",
+          "description": "Total kilometers traveled during the service."
+        },
         "preInvoiceNumber": {
           "type": "string",
           "description": "The number assigned to the group of services in a pre-invoice."
