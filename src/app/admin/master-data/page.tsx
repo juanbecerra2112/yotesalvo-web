@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, doc, writeBatch, getDocs, query, where, CollectionReference, DocumentData } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
@@ -37,7 +37,11 @@ export default function MasterDataPage() {
     const [serviceFile, setServiceFile] = useState<File | null>(null);
     const [isImportingServices, setIsImportingServices] = useState(false);
     const [isUpdatingStatuses, setIsUpdatingStatuses] = useState(false);
-    const [cleanupCutoffDate, setCleanupCutoffDate] = useState<Date | undefined>(new Date('2024-04-03'));
+    const [cleanupCutoffDate, setCleanupCutoffDate] = useState<Date | undefined>();
+
+    useEffect(() => {
+      setCleanupCutoffDate(new Date('2024-04-03'));
+    }, []);
 
 
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
