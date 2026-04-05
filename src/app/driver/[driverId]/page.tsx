@@ -16,9 +16,12 @@ const statusColors: Record<ServiceStatus, string> = {
     'POR ASIGNAR': 'bg-orange-500',
     'ANULADO': 'bg-red-500',
     'FALLIDO': 'bg-red-700',
+    'PENDIENTE REVISION': 'bg-gray-500',
+    'SOLICITADO': 'bg-gray-500',
+    'SOLICITADU': 'bg-gray-500',
 };
 
-const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO'];
+const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'PENDIENTE REVISION'];
 
 export default function DriverDashboard({ params }: { params: { driverId: string }}) {
     const driver = drivers.find(d => d.id === params.driverId);

@@ -43,8 +43,10 @@ export default function MasterDataPage() {
     useEffect(() => {
       // Set initial date on client to avoid hydration mismatch
       setIsClient(true);
-      setCleanupCutoffDate(new Date('2024-04-03'));
-    }, []);
+      if (!cleanupCutoffDate) {
+        setCleanupCutoffDate(new Date('2024-04-03'));
+      }
+    }, [cleanupCutoffDate]);
 
 
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
@@ -394,7 +396,7 @@ export default function MasterDataPage() {
             
             const servicesToUpdate: DocumentReference[] = [];
             
-            const nonFinalizedStatuses: string[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'SOLICITADO', 'SOLICITADU'];
+            const nonFinalizedStatuses: string[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'SOLICITADO', 'SOLICITADU', 'PENDIENTE REVISION'];
             querySnapshot.forEach(doc => {
                 const currentStatus = doc.data().status;
                 if (nonFinalizedStatuses.includes(currentStatus)) {
@@ -500,7 +502,7 @@ export default function MasterDataPage() {
                      <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border rounded-lg bg-card-foreground/5">
                         <div className="flex-1">
                            <p className="font-medium">Finalizar Servicios Antiguos</p>
-                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios con estado "POR ASIGNAR", "ASIGNADO", "EN CURSO" o "SOLICITADO" anteriores a la fecha seleccionada.</p>
+                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios con estado "POR ASIGNAR", "ASIGNADO", "EN CURSO", "SOLICITADO" o "PENDIENTE REVISION" anteriores a la fecha seleccionada.</p>
                         </div>
                         <div className="flex items-center gap-4">
                            {isClient && <DatePicker date={cleanupCutoffDate} setDate={setCleanupCutoffDate} />}

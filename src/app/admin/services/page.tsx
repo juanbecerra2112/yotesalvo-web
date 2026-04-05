@@ -29,6 +29,9 @@ const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' |
   'POR ASIGNAR': 'outline',
   'ANULADO': 'destructive',
   'FALLIDO': 'destructive',
+  'PENDIENTE REVISION': 'outline',
+  'SOLICITADO': 'outline',
+  'SOLICITADU': 'outline',
 };
 
 export default function ServicesPage() {

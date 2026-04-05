@@ -8,7 +8,9 @@ export type ServiceStatus =
   | 'FALLIDO'
   | 'ANULADO'
   | 'CERRADO'
-  | 'SOLICITADO';
+  | 'SOLICITADO'
+  | 'PENDIENTE REVISION'
+  | 'SOLICITADU';
 
 export interface Client {
   id: string;

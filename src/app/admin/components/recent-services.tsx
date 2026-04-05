@@ -21,6 +21,9 @@ const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' |
   'POR ASIGNAR': 'outline',
   'ANULADO': 'destructive',
   'FALLIDO': 'destructive',
+  'PENDIENTE REVISION': 'outline',
+  'SOLICITADO': 'outline',
+  'SOLICITADU': 'outline',
 };
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -31,6 +34,9 @@ const statusColors: Record<ServiceStatus, string> = {
     'POR ASIGNAR': 'bg-orange-500',
     'ANULADO': 'bg-red-500',
     'FALLIDO': 'bg-red-700',
+    'PENDIENTE REVISION': 'bg-gray-500',
+    'SOLICITADO': 'bg-gray-500',
+    'SOLICITADU': 'bg-gray-500',
 };
 
 
