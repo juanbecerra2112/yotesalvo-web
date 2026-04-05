@@ -22,8 +22,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
-import { format } from 'date-fns';
+import { format, endOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export default function MasterDataPage() {
     const { toast } = useToast();
@@ -36,6 +37,8 @@ export default function MasterDataPage() {
     const [serviceFile, setServiceFile] = useState<File | null>(null);
     const [isImportingServices, setIsImportingServices] = useState(false);
     const [isUpdatingStatuses, setIsUpdatingStatuses] = useState(false);
+    const [cleanupCutoffDate, setCleanupCutoffDate] = useState<Date | undefined>(new Date('2024-04-03'));
+
 
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
     const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
@@ -366,16 +369,25 @@ export default function MasterDataPage() {
             toast({ variant: 'destructive', title: 'Error', description: 'Firestore no está disponible.' });
             return;
         }
+        if (!cleanupCutoffDate) {
+            toast({ variant: 'destructive', title: 'Fecha requerida', description: 'Por favor, selecciona una fecha límite.' });
+            return;
+        }
         setIsUpdatingStatuses(true);
         try {
             const servicesRef = collection(firestore, 'services');
-            const cutoffDate = new Date('2024-04-03T00:00:00.000Z').toISOString();
-            const q = query(servicesRef, where('scheduledStartTime', '<', cutoffDate));
+            const cutoffDateISO = endOfDay(cleanupCutoffDate).toISOString();
+            
+            const q = query(
+                servicesRef, 
+                where('scheduledStartTime', '<', cutoffDateISO),
+                where('status', '!=', 'FINALIZADO')
+            );
 
             const querySnapshot = await getDocs(q);
 
             if (querySnapshot.empty) {
-                toast({ title: 'Sin cambios', description: 'No se encontraron servicios para actualizar.' });
+                toast({ title: 'Sin cambios', description: 'No se encontraron servicios para actualizar que coincidan con el criterio.' });
                 setIsUpdatingStatuses(false);
                 return;
             }
@@ -469,14 +481,17 @@ export default function MasterDataPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="flex items-center justify-between p-4 border rounded-lg bg-card-foreground/5">
-                        <div>
+                     <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border rounded-lg bg-card-foreground/5">
+                        <div className="flex-1">
                            <p className="font-medium">Finalizar Servicios Antiguos</p>
-                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios anteriores al 3 de Abril.</p>
+                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios (no finalizados) anteriores a la fecha seleccionada.</p>
                         </div>
-                        <Button onClick={handleFinalizeOldServices} disabled={isUpdatingStatuses} variant="destructive">
-                            {isUpdatingStatuses ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Ejecutar Limpieza'}
-                        </Button>
+                        <div className="flex items-center gap-4">
+                            <DatePicker date={cleanupCutoffDate} setDate={setCleanupCutoffDate} />
+                            <Button onClick={handleFinalizeOldServices} disabled={isUpdatingStatuses} variant="destructive">
+                                {isUpdatingStatuses ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Ejecutar Limpieza'}
+                            </Button>
+                        </div>
                     </div>
                 </CardContent>
             </Card>
