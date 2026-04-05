@@ -64,7 +64,11 @@ export interface Vehicle {
 export interface ServiceType {
   id: string;
   name: string;
-  price: number;
+  description?: string;
+  basePrice: number;
+  defaultCollaboratorCost?: number;
+  unit: string;
+  isActive: boolean;
 }
 
 export interface Service {
@@ -117,3 +121,5 @@ export interface ServiceLog {
   description: string;
   attachments?: { url: string; name: string; type: string }[];
 }
+
+    

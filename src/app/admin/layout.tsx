@@ -50,7 +50,7 @@ const navItems = [
     { href: '#', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
     { href: '#', icon: Bookmark, label: 'Servicios Reservados' },
-    { href: '#', icon: Briefcase, label: 'Prestadores' },
+    { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
     { href: '#', icon: FileText, label: 'PreFacturas' },
     { href: '#', icon: Send, label: 'Servicios Publicados' },
     { href: '#', icon: Calendar, label: 'Agendamiento' },
@@ -86,7 +86,7 @@ export default function AdminLayout({
               <SidebarMenuItem key={item.label}>
                   <SidebarMenuButton
                     asChild
-                    isActive={pathname === item.href}
+                    isActive={pathname.startsWith(item.href) && item.href !== '/admin' || pathname === '/admin' && item.href === '/admin'}
                     tooltip={item.label}
                   >
                     <Link href={item.href}>
@@ -152,3 +152,5 @@ function UserMenu() {
     </DropdownMenu>
   );
 }
+
+    
