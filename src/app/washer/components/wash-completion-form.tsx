@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage, useUser } from '@/firebase';
 import { doc, updateDoc, serverTimestamp, addDoc, collection } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { generateServiceSummary } from '@/ai/flows/service-summary-generator-flow';
 import { z } from 'zod';
 import type { Service, ServiceStatus } from '@/lib/types';
 
@@ -29,8 +28,6 @@ const completeWashSchema = z.object({
 type FormState = {
   success: boolean;
   message: string;
-  summary?: string;
-  anomaliesDetected?: boolean;
   errors?: {
     notes?: string[];
     photos?: string[];
@@ -40,21 +37,6 @@ type FormState = {
 
 const initialState: FormState = { success: false, message: '', errors: {} };
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
-
-function fileToDataUri(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('FileReader result is not a string'));
-      }
-    };
-    reader.onerror = (error) => reject(error);
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function WashCompletionForm({ service }: { service: Service }) {
   const router = useRouter();
@@ -75,12 +57,11 @@ export default function WashCompletionForm({ service }: { service: Service }) {
     }
   }, [state.success]);
   
-  // Clean up object URLs on component unmount
   useEffect(() => {
     return () => {
       photoPreviews.forEach(url => URL.revokeObjectURL(url));
     };
-  }, []);
+  }, [photoPreviews]);
 
   const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
@@ -88,15 +69,12 @@ export default function WashCompletionForm({ service }: { service: Service }) {
       const newPreviews = newFiles.map(file => URL.createObjectURL(file));
       setPhotos(prevPhotos => [...prevPhotos, ...newFiles]);
       setPhotoPreviews(prevPreviews => [...prevPreviews, ...newPreviews]);
-      // Reset file input value to allow selecting the same file again
       event.target.value = '';
     }
   };
   
   const removePhoto = (indexToRemove: number) => {
-    // Revoke the object URL to prevent memory leaks
     URL.revokeObjectURL(photoPreviews[indexToRemove]);
-
     setPhotos(prev => prev.filter((_, index) => index !== indexToRemove));
     setPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
   };
@@ -137,16 +115,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             return getDownloadURL(storageRef);
         }));
 
-        // 2. Convert photos to Data URIs for Genkit
-        const photoDataUris = await Promise.all(validatedPhotos.map(fileToDataUri));
-        
-        // 3. Call Genkit Flow
-        const summaryResult = await generateServiceSummary({
-            driverNotes: `Reporte de lavado para vehículo con patente ${service.vehiclePlateNumber}: ${validatedNotes}`,
-            photoDataUris,
-        });
-
-        // 4. Create log entry
+        // 2. Create log entry
         const logData = {
             serviceId: serviceId,
             userId: user.uid,
@@ -163,23 +132,19 @@ export default function WashCompletionForm({ service }: { service: Service }) {
         };
         await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
 
-        // 5. Update main service document
+        // 3. Update main service document
         const serviceRef = doc(firestore, 'services', serviceId);
         await updateDoc(serviceRef, {
-            status: 'PENDIENTE REVISION', // Move to a review state
+            status: 'FINALIZADO', // Set status to FINALIZADO as requested
             notes: `[LAVADO] ${validatedNotes}`,
-            aiSummary: `[LAVADO] ${summaryResult.summary}`,
-            anomaliesDetected: summaryResult.anomaliesDetected,
             actualEndTime: serverTimestamp(), // Record completion time
             updatedAt: serverTimestamp()
         });
 
-        // 6. Update state to show success
+        // 4. Update state to show success
         setState({
             success: true,
             message: 'Reporte de lavado enviado exitosamente.',
-            summary: summaryResult.summary,
-            anomaliesDetected: summaryResult.anomaliesDetected,
         });
         
         router.refresh();
@@ -282,7 +247,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         Enviando Reporte...
                     </>
-                ) : "Finalizar Lavado y Enviar Reporte"}
+                ) : "Finalizar Lavado"}
             </Button>
           </CardContent>
         </Card>
@@ -299,19 +264,6 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4 space-y-4">
-            <p className="font-semibold">Resumen generado por IA:</p>
-            <div className="p-4 rounded-md bg-muted text-sm">
-                {state.summary}
-            </div>
-            {state.anomaliesDetected && (
-                <Alert>
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertTitle>Anomalías Detectadas</AlertTitle>
-                    <AlertDescription>
-                        Se detectaron puntos clave o anomalías en el informe.
-                    </AlertDescription>
-                </Alert>
-            )}
              <DialogClose asChild>
                 <Button className="w-full" onClick={() => router.push(`/washer/${service.driverId}`)}>Cerrar</Button>
              </DialogClose>

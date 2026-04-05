@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage, useUser } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { generateServiceSummary } from '@/ai/flows/service-summary-generator-flow';
 import { z } from 'zod';
 import type { Service, ServiceStatus } from '@/lib/types';
 
@@ -17,7 +16,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
-import { Camera, FileText, PenLine, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
+import { Camera, FileText, PenLine, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
 
 const completeServiceSchema = z.object({
@@ -31,8 +30,6 @@ const completeServiceSchema = z.object({
 type FormState = {
   success: boolean;
   message: string;
-  summary?: string;
-  anomaliesDetected?: boolean;
   errors?: {
     driverNotes?: string[];
     photos?: string[];
@@ -44,21 +41,6 @@ type FormState = {
 const initialState: FormState = { success: false, message: '', errors: {} };
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
 
-function fileToDataUri(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('FileReader result is not a string'));
-      }
-    };
-    reader.onerror = (error) => reject(error);
-    reader.readAsDataURL(file);
-  });
-}
-
 export default function ServiceCompletionForm({ service }: { service: Service }) {
   const router = useRouter();
   const firestore = useFirestore();
@@ -68,6 +50,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [state, setState] = useState<FormState>(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<File[]>([]);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
 
   useEffect(() => {
@@ -75,14 +58,29 @@ export default function ServiceCompletionForm({ service }: { service: Service })
       setShowSuccessDialog(true);
     }
   }, [state.success]);
+  
+  useEffect(() => {
+    return () => {
+        photoPreviews.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [photoPreviews]);
 
   const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const files = Array.from(event.target.files);
+      setPhotos(prev => [...prev, ...files]);
       const newPreviews = files.map(file => URL.createObjectURL(file));
       setPhotoPreviews(previews => [...previews, ...newPreviews]);
+      event.target.value = '';
     }
   };
+
+  const removePhoto = (indexToRemove: number) => {
+    URL.revokeObjectURL(photoPreviews[indexToRemove]);
+    setPhotos(prev => prev.filter((_, index) => index !== indexToRemove));
+    setPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
+  };
+
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -94,15 +92,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setState(initialState);
 
     const formData = new FormData(event.currentTarget);
-    const rawFormData = {
+    const validatedFields = completeServiceSchema.safeParse({
         serviceId: formData.get('serviceId'),
         driverId: formData.get('driverId'),
         driverNotes: formData.get('driverNotes'),
-        photos: formData.getAll('photos').filter((p): p is File => p instanceof File && p.size > 0),
+        photos: photos,
         clientSignature: formData.get('clientSignature'),
-    };
-
-    const validatedFields = completeServiceSchema.safeParse(rawFormData);
+    });
   
     if (!validatedFields.success) {
         setState({
@@ -114,39 +110,31 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         return;
     }
 
-    const { driverNotes, photos, serviceId } = validatedFields.data;
+    const { driverNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
 
     try {
         // 1. Upload photos to Storage
-        const photoUrls = await Promise.all(photos.map(async (file) => {
+        const photoUrls = await Promise.all(validatedPhotos.map(async (file) => {
             const storageRef = ref(storage, `services/${serviceId}/completion/${Date.now()}_${file.name}`);
             await uploadBytes(storageRef, file);
             return getDownloadURL(storageRef);
         }));
 
-        // 2. Convert photos to Data URIs for Genkit
-        const photoDataUris = await Promise.all(photos.map(fileToDataUri));
-        
-        // 3. Call Genkit Flow
-        const summaryResult = await generateServiceSummary({
-            driverNotes,
-            photoDataUris,
-        });
-
-        // 4. Create ServiceFormEntry document
-        const formEntryRef = await addDoc(collection(firestore, 'services', serviceId, 'formEntries'), {
+        // 2. Create ServiceFormEntry document (or similar logging)
+        const formEntryData = {
             serviceId,
             driverNotes,
             photos: photoUrls,
-            generatedSummary: summaryResult.summary,
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
             pickupAddress: service.origin,
             dropoffAddress: service.destination,
             clientNameAtService: service.clientName,
-        });
+        };
+        const formEntryRef = await addDoc(collection(firestore, 'services', serviceId, 'formEntries'), formEntryData);
 
-        // 5. Create log entry
+
+        // 3. Create log entry
         const logData = {
             serviceId: serviceId,
             userId: user.uid,
@@ -157,29 +145,25 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             description: `Servicio completado. Notas: ${driverNotes}`,
             attachments: photoUrls.map((url, index) => ({
                 url,
-                name: photos[index].name,
-                type: photos[index].type,
+                name: validatedPhotos[index].name,
+                type: validatedPhotos[index].type,
             })),
         };
         await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
 
-        // 6. Update main service document
+        // 4. Update main service document
         const serviceRef = doc(firestore, 'services', serviceId);
         await updateDoc(serviceRef, {
-            status: 'PENDIENTE REVISION',
-            aiSummary: summaryResult.summary,
-            anomaliesDetected: summaryResult.anomaliesDetected,
+            status: 'FINALIZADO',
             serviceFormEntryId: formEntryRef.id,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
         
-        // 7. Update state to show success
+        // 5. Update state to show success
         setState({
             success: true,
             message: 'Servicio completado exitosamente.',
-            summary: summaryResult.summary,
-            anomaliesDetected: summaryResult.anomaliesDetected,
         });
         
         router.refresh();
@@ -204,12 +188,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             </CardHeader>
             <CardContent className="space-y-4">
                 <p className="text-sm text-muted-foreground">Este servicio ya ha sido concluido (Estado: {service.status}) y no puede ser modificado.</p>
-                {service.aiSummary && (
-                     <Alert>
-                        <AlertTitle>Resumen del Informe</AlertTitle>
-                        <AlertDescription>{service.aiSummary}</AlertDescription>
-                    </Alert>
-                )}
             </CardContent>
         </Card>
     );
@@ -240,16 +218,37 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                {state.errors?.driverNotes && <p className="text-sm font-medium text-destructive">{state.errors.driverNotes[0]}</p>}
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-4">
                 <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Fotografías (mín. 1)</Label>
-                <Input id="photos" name="photos" type="file" multiple accept="image/*" required onChange={handlePhotoChange} />
+
                 {photoPreviews.length > 0 && (
-                    <div className="grid grid-cols-3 gap-2 mt-2">
+                     <div className="grid grid-cols-2 gap-4">
                         {photoPreviews.map((src, index) => (
-                            <Image key={index} src={src} alt={`Vista previa ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square" />
+                            <div key={index} className="relative group">
+                                <Image src={src} alt={`Vista previa ${index+1}`} width={200} height={200} className="rounded-md object-cover aspect-square w-full" />
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="icon"
+                                    className="absolute top-1 right-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+                                    onClick={() => removePhoto(index)}
+                                    aria-label="Eliminar foto"
+                                >
+                                    <X className="h-4 w-4" />
+                                </Button>
+                            </div>
                         ))}
                     </div>
                 )}
+                
+                 <Button type="button" variant="outline" asChild className="w-full">
+                    <label htmlFor="photos" className="cursor-pointer flex items-center justify-center gap-2">
+                         <Camera className="h-4 w-4" />
+                         Añadir Fotos
+                    </label>
+                </Button>
+                <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
 
@@ -274,9 +273,9 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 {isSubmitting ? (
                     <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Completando...
+                        Finalizando...
                     </>
-                ) : "Completar Servicio y Generar Informe"}
+                ) : "Finalizar Servicio"}
             </Button>
           </CardContent>
         </Card>
@@ -289,23 +288,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 <CheckCircle className="text-green-500"/>Servicio Completado
             </DialogTitle>
             <DialogDescription>
-              El informe ha sido generado y será enviado al cliente.
+              El reporte ha sido guardado exitosamente.
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4 space-y-4">
-            <p className="font-semibold">Resumen generado por IA:</p>
-            <div className="p-4 rounded-md bg-muted text-sm">
-                {state.summary}
-            </div>
-            {state.anomaliesDetected && (
-                <Alert>
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertTitle>Anomalías Detectadas</AlertTitle>
-                    <AlertDescription>
-                        Se detectaron puntos clave o anomalías en el informe. Revísalo con atención.
-                    </AlertDescription>
-                </Alert>
-            )}
              <DialogClose asChild>
                 <Button className="w-full" onClick={() => router.push(`/driver/${service.driverId}`)}>Cerrar</Button>
              </DialogClose>
