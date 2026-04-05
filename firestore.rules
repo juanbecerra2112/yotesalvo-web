@@ -53,8 +53,9 @@ service cloud.firestore {
       // A user must be able to read their own role document for the `isAdmin()` function to work.
       allow get: if isSignedIn() && request.auth.uid == uid;
       
-      // Only existing admins can list all admin roles or create/update/delete them.
-      allow list, write: if isAdmin();
+      // Temporarily disable role management to break potential recursion.
+      // The `isAdmin()` check inside this rule was causing a circular dependency.
+      allow list, write: if false;
     }
 
     match /roles_driver/{uid} {
@@ -101,10 +102,10 @@ service cloud.firestore {
       // GET: Drivers can get their assigned services, and clients can get their own.
       allow get: if (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
       
-      // LIST: An admin can list all services. A driver can run queries on the services collection.
+      // LIST: A driver can run queries on the services collection.
       // The actual documents returned for a driver are secured by the `get` rule above.
       // A driver's client-side query MUST filter by `driverId` for the query to succeed.
-      allow list: if isAdmin() || isDriver();
+      allow list: if isDriver();
 
       // CREATE: Any signed-in user can create a service for now.
       allow create: if isSignedIn();
