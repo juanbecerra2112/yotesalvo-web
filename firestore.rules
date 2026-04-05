@@ -46,8 +46,7 @@ service cloud.firestore {
     }
     
     // Safely checks if a driver is querying for their own services.
-    // This prevents errors on queries without a `where` clause because Firestore
-    // rules do NOT short-circuit OR conditions.
+    // This prevents errors on queries without a `where` clause.
     function isDriverQueryingOwnServices() {
         return request.query.where.get('driverId') != null && 
                request.query.where.get('driverId')[2] == request.auth.uid;
@@ -59,7 +58,6 @@ service cloud.firestore {
 
     match /roles_admin/{uid} {
       // A user must be able to read their own role document for the `isAdmin()` function to work.
-      // `exists()` calls are subject to read permissions, so we grant `get` access if the user is the owner.
       allow get: if isSignedIn() && request.auth.uid == uid;
       
       // Only existing admins can list all admin roles or create/update/delete them.
@@ -102,41 +100,38 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
 
     match /services/{serviceId} {
-      // READ:
-      // - Admins can read (get/list) everything.
-      // - Drivers can list their own services.
-      // - A specific doc can be read by the assigned driver or client of record.
-      allow get: if isAdmin() || (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
-      
-      // The `isDriverQueryingOwnServices()` function safely checks the query parameters.
-      allow list: if isAdmin() || (isDriver() && isDriverQueryingOwnServices());
+      // RULE HIERARCHY: The first matching `allow` statement grants access.
+      // We grant broad access to admins first, then layer more specific rules for other roles.
+      // This avoids complex `||` conditions that can cause evaluation errors.
 
-      // WRITE:
-      // - Admins have full access.
-      // - Drivers can update their assigned services.
-      // - Any signed-in user can create a service (for now).
-      allow create: if isSignedIn();
-      allow update: if isAdmin() || (isDriver() && isAssignedDriver(resource.data));
-      allow delete: if isAdmin();
+      // 1. Admins have full access to all services.
+      allow read, write: if isAdmin();
+
+      // 2. Rules for non-admins (drivers, clients, etc.)
+      allow get: if (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
+      allow list: if isDriver() && isDriverQueryingOwnServices();
+      allow create: if isSignedIn(); // Any signed-in user can create, can be tightened later.
+      allow update: if isDriver() && isAssignedDriver(resource.data);
 
       // Sub-collections
       match /logs/{logId} {
-        // Allow access if user is admin or the assigned driver of the parent service.
-        allow read, create: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
+        // Admins have access from the rule above. This adds permissions for drivers.
+        allow read, create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
         allow update, delete: if false; // Logs are immutable
       }
 
       match /formEntries/{formEntryId} {
-        // Access is based on denormalized IDs on the form entry document itself.
-        allow read: if isAdmin() || (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
-        allow create, update: if isAdmin() || (isDriver() && isAssignedDriver(request.resource.data));
+        // Admins have access. This adds permissions for drivers and clients.
+        allow read: if (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
+        allow create, update: if isDriver() && isAssignedDriver(request.resource.data);
         allow delete: if isAdmin();
       }
     }
     
      match /notifications/{notificationId} {
-      allow read: if isAdmin() || isClientOfRecord(resource.data);
-      allow write: if isAdmin();
+      // Admins have full access. This adds read for clients.
+      allow read, write: if isAdmin();
+      allow read: if isClientOfRecord(resource.data);
     }
   }
 }
