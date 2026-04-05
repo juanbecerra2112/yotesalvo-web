@@ -1,7 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { signOut } from 'firebase/auth';
+import { useUser, useAuth } from '@/firebase';
+
 import {
   SidebarProvider,
   Sidebar,
@@ -33,6 +37,7 @@ import {
   Truck,
   Database,
   User,
+  LogOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,6 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
@@ -64,20 +70,60 @@ const navItems = [
     { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
 ];
 
+function FullPageLoader() {
+    return (
+        <div className="flex min-h-screen w-full bg-background">
+            <div className="w-[16rem] border-r p-4 space-y-4 hidden md:block bg-sidebar">
+                <div className="p-2 space-y-1">
+                  <Skeleton className="h-10 w-full" />
+                </div>
+                <div className="space-y-1 p-2">
+                    {Array.from({ length: navItems.length }).map((_, i) => (
+                      <Skeleton key={i} className="h-8 w-full" />
+                    ))}
+                </div>
+            </div>
+            <div className="flex-1 flex flex-col">
+              <header className="flex h-14 items-center gap-4 border-b bg-primary px-6">
+                <Skeleton className="h-7 w-7 rounded-md" />
+                <Skeleton className="h-6 w-32 hidden lg:block" />
+                <div className="flex-1" />
+                <Skeleton className="h-9 w-9 rounded-full" />
+              </header>
+              <main className="flex-1 p-4 sm:p-6">
+                  <Skeleton className="h-full w-full" />
+              </main>
+            </div>
+        </div>
+    );
+}
+
 export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isUserLoading } = useUser();
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  if (isUserLoading || !user) {
+    return <FullPageLoader />;
+  }
 
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
         <SidebarHeader className="p-4 border-b">
           <div className="flex flex-col group-data-[state=collapsed]:hidden">
-            <span className="text-sm font-semibold">JUAN BECERRA DIAZ</span>
-            <span className="text-xs text-muted-foreground">j.becerra@yotesalvo.cl</span>
+            <span className="text-sm font-semibold uppercase">{user.displayName || user.email}</span>
+            <span className="text-xs text-muted-foreground lowercase">{user.email}</span>
           </div>
         </SidebarHeader>
         <SidebarContent>
@@ -117,6 +163,15 @@ export default function AdminLayout({
 }
 
 function UserMenu() {
+  const auth = useAuth();
+  const router = useRouter();
+  const { user } = useUser();
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push('/login');
+  };
+  
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -131,9 +186,9 @@ function UserMenu() {
       <DropdownMenuContent className="w-56" align="end" forceMount>
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">Juan Becerra Diaz</p>
-            <p className="text-xs leading-none text-muted-foreground">
-              j.becerra@yotesalvo.cl
+            <p className="text-sm font-medium leading-none uppercase">{user?.displayName || user?.email}</p>
+            <p className="text-xs leading-none text-muted-foreground lowercase">
+              {user?.email}
             </p>
           </div>
         </DropdownMenuLabel>
@@ -143,10 +198,9 @@ function UserMenu() {
           <span>Configuración</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/">
-            <span>Salir</span>
-          </Link>
+        <DropdownMenuItem onClick={handleLogout}>
+          <LogOut className="mr-2 h-4 w-4" />
+          <span>Salir</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
