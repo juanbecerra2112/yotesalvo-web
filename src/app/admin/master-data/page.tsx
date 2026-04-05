@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, doc, writeBatch, getDocs, query, where, CollectionReference, DocumentData } from 'firebase/firestore';
+import { collection, doc, writeBatch, getDocs, query, where, CollectionReference, DocumentData, DocumentReference } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 
 import { useToast } from '@/hooks/use-toast';
@@ -38,8 +38,11 @@ export default function MasterDataPage() {
     const [isImportingServices, setIsImportingServices] = useState(false);
     const [isUpdatingStatuses, setIsUpdatingStatuses] = useState(false);
     const [cleanupCutoffDate, setCleanupCutoffDate] = useState<Date | undefined>();
+    const [isClient, setIsClient] = useState(false);
 
     useEffect(() => {
+      // Set initial date on client to avoid hydration mismatch
+      setIsClient(true);
       setCleanupCutoffDate(new Date('2024-04-03'));
     }, []);
 
@@ -382,29 +385,40 @@ export default function MasterDataPage() {
             const servicesRef = collection(firestore, 'services');
             const cutoffDateISO = endOfDay(cleanupCutoffDate).toISOString();
             
+            // Step 1: Query only by date to avoid composite index requirement.
             const q = query(
                 servicesRef, 
-                where('scheduledStartTime', '<', cutoffDateISO),
-                where('status', '!=', 'FINALIZADO')
+                where('scheduledStartTime', '<', cutoffDateISO)
             );
-
+    
             const querySnapshot = await getDocs(q);
-
-            if (querySnapshot.empty) {
+            
+            const servicesToUpdate: DocumentReference[] = [];
+            
+            // Step 2: Filter by status on the client-side.
+            querySnapshot.forEach(doc => {
+                const currentStatus = doc.data().status;
+                if (currentStatus !== 'FINALIZADO') {
+                    servicesToUpdate.push(doc.ref);
+                }
+            });
+            
+            if (servicesToUpdate.length === 0) {
                 toast({ title: 'Sin cambios', description: 'No se encontraron servicios para actualizar que coincidan con el criterio.' });
                 setIsUpdatingStatuses(false);
                 return;
             }
-
+            
+            // Step 3: Batch update only the filtered documents.
             const batch = writeBatch(firestore);
-            querySnapshot.forEach(doc => {
-                batch.update(doc.ref, { status: 'FINALIZADO' });
+            servicesToUpdate.forEach(docRef => {
+                batch.update(docRef, { status: 'FINALIZADO' });
             });
-
+    
             await batch.commit();
-
-            toast({ title: 'Éxito', description: `Se han finalizado ${querySnapshot.size} servicios antiguos.` });
-
+    
+            toast({ title: 'Éxito', description: `Se han finalizado ${servicesToUpdate.length} servicios antiguos.` });
+    
         } catch (error: any) {
             console.error("Error finalizing old services:", error);
             toast({ variant: 'destructive', title: 'Error de Actualización', description: error.message || 'No se pudo actualizar el estado de los servicios.' });
@@ -491,8 +505,8 @@ export default function MasterDataPage() {
                            <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios (no finalizados) anteriores a la fecha seleccionada.</p>
                         </div>
                         <div className="flex items-center gap-4">
-                            <DatePicker date={cleanupCutoffDate} setDate={setCleanupCutoffDate} />
-                            <Button onClick={handleFinalizeOldServices} disabled={isUpdatingStatuses} variant="destructive">
+                           {isClient && <DatePicker date={cleanupCutoffDate} setDate={setCleanupCutoffDate} />}
+                            <Button onClick={handleFinalizeOldServices} disabled={isUpdatingStatuses || !isClient} variant="destructive">
                                 {isUpdatingStatuses ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Ejecutar Limpieza'}
                             </Button>
                         </div>
