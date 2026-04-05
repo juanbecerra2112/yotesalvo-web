@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage, useUser } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
@@ -21,9 +21,8 @@ import Image from 'next/image';
 
 const completeServiceSchema = z.object({
   serviceId: z.string(),
-  driverId: z.string(),
   driverNotes: z.string().optional().transform(val => val ? val.toUpperCase() : val),
-  photos: z.array(z.instanceof(File)).min(1, 'Se requiere al menos una foto.'),
+  photos: z.array(z.instanceof(File)),
   clientSignature: z.literal('on', { errorMap: () => ({ message: 'Se requiere la confirmación de firma del cliente.' })}),
 });
 
@@ -65,11 +64,11 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     };
   }, [photoPreviews]);
 
-  const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const files = Array.from(event.target.files);
-      setPhotos(prev => [...prev, ...files]);
       const newPreviews = files.map(file => URL.createObjectURL(file));
+      setPhotos(prev => [...prev, ...files]);
       setPhotoPreviews(previews => [...previews, ...newPreviews]);
       event.target.value = '';
     }
@@ -82,7 +81,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   };
 
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
      if (!user) {
         setState({ success: false, message: 'Usuario no autenticado.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
@@ -93,8 +92,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
     const formData = new FormData(event.currentTarget);
     const validatedFields = completeServiceSchema.safeParse({
-        serviceId: formData.get('serviceId'),
-        driverId: formData.get('driverId'),
+        serviceId: service.id,
         driverNotes: formData.get('driverNotes'),
         photos: photos,
         clientSignature: formData.get('clientSignature'),
@@ -168,12 +166,16 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         
         router.refresh();
 
-    } catch (error) {
+    } catch (error: any) {
         console.error('Error completing service:', error);
+        let errorMessage = 'Hubo un error al procesar el servicio. Inténtalo de nuevo.';
+        if (error.code && typeof error.code === 'string' && error.code.startsWith('storage/')) {
+            errorMessage = `Error de Firebase Storage: ${error.message}. Asegúrate de que Storage esté habilitado y las reglas de seguridad estén configuradas correctamente.`;
+        }
         setState({
             success: false,
-            message: 'Hubo un error al procesar el servicio. Inténtalo de nuevo.',
-            errors: { _form: 'Error del servidor al procesar la solicitud.' }
+            message: errorMessage,
+            errors: { _form: errorMessage }
         });
     } finally {
         setIsSubmitting(false);
@@ -197,7 +199,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     <>
       <form onSubmit={handleSubmit}>
         <input type="hidden" name="serviceId" value={service.id} />
-        <input type="hidden" name="driverId" value={service.driverId} />
         <Card>
           <CardHeader>
             <CardTitle>Finalizar Servicio</CardTitle>
@@ -218,7 +219,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             </div>
 
             <div className="space-y-4">
-                <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Fotografías (mín. 1)</Label>
+                <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Fotografías</Label>
 
                 {photoPreviews.length > 0 && (
                      <div className="grid grid-cols-2 gap-4">

@@ -21,7 +21,7 @@ import Image from 'next/image';
 const completeWashSchema = z.object({
   serviceId: z.string(),
   notes: z.string().optional().transform(val => val ? val.toUpperCase() : val),
-  photos: z.array(z.instanceof(File)).min(1, 'Se requiere al menos una foto.'),
+  photos: z.array(z.instanceof(File)),
 });
 
 type FormState = {
@@ -147,12 +147,16 @@ export default function WashCompletionForm({ service }: { service: Service }) {
         
         router.refresh();
 
-    } catch (error) {
+    } catch (error: any) {
         console.error('Error completing wash:', error);
+        let errorMessage = 'Hubo un error al procesar el reporte. Inténtalo de nuevo.';
+        if (error.code && typeof error.code === 'string' && error.code.startsWith('storage/')) {
+            errorMessage = `Error de Firebase Storage: ${error.message}. Asegúrate de que Storage esté habilitado y las reglas de seguridad estén configuradas correctamente.`;
+        }
         setState({
             success: false,
-            message: 'Hubo un error al procesar el reporte. Inténtalo de nuevo.',
-            errors: { _form: 'Error del servidor al procesar la solicitud.' }
+            message: errorMessage,
+            errors: { _form: errorMessage }
         });
     } finally {
         setIsSubmitting(false);
@@ -197,7 +201,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             </div>
 
             <div className="space-y-4">
-                <Label className="flex items-center gap-2"><Camera className="h-4 w-4" />Fotografías (mín. 1)</Label>
+                <Label className="flex items-center gap-2"><Camera className="h-4 w-4" />Fotografías</Label>
 
                 {photoPreviews.length > 0 && (
                     <div className="grid grid-cols-2 gap-4">
