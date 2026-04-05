@@ -1,11 +1,44 @@
+'use client';
+
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { signOut } from 'firebase/auth';
+import { useUser, useAuth } from '@/firebase';
+
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Users, ShieldCheck, ArrowRight, Droplets } from 'lucide-react';
+import { Users, ShieldCheck, ArrowRight, Droplets, LogOut } from 'lucide-react';
 import Logo from '@/components/logo';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function Home() {
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    if (auth) {
+      await signOut(auth);
+      router.push('/login');
+    }
+  };
+
   return (
-    <main className="flex flex-col items-center justify-center min-h-screen p-4 bg-background">
+    <main className="flex flex-col items-center justify-center min-h-screen p-4 bg-background relative">
+
+      <div className="absolute top-4 right-4">
+        {isUserLoading ? (
+          <Skeleton className="h-10 w-36" />
+        ) : (
+          user && (
+            <Button onClick={handleLogout} variant="outline">
+                <LogOut className="mr-2 h-4 w-4" />
+                Cerrar Sesión
+            </Button>
+          )
+        )}
+      </div>
+
       <div className="text-center mb-12">
         <div className="flex justify-center items-center gap-4 mb-4">
           <Logo className="h-12 w-12 text-primary" />
