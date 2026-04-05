@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useStorage } from '@/firebase';
+import { useFirestore, useStorage, useUser } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { generateServiceSummary } from '@/ai/flows/service-summary-generator-flow';
@@ -54,6 +54,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const router = useRouter();
   const firestore = useFirestore();
   const storage = useStorage();
+  const { user } = useUser();
 
   const [state, setState] = useState<FormState>(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -76,6 +77,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+     if (!user) {
+        setState({ success: false, message: 'Usuario no autenticado.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
+        return;
+    }
     setIsSubmitting(true);
     setState(initialState);
 
@@ -127,13 +132,29 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             generatedSummary: summaryResult.summary,
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
-            // You can add other fields from the service if needed for denormalization
             pickupAddress: service.origin,
             dropoffAddress: service.destination,
             clientNameAtService: service.clientName,
         });
 
-        // 5. Update main service document
+        // 5. Create log entry
+        const logData = {
+            serviceId: serviceId,
+            userId: user.uid,
+            userName: user.displayName || user.email || 'Usuario del sistema',
+            userAvatar: user.photoURL || null,
+            timestamp: serverTimestamp(),
+            eventType: 'SERVICIO_COMPLETADO',
+            description: `Servicio completado. Notas: ${driverNotes}`,
+            attachments: photoUrls.map((url, index) => ({
+                url,
+                name: photos[index].name,
+                type: photos[index].type,
+            })),
+        };
+        await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
+
+        // 6. Update main service document
         const serviceRef = doc(firestore, 'services', serviceId);
         await updateDoc(serviceRef, {
             status: 'PENDIENTE REVISION',
@@ -144,7 +165,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             updatedAt: serverTimestamp(),
         });
         
-        // 6. Update state to show success
+        // 7. Update state to show success
         setState({
             success: true,
             message: 'Servicio completado exitosamente.',

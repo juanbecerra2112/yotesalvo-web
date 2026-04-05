@@ -2,8 +2,8 @@
 
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useStorage } from '@/firebase';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { useFirestore, useStorage, useUser } from '@/firebase';
+import { doc, updateDoc, serverTimestamp, addDoc, collection } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { generateServiceSummary } from '@/ai/flows/service-summary-generator-flow';
 import { z } from 'zod';
@@ -51,6 +51,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
   const router = useRouter();
   const firestore = useFirestore();
   const storage = useStorage();
+  const { user } = useUser();
 
   const [state, setState] = useState<FormState>(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -93,6 +94,10 @@ export default function WashCompletionForm({ service }: { service: Service }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!user) {
+        setState({ success: false, message: 'Usuario no autenticado.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
+        return;
+    }
     setIsSubmitting(true);
     setState(initialState);
 
@@ -132,18 +137,35 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             photoDataUris,
         });
 
-        // 4. Update Firestore
+        // 4. Create log entry
+        const logData = {
+            serviceId: serviceId,
+            userId: user.uid,
+            userName: user.displayName || user.email || 'Usuario del sistema',
+            userAvatar: user.photoURL || null,
+            timestamp: serverTimestamp(),
+            eventType: 'LAVADO_COMPLETADO',
+            description: `Lavado completado. Observaciones: ${validatedNotes}`,
+            attachments: photoUrls.map((url, index) => ({
+                url,
+                name: validatedPhotos[index].name,
+                type: validatedPhotos[index].type,
+            })),
+        };
+        await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
+
+        // 5. Update main service document
         const serviceRef = doc(firestore, 'services', serviceId);
         await updateDoc(serviceRef, {
             status: 'PENDIENTE REVISION', // Move to a review state
             notes: `[LAVADO] ${validatedNotes}`,
-            photos: photoUrls,
             aiSummary: `[LAVADO] ${summaryResult.summary}`,
             anomaliesDetected: summaryResult.anomaliesDetected,
+            actualEndTime: serverTimestamp(), // Record completion time
             updatedAt: serverTimestamp()
         });
 
-        // 5. Update state to show success
+        // 6. Update state to show success
         setState({
             success: true,
             message: 'Reporte de lavado enviado exitosamente.',
