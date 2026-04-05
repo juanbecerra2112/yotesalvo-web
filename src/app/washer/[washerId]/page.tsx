@@ -10,6 +10,7 @@ import { ServiceStatus } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
+import { useState, useEffect } from 'react';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -29,6 +30,11 @@ const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN C
 export default function WasherDashboard() {
     const params = useParams();
     const washerId = params.washerId as string;
+    const [isClient, setIsClient] = useState(false);
+
+    useEffect(() => {
+        setIsClient(true);
+    }, []);
 
     const washer = drivers.find(d => d.id === washerId && d.collaboratorType === 'LAVADOR');
     if (!washer) {
@@ -75,7 +81,7 @@ export default function WasherDashboard() {
                                 <CardContent className="space-y-3 text-sm">
                                     <div className="flex items-center gap-3">
                                         <Clock className="h-4 w-4 text-muted-foreground" />
-                                        <span>{format(new Date(service.startTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es })}</span>
+                                        <span>{isClient ? format(new Date(service.startTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : null}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <Car className="h-4 w-4 text-muted-foreground" />
