@@ -68,14 +68,23 @@ export default function WasherDashboard() {
     const washerServices = useMemo(() => {
         if (!allServices || !washerId) return [];
         return allServices
-            .filter(service => 
-                service.driverId === washerId &&
-                service.serviceTypeName?.toUpperCase() === 'LAVADO' &&
-                activeServiceStatuses.includes(service.status)
-            )
-            // The query already sorts by scheduledStartTime
-            // .sort((a,b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
-    }, [allServices, washerId]);
+            .filter(service => {
+                const isCorrectDriver = service.driverId === washerId;
+                const isWashService = service.serviceTypeName?.toUpperCase() === 'LAVADO';
+
+                if (!isCorrectDriver || !isWashService) {
+                    return false;
+                }
+
+                // If the user is an admin, show all services for this washer, regardless of status.
+                // Otherwise, only show active (non-terminal) services.
+                if (isAdmin) {
+                    return true;
+                }
+                
+                return activeServiceStatuses.includes(service.status);
+            });
+    }, [allServices, washerId, isAdmin]);
 
 
     if (isLoading) {
