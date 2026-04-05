@@ -1,7 +1,12 @@
 'use client';
 
-import { useState, useEffect, useActionState } from 'react';
-import { completeService } from '@/app/driver/actions';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useFirestore, useStorage } from '@/firebase';
+import { doc, collection, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { generateServiceSummary } from '@/ai/flows/service-summary-generator-flow';
+import { z } from 'zod';
 import type { Service, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -11,47 +16,47 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Camera, FileText, PenLine, AlertTriangle, CheckCircle, X, Loader2 } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
+import { Camera, FileText, PenLine, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 
-const initialState = { success: false, message: '', errors: {} };
-const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
+const completeServiceSchema = z.object({
+  serviceId: z.string(),
+  driverId: z.string(),
+  driverNotes: z.string().min(1, 'Las notas del conductor son requeridas.').transform(val => val.toUpperCase()),
+  photos: z.array(z.instanceof(File)).min(1, 'Se requiere al menos una foto.'),
+  clientSignature: z.literal('on', { errorMap: () => ({ message: 'Se requiere la confirmación de firma del cliente.' })}),
+});
 
-
-function SubmitButton() {
-    // This is a workaround to get form status inside a form that uses useFormState
-    const [status, setStatus] = useState<{pending: boolean}>({pending: false});
-
-    useEffect(() => {
-        const form = document.querySelector('form');
-        if (form) {
-            const handleFormSubmit = () => {
-                // This is a hacky way, in React 19 useFormStatus would be the way
-                if (form.checkValidity()){
-                     setStatus({ pending: true });
-                }
-            };
-            form.addEventListener('submit', handleFormSubmit);
-            return () => form.removeEventListener('submit', handleFormSubmit);
-        }
-    }, []);
-
-    return (
-        <Button type="submit" disabled={status.pending} className="w-full">
-            {status.pending ? (
-                <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Completando...
-                </>
-            ) : "Completar Servicio y Generar Informe"}
-        </Button>
-    )
+type FormState = {
+  success: boolean;
+  message: string;
+  summary?: string;
+  anomaliesDetected?: boolean;
+  errors?: {
+    driverNotes?: string[];
+    photos?: string[];
+    clientSignature?: string[];
+    _form?: string;
+  }
 }
 
+const initialState: FormState = { success: false, message: '', errors: {} };
+const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
+
+async function fileToDataUri(file: File): Promise<string> {
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  return `data:${file.type};base64,${buffer.toString('base64')}`;
+}
 
 export default function ServiceCompletionForm({ service }: { service: Service }) {
-  const [state, formAction] = useActionState(completeService, initialState);
+  const router = useRouter();
+  const firestore = useFirestore();
+  const storage = useStorage();
+
+  const [state, setState] = useState<FormState>(initialState);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
 
@@ -61,15 +66,106 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     }
   }, [state.success]);
 
-
   const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const files = Array.from(event.target.files);
       const newPreviews = files.map(file => URL.createObjectURL(file));
-      setPhotoPreviews(newPreviews);
+      setPhotoPreviews(previews => [...previews, ...newPreviews]);
     }
   };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setState(initialState);
+
+    const formData = new FormData(event.currentTarget);
+    const rawFormData = {
+        serviceId: formData.get('serviceId'),
+        driverId: formData.get('driverId'),
+        driverNotes: formData.get('driverNotes'),
+        photos: formData.getAll('photos').filter((p): p is File => p instanceof File && p.size > 0),
+        clientSignature: formData.get('clientSignature'),
+    };
+
+    const validatedFields = completeServiceSchema.safeParse(rawFormData);
   
+    if (!validatedFields.success) {
+        setState({
+            success: false,
+            message: 'Por favor corrige los errores del formulario.',
+            errors: validatedFields.error.flatten().fieldErrors,
+        });
+        setIsSubmitting(false);
+        return;
+    }
+
+    const { driverNotes, photos, serviceId } = validatedFields.data;
+
+    try {
+        // 1. Upload photos to Storage
+        const photoUrls = await Promise.all(photos.map(async (file) => {
+            const storageRef = ref(storage, `services/${serviceId}/completion/${Date.now()}_${file.name}`);
+            await uploadBytes(storageRef, file);
+            return getDownloadURL(storageRef);
+        }));
+
+        // 2. Convert photos to Data URIs for Genkit
+        const photoDataUris = await Promise.all(photos.map(fileToDataUri));
+        
+        // 3. Call Genkit Flow
+        const summaryResult = await generateServiceSummary({
+            driverNotes,
+            photoDataUris,
+        });
+
+        // 4. Create ServiceFormEntry document
+        const formEntryRef = await addDoc(collection(firestore, 'services', serviceId, 'formEntries'), {
+            serviceId,
+            driverNotes,
+            photos: photoUrls,
+            generatedSummary: summaryResult.summary,
+            isCompleted: true,
+            submissionDateTime: serverTimestamp(),
+            // You can add other fields from the service if needed for denormalization
+            pickupAddress: service.origin,
+            dropoffAddress: service.destination,
+            clientNameAtService: service.clientName,
+        });
+
+        // 5. Update main service document
+        const serviceRef = doc(firestore, 'services', serviceId);
+        await updateDoc(serviceRef, {
+            status: 'PENDIENTE REVISION',
+            aiSummary: summaryResult.summary,
+            anomaliesDetected: summaryResult.anomaliesDetected,
+            serviceFormEntryId: formEntryRef.id,
+            actualEndTime: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+        });
+        
+        // 6. Update state to show success
+        setState({
+            success: true,
+            message: 'Servicio completado exitosamente.',
+            summary: summaryResult.summary,
+            anomaliesDetected: summaryResult.anomaliesDetected,
+        });
+        
+        router.refresh();
+
+    } catch (error) {
+        console.error('Error completing service:', error);
+        setState({
+            success: false,
+            message: 'Hubo un error al procesar el servicio. Inténtalo de nuevo.',
+            errors: { _form: 'Error del servidor al procesar la solicitud.' }
+        });
+    } finally {
+        setIsSubmitting(false);
+    }
+  };
+
   if (terminalStatuses.includes(service.status)) {
     return (
         <Card>
@@ -80,7 +176,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 <p className="text-sm text-muted-foreground">Este servicio ya ha sido concluido (Estado: {service.status}) y no puede ser modificado.</p>
                 {service.aiSummary && (
                      <Alert>
-                        <AlertTriangle className="h-4 w-4" />
                         <AlertTitle>Resumen del Informe</AlertTitle>
                         <AlertDescription>{service.aiSummary}</AlertDescription>
                     </Alert>
@@ -92,7 +187,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
   return (
     <>
-      <form action={formAction}>
+      <form onSubmit={handleSubmit}>
         <input type="hidden" name="serviceId" value={service.id} />
         <input type="hidden" name="driverId" value={service.driverId} />
         <Card>
@@ -129,11 +224,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             </div>
 
             <div className="flex items-center space-x-2">
-              <Checkbox id="clientSignature" name="clientSignature" required />
+              <Checkbox id="clientSignature" name="clientSignature" />
               <Label htmlFor="clientSignature" className="flex items-center gap-2 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                 <PenLine className="h-4 w-4" />Confirmación de firma del cliente
               </Label>
             </div>
+             {state.errors?.clientSignature && <p className="text-sm font-medium text-destructive">{state.errors.clientSignature[0]}</p>}
+
             
             {state.errors?._form && (
                 <Alert variant="destructive">
@@ -143,7 +240,14 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 </Alert>
             )}
 
-            <SubmitButton />
+            <Button type="submit" disabled={isSubmitting} className="w-full">
+                {isSubmitting ? (
+                    <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Completando...
+                    </>
+                ) : "Completar Servicio y Generar Informe"}
+            </Button>
           </CardContent>
         </Card>
       </form>
@@ -172,12 +276,12 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                     </AlertDescription>
                 </Alert>
             )}
-             <Button onClick={() => setShowSuccessDialog(false)} className="w-full">Cerrar</Button>
+             <DialogClose asChild>
+                <Button className="w-full" onClick={() => router.push(`/driver/${service.driverId}`)}>Cerrar</Button>
+             </DialogClose>
           </div>
         </DialogContent>
       </Dialog>
     </>
   );
 }
-
-    
