@@ -51,7 +51,7 @@ const navItems = [
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
     { href: '#', icon: Bookmark, label: 'Servicios Reservados' },
     { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
-    { href: '#', icon: FileText, label: 'PreFacturas' },
+    { href: '/admin/pre-invoices', icon: FileText, label: 'PreFacturas' },
     { href: '#', icon: Send, label: 'Servicios Publicados' },
     { href: '#', icon: Calendar, label: 'Agendamiento' },
     { href: '#', icon: DollarSign, label: 'Costos' },
@@ -152,5 +152,3 @@ function UserMenu() {
     </DropdownMenu>
   );
 }
-
-    
