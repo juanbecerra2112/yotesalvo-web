@@ -13,13 +13,13 @@ export default function ServiceDetailPage({ params }: { params: { serviceId: str
     }
 
     const infoItems = [
-        { icon: Clock, label: 'Hora', value: new Date(service.startTime).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) },
-        { icon: User, label: 'Cliente', value: service.client.name },
-        { icon: Phone, label: 'Teléfono Cliente', value: service.client.phone, href: `tel:${service.client.phone}`},
+        { icon: Clock, label: 'Hora', value: new Date(service.scheduledStartTime).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) },
+        { icon: User, label: 'Cliente', value: service.clientName },
+        { icon: Phone, label: 'Teléfono Cliente', value: service.client?.phone, href: `tel:${service.client?.phone}`},
         { icon: MapPin, label: 'Origen', value: service.origin },
         { icon: MapPin, label: 'Destino', value: service.destination },
-        { icon: Car, label: 'Vehículo', value: `${service.vehicle.model.make} ${service.vehicle.model.model}` },
-        { icon: Wrench, label: 'Servicio', value: service.serviceType.name },
+        { icon: Car, label: 'Vehículo', value: `${service.vehicleManufacturerName} ${service.vehicleModelName}` },
+        { icon: Wrench, label: 'Servicio', value: service.serviceTypeName },
     ];
 
     return (
@@ -59,3 +59,5 @@ export default function ServiceDetailPage({ params }: { params: { serviceId: str
         </main>
     );
 }
+
+    

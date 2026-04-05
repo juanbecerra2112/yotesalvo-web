@@ -51,13 +51,13 @@ export interface VehicleManufacturer {
 
 export interface VehicleModel {
     id: string;
-    name: string; // Formerly 'model'
-    manufacturer: VehicleManufacturer; // Formerly 'make'
+    name: string;
+    manufacturerId: string;
 }
 
 export interface Vehicle {
     id: string;
-    model: VehicleModel;
+    modelId: string;
     year: number;
     plateNumber: string;
     vin: string;
@@ -78,11 +78,31 @@ export interface Service {
   id: string;
   expedienteId?: string;
   prestacionIdentifier?: string;
-  client: Client;
-  driver: Driver;
-  vehicle: Vehicle;
-  serviceType: ServiceType;
-  startTime: string; // ISO date string
+  
+  // IDs
+  clientId: string;
+  driverId: string;
+  vehicleId: string;
+  serviceTypeId: string;
+
+  // Denormalized fields
+  clientName?: string;
+  companyName?: string;
+  driverName?: string;
+  vehiclePlateNumber?: string;
+  vehicleManufacturerName?: string;
+  vehicleModelName?: string;
+  serviceTypeName?: string;
+  
+  // Relational objects - for admin panel or where deep data is needed
+  // These are optional because client-facing components should rely on denormalized fields
+  client?: Client;
+  driver?: Driver;
+  vehicle?: Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer }};
+  serviceType?: ServiceType;
+  
+  // Other fields
+  scheduledStartTime: string; // ISO date string
   endTime?: string; // ISO date string
   actualStartTime?: string; // ISO date string
   actualEndTime?: string; // ISO date string
@@ -93,7 +113,7 @@ export interface Service {
   totalPrice?: number;
   valorColaborador?: number;
   contract?: string;
-  driverNotes?: string;
+  notes?: string;
   photos?: string[]; // URLs of uploaded photos
   clientSignature?: string; // URL or data URI of signature
   aiSummary?: string;
@@ -139,6 +159,5 @@ export interface ServiceComunaRate {
   clientPrice: number;
   collaboratorCost?: number;
 }
-    
 
     

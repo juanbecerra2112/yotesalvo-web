@@ -30,7 +30,7 @@ export default function DriverDashboard({ params }: { params: { driverId: string
     }
 
     const driverServices = services.filter(s => 
-        s.driver.id === params.driverId && 
+        s.driverId === params.driverId && 
         activeServiceStatuses.includes(s.status)
     );
 
@@ -56,18 +56,18 @@ export default function DriverDashboard({ params }: { params: { driverId: string
                             <Card className="transition-all duration-300 ease-in-out hover:border-primary">
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
-                                        <CardTitle className="text-lg">{service.serviceType.name}</CardTitle>
+                                        <CardTitle className="text-lg">{service.serviceTypeName}</CardTitle>
                                         <Badge variant={service.status === 'EN CURSO' ? 'secondary' : 'outline'}>
                                             <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
                                             {service.status}
                                         </Badge>
                                     </div>
-                                    <p className="text-sm text-muted-foreground">{service.client.name}</p>
+                                    <p className="text-sm text-muted-foreground">{service.clientName}</p>
                                 </CardHeader>
                                 <CardContent className="space-y-3 text-sm">
                                     <div className="flex items-center gap-3">
                                         <Clock className="h-4 w-4 text-muted-foreground" />
-                                        <span>{format(new Date(service.startTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es })}</span>
+                                        <span>{format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es })}</span>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <MapPin className="h-4 w-4 text-muted-foreground" />
@@ -90,3 +90,5 @@ export default function DriverDashboard({ params }: { params: { driverId: string
         </main>
     );
 }
+
+    

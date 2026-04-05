@@ -14,7 +14,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Camera, FileText, PenLine, AlertTriangle, CheckCircle, X, Loader2 } from 'lucide-react';
 import Image from 'next/image';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, useFormField } from '@/components/ui/form';
 
 const initialState = { success: false, message: '', errors: {} };
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
@@ -95,7 +94,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     <>
       <form action={formAction}>
         <input type="hidden" name="serviceId" value={service.id} />
-        <input type="hidden" name="driverId" value={service.driver.id} />
+        <input type="hidden" name="driverId" value={service.driverId} />
         <Card>
           <CardHeader>
             <CardTitle>Finalizar Servicio</CardTitle>
@@ -180,3 +179,5 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     </>
   );
 }
+
+    

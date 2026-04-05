@@ -68,7 +68,7 @@ export function RecentServices({ services }: RecentServicesProps) {
           </TableHeader>
           <TableBody>
             {services.slice(0, 5).map((service) => {
-              const driverFullName = [service.driver.name, service.driver.lastName1, service.driver.lastName2].filter(Boolean).join(' ');
+              const driverFullName = service.driverName || 'POR ASIGNAR';
               return (
               <TableRow key={service.id}>
                 <TableCell>
@@ -77,19 +77,19 @@ export function RecentServices({ services }: RecentServicesProps) {
                     {service.status}
                   </Badge>
                 </TableCell>
-                <TableCell className="font-medium">{service.client.name}</TableCell>
+                <TableCell className="font-medium">{service.clientName}</TableCell>
                 <TableCell>
                     <div className="flex items-center gap-2">
                         <Avatar className="h-6 w-6">
-                            <AvatarImage src={service.driver.profilePictureUrl} alt={driverFullName} />
+                            <AvatarImage src={service.driver?.profilePictureUrl} alt={driverFullName} />
                             <AvatarFallback>{driverFullName.charAt(0)}</AvatarFallback>
                         </Avatar>
                         {driverFullName}
                     </div>
                 </TableCell>
-                <TableCell>{service.serviceType.name}</TableCell>
+                <TableCell>{service.serviceTypeName}</TableCell>
                 <TableCell>
-                  {isClient ? format(new Date(service.startTime), 'd MMM, HH:mm', { locale: es }) : null}
+                  {isClient ? format(new Date(service.scheduledStartTime), 'd MMM, HH:mm', { locale: es }) : null}
                 </TableCell>
               </TableRow>
             )})}
@@ -99,3 +99,5 @@ export function RecentServices({ services }: RecentServicesProps) {
     </Card>
   );
 }
+
+    

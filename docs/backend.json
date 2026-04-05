@@ -346,6 +346,34 @@
           "type": "string",
           "description": "Reference to ServiceType. (Relationship: ServiceType 1:N Service)"
         },
+        "clientName": {
+            "type": "string",
+            "description": "Denormalized full name of the client."
+        },
+        "companyName": {
+            "type": "string",
+            "description": "Denormalized company name from the client's profile."
+        },
+        "driverName": {
+            "type": "string",
+            "description": "Denormalized full name of the assigned driver."
+        },
+        "serviceTypeName": {
+            "type": "string",
+            "description": "Denormalized name of the service type."
+        },
+        "vehiclePlateNumber": {
+            "type": "string",
+            "description": "Denormalized plate number of the assigned vehicle."
+        },
+        "vehicleManufacturerName": {
+            "type": "string",
+            "description": "Denormalized manufacturer name of the assigned vehicle."
+        },
+        "vehicleModelName": {
+            "type": "string",
+            "description": "Denormalized model name of the assigned vehicle."
+        },
         "scheduledStartTime": {
           "type": "string",
           "description": "The planned start date and time of the service.",
@@ -993,4 +1021,5 @@
     "reasoning": "The Firestore data structure for 'Ruta Segura' is designed following the core principles of Authorization Independence, Structural Segregation, and DBAC, prioritizing simple, robust, and easily debuggable security rules. The strategy leverages hierarchical paths for owned data, top-level collections for master data, and critical denormalization of authorization context.\\n\\n**Authorization Independence (CRITICAL):**\\nTo eliminate the need for `get()` calls in security rules, which break atomic operations and complicate debugging, authorization-relevant fields are denormalized into the documents where they are needed. Specifically:\\n\\n1.  **Service Documents (`/services/{serviceId}`):** Each `Service` document includes `clientId` and `driverId`. This allows security rules to directly check `request.auth.uid == resource.data.clientId` for clients accessing their services, or `request.auth.uid == resource.data.driverId` for drivers accessing their assigned services. No lookup of parent `Client` or `Driver` documents is required, ensuring atomic operations and clear authorization intent.\\n2.  **ServiceFormEntry Documents (`/services/{serviceId}/formEntries/{formEntryId}`):** Although `ServiceFormEntry` is a subcollection of `Service`, its documents **must denormalize `clientId` and `driverId`** from their parent `Service` document at creation. This ensures that a driver can create or update their assigned service's form entry, and a client can read their completed form, purely by checking fields within the `ServiceFormEntry` document itself (`resource.data.driverId == request.auth.uid` or `resource.data.clientId == request.auth.uid`). This is paramount for the mobile driver portal's capture workflow.\\n3.  **Notification Documents (`/notifications/{notificationId}`):** Each `Notification` document includes `clientId`. This allows clients to retrieve their own notifications by comparing `request.auth.uid == resource.data.clientId` without needing to perform a `get()` operation on a `Client` document.\\n\\n**QAPs (Rules are not Filters):**\\nThe structure supports efficient and secure `list` operations through a combination of structural segregation and direct field-based filtering:\\n\\n1.  **Admin-managed Master Data:** Collections like `/clients`, `/drivers`, `/vehicleManufacturers`, `/vehicleModels`, `/vehicles`, and `/serviceTypes` are primarily accessible by administrators (verified via 'existence over content' roles, e.g., `/roles_admin/{uid}`). Administrators can perform unfiltered `list` operations as they have global access.\\n2.  **User-specific Data (Driver/Client):** For `Service` and `Notification` collections, clients and drivers can securely list *only their own* relevant data. This is achieved by allowing `list` operations with mandatory `where` clauses on the denormalized `clientId` or `driverId` fields (e.g., `db.collection('services').where('driverId', '==', request.auth.uid).get()`). The security rules enforce that these queries must match the authenticated user's UID.\\n3.  **Homogeneous Security Posture:** Each collection maintains a uniform security posture, preventing mixed access requirements within the same collection. For instance, all `Client` documents are admin-managed, simplifying rule sets. Driver-specific data (e.g., their assigned services or forms) is protected by comparing `request.auth.uid` against document fields.\\n\\n**DBAC and Global Roles:**\\nRoles are managed via 'existence over content' collections (`/roles_admin/{uid}`, `/roles_driver/{uid}`). This approach ensures that role checks in security rules (`exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid))`) are efficient and atomic, aligning with authorization independence. The `Driver` entity itself allows drivers to read their own profile via `request.auth.uid == {driverId}`.\\n\\nOverall, this design ensures that the security rules are explicit, easy to write, and highly performant, directly supporting the application's features for administrators, drivers, and clients while maintaining data integrity."
   }
 }
+
     

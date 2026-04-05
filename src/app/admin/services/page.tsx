@@ -70,9 +70,9 @@ export default function ServicesPage() {
               {services.map((service) => (
                 <TableRow key={service.id}>
                   <TableCell className="font-mono text-xs">{service.id}</TableCell>
-                  <TableCell className="font-medium">{service.client.name}</TableCell>
-                  <TableCell>{service.serviceType.name}</TableCell>
-                  <TableCell>{format(new Date(service.startTime), 'd MMM yyyy, HH:mm', { locale: es })}</TableCell>
+                  <TableCell className="font-medium">{service.clientName}</TableCell>
+                  <TableCell>{service.serviceTypeName}</TableCell>
+                  <TableCell>{format(new Date(service.scheduledStartTime), 'd MMM yyyy, HH:mm', { locale: es })}</TableCell>
                   <TableCell>
                       <Badge variant={statusVariant[service.status]}>{service.status}</Badge>
                   </TableCell>
@@ -101,3 +101,5 @@ export default function ServicesPage() {
     </div>
   );
 }
+
+    

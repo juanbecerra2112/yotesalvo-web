@@ -5,7 +5,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, Car } from 'lucide-react';
-import { ServiceStatus, Driver, Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
+import { ServiceStatus, Driver, Service } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
@@ -14,14 +14,6 @@ import { useFirestore, useCollection, useMemoFirebase, useDoc, useUser } from '@
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 
-// Raw types to match what we get from useCollection
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; };
-type RawVehicle = Omit<Vehicle, 'id' | 'model'> & { id: string; modelId: string };
-type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer'> & { id: string; manufacturerId: string };
-
-// Fully resolved type
-type FullVehicle = Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer } };
-type FullService = RawService & { client: Client; vehicle: FullVehicle; serviceType: ServiceType; };
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -60,71 +52,20 @@ export default function WasherDashboard() {
             : null, 
     [firestore, washerId, user]);
     
-    const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
+    const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-    // Fetch lookup data
-    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
-    const vehiclesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicles') : null, [firestore]);
-    const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
-    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices;
     
-    const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
-    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<RawVehicle>(vehiclesQuery);
-    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
-    const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
-    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
-
-    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingClients || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
-
-    // Memoized maps for joining data
-    const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
-    const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
-    const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
-    const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-    const resolvedVehiclesMap = useMemo(() => {
-        const map = new Map<string, FullVehicle>();
-        if (vehicles && models && manufacturers) {
-          vehicles.forEach((vehicle) => {
-            const model = modelMap.get(vehicle.modelId);
-            const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
-            if (model && manufacturer) {
-              map.set(vehicle.id, { ...vehicle, model: { ...model, manufacturer: manufacturer } } as FullVehicle);
-            }
-          });
-        }
-        return map;
-    }, [vehicles, models, manufacturers, modelMap, manufacturerMap]);
-
-
-    // Process services: join data and filter for "LAVADO"
+    // Process services: filter for "LAVADO"
     const washerServices = useMemo(() => {
-        if (!services || !serviceTypeMap.size) return [];
-        const lavadoServiceTypeIds = Array.from(serviceTypeMap.values())
-            .filter(st => st.name.toUpperCase() === 'LAVADO')
-            .map(st => st.id);
-
-        const processed = services
+        if (!services) return [];
+        return services
             .filter(service => 
-                lavadoServiceTypeIds.includes(service.serviceTypeId) &&
+                service.serviceTypeName?.toUpperCase() === 'LAVADO' &&
                 activeServiceStatuses.includes(service.status)
             )
-            .map(service => {
-                const client = clientMap.get(service.clientId);
-                const vehicle = resolvedVehiclesMap.get(service.vehicleId);
-                const serviceType = serviceTypeMap.get(service.serviceTypeId);
-                if (client && vehicle && serviceType) {
-                    return { ...service, client, vehicle, serviceType } as FullService;
-                }
-                return null;
-            })
-            .filter((s): s is FullService => s !== null);
-        
-        // The original query sorts by scheduledStartTime asc, so we replicate that here.
-        processed.sort((a,b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
-        return processed;
-
-    }, [services, serviceTypeMap, clientMap, resolvedVehiclesMap]);
+            .sort((a,b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
+    }, [services]);
 
 
     if (isLoading) {
@@ -175,13 +116,13 @@ export default function WasherDashboard() {
                             <Card className="transition-all duration-300 ease-in-out hover:border-primary">
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
-                                        <CardTitle className="text-lg">{service.vehicle.model.manufacturer.name} {service.vehicle.model.name}</CardTitle>
+                                        <CardTitle className="text-lg">{service.vehicleManufacturerName} {service.vehicleModelName}</CardTitle>
                                         <Badge variant={service.status === 'EN CURSO' ? 'secondary' : 'outline'}>
                                             <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
                                             {service.status}
                                         </Badge>
                                     </div>
-                                    <p className="text-sm text-muted-foreground">Patente: {service.vehicle.plateNumber}</p>
+                                    <p className="text-sm text-muted-foreground">Patente: {service.vehiclePlateNumber}</p>
                                 </CardHeader>
                                 <CardContent className="space-y-3 text-sm">
                                     <div className="flex items-center gap-3">
@@ -190,7 +131,7 @@ export default function WasherDashboard() {
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <Car className="h-4 w-4 text-muted-foreground" />
-                                        <span>Cliente: {service.client.name}</span>
+                                        <span>Cliente: {service.clientName}</span>
                                     </div>
                                 </CardContent>
                                 <CardFooter className="text-xs text-primary flex justify-end items-center">
@@ -209,3 +150,5 @@ export default function WasherDashboard() {
         </main>
     );
 }
+
+    

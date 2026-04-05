@@ -14,7 +14,7 @@ import { useEffect, useState, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver } from "@/lib/types";
+import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver, VehicleModel } from "@/lib/types";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
@@ -38,12 +38,6 @@ const defaultPrestacion = {
     destinationRef: '',
     notes: '',
 };
-
-interface RawVehicleModel {
-    id: string;
-    name: string;
-    manufacturerId: string;
-}
 
 export default function NewServicePage() {
     const firestore = useFirestore();
@@ -94,7 +88,7 @@ export default function NewServicePage() {
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     
     const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
+    const { data: models, isLoading: isLoadingModels } = useCollection<VehicleModel>(modelsQuery);
     
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
@@ -241,14 +235,19 @@ export default function NewServicePage() {
                     scheduledStartTimeISO = finalDate.toISOString();
                 }
     
+                const driver = drivers?.find(d => d.id === prestacion.driverId);
+                const serviceType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
+                const manufacturer = manufacturers?.find(m => m.id === data.vehicleManufacturerId);
+                const model = models?.find(m => m.id === data.vehicleModelId);
+
                 const serviceData = {
                     id: newServiceRef.id,
                     expedienteId: serviceId,
                     prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
                     clientId: clientId,
+                    driverId: prestacion.driverId || '',
                     vehicleId: vehicleId,
                     serviceTypeId: prestacion.serviceTypeId,
-                    driverId: prestacion.driverId || '',
                     status: prestacion.status,
                     scheduledStartTime: scheduledStartTimeISO,
                     origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
@@ -259,6 +258,14 @@ export default function NewServicePage() {
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     createdAt: new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
+                    // Denormalized fields
+                    clientName: clientName,
+                    companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
+                    driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+                    serviceTypeName: serviceType?.name || '',
+                    vehiclePlateNumber: plateNumber,
+                    vehicleManufacturerName: manufacturer?.name || '',
+                    vehicleModelName: model?.name || '',
                 };
     
                 batch.set(newServiceRef, serviceData);
