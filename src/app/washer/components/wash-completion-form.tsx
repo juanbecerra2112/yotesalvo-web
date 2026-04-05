@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage } from '@/firebase';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
@@ -32,7 +32,6 @@ type FormState = {
   summary?: string;
   anomaliesDetected?: boolean;
   errors?: {
-    serviceId?: string[];
     notes?: string[];
     photos?: string[];
     _form?: string;
@@ -55,6 +54,8 @@ export default function WashCompletionForm({ service }: { service: Service }) {
 
   const [state, setState] = useState<FormState>(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [photos, setPhotos] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
 
@@ -66,26 +67,24 @@ export default function WashCompletionForm({ service }: { service: Service }) {
 
   const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
-      const files = Array.from(event.target.files);
-      const newPreviews = files.map(file => URL.createObjectURL(file));
-      setPhotoPreviews(previews => [...previews, ...newPreviews]);
+      const newFiles = Array.from(event.target.files);
+      const newPreviews = newFiles.map(file => URL.createObjectURL(file));
+      setPhotos(prevPhotos => [...prevPhotos, ...newFiles]);
+      setPhotoPreviews(prevPreviews => [...prevPreviews, ...newPreviews]);
     }
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
     setState(initialState);
 
-    const formData = new FormData(event.currentTarget);
-    const rawFormData = {
-        washerId: formData.get('washerId'),
-        serviceId: formData.get('serviceId'),
-        notes: formData.get('notes'),
-        photos: formData.getAll('photos').filter((p): p is File => p instanceof File && p.size > 0),
-    };
-
-    const validatedFields = completeWashSchema.safeParse(rawFormData);
+    const validatedFields = completeWashSchema.safeParse({
+        washerId: service.driverId,
+        serviceId: service.id,
+        notes,
+        photos,
+    });
   
     if (!validatedFields.success) {
         setState({
@@ -97,22 +96,22 @@ export default function WashCompletionForm({ service }: { service: Service }) {
         return;
     }
 
-    const { notes, photos, serviceId } = validatedFields.data;
+    const { notes: validatedNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
 
     try {
         // 1. Upload photos to Storage
-        const photoUrls = await Promise.all(photos.map(async (file) => {
+        const photoUrls = await Promise.all(validatedPhotos.map(async (file) => {
             const storageRef = ref(storage, `services/${serviceId}/washes/${Date.now()}_${file.name}`);
             await uploadBytes(storageRef, file);
             return getDownloadURL(storageRef);
         }));
 
         // 2. Convert photos to Data URIs for Genkit
-        const photoDataUris = await Promise.all(photos.map(fileToDataUri));
+        const photoDataUris = await Promise.all(validatedPhotos.map(fileToDataUri));
         
         // 3. Call Genkit Flow
         const summaryResult = await generateServiceSummary({
-            driverNotes: `Reporte de lavado para vehículo con patente ${service.vehiclePlateNumber}: ${notes}`,
+            driverNotes: `Reporte de lavado para vehículo con patente ${service.vehiclePlateNumber}: ${validatedNotes}`,
             photoDataUris,
         });
 
@@ -120,8 +119,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
         const serviceRef = doc(firestore, 'services', serviceId);
         await updateDoc(serviceRef, {
             status: 'PENDIENTE REVISION', // Move to a review state
-            // You might want specific fields for wash data, here we reuse existing ones
-            notes: `[LAVADO] ${notes}`,
+            notes: `[LAVADO] ${validatedNotes}`,
             photos: photoUrls,
             aiSummary: `[LAVADO] ${summaryResult.summary}`,
             anomaliesDetected: summaryResult.anomaliesDetected,
@@ -166,8 +164,6 @@ export default function WashCompletionForm({ service }: { service: Service }) {
   return (
     <>
       <form onSubmit={handleSubmit}>
-        <input type="hidden" name="washerId" value={service.driverId} />
-        <input type="hidden" name="serviceId" value={service.id} />
         <Card>
           <CardHeader>
             <CardTitle>Reporte de Lavado</CardTitle>
@@ -181,6 +177,8 @@ export default function WashCompletionForm({ service }: { service: Service }) {
               <Textarea
                 id="notes"
                 name="notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
                 placeholder="Describe cualquier detalle relevante del lavado, estado del vehículo, etc."
                 required
                 className="min-h-[120px]"
@@ -188,16 +186,27 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                {state.errors?.notes && <p className="text-sm font-medium text-destructive">{state.errors.notes[0]}</p>}
             </div>
 
-            <div className="space-y-2">
-                <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Fotografías (mín. 1)</Label>
-                <Input id="photos" name="photos" type="file" multiple accept="image/*" required onChange={handlePhotoChange} />
+            <div className="space-y-4">
+                <Label className="flex items-center gap-2"><Camera className="h-4 w-4" />Fotografías (mín. 1)</Label>
+
                 {photoPreviews.length > 0 && (
-                    <div className="grid grid-cols-3 gap-2 mt-2">
+                    <div className="grid grid-cols-2 gap-4">
                         {photoPreviews.map((src, index) => (
-                            <Image key={index} src={src} alt={`Vista previa ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square" />
+                            <div key={index} className="relative">
+                                <Image src={src} alt={`Vista previa ${index+1}`} width={200} height={200} className="rounded-md object-cover aspect-square w-full" />
+                            </div>
                         ))}
                     </div>
                 )}
+                 
+                <Button type="button" variant="outline" asChild className="w-full">
+                    <label htmlFor="photos" className="cursor-pointer flex items-center justify-center gap-2">
+                         <Camera className="h-4 w-4" />
+                         Añadir Fotos
+                    </label>
+                </Button>
+                <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
             
@@ -209,7 +218,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                 </Alert>
             )}
 
-            <Button type="submit" disabled={isSubmitting} className="w-full">
+            <Button type="submit" disabled={isSubmitting} className="w-full text-lg py-6">
                 {isSubmitting ? (
                     <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

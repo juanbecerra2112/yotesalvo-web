@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useFirestore, useDoc, useMemoFirebase, useUser } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Clock, Car, Wrench, User, FileText } from 'lucide-react';
@@ -19,10 +19,20 @@ export default function WashServiceDetailPage() {
     const washerId = params.washerId as string;
     const firestore = useFirestore();
 
+    const { user, isUserLoading: isAuthLoading } = useUser();
+    const adminRoleRef = useMemoFirebase(
+        () => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null,
+        [firestore, user]
+    );
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = !!adminRole;
+
     const serviceRef = useMemoFirebase(() => (firestore && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
     const { data: service, isLoading: isLoadingService } = useDoc<Service>(serviceRef);
 
-    if (isLoadingService) {
+    const isLoading = isLoadingService || isAuthLoading || isLoadingRole;
+
+    if (isLoading) {
        return (
          <main className="p-4 pb-20">
              <header className="mb-6">
@@ -39,13 +49,21 @@ export default function WashServiceDetailPage() {
                         <Skeleton className="h-10 w-full" />
                     </CardContent>
                 </Card>
+                 <Card>
+                    <CardHeader><Skeleton className="h-6 w-40" /></CardHeader>
+                    <CardContent className="space-y-4">
+                        <Skeleton className="h-24 w-full" />
+                         <Skeleton className="h-24 w-full" />
+                        <Skeleton className="h-10 w-full" />
+                    </CardContent>
+                </Card>
             </div>
         </main>
        )
     }
 
-    if (!service || service.driverId !== washerId) {
-        return <div className="p-4 text-center">Servicio de lavado no encontrado o no asignado a este usuario.</div>
+    if (!service || (!isAdmin && service.driverId !== washerId)) {
+        return <div className="p-4 text-center">Servicio de lavado no encontrado o no tienes permiso para verlo.</div>
     }
 
     const infoItems = [
@@ -87,5 +105,3 @@ export default function WashServiceDetailPage() {
         </main>
     );
 }
-
-    
