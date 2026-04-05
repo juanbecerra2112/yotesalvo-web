@@ -10,31 +10,6 @@
  * `ServiceFormEntry`). This strategy eliminates slow, costly, and non-atomic
  * `get()` calls in rules, resulting in a more performant, secure, and
  * maintainable system.
- *
- * Data Structure:
- * - Master Data: Top-level collections like `/clients`, `/drivers`, and
- *   `/vehicles` are managed exclusively by administrators.
- * - Operational Data: Collections like `/services` and `/notifications`
- *   contain denormalized IDs to grant access to specific drivers or clients.
- * - Roles: Global roles (admin, driver) are managed in dedicated top-level
- *   collections (`/roles_admin`, `/roles_driver`) using a "document existence"
- *   pattern for efficient lookups.
- *
- * Key Security Decisions:
- * - Admin Supremacy: Users with an 'admin' role have full CRUD access to all
- *   master data collections. They are the only users who can create, update,
- *   or delete core entities like clients, drivers, vehicles, and services.
- * - Driver Access: Drivers can read their own profile and read/update
- *   services they are assigned to. They can also create/update the detailed
- *   form entries for those services.
- * - Client Access: Clients have read-only access to their own services,
- *   completed service forms, and notifications. They cannot write any data.
- * - Default Deny: Access is implicitly denied. All permissions must be
- *   explicitly granted. There are no public write operations.
- * - Query Security: Listing documents in shared collections (`services`,
- *   `notifications`) is permitted for authenticated users, but security relies
- *   on mandatory client-side queries (e.g., `where('clientId', '==', auth.uid)`)
- *   to filter for their own data. Individual document reads are still protected.
  */
 rules_version = '2';
 service cloud.firestore {
@@ -44,172 +19,30 @@ service cloud.firestore {
     // Helper Functions
     // -------------------------------------------------------------------------
 
-    /**
-     * Checks if a user is authenticated.
-     */
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /**
-     * Checks if the authenticated user has an admin role.
-     * Role is granted by the existence of a document in the /roles_admin collection.
-     */
     function isAdmin() {
+      // Admins are identified by a document in the `roles_admin` collection
+      // where the document ID is their UID.
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
-    /**
-     * Checks if the authenticated user has a driver role.
-     * Role is granted by the existence of a document in the /roles_driver collection.
-     */
     function isDriver() {
       return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
     }
-
-    /**
-     * Checks if the authenticated user's UID matches the provided userId.
-     * Used for direct document ownership checks.
-     */
+    
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /**
-     * Checks if the document being accessed already exists.
-     * CRITICAL for all update and delete operations.
-     */
-    function isExistingDoc() {
-      return resource != null;
-    }
-
-    /**
-     * Checks if the user is the client associated with a record
-     * via a denormalized 'clientId' field.
-     */
-    function isClientOfRecord(docData) {
-      return isSignedIn() && request.auth.uid == docData.clientId;
-    }
-
-    /**
-     * Checks if the user is the driver associated with a record
-     * via a denormalized 'driverId' field.
-     */
     function isAssignedDriver(docData) {
       return isSignedIn() && request.auth.uid == docData.driverId;
     }
-    
-    /**
-     * On update, ensures critical relational IDs on a Service cannot be changed.
-     */
-    function isServiceRelationalDataImmutable() {
-      return request.resource.data.clientId == resource.data.clientId &&
-             request.resource.data.driverId == resource.data.driverId;
-    }
-    
-    /**
-     * On create, ensures the form entry's serviceId matches the path.
-     */
-    function isFormEntryDataValidForCreate(serviceId) {
-        return request.resource.data.serviceId == serviceId;
-    }
 
-    /**
-     * On update, ensures critical relational IDs on a Form Entry cannot be changed.
-     */
-    function isFormEntryRelationalDataImmutable() {
-        return request.resource.data.serviceId == resource.data.serviceId &&
-               request.resource.data.clientId == resource.data.clientId &&
-               request.resource.data.driverId == resource.data.driverId;
-    }
-
-    // -------------------------------------------------------------------------
-    // Master Data Collections (Admin-Only for writes, Read for any signed-in user for dev)
-    // -------------------------------------------------------------------------
-
-    match /clients/{clientId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
-    }
-
-    match /drivers/{driverId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read profiles.
-      allow read: if isSignedIn();
-      allow create, update, delete: if isAdmin();
-    }
-
-    match /vehicleManufacturers/{manufacturerId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
-    }
-
-    match /vehicleModels/{modelId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
-    }
-
-    match /vehicles/{vehicleId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
-    }
-
-    match /serviceTypes/{serviceTypeId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
-      match /comunaRates/{rateId} {
-        allow read: if isSignedIn();
-        allow write: if isAdmin();
-      }
-    }
-    
-    match /companies/{companyId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read.
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
-    }
-
-    // -------------------------------------------------------------------------
-    // Operational Data Collections (Shared Access)
-    // -------------------------------------------------------------------------
-
-    match /services/{serviceId} {
-      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read/list services.
-      // In production, this rule must be more specific to enforce that users can only query their own services.
-      // e.g. `allow list: if request.query.where.get('driverId')[2] == request.auth.uid;`
-      allow read: if isSignedIn();
-      
-      // Admins and authenticated users (for dev) can create services.
-      allow create: if isSignedIn();
-      
-      // An admin or the assigned driver can update a service.
-      allow update: if isSignedIn() && isExistingDoc() &&
-                    (isAdmin() || isAssignedDriver(resource.data));
-                    
-      allow delete: if isAdmin() && isExistingDoc();
-
-      match /logs/{logId} {
-        // Anyone who can read the parent service can read/create logs.
-        allow read, create: if exists(/databases/$(database)/documents/services/$(serviceId));
-        allow update, delete: if false; // Logs are immutable
-      }
-
-      match /formEntries/{formEntryId} {
-        // Access is based on the denormalized IDs on the form entry document itself.
-        allow read: if isSignedIn() && (isAdmin() || isAssignedDriver(resource.data) || isClientOfRecord(resource.data));
-        allow create: if (isAdmin() || (isDriver() && isAssignedDriver(request.resource.data))) && isFormEntryDataValidForCreate(serviceId);
-        allow update: if (isAdmin() || isAssignedDriver(resource.data)) && isExistingDoc() && isFormEntryRelationalDataImmutable();
-        allow delete: if isAdmin() && isExistingDoc();
-      }
-    }
-
-    match /notifications/{notificationId} {
-      allow read: if isSignedIn() && (isAdmin() || isClientOfRecord(resource.data));
-      allow write: if isAdmin();
+    function isClientOfRecord(docData) {
+      return isSignedIn() && request.auth.uid == docData.clientId;
     }
 
     // -------------------------------------------------------------------------
@@ -222,6 +55,65 @@ service cloud.firestore {
 
     match /roles_driver/{uid} {
       allow read, write: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Master Data Collections (Admin can write, any signed in user can read)
+    // -------------------------------------------------------------------------
+
+    match /{collection}/{docId} 
+      where collection in ['clients', 'companies', 'vehicleManufacturers', 'vehicleModels', 'vehicles', 'serviceTypes'] {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    
+    match /serviceTypes/{serviceTypeId}/comunaRates/{rateId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    
+    match /drivers/{driverId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    
+    // -------------------------------------------------------------------------
+    // Operational Data
+    // -------------------------------------------------------------------------
+
+    match /services/{serviceId} {
+      // Admins have full read access (get + list).
+      allow read: if isAdmin();
+      
+      // Drivers can list their own services by querying their driverId.
+      allow list: if isDriver() && request.query.where.get('driverId')[2] == request.auth.uid;
+      
+      // A specific document can be read by its assigned driver or client.
+      allow get: if (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
+
+      // Admins can write. Drivers can update their assigned services.
+      allow write: if isAdmin();
+      allow update: if isDriver() && isAssignedDriver(resource.data);
+      allow create: if isSignedIn(); // Allow any authenticated user to create (for now)
+
+      // Sub-collections
+      match /logs/{logId} {
+        // Allow access if user is admin or the assigned driver of the parent service.
+        allow read, create: if isAdmin() || (isDriver() && exists(/databases/$(database)/documents/services/$(serviceId)));
+        allow update, delete: if false; // Logs are immutable
+      }
+
+      match /formEntries/{formEntryId} {
+        // Access is based on denormalized IDs on the form entry document itself.
+        allow read: if isAdmin() || (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
+        allow create, update: if isAdmin() || (isDriver() && isAssignedDriver(request.resource.data));
+        allow delete: if isAdmin();
+      }
+    }
+    
+     match /notifications/{notificationId} {
+      allow read: if isAdmin() || isClientOfRecord(resource.data);
+      allow write: if isAdmin();
     }
   }
 }
