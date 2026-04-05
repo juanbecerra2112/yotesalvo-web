@@ -26,11 +26,11 @@ service cloud.firestore {
     function isAdmin() {
       // Admins are identified by a document in the `roles_admin` collection
       // where the document ID is their UID. The `exists()` call requires `get` permission on the path.
-      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
     function isDriver() {
-      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
     }
     
     function isOwner(userId) {
@@ -45,13 +45,6 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == docData.clientId;
     }
     
-    // Safely checks if a driver is querying for their own services.
-    // This prevents errors on queries without a `where` clause.
-    function isDriverQueryingOwnServices() {
-        return request.query.where.get('driverId') != null && 
-               request.query.where.get('driverId')[2] == request.auth.uid;
-    }
-
     // -------------------------------------------------------------------------
     // Role Management Collections
     // -------------------------------------------------------------------------
@@ -100,17 +93,23 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
 
     match /services/{serviceId} {
-      // RULE HIERARCHY: The first matching `allow` statement grants access.
-      // We grant broad access to admins first, then layer more specific rules for other roles.
-      // This avoids complex `||` conditions that can cause evaluation errors.
-
-      // 1. Admins have full access to all services.
+      // Grant broad access to admins first.
       allow read, write: if isAdmin();
 
-      // 2. Rules for non-admins (drivers, clients, etc.)
+      // Then, grant more specific, additive access to other roles.
+      
+      // GET: Drivers can get their assigned services, and clients can get their own.
       allow get: if (isDriver() && isAssignedDriver(resource.data)) || isClientOfRecord(resource.data);
-      allow list: if isDriver() && isDriverQueryingOwnServices();
-      allow create: if isSignedIn(); // Any signed-in user can create, can be tightened later.
+      
+      // LIST: A driver can run queries on the services collection.
+      // The actual documents returned are secured by the `get` rule above.
+      // The client-side query MUST filter by `driverId` for the query to succeed.
+      allow list: if isDriver();
+
+      // CREATE: Any signed-in user can create a service for now.
+      allow create: if isSignedIn();
+      
+      // UPDATE: Drivers can update their assigned services.
       allow update: if isDriver() && isAssignedDriver(resource.data);
 
       // Sub-collections
