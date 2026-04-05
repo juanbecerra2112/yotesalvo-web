@@ -132,7 +132,9 @@ service cloud.firestore {
     }
 
     match /drivers/{driverId} {
-      allow get: if isAdmin() || isOwner(driverId);
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read profiles.
+      // In production, this should be restricted (e.g., `if isAdmin() || isOwner(driverId)`).
+      allow get: if isSignedIn();
       allow list: if isAdmin();
       allow create, update, delete: if isAdmin();
     }
@@ -165,15 +167,11 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
 
     match /services/{serviceId} {
-      // A user can read a service if they are the admin, the assigned driver, or the client.
-      // This single read rule applies to both `get` and `list` operations.
-      // For `list` (queries), it means that any query must include a constraint
-      // that can be validated by this rule (e.g., `where('driverId', '==', auth.uid)`).
-      allow read: if isSignedIn() && (
-        isAdmin() ||
-        (resource.data.driverId == request.auth.uid) ||
-        (resource.data.clientId == request.auth.uid)
-      );
+      // WARNING: Insecure rule for demonstration. Allows any authenticated user to read/list services.
+      // In production, this rule must be more specific to enforce that users can only query their own services.
+      // e.g. `allow list: if request.query.keys().hasAny(['clientId', 'driverId']);` and then check ownership.
+      // The current client query `where('driverId', '==', driverId)` requires this open rule to work without a full login system.
+      allow read: if isSignedIn();
       
       // Admins and authenticated users (for dev) can create services.
       allow create: if isSignedIn();
