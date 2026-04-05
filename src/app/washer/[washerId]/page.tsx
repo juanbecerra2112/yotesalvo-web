@@ -70,7 +70,7 @@ export default function WasherDashboard() {
         return allServices
             .filter(service => {
                 const isCorrectDriver = service.driverId === washerId;
-                const isWashService = service.serviceTypeName?.toUpperCase() === 'LAVADO';
+                const isWashService = service.serviceTypeName?.toUpperCase().trim() === 'LAVADO';
 
                 if (!isCorrectDriver || !isWashService) {
                     return false;
