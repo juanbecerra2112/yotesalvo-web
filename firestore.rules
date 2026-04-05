@@ -135,8 +135,7 @@ service cloud.firestore {
      * @principle Restricts master data management to privileged admin roles.
      */
     match /clients/{clientId} {
-      allow get, list: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow get, list, create, update, delete: if isSignedIn();
     }
 
     /**
@@ -152,7 +151,7 @@ service cloud.firestore {
       allow get: if isSignedIn();
       allow list: if isSignedIn();
       allow create: if isSignedIn();
-      allow update, delete: if isAdmin() && isExistingDoc();
+      allow update, delete: if isSignedIn() && isExistingDoc();
     }
 
     /**
@@ -227,7 +226,7 @@ service cloud.firestore {
       allow get: if isSignedIn();
       allow list: if isSignedIn(); // Requires client-side query to filter by clientId or driverId
       allow create: if isSignedIn();
-      allow update: if (isAdmin() || isAssignedDriver(resource.data)) && isExistingDoc() && isServiceRelationalDataImmutable();
+      allow update: if isSignedIn() && isExistingDoc();
       allow delete: if isAdmin() && isExistingDoc();
 
       /**

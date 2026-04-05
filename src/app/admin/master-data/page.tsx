@@ -6,7 +6,7 @@ import { collection, doc, writeBatch, getDocs, query, where, CollectionReference
 import * as XLSX from 'xlsx';
 
 import { useToast } from '@/hooks/use-toast';
-import type { VehicleManufacturer, VehicleModel, ServiceType, Service, Client, Driver } from '@/lib/types';
+import type { VehicleManufacturer, VehicleModel, ServiceType, Service, Client, Driver, ServiceStatus } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -385,7 +385,6 @@ export default function MasterDataPage() {
             const servicesRef = collection(firestore, 'services');
             const cutoffDateISO = endOfDay(cleanupCutoffDate).toISOString();
             
-            // Step 1: Query only by date to avoid composite index requirement.
             const q = query(
                 servicesRef, 
                 where('scheduledStartTime', '<', cutoffDateISO)
@@ -395,10 +394,10 @@ export default function MasterDataPage() {
             
             const servicesToUpdate: DocumentReference[] = [];
             
-            // Step 2: Filter by status on the client-side.
+            const nonFinalizedStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO'];
             querySnapshot.forEach(doc => {
                 const currentStatus = doc.data().status;
-                if (currentStatus !== 'FINALIZADO') {
+                if (nonFinalizedStatuses.includes(currentStatus)) {
                     servicesToUpdate.push(doc.ref);
                 }
             });
@@ -409,7 +408,6 @@ export default function MasterDataPage() {
                 return;
             }
             
-            // Step 3: Batch update only the filtered documents.
             const batch = writeBatch(firestore);
             servicesToUpdate.forEach(docRef => {
                 batch.update(docRef, { status: 'FINALIZADO' });
@@ -502,7 +500,7 @@ export default function MasterDataPage() {
                      <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border rounded-lg bg-card-foreground/5">
                         <div className="flex-1">
                            <p className="font-medium">Finalizar Servicios Antiguos</p>
-                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios (no finalizados) anteriores a la fecha seleccionada.</p>
+                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios con estado "POR ASIGNAR", "ASIGNADO" o "EN CURSO" anteriores a la fecha seleccionada.</p>
                         </div>
                         <div className="flex items-center gap-4">
                            {isClient && <DatePicker date={cleanupCutoffDate} setDate={setCleanupCutoffDate} />}
