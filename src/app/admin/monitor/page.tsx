@@ -20,6 +20,8 @@ import type {
   VehicleManufacturer,
   VehicleModel,
   ServiceType,
+  Company,
+  ServiceStatus,
 } from '@/lib/types';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -54,10 +56,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 
-// export const metadata: Metadata = {
-//   title: 'Monitor | Ruta Segura',
-// };
-
 type RawService = Omit<
   Service,
   'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'
@@ -80,12 +78,27 @@ type FullService = RawService & {
     serviceType: ServiceType;
 };
 
+const serviceStatuses: ServiceStatus[] = [
+  'POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO',
+  'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
+];
+
 export default function MonitorPage() {
   const firestore = useFirestore();
 
+  // Filters State
   const [dateFrom, setDateFrom] = useState<Date | undefined>();
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
+  const [companyFilter, setCompanyFilter] = useState('all');
+  const [serviceTypeFilter, setServiceTypeFilter] = useState('all');
+  const [driverFilter, setDriverFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(100);
+
 
   // Set initial dates on the client to avoid hydration mismatch
   useEffect(() => {
@@ -94,54 +107,23 @@ export default function MonitorPage() {
   }, []);
 
   // Data fetching from Firestore
-  const servicesQuery = useMemoFirebase(
-    () =>
-      firestore
-        ? query(collection(firestore, 'services'), orderBy('scheduledStartTime'))
-        : null,
-    [firestore]
-  );
-  const clientsQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, 'clients') : null),
-    [firestore]
-  );
-  const driversQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, 'drivers') : null),
-    [firestore]
-  );
-  const vehiclesQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, 'vehicles') : null),
-    [firestore]
-  );
-  const modelsQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, 'vehicleModels') : null),
-    [firestore]
-  );
-  const manufacturersQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, 'vehicleManufacturers') : null),
-    [firestore]
-  );
-  const serviceTypesQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, 'serviceTypes') : null),
-    [firestore]
-  );
+  const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), orderBy('scheduledStartTime')) : null, [firestore]);
+  const clientsQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'clients') : null), [firestore]);
+  const driversQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'drivers') : null), [firestore]);
+  const vehiclesQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'vehicles') : null), [firestore]);
+  const modelsQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'vehicleModels') : null), [firestore]);
+  const manufacturersQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'vehicleManufacturers') : null), [firestore]);
+  const serviceTypesQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'serviceTypes') : null), [firestore]);
+  const companiesQuery = useMemoFirebase(() => (firestore ? collection(firestore, 'companies') : null), [firestore]);
 
-  const { data: services, isLoading: isLoadingServices } =
-    useCollection<RawService>(servicesQuery);
-  const { data: clients, isLoading: isLoadingClients } =
-    useCollection<Client>(clientsQuery);
-  const { data: drivers, isLoading: isLoadingDrivers } =
-    useCollection<Driver>(driversQuery);
-  const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<
-    Omit<Vehicle, 'model'> & { modelId: string }
-  >(vehiclesQuery);
-  const { data: models, isLoading: isLoadingModels } = useCollection<
-    Omit<VehicleModel, 'manufacturer'> & { manufacturerId: string }
-  >(modelsQuery);
-  const { data: manufacturers, isLoading: isLoadingManufacturers } =
-    useCollection<VehicleManufacturer>(manufacturersQuery);
-  const { data: serviceTypes, isLoading: isLoadingServiceTypes } =
-    useCollection<ServiceType>(serviceTypesQuery);
+  const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
+  const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
+  const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+  const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<Omit<Vehicle, 'model'> & { modelId: string }>(vehiclesQuery);
+  const { data: models, isLoading: isLoadingModels } = useCollection<Omit<VehicleModel, 'manufacturer'> & { manufacturerId: string }>(modelsQuery);
+  const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
+  const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+  const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
 
   const isLoading =
     isLoadingServices ||
@@ -150,46 +132,25 @@ export default function MonitorPage() {
     isLoadingVehicles ||
     isLoadingModels ||
     isLoadingManufacturers ||
-    isLoadingServiceTypes;
+    isLoadingServiceTypes ||
+    isLoadingCompanies;
 
   // Memoized lookup maps
-  const clientMap = useMemo(
-    () => new Map(clients?.map((c) => [c.id, c])),
-    [clients]
-  );
-  const driverMap = useMemo(
-    () => new Map(drivers?.map((d) => [d.id, d])),
-    [drivers]
-  );
-  const serviceTypeMap = useMemo(
-    () => new Map(serviceTypes?.map((st) => [st.id, st])),
-    [serviceTypes]
-  );
-  const modelMap = useMemo(
-    () => new Map(models?.map((m) => [m.id, m])),
-    [models]
-  );
-  const manufacturerMap = useMemo(
-    () => new Map(manufacturers?.map((m) => [m.id, m])),
-    [manufacturers]
-  );
+  const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
+  const driverMap = useMemo(() => new Map(drivers?.map((d) => [d.id, d])), [drivers]);
+  const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
+  const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
+  const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
+  const companyMap = useMemo(() => new Map(companies?.map((c) => [c.id, c])), [companies]);
 
   const resolvedVehiclesMap = useMemo(() => {
     const map = new Map<string, FullVehicle>();
     if (vehicles && models && manufacturers) {
       vehicles.forEach((vehicle) => {
         const model = modelMap.get(vehicle.modelId);
-        const manufacturer = model
-          ? manufacturerMap.get(model.manufacturerId)
-          : undefined;
+        const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
         if (model && manufacturer) {
-          map.set(vehicle.id, {
-            ...vehicle,
-            model: {
-              ...model,
-              manufacturer: manufacturer,
-            },
-          } as FullVehicle);
+          map.set(vehicle.id, { ...vehicle, model: { ...model, manufacturer: manufacturer } } as FullVehicle);
         }
       });
     }
@@ -198,22 +159,14 @@ export default function MonitorPage() {
 
   const processedServices = useMemo(() => {
     if (!services) return [];
-    
     return services
       .map((service) => {
         const client = clientMap.get(service.clientId);
         const driver = driverMap.get(service.driverId);
         const vehicle = resolvedVehiclesMap.get(service.vehicleId);
         const serviceType = serviceTypeMap.get(service.serviceTypeId);
-        
         if (client && vehicle && serviceType) {
-          return {
-            ...service,
-            client,
-            driver,
-            vehicle,
-            serviceType,
-          } as FullService;
+          return { ...service, client, driver, vehicle, serviceType } as FullService;
         }
         return null;
       })
@@ -221,9 +174,7 @@ export default function MonitorPage() {
   }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
 
   const filteredAndSortedServices = useMemo(() => {
-    if (!processedServices || !dateFrom || !dateTo) {
-      return [];
-    }
+    if (!processedServices || !dateFrom || !dateTo) return [];
 
     const now = new Date();
     const today = startOfDay(now);
@@ -232,12 +183,10 @@ export default function MonitorPage() {
     
     const alertServices = new Map<string, FullService>();
     const regularServices = new Map<string, FullService>();
-
     const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO'];
 
     for (const service of processedServices) {
         const serviceDate = parseISO(service.scheduledStartTime);
-        
         const isOverdue = serviceDate < today && !terminalStatuses.includes(service.status);
         const isUnassigned = serviceDate <= endOfDay(now) && !service.driver;
 
@@ -254,39 +203,80 @@ export default function MonitorPage() {
     const sortedAlerts = [...alertServices.values()].sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
     const sortedRegular = [...regularServices.values()].sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
     
-    return [...sortedAlerts, ...sortedRegular];
+    const combinedList = [...sortedAlerts, ...sortedRegular];
+    
+    const selectedCompany = companyFilter !== 'all' ? companyMap.get(companyFilter) : null;
 
-  }, [processedServices, dateFrom, dateTo]);
+    const finalFilteredList = combinedList.filter(service => {
+        if (selectedCompany && (service.client.company || '').toUpperCase() !== selectedCompany.name.toUpperCase()) return false;
+        if (serviceTypeFilter !== 'all' && service.serviceTypeId !== serviceTypeFilter) return false;
+        if (driverFilter !== 'all') {
+            if (driverFilter === 'unassigned') {
+                if (service.driver) return false;
+            } else if (service.driverId !== driverFilter) {
+                return false;
+            }
+        }
+        if (statusFilter !== 'all' && service.status !== statusFilter) return false;
+        if (searchTerm) {
+            const lowerSearchTerm = searchTerm.toLowerCase();
+            const searchableText = [
+                service.client.name,
+                service.client.company,
+                service.prestacionIdentifier,
+                service.serviceType.name,
+                service.vehicle.plateNumber,
+                service.vehicle.model.name,
+                service.vehicle.model.manufacturer.name,
+                service.driver ? service.driver.name : 'por asignar',
+                service.origin,
+            ].filter(Boolean).join(' ').toLowerCase();
+            return searchableText.includes(lowerSearchTerm);
+        }
+        return true;
+    });
+
+    return finalFilteredList;
+  }, [processedServices, dateFrom, dateTo, companyFilter, serviceTypeFilter, driverFilter, statusFilter, searchTerm, companyMap]);
+
+  const totalServices = filteredAndSortedServices.length;
+  const totalPages = rowsPerPage > 0 ? Math.ceil(totalServices / rowsPerPage) : 1;
+
+  const paginatedServices = useMemo(() => {
+      if (rowsPerPage <= 0) return filteredAndSortedServices;
+      const startIndex = (currentPage - 1) * rowsPerPage;
+      const endIndex = startIndex + rowsPerPage;
+      return filteredAndSortedServices.slice(startIndex, endIndex);
+  }, [filteredAndSortedServices, currentPage, rowsPerPage]);
+
+  const handleClearFilters = () => {
+      setDateFrom(new Date());
+      setDateTo(new Date());
+      setSearchTerm('');
+      setCompanyFilter('all');
+      setServiceTypeFilter('all');
+      setDriverFilter('all');
+      setStatusFilter('all');
+      setCurrentPage(1);
+  };
 
   const getRowHighlight = (service: FullService) => {
     const now = new Date();
     const serviceDate = parseISO(service.scheduledStartTime);
     const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO'];
   
-    // Condition 1: Overdue (most critical)
     const isOverdue = serviceDate < startOfDay(now) && !terminalStatuses.includes(service.status);
     if (isOverdue) {
-      return { 
-        className: 'bg-red-900/40 hover:bg-red-900/60', 
-        tooltip: 'Alerta: Servicio atrasado y no finalizado.',
-        Icon: AlertTriangle 
-      };
+      return { className: 'bg-red-900/40 hover:bg-red-900/60', tooltip: 'Alerta: Servicio atrasado y no finalizado.', Icon: AlertTriangle };
     }
   
-    // Condition 2: Unassigned
     const isUnassigned = !service.driver;
     const isTodayOrPastUnassigned = serviceDate <= endOfDay(now) && isUnassigned;
     if (isTodayOrPastUnassigned) {
-       return { 
-        className: 'bg-orange-800/40 hover:bg-orange-800/60', 
-        tooltip: 'Alerta: Servicio sin colaborador asignado.',
-        Icon: AlertTriangle 
-      };
+       return { className: 'bg-orange-800/40 hover:bg-orange-800/60', tooltip: 'Alerta: Servicio sin colaborador asignado.', Icon: AlertTriangle };
     }
-    
     return null;
   };
-
 
   return (
     <div className="flex flex-col gap-6">
@@ -311,50 +301,64 @@ export default function MonitorPage() {
             <DatePicker date={dateFrom} setDate={setDateFrom} />
             <DatePicker date={dateTo} setDate={setDateTo} />
             
-            <Select>
+            <Select value={serviceTypeFilter} onValueChange={v => { setServiceTypeFilter(v); setCurrentPage(1); }} disabled={isLoadingServiceTypes}>
               <SelectTrigger><SelectValue placeholder="Prestación..." /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="all">Todas las Prestaciones</SelectItem>
+                {serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}
               </SelectContent>
             </Select>
 
-            <Select>
-              <SelectTrigger><SelectValue placeholder="Colaborador..." /></SelectTrigger>
+            <Select value={driverFilter} onValueChange={v => { setDriverFilter(v); setCurrentPage(1); }} disabled={isLoadingDrivers}>
+               <SelectTrigger><SelectValue placeholder="Colaborador..." /></SelectTrigger>
                <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="all">Todos los Colaboradores</SelectItem>
+                <SelectItem value="unassigned">POR ASIGNAR</SelectItem>
+                {drivers?.filter(d => d.isActive).map(d => <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select>
+
+            <Select value={companyFilter} onValueChange={v => { setCompanyFilter(v); setCurrentPage(1); }} disabled={isLoadingCompanies}>
               <SelectTrigger><SelectValue placeholder="Empresa..." /></SelectTrigger>
                <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="all">Todas las Empresas</SelectItem>
+                {companies?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select>
+            
+            <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setCurrentPage(1); }}>
               <SelectTrigger><SelectValue placeholder="Estado..." /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="all">Todos los Estados</SelectItem>
+                {serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
             <div className="flex gap-2">
-                <Button variant="outline" className="w-full" onClick={() => {
-                    setDateFrom(new Date());
-                    setDateTo(new Date());
-                }}>Limpiar</Button>
-                <Button className="w-full">Filtrar</Button>
+                <Button variant="outline" className="w-full" onClick={handleClearFilters}>Limpiar</Button>
             </div>
           </div>
-          <div className="flex justify-between items-center mb-4">
-            <div className='flex gap-4 items-center'>
-                <p className='text-sm text-muted-foreground'>Show <Input className='inline-flex w-16 h-8 mx-1' type='number' defaultValue={100}/> entries</p>
+          <div className="flex flex-col sm:flex-row justify-between items-center mb-4 gap-4">
+            <div className='flex gap-2 items-center'>
+                <p className='text-sm text-muted-foreground'>Mostrar</p>
+                <Input 
+                    className='inline-flex w-20 h-9' 
+                    type='number' 
+                    value={rowsPerPage}
+                    onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                        setRowsPerPage(val >= 0 ? val : 0);
+                        setCurrentPage(1);
+                    }}
+                />
+                <p className='text-sm text-muted-foreground'>servicios</p>
             </div>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
                 <Input
-                  placeholder="Buscar..."
+                  placeholder="Buscar en la tabla..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-64"
+                  onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                  className="w-full sm:w-64"
                 />
               </div>
             </div>
@@ -387,7 +391,7 @@ export default function MonitorPage() {
                         </TableRow>
                     ))
                 ) : (
-                    filteredAndSortedServices.map((service) => {
+                    paginatedServices.map((service) => {
                          const highlight = getRowHighlight(service);
                          return (
                          <TableRow key={service.id} className={cn(highlight?.className)}>
@@ -416,7 +420,7 @@ export default function MonitorPage() {
                             <TableCell className="whitespace-nowrap">{service.vehicle.plateNumber}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.vehicle.model.manufacturer.name}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.vehicle.model.name}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.driver ? service.driver.name : 'POR ASIGNAR'}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</TableCell>
                             <TableCell>
                             <div className="flex gap-1">
                                 <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación">
@@ -439,16 +443,39 @@ export default function MonitorPage() {
                          );
                     })
                 )}
-                {!isLoading && filteredAndSortedServices.length === 0 && (
+                {!isLoading && paginatedServices.length === 0 && (
                     <TableRow>
-                        <TableCell colSpan={13} className="text-center text-muted-foreground">
-                            No se encontraron servicios para las fechas seleccionadas.
+                        <TableCell colSpan={13} className="text-center text-muted-foreground py-10">
+                            No se encontraron servicios para los filtros seleccionados.
                         </TableCell>
                     </TableRow>
                 )}
               </TableBody>
             </Table>
           </div>
+           <div className="flex items-center justify-between pt-4">
+              <div className="text-sm text-muted-foreground">
+                {totalServices > 0 ? `Página ${currentPage} de ${totalPages}.` : ''} Total de {totalServices} servicios.
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                  disabled={currentPage === 1 || totalPages === 0}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                  disabled={currentPage === totalPages || totalPages === 0}
+                >
+                  Siguiente
+                </Button>
+              </div>
+            </div>
         </CardContent>
       </Card>
     </div>
