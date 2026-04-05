@@ -20,6 +20,7 @@ import { ChevronLeft, Loader2, Upload, User, Image as ImageIcon } from 'lucide-r
 import { DatePicker } from '@/components/ui/date-picker';
 import Image from 'next/image';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const driverSchema = z.object({
   name: z.string().min(1, 'El nombre es requerido.').transform(val => val.toUpperCase()),
@@ -30,6 +31,9 @@ const driverSchema = z.object({
   phone: z.string().optional(),
   address: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   hireDate: z.date().optional(),
+  collaboratorType: z.enum(['CONDUCTOR', 'LAVADOR', 'ADMINISTRATIVO', 'ADMINISTRADOR']).optional(),
+  idCardExpirationDate: z.date().optional(),
+  licenseExpirationDate: z.date().optional(),
   associatedVehicles: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   isActive: z.boolean().default(true),
 });
@@ -101,7 +105,7 @@ export default function DriverFormPage() {
             Object.keys(driverData).forEach(key => {
                 if (key in driverSchema.shape) {
                     const value = driverData[key];
-                    if (key === 'hireDate' && value) {
+                    if ((key === 'hireDate' || key === 'idCardExpirationDate' || key === 'licenseExpirationDate') && value) {
                         setValue(key, new Date(value));
                     } else {
                         setValue(key as keyof DriverFormData, value);
@@ -146,6 +150,8 @@ export default function DriverFormPage() {
             const dataToSave = {
                 ...formData,
                 hireDate: formData.hireDate ? formData.hireDate.toISOString() : null,
+                idCardExpirationDate: formData.idCardExpirationDate ? formData.idCardExpirationDate.toISOString() : null,
+                licenseExpirationDate: formData.licenseExpirationDate ? formData.licenseExpirationDate.toISOString() : null,
                 ...uploadedImageUrls,
             };
 
@@ -233,6 +239,34 @@ export default function DriverFormPage() {
                      <div className="space-y-2">
                         <Label>Fecha de Ingreso</Label>
                         <Controller name="hireDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label>Tipo de Colaborador</Label>
+                        <Controller
+                            name="collaboratorType"
+                            control={control}
+                            render={({ field }) => (
+                                <Select onValueChange={field.onChange} value={field.value}>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Seleccionar tipo..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="CONDUCTOR">CONDUCTOR</SelectItem>
+                                        <SelectItem value="LAVADOR">LAVADOR</SelectItem>
+                                        <SelectItem value="ADMINISTRATIVO">ADMINISTRATIVO</SelectItem>
+                                        <SelectItem value="ADMINISTRADOR">ADMINISTRADOR</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label>Vencimiento Cédula</Label>
+                        <Controller name="idCardExpirationDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label>Vencimiento Licencia</Label>
+                        <Controller name="licenseExpirationDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
                     </div>
                     <div className="space-y-2 lg:col-span-2">
                         <Label htmlFor="associatedVehicles">Vehículos Asociados</Label>

@@ -38,6 +38,9 @@ export interface Driver {
   idCardBackUrl?: string;
   licenseFrontUrl?: string;
   licenseBackUrl?: string;
+  collaboratorType?: 'CONDUCTOR' | 'LAVADOR' | 'ADMINISTRATIVO' | 'ADMINISTRADOR';
+  idCardExpirationDate?: string; // ISO String
+  licenseExpirationDate?: string; // ISO String
 }
 
 export interface VehicleManufacturer {

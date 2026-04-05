@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Driver } from '@/lib/types';
+import { format, isBefore, addDays } from 'date-fns';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -19,11 +20,28 @@ import {
   } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@/components/ui/badge';
   
 export default function DriversPage() {
   const firestore = useFirestore();
   const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
   const { data: drivers, isLoading } = useCollection<Driver>(driversQuery);
+
+  const getLicenseDateInfo = (dateString?: string) => {
+    if (!dateString) {
+        return <span className="text-muted-foreground">N/A</span>;
+    }
+    const expirationDate = new Date(dateString);
+    const now = new Date();
+
+    if (isBefore(expirationDate, now)) {
+        return <Badge variant="destructive">Vencida</Badge>;
+    }
+    if (isBefore(expirationDate, addDays(now, 30))) {
+        return <Badge variant="secondary" className="bg-yellow-600 text-white">{format(expirationDate, 'dd-MM-yyyy')}</Badge>;
+    }
+    return format(expirationDate, 'dd-MM-yyyy');
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -48,6 +66,8 @@ export default function DriversPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Nombre</TableHead>
+                <TableHead>Tipo</TableHead>
+                <TableHead>Venc. Licencia</TableHead>
                 <TableHead>Teléfono</TableHead>
                 <TableHead><span className="sr-only">Acciones</span></TableHead>
               </TableRow>
@@ -57,6 +77,8 @@ export default function DriversPage() {
                 Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
                     <TableCell><Skeleton className="h-10 w-48" /></TableCell>
+                    <TableCell><Skeleton className="h-6 w-28 rounded-full" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                     <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                     <TableCell>
                       <div className="flex justify-end">
@@ -79,6 +101,10 @@ export default function DriversPage() {
                           {fullName}
                       </div>
                     </TableCell>
+                    <TableCell>
+                        <Badge variant="outline">{driver.collaboratorType || 'N/A'}</Badge>
+                    </TableCell>
+                    <TableCell>{getLicenseDateInfo(driver.licenseExpirationDate)}</TableCell>
                     <TableCell>{driver.phone}</TableCell>
                     <TableCell>
                       <div className="flex justify-end">

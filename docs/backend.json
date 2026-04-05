@@ -124,6 +124,26 @@
           "type": "string",
           "description": "URL of the driver's license (back).",
           "format": "uri"
+        },
+        "collaboratorType": {
+          "type": "string",
+          "description": "The type or role of the collaborator.",
+          "enum": [
+            "CONDUCTOR",
+            "LAVADOR",
+            "ADMINISTRATIVO",
+            "ADMINISTRADOR"
+          ]
+        },
+        "idCardExpirationDate": {
+          "type": "string",
+          "description": "The expiration date of the national ID card.",
+          "format": "date-time"
+        },
+        "licenseExpirationDate": {
+          "type": "string",
+          "description": "The expiration date of the driver's license.",
+          "format": "date-time"
         }
       },
       "required": [
@@ -365,7 +385,9 @@
             "FALLIDO",
             "ANULADO",
             "CERRADO",
-            "PENDIENTE REVISION"
+            "PENDIENTE REVISION",
+            "SOLICITADO",
+            "SOLICITADU"
           ]
         },
         "totalPrice": {
