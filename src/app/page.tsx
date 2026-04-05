@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Users, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Users, ShieldCheck, ArrowRight, Droplets } from 'lucide-react';
 import Logo from '@/components/logo';
 
 export default function Home() {
@@ -18,7 +18,7 @@ export default function Home() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-4xl">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 w-full max-w-6xl">
         <PortalCard
           href="/admin"
           icon={<Users className="h-8 w-8 text-primary" />}
@@ -30,6 +30,12 @@ export default function Home() {
           icon={<ShieldCheck className="h-8 w-8 text-primary" />}
           title="Portal del Conductor"
           description="Acceso móvil para gestionar servicios asignados, capturar datos y reportar en ruta."
+        />
+         <PortalCard
+          href="/washer/4" // Example washer ID
+          icon={<Droplets className="h-8 w-8 text-primary" />}
+          title="Portal de Lavador"
+          description="Registra los lavados de vehículos, sube fotos del trabajo y añade observaciones."
         />
       </div>
     </main>

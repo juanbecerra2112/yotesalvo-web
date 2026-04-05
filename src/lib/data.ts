@@ -1,9 +1,10 @@
 import type { Service, Client, Driver, Vehicle, ServiceType, VehicleModel, VehicleManufacturer } from './types';
 
 export const drivers: Driver[] = [
-  { id: '1', name: 'Carlos', lastName1: 'Rojas', email: 'carlos.rojas@example.com', isActive: true, profilePictureUrl: 'https://picsum.photos/seed/101/100/100', phone: '+56987654321' },
-  { id: '2', name: 'Luisa', lastName1: 'Martinez', email: 'luisa.martinez@example.com', isActive: true, profilePictureUrl: 'https://picsum.photos/seed/102/100/100', phone: '+56912345678' },
-  { id: '3', name: 'Javier', lastName1: 'Núñez', email: 'javier.nunez@example.com', isActive: true, profilePictureUrl: 'https://picsum.photos/seed/103/100/100', phone: '+56955554444' },
+  { id: '1', name: 'Carlos', lastName1: 'Rojas', email: 'carlos.rojas@example.com', isActive: true, profilePictureUrl: 'https://picsum.photos/seed/101/100/100', phone: '+56987654321', collaboratorType: 'CONDUCTOR' },
+  { id: '2', name: 'Luisa', lastName1: 'Martinez', email: 'luisa.martinez@example.com', isActive: true, profilePictureUrl: 'https://picsum.photos/seed/102/100/100', phone: '+56912345678', collaboratorType: 'CONDUCTOR' },
+  { id: '3', name: 'Javier', lastName1: 'Núñez', email: 'javier.nunez@example.com', isActive: true, profilePictureUrl: 'https://picsum.photos/seed/103/100/100', phone: '+56955554444', collaboratorType: 'CONDUCTOR' },
+  { id: '4', name: 'María', lastName1: 'González', email: 'maria.gonzalez@example.com', isActive: true, profilePictureUrl: 'https://picsum.photos/seed/104/100/100', phone: '+56922223333', collaboratorType: 'LAVADOR' },
 ];
 
 export const clients: Client[] = [
