@@ -134,14 +134,20 @@ export default function PreInvoicesPage() {
 
     }, [services, date, companyId, serviceTypeId, minValue, maxValue, clientMap, serviceTypeMap, companyMap]);
     
-    const totalAmount = useMemo(() => {
-        return filteredServices.reduce((acc, service) => acc + (service.totalPrice || 0), 0);
+    const totals = useMemo(() => {
+        const neto = filteredServices.reduce((acc, service) => acc + (service.totalPrice || 0), 0);
+        const iva = neto * 0.19;
+        const total = neto + iva;
+        return { neto, iva, total };
     }, [filteredServices]);
 
-    const selectedAmount = useMemo(() => {
-        return filteredServices
+    const selectedTotals = useMemo(() => {
+        const neto = filteredServices
             .filter(s => selectedServices.includes(s.id))
             .reduce((acc, service) => acc + (service.totalPrice || 0), 0);
+        const iva = neto * 0.19;
+        const total = neto + iva;
+        return { neto, iva, total };
     }, [filteredServices, selectedServices]);
 
     const handleSelectAll = (checked: boolean | 'indeterminate') => {
@@ -289,13 +295,21 @@ export default function PreInvoicesPage() {
                     <CardTitle>Resultados</CardTitle>
                     <CardDescription>
                         {filteredServices.length} servicio(s) encontrado(s).
-                        Total: <span className="font-semibold">{totalAmount.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span>
                     </CardDescription>
+                     <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm mt-2">
+                        <div>Neto: <span className="font-semibold">{totals.neto.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span></div>
+                        <div>IVA (19%): <span className="font-semibold">{totals.iva.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span></div>
+                        <div className="font-medium">Total: <span className="font-semibold">{totals.total.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span></div>
+                    </div>
                     {selectedServices.length > 0 && (
-                        <CardDescription className="mt-1 text-primary font-medium">
-                            {selectedServices.length} seleccionado(s).
-                            Total: <span className="font-semibold">{selectedAmount.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span>
-                        </CardDescription>
+                        <div className="mt-2 text-primary">
+                            <p className="text-sm font-medium">{selectedServices.length} seleccionado(s).</p>
+                            <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm mt-1">
+                                <div>Neto: <span className="font-semibold">{selectedTotals.neto.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span></div>
+                                <div>IVA (19%): <span className="font-semibold">{selectedTotals.iva.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span></div>
+                                <div className="font-medium">Total: <span className="font-semibold">{selectedTotals.total.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span></div>
+                            </div>
+                        </div>
                     )}
                 </div>
                 <div className="flex items-center gap-2">
