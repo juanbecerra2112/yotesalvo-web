@@ -66,8 +66,8 @@ export default function RelatedServiceLog({ expedienteId, currentServiceId }: Re
         );
     }
     
-    if (!receptionService || !logs || logs.length === 0) {
-        return null; // Don't render anything if there's no related service or no logs
+    if (!receptionService) {
+        return null; // Don't render anything if there's no related service
     }
 
     return (
@@ -92,7 +92,7 @@ export default function RelatedServiceLog({ expedienteId, currentServiceId }: Re
                         </AccordionTrigger>
                         <AccordionContent>
                              <div className="space-y-4 pt-4">
-                                {logs.length > 0 ? (
+                                {logs && logs.length > 0 ? (
                                     logs.map(log => (
                                         <div key={log.id} className="flex items-start gap-3 sm:gap-4">
                                             <Avatar className="h-8 w-8 sm:h-10 sm:w-10">

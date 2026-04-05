@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, FormEvent } from 'react';
+import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage } from '@/firebase';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
 
 const completeWashSchema = z.object({
@@ -64,14 +64,31 @@ export default function WashCompletionForm({ service }: { service: Service }) {
       setShowSuccessDialog(true);
     }
   }, [state.success]);
+  
+  // Clean up object URLs on component unmount
+  useEffect(() => {
+    return () => {
+      photoPreviews.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, []);
 
-  const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const newFiles = Array.from(event.target.files);
       const newPreviews = newFiles.map(file => URL.createObjectURL(file));
       setPhotos(prevPhotos => [...prevPhotos, ...newFiles]);
       setPhotoPreviews(prevPreviews => [...prevPreviews, ...newPreviews]);
+      // Reset file input value to allow selecting the same file again
+      event.target.value = '';
     }
+  };
+  
+  const removePhoto = (indexToRemove: number) => {
+    // Revoke the object URL to prevent memory leaks
+    URL.revokeObjectURL(photoPreviews[indexToRemove]);
+
+    setPhotos(prev => prev.filter((_, index) => index !== indexToRemove));
+    setPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -192,8 +209,18 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                 {photoPreviews.length > 0 && (
                     <div className="grid grid-cols-2 gap-4">
                         {photoPreviews.map((src, index) => (
-                            <div key={index} className="relative">
+                            <div key={index} className="relative group">
                                 <Image src={src} alt={`Vista previa ${index+1}`} width={200} height={200} className="rounded-md object-cover aspect-square w-full" />
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="icon"
+                                    className="absolute top-1 right-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+                                    onClick={() => removePhoto(index)}
+                                    aria-label="Eliminar foto"
+                                >
+                                    <X className="h-4 w-4" />
+                                </Button>
                             </div>
                         ))}
                     </div>
