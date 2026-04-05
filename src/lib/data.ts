@@ -62,9 +62,9 @@ export const vehicleManufacturers: VehicleManufacturer[] = [
   ];
 
 export const vehicles: Vehicle[] = [
-  { id: '1', model: vehicleModels[0], year: 2022, licensePlate: 'ABCD12', vin: 'VIN1234567890', color: 'Gris' },
-  { id: '2', model: vehicleModels[1], year: 2023, licensePlate: 'EFGH34', vin: 'VIN0987654321', color: 'Azul' },
-  { id: '3', model: vehicleModels[2], year: 2021, licensePlate: 'IJKL56', vin: 'VIN1122334455', color: 'Rojo' },
+  { id: '1', model: vehicleModels[0], year: 2022, plateNumber: 'ABCD12', vin: 'VIN1234567890', color: 'Gris' },
+  { id: '2', model: vehicleModels[1], year: 2023, plateNumber: 'EFGH34', vin: 'VIN0987654321', color: 'Azul' },
+  { id: '3', model: vehicleModels[2], year: 2021, plateNumber: 'IJKL56', vin: 'VIN1122334455', color: 'Rojo' },
 ];
 
 export const serviceTypes: ServiceType[] = [

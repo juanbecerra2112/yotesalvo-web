@@ -59,7 +59,7 @@ export interface Vehicle {
     id: string;
     model: VehicleModel;
     year: number;
-    licensePlate: string;
+    plateNumber: string;
     vin: string;
     color: string;
 }

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useActionState } from 'react';
+import { useState, useEffect } from 'react';
+import { useActionState } from 'react';
 import { completeWash } from '@/app/washer/actions';
 import type { Service, ServiceStatus } from '@/lib/types';
 
@@ -87,7 +88,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
           <CardHeader>
             <CardTitle>Reporte de Lavado</CardTitle>
             <CardDescription>
-              Completa la información para registrar el lavado del vehículo <strong className="font-mono">{service.vehicle.licensePlate}</strong>.
+              Completa la información para registrar el lavado del vehículo <strong className="font-mono">{service.vehicle.plateNumber}</strong>.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
