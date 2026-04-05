@@ -103,7 +103,7 @@ export default function MonitorPage() {
   // Set initial dates on the client to avoid hydration mismatch
   useEffect(() => {
     setDateFrom(new Date());
-    setDateTo(new Date());
+    setDateTo(undefined);
   }, []);
 
   // Data fetching from Firestore
@@ -174,12 +174,12 @@ export default function MonitorPage() {
   }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
 
   const filteredAndSortedServices = useMemo(() => {
-    if (!processedServices || !dateFrom || !dateTo) return [];
+    if (!processedServices || !dateFrom) return [];
 
     const now = new Date();
     const today = startOfDay(now);
     const filterStart = startOfDay(dateFrom);
-    const filterEnd = endOfDay(dateTo);
+    const filterEnd = dateTo ? endOfDay(dateTo) : undefined;
     
     const alertServices = new Map<string, FullService>();
     const regularServices = new Map<string, FullService>();
@@ -194,7 +194,8 @@ export default function MonitorPage() {
             alertServices.set(service.id, service);
         }
 
-        const isInDateFilter = isWithinInterval(serviceDate, { start: filterStart, end: filterEnd });
+        const isInDateFilter = serviceDate >= filterStart && (!filterEnd || serviceDate <= filterEnd);
+
         if (isInDateFilter && !alertServices.has(service.id)) {
             regularServices.set(service.id, service);
         }
@@ -251,7 +252,7 @@ export default function MonitorPage() {
 
   const handleClearFilters = () => {
       setDateFrom(new Date());
-      setDateTo(new Date());
+      setDateTo(undefined);
       setSearchTerm('');
       setCompanyFilter('all');
       setServiceTypeFilter('all');
