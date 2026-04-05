@@ -35,6 +35,7 @@ export default function MasterDataPage() {
     const [isImportingServiceTypes, setIsImportingServiceTypes] = useState(false);
     const [serviceFile, setServiceFile] = useState<File | null>(null);
     const [isImportingServices, setIsImportingServices] = useState(false);
+    const [isUpdatingStatuses, setIsUpdatingStatuses] = useState(false);
 
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
     const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
@@ -360,6 +361,42 @@ export default function MasterDataPage() {
         }
     };
 
+    const handleFinalizeOldServices = async () => {
+        if (!firestore) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Firestore no está disponible.' });
+            return;
+        }
+        setIsUpdatingStatuses(true);
+        try {
+            const servicesRef = collection(firestore, 'services');
+            const cutoffDate = new Date('2024-04-03T00:00:00.000Z').toISOString();
+            const q = query(servicesRef, where('scheduledStartTime', '<', cutoffDate));
+
+            const querySnapshot = await getDocs(q);
+
+            if (querySnapshot.empty) {
+                toast({ title: 'Sin cambios', description: 'No se encontraron servicios para actualizar.' });
+                setIsUpdatingStatuses(false);
+                return;
+            }
+
+            const batch = writeBatch(firestore);
+            querySnapshot.forEach(doc => {
+                batch.update(doc.ref, { status: 'FINALIZADO' });
+            });
+
+            await batch.commit();
+
+            toast({ title: 'Éxito', description: `Se han finalizado ${querySnapshot.size} servicios antiguos.` });
+
+        } catch (error: any) {
+            console.error("Error finalizing old services:", error);
+            toast({ variant: 'destructive', title: 'Error de Actualización', description: error.message || 'No se pudo actualizar el estado de los servicios.' });
+        } finally {
+            setIsUpdatingStatuses(false);
+        }
+    };
+
 
     return (
         <div className="flex flex-col gap-6">
@@ -420,6 +457,29 @@ export default function MasterDataPage() {
                     </CardContent>
                 </Card>
             </div>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <Wrench className="h-5 w-5 text-destructive" />
+                        Acciones de Mantenimiento
+                    </CardTitle>
+                    <CardDescription>
+                        Ejecuta tareas de actualización masiva sobre la base de datos. Usar con precaución.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div className="flex items-center justify-between p-4 border rounded-lg bg-card-foreground/5">
+                        <div>
+                           <p className="font-medium">Finalizar Servicios Antiguos</p>
+                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios anteriores al 3 de Abril.</p>
+                        </div>
+                        <Button onClick={handleFinalizeOldServices} disabled={isUpdatingStatuses} variant="destructive">
+                            {isUpdatingStatuses ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Ejecutar Limpieza'}
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
 
             <Tabs defaultValue="services">
                 <TabsList className="grid w-full grid-cols-4">
