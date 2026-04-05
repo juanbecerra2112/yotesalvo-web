@@ -5,7 +5,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, Car } from 'lucide-react';
-import { ServiceStatus, Driver, Service } from '@/lib/types';
+import { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
@@ -61,16 +61,26 @@ export default function WasherDashboard() {
     [firestore, user]);
     
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+    
+    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole;
+    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole || isLoadingServiceTypes;
+    
+    const serviceTypeMap = useMemo(() => {
+        if (!serviceTypes) return new Map();
+        return new Map(serviceTypes.map(st => [st.id, st]));
+    }, [serviceTypes]);
     
     // Process services: filter for the specific washer and service type client-side
     const washerServices = useMemo(() => {
-        if (!allServices || !washerId) return [];
+        if (!allServices || !washerId || serviceTypeMap.size === 0) return [];
         return allServices
             .filter(service => {
                 const isCorrectDriver = service.driverId === washerId;
-                const isWashService = service.serviceTypeName?.toUpperCase().trim() === 'LAVADO';
+                
+                const serviceType = serviceTypeMap.get(service.serviceTypeId);
+                const isWashService = serviceType?.name.toUpperCase().trim() === 'LAVADO';
 
                 if (!isCorrectDriver || !isWashService) {
                     return false;
@@ -84,7 +94,7 @@ export default function WasherDashboard() {
                 
                 return activeServiceStatuses.includes(service.status);
             });
-    }, [allServices, washerId, isAdmin]);
+    }, [allServices, washerId, isAdmin, serviceTypeMap]);
 
 
     if (isLoading) {
