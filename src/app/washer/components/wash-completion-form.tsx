@@ -19,9 +19,8 @@ import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide
 import Image from 'next/image';
 
 const completeWashSchema = z.object({
-  washerId: z.string(),
   serviceId: z.string(),
-  notes: z.string().min(1, 'Las notas son requeridas.').transform(val => val.toUpperCase()),
+  notes: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   photos: z.array(z.instanceof(File)).min(1, 'Se requiere al menos una foto.'),
 });
 
@@ -89,7 +88,6 @@ export default function WashCompletionForm({ service }: { service: Service }) {
     setState(initialState);
 
     const validatedFields = completeWashSchema.safeParse({
-        washerId: service.driverId,
         serviceId: service.id,
         notes,
         photos,
@@ -123,7 +121,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             userAvatar: user.photoURL || null,
             timestamp: serverTimestamp(),
             eventType: 'LAVADO_COMPLETADO',
-            description: `Lavado completado. Observaciones: ${validatedNotes}`,
+            description: `Lavado completado. Observaciones: ${validatedNotes || 'Sin observaciones.'}`,
             attachments: photoUrls.map((url, index) => ({
                 url,
                 name: validatedPhotos[index].name,
@@ -193,7 +191,6 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Describe cualquier detalle relevante del lavado, estado del vehículo, etc."
-                required
                 className="min-h-[120px]"
               />
                {state.errors?.notes && <p className="text-sm font-medium text-destructive">{state.errors.notes[0]}</p>}

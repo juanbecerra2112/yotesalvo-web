@@ -22,7 +22,7 @@ import Image from 'next/image';
 const completeServiceSchema = z.object({
   serviceId: z.string(),
   driverId: z.string(),
-  driverNotes: z.string().min(1, 'Las notas del conductor son requeridas.').transform(val => val.toUpperCase()),
+  driverNotes: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   photos: z.array(z.instanceof(File)).min(1, 'Se requiere al menos una foto.'),
   clientSignature: z.literal('on', { errorMap: () => ({ message: 'Se requiere la confirmación de firma del cliente.' })}),
 });
@@ -212,7 +212,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 id="driverNotes"
                 name="driverNotes"
                 placeholder="Describe cualquier detalle relevante del servicio, estado del vehículo, etc."
-                required
                 className="min-h-[120px]"
               />
                {state.errors?.driverNotes && <p className="text-sm font-medium text-destructive">{state.errors.driverNotes[0]}</p>}
