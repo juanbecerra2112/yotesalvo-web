@@ -9,6 +9,7 @@ import { ArrowRight, Clock, Car } from 'lucide-react';
 import { ServiceStatus } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { useParams } from 'next/navigation';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -25,14 +26,17 @@ const statusColors: Record<ServiceStatus, string> = {
 
 const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO'];
 
-export default function WasherDashboard({ params }: { params: { washerId: string }}) {
-    const washer = drivers.find(d => d.id === params.washerId && d.collaboratorType === 'LAVADOR');
+export default function WasherDashboard() {
+    const params = useParams();
+    const washerId = params.washerId as string;
+
+    const washer = drivers.find(d => d.id === washerId && d.collaboratorType === 'LAVADOR');
     if (!washer) {
         return <div className="p-4 text-center">Perfil de lavador no encontrado.</div>
     }
 
     const washerServices = services.filter(s => 
-        s.driver.id === params.washerId && 
+        s.driver.id === washerId && 
         s.serviceType.name.toUpperCase() === 'LAVADO' &&
         activeServiceStatuses.includes(s.status)
     ).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
