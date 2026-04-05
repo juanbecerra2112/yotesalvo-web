@@ -14,12 +14,12 @@ export default function WasherLayout({
   const { user, isUserLoading } = useUser();
 
   useEffect(() => {
-    if (!isUserLoading && !user) {
+    if (!isUserLoading && (!user || user.isAnonymous)) {
       router.push('/login');
     }
   }, [user, isUserLoading, router]);
 
-  if (isUserLoading || !user) {
+  if (isUserLoading || !user || user.isAnonymous) {
     return (
       <div className="min-h-screen w-full bg-background font-sans antialiased">
         <div className="container mx-auto max-w-2xl p-4">
