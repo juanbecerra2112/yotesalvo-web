@@ -25,7 +25,7 @@ service cloud.firestore {
 
     function isAdmin() {
       // Admins are identified by a document in the `roles_admin` collection
-      // where the document ID is their UID.
+      // where the document ID is their UID. The `exists()` call requires `get` permission on the path.
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
@@ -46,16 +46,26 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Role Management Collections (Admin-Only)
+    // Role Management Collections
     // -------------------------------------------------------------------------
 
     match /roles_admin/{uid} {
-      allow read, write: if isAdmin();
+      // A user must be able to read their own role document for the `isAdmin()` function to work.
+      // `exists()` calls are subject to read permissions, so we grant `get` access if the user is the owner.
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      
+      // Only existing admins can list all admin roles or create/update/delete them.
+      allow list, write: if isAdmin();
     }
 
     match /roles_driver/{uid} {
-      allow read, write: if isAdmin();
+      // A user must be able to read their own role document for the `isDriver()` function to work.
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      
+      // Only admins can list, create, update, or delete driver roles.
+      allow list, write: if isAdmin();
     }
+
 
     // -------------------------------------------------------------------------
     // Master Data Collections (Admin can write, any signed in user can read)
@@ -73,6 +83,8 @@ service cloud.firestore {
     }
     
     match /drivers/{driverId} {
+      // Any signed-in user can read any driver profile for now
+      // TODO: Restrict this in production so only admins can list/read all, and drivers can read their own.
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
@@ -100,7 +112,6 @@ service cloud.firestore {
       // Sub-collections
       match /logs/{logId} {
         // Allow access if user is admin or the assigned driver of the parent service.
-        // This rule uses get() which is generally discouraged, but necessary here without denormalization.
         allow read, create: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
         allow update, delete: if false; // Logs are immutable
       }
