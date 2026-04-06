@@ -63,12 +63,12 @@ export default function WasherDashboard() {
     }, []);
 
     // Check for admin role
-    const adminRoleRef = useMemoFirebase(
-        () => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null,
+    const adminProfileQuery = useMemoFirebase(() =>
+        (firestore && user?.email) ? query(collection(firestore, 'drivers'), where('email', '==', user.email)) : null,
         [firestore, user]
     );
-    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-    const isAdmin = !!adminRole;
+    const { data: adminProfiles, isLoading: isLoadingRole } = useCollection<Driver>(adminProfileQuery);
+    const isAdmin = useMemo(() => adminProfiles?.[0]?.collaboratorType === 'ADMINISTRADOR', [adminProfiles]);
 
     // Data Fetching for all collections
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
@@ -124,11 +124,11 @@ export default function WasherDashboard() {
     }, [serviceTypes]);
     
     const processedServices = useMemo(() => {
-        if (!allServices || !washServiceTypeId || !clientMap.size || !driverMap.size || !resolvedVehiclesMap.size) return [];
+        if (!allServices || washServiceTypeId === null || !clientMap.size || !driverMap.size || !resolvedVehiclesMap.size) return [];
 
         const today = startOfDay(new Date());
         
-        let servicesToJoin = allServices.filter(s => s.serviceTypeId === washServiceTypeId);
+        let servicesToJoin = allServices.filter(s => s.serviceTypeId !== washServiceTypeId);
 
         const fullServices = servicesToJoin.map(service => {
             const client = clientMap.get(service.clientId);
@@ -182,14 +182,12 @@ export default function WasherDashboard() {
             </main>
         )
     }
-
-    if (!washer && !isAdmin) {
-        return <div className="p-4 text-center">Perfil de lavador no encontrado.</div>
-    }
-
-    const displayName = washer?.name || `Colaborador #${washerId}`;
-    const displayAvatar = washer?.profilePictureUrl;
-    const displayRole = washer?.collaboratorType || (isAdmin ? 'VISOR ADMIN' : 'LAVADOR');
+    
+    const loggedInUser = adminProfiles?.[0] || washer;
+    const displayName = loggedInUser?.name || `Colaborador #${washerId}`;
+    const displayAvatar = loggedInUser?.profilePictureUrl;
+    const displayRole = loggedInUser?.collaboratorType || (isAdmin ? 'VISOR ADMIN' : 'LAVADOR');
+    const portalTitle = isAdmin ? 'Agenda de Servicios (Vista Admin)' : 'Mis Servicios Asignados';
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
@@ -206,11 +204,11 @@ export default function WasherDashboard() {
             </header>
 
             <section>
-                <h2 className="text-xl font-semibold mb-4">{isAdmin ? 'Agenda de Lavados (Vista Admin)' : 'Mi Agenda de Lavados'}</h2>
+                <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
                 {processedServices.length > 0 ? (
                     <div className="space-y-4">
                     {processedServices.map(service => (
-                        <Link href={`/washer/${washerId}/service/${service.id}`} key={service.id} className="block group">
+                        <Link href={`/driver/${service.driverId}/service/${service.id}`} key={service.id} className="block group">
                             <Card className={cn(
                                 "transition-all duration-300 ease-in-out hover:border-primary",
                                 service.isOverdue && "border-destructive/40 bg-destructive/5 hover:border-destructive"
@@ -248,7 +246,7 @@ export default function WasherDashboard() {
                                     )}
                                 </CardContent>
                                 <CardFooter className="text-xs text-primary flex justify-end items-center">
-                                    Registrar Lavado <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
+                                    Ver Detalle <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
                                 </CardFooter>
                             </Card>
                         </Link>
@@ -256,7 +254,7 @@ export default function WasherDashboard() {
                     </div>
                 ) : (
                     <Card className="text-center p-8">
-                        <p className="text-muted-foreground">No se encontraron lavados agendados para la vista actual.</p>
+                        <p className="text-muted-foreground">No se encontraron servicios para la vista actual.</p>
                     </Card>
                 )}
             </section>
