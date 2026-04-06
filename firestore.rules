@@ -37,13 +37,9 @@ service cloud.firestore {
 
     // Rules for Services
     match /services/{serviceId} {
-      // An Admin can read any service document.
-      // A non-admin driver can only read their own service document.
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.driverId == request.auth.uid);
-
-      // An Admin can write to any service.
-      // A non-admin can update their own service.
-      allow write: if isAdmin() || (isAuthenticated() && request.resource.data.driverId == request.auth.uid);
+      // An Admin can read/write any service document.
+      // A non-admin driver can only read/write their own service document.
+      allow read, write: if isAdmin() || (isAuthenticated() && resource.data.driverId == request.auth.uid);
       
       // Subcollections
       match /logs/{logId} {
