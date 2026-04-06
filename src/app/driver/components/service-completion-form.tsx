@@ -4,7 +4,7 @@ import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage, useUser } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { z } from 'zod';
 import type { Service, ServiceStatus } from '@/lib/types';
 
@@ -17,7 +17,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
-import { Progress } from '@/components/ui/progress';
 
 const completeServiceSchema = z.object({
   serviceId: z.string(),
@@ -50,9 +49,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [photos, setPhotos] = useState<File[]>([]);
   const [driverNotes, setDriverNotes] = useState('');
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadingFileName, setUploadingFileName] = useState('');
-
+  
   useEffect(() => {
     if (state.success) {
       setShowSuccessDialog(true);
@@ -103,13 +100,11 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-     if (!user || !storage) {
-        setState({ success: false, message: 'Usuario no autenticado o servicio de storage no disponible.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
+     if (!user || !storage || !firestore) {
+        setState({ success: false, message: 'Usuario no autenticado o servicios de Firebase no disponibles.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
         return;
     }
     setIsSubmitting(true);
-    setUploadProgress(0);
-    setUploadingFileName('');
     setState(initialState);
 
     const validatedFields = completeServiceSchema.safeParse({
@@ -131,40 +126,15 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     const { driverNotes: validatedNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
 
     try {
-        const photoUrls: { url: string; name: string; type: string }[] = [];
-        
-        for (let i = 0; i < validatedPhotos.length; i++) {
-            const file = validatedPhotos[i];
-            setUploadingFileName(`Subiendo ${i + 1}/${validatedPhotos.length}: ${file.name}`);
+        const uploadPromises = validatedPhotos.map(async (file) => {
             const storageRef = ref(storage, `services/${serviceId}/completion/${Date.now()}_${file.name}`);
-            
-            const uploadTask = uploadBytesResumable(storageRef, file);
+            const snapshot = await uploadBytes(storageRef, file);
+            const url = await getDownloadURL(snapshot.ref);
+            return { url, name: file.name, type: file.type };
+        });
 
-            await new Promise<void>((resolve, reject) => {
-                uploadTask.on(
-                    'state_changed',
-                    (snapshot) => {
-                        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-                        setUploadProgress(progress);
-                    },
-                    (error) => {
-                        console.error('Upload error:', error);
-                        reject(error);
-                    },
-                    async () => {
-                        const url = await getDownloadURL(uploadTask.snapshot.ref);
-                        photoUrls.push({ url, name: file.name, type: file.type });
-                        resolve();
-                    }
-                );
-            });
-        }
+        const photoUrls = await Promise.all(uploadPromises);
         
-        setUploadingFileName('Guardando información...');
-        setUploadProgress(100);
-
-        if (!firestore) throw new Error("Firestore is not available.");
-
         const formEntryData = {
             serviceId,
             driverNotes: validatedNotes,
@@ -218,8 +188,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         });
     } finally {
         setIsSubmitting(false);
-        setUploadProgress(0);
-        setUploadingFileName('');
     }
   };
 
@@ -295,13 +263,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
-
-            {isSubmitting && (
-                <div className="space-y-2">
-                    <Label>{uploadingFileName}</Label>
-                    <Progress value={uploadProgress} />
-                </div>
-            )}
 
             {state.errors?._form && (
                 <Alert variant="destructive">
