@@ -3,51 +3,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isAdmin() {
-      // User is an admin if their profile in the drivers collection has the ADMINISTRADOR type.
-      // First, check if the document exists to avoid null pointer errors.
-      return exists(/databases/$(database)/documents/drivers/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.collaboratorType == 'ADMINISTRADOR';
-    }
-
     function isAuthenticated() {
       return request.auth != null;
     }
-
-    // TEMPORARILY PERMISSIVE to unblock development
-    match /drivers/{driverId} {
+    
+    // DEVELOPMENT ONLY: PERMISSIVE RULES
+    // The following rule allows any authenticated user to read and write to the entire database.
+    // This is for unblocking development and MUST be replaced with secure rules before production.
+    match /{document=**} {
       allow read, write: if isAuthenticated();
-    }
-
-    // Admins have full access to these collections
-    match /clients/{clientId} { allow read, write: if isAdmin(); }
-    match /companies/{companyId} { allow read, write: if isAdmin(); }
-    match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
-    match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }
-    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
-    match /notifications/{notificationId} { allow read, write: if isAdmin(); }
-    match /roles_admin/{uid} { allow read, write: if isAdmin(); }
-    match /roles_driver/{uid} { allow read, write: if isAdmin(); }
-    match /serviceTypes/{serviceTypeId} {
-      allow read, write: if isAdmin();
-      match /comunaRates/{rateId} {
-        allow read, write: if isAdmin();
-      }
-    }
-
-    // Rules for Services
-    match /services/{serviceId} {
-      // TEMPORARILY PERMISSIVE to unblock development
-      allow read, write: if isAuthenticated();
-      
-      // Subcollections
-      match /logs/{logId} {
-        allow read, write: if isAuthenticated();
-      }
-      
-      match /formEntries/{formEntryId} {
-         allow read, write: if isAuthenticated();
-      }
     }
   }
 }
