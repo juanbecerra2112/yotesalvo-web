@@ -155,19 +155,25 @@ export default function DriverFormPage() {
                 licenseExpirationDate: formData.licenseExpirationDate ? formData.licenseExpirationDate.toISOString() : null,
                 ...uploadedImageUrls,
             };
+            
+            // Sanitize object for Firestore by converting undefined to null
+            const sanitizedData = Object.fromEntries(
+                Object.entries(dataToSave).map(([key, value]) => [key, value === undefined ? null : value])
+            );
+
 
             if (isEditMode) {
-                await updateDoc(doc(firestore, 'drivers', driverId!), dataToSave);
+                await updateDoc(doc(firestore, 'drivers', driverId!), sanitizedData);
                 toast({ title: "Colaborador Actualizado", description: "El colaborador ha sido actualizado exitosamente." });
             } else {
-                await setDoc(doc(firestore, 'drivers', effectiveDriverId), dataToSave);
+                await setDoc(doc(firestore, 'drivers', effectiveDriverId), sanitizedData);
                 toast({ title: "Colaborador Creado", description: "El nuevo colaborador ha sido creado exitosamente." });
             }
             router.push('/admin/drivers');
             router.refresh();
         } catch (error) {
             console.error("Error saving driver:", error);
-            toast({ variant: 'destructive', title: "Error", description: "Ocurrió un error al guardar el colaborador." });
+            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error}` });
         }
     };
     
