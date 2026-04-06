@@ -53,6 +53,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import type { Driver } from '@/lib/types';
 
 
 const navItems = [
@@ -107,17 +108,18 @@ function AdminDebugBanner() {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
 
-    const adminRoleRef = useMemoFirebase(
-        () => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null,
+    const driverProfileRef = useMemoFirebase(
+        () => (firestore && user) ? doc(firestore, 'drivers', user.uid) : null,
         [firestore, user]
     );
-    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverProfileRef);
+    const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
     
     if (isUserLoading || isLoadingRole) {
         return (
             <Alert className="mb-4">
                 <Terminal className="h-4 w-4" />
-                <AlertTitle>Verificando permisos...</AlertTitle>
+                <AlertTitle>Verificando permisos de administrador...</AlertTitle>
                 <AlertDescription>
                     <Skeleton className="h-4 w-full" />
                 </AlertDescription>
@@ -125,16 +127,16 @@ function AdminDebugBanner() {
         )
     }
 
-    if (!adminRole) {
+    if (!isAdmin) {
         return (
             <Alert variant="destructive" className="mb-4">
                 <Terminal className="h-4 w-4" />
-                <AlertTitle>¡Acceso Denegado como Administrador!</AlertTitle>
+                <AlertTitle>¡Rol de Administrador no detectado!</AlertTitle>
                 <AlertDescription>
-                    <p>No tienes el rol de administrador con el usuario actual.</p>
+                    <p>Tu perfil no tiene el rol de `ADMINISTRADOR`. Ciertas funciones pueden estar restringidas.</p>
                     <p className="mt-2 font-mono text-xs"><b>UID Actual:</b> {user?.uid || 'No autenticado'}</p>
                     <p className="mt-2">
-                        <b>Solución:</b> Haz clic en el ícono de usuario (arriba a la derecha), selecciona "Salir" y vuelve a iniciar sesión con tu cuenta de administrador. Si el problema persiste, asegúrate de haber creado el documento de rol en Firestore correctamente.
+                        <b>Solución:</b> Asegúrate de que tu perfil en la sección `Colaboradores` tenga el "Tipo de Colaborador" configurado como `ADMINISTRADOR`.
                     </p>
                 </AlertDescription>
             </Alert>

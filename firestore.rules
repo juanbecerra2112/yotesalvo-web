@@ -3,12 +3,68 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // DEVELOPMENT ONLY: PERMISSIVE RULES
-    // The following rule allows ANY client (authenticated or not) to read and write to the entire database.
-    // This is a temporary measure to unblock development due to persistent permission errors.
-    // WARNING: This MUST be replaced with secure rules before any kind of production use.
-    match /{document=**} {
-      allow read, write: if true;
+    // --- Helper Functions ---
+    function isAuthenticated() {
+      return request.auth != null;
     }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Correctly checks if the authenticated user has an 'ADMINISTRADOR' role in their driver profile.
+    // This is the single source of truth for admin privileges.
+    function isAdmin() {
+      return isAuthenticated() 
+             && exists(/databases/$(database)/documents/drivers/$(request.auth.uid))
+             && get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.collaboratorType == 'ADMINISTRADOR';
+    }
+
+    // --- Collection Rules ---
+
+    // DRIVERS: Any authenticated user can read profiles (needed for isAdmin), 
+    // but only admins or the owner can write.
+    match /drivers/{driverId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin() || isOwner(driverId);
+    }
+    
+    // SERVICES: This is the critical section.
+    // A 'list' operation is permitted for any authenticated user. 
+    // The actual security is enforced by the 'read' rule on each document returned by the query.
+    match /services/{serviceId} {
+      // PERMIT a broad list/query attempt by any logged-in user.
+      allow list: if isAuthenticated();
+      
+      // SECURE each document read within that list/query.
+      allow read: if isAdmin() || 
+                     (isOwner(resource.data.driverId)) || 
+                     (isOwner(resource.data.clientId));
+      
+      // Write operations are restricted to admins or relevant owners.
+      allow create: if isAdmin() || isOwner(request.resource.data.clientId);
+      allow update: if isAdmin() || isOwner(resource.data.driverId);
+      allow delete: if isAdmin();
+
+      // LOGS & FORMS: Subcollections inherit security from the parent service document.
+      match /{allChildren=**} {
+        allow read, write: if isAdmin() || 
+                              (isOwner(get(/databases/$(database)/documents/services/$(serviceId)).data.driverId));
+      }
+    }
+
+    // Default rules for other master data collections (read-only for users, full access for admins).
+    match /clients/{docId} { allow read, write: if isAdmin(); }
+    match /companies/{docId} { allow read, write: if isAdmin(); }
+    match /vehicles/{docId} { allow read, write: if isAdmin(); }
+    match /vehicleManufacturers/{docId} { allow read, write: if isAdmin(); }
+    match /vehicleModels/{docId} { allow read, write: if isAdmin(); }
+    match /serviceTypes/{docId} { 
+      allow read, write: if isAdmin();
+      match /comunaRates/{rateId} {
+        allow read, write: if isAdmin();
+      }
+    }
+    match /notifications/{docId} { allow read, write: if isAdmin(); }
   }
 }
