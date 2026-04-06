@@ -3,87 +3,50 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions to check user roles
+    // Helper functions
     function isAdmin() {
-      // An admin is a user whose 'Driver' profile has the collaboratorType set to 'ADMINISTRADOR'.
-      // This requires the /drivers collection to be readable by authenticated users.
+      // This will be the source of truth once the user profile is configured.
       return get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.collaboratorType == 'ADMINISTRADOR';
     }
 
-    function isDriver() {
-      // A driver is any user with a document in the /drivers collection.
-      return exists(/databases/$(database)/documents/drivers/$(request.auth.uid));
-    }
-    
-    // Auth-related functions
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    // Master Data collections: Full admin access for all operations.
-    match /clients/{clientId} { allow read, write: if isAdmin(); }
-    match /companies/{companyId} { allow read, write: if isAdmin(); }
-    match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
-    match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }
-    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
-    match /notifications/{notificationId} { allow read, write: if isAdmin(); }
-    
-    // Service Types: Read for any authenticated user, write for admins.
+    // --- TEMPORARY PERMISSIVE RULES FOR DEVELOPMENT ---
+    // These rules allow any authenticated user to perform actions.
+    // This is necessary to allow the initial admin user to configure their own role.
+    // WARNING: DO NOT USE IN PRODUCTION.
+
+    match /clients/{clientId} { allow read, write: if isAuthenticated(); }
+    match /companies/{companyId} { allow read, write: if isAuthenticated(); }
+    match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAuthenticated(); }
+    match /vehicleModels/{modelId} { allow read, write: if isAuthenticated(); }
+    match /vehicles/{vehicleId} { allow read, write: if isAuthenticated(); }
+    match /notifications/{notificationId} { allow read, write: if isAuthenticated(); }
+    match /roles_admin/{uid} { allow read, write: if isAuthenticated(); }
+    match /roles_driver/{uid} { allow read, write: if isAuthenticated(); }
+
     match /serviceTypes/{serviceTypeId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
-      
+      allow read, write: if isAuthenticated();
       match /comunaRates/{rateId} {
-        allow read: if isAuthenticated();
-        allow write: if isAdmin();
+        allow read, write: if isAuthenticated();
       }
     }
 
-    // Role management collections are no longer the source of truth for isAdmin/isDriver
-    match /roles_admin/{uid} { allow read, write: if isAdmin(); }
-    match /roles_driver/{uid} { allow read, write: if isAdmin(); }
-    
-    // Drivers: Admins have full write access. Any authenticated user can read driver profiles.
-    // Drivers can only update their own profile.
     match /drivers/{driverId} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin();
-      allow update: if isAdmin() || (isDriver() && isOwner(driverId));
-      allow delete: if isAdmin();
+      allow read, write: if isAuthenticated();
     }
     
-    // Services Collection: Granular access control.
     match /services/{serviceId} {
-      
-      // Admins can perform any action.
-      allow read, write: if isAdmin();
-
-      // Drivers can list their own services.
-      allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
-      
-      // Drivers can get their own service.
-      allow get: if isDriver() && resource.data.driverId == request.auth.uid;
-      
-      // Drivers can update their own assigned service, but cannot re-assign it.
-      allow update: if isDriver() && resource.data.driverId == request.auth.uid && request.resource.data.driverId == resource.data.driverId;
-      
-      // --- Service Subcollections ---
+      allow read, write: if isAuthenticated();
       
       match /logs/{logId} {
-         // Admins have full access
-        allow read, write: if isAdmin();
-        // The assigned driver can read logs and create new ones for their own service.
-        allow read, create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+        allow read, write: if isAuthenticated();
       }
       
       match /formEntries/{formEntryId} {
-         // Admins have full access
-         allow read, write: if isAdmin();
-         // The assigned driver can manage the form for their own assigned service.
-         allow read, create, update: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+         allow read, write: if isAuthenticated();
       }
     }
   }
