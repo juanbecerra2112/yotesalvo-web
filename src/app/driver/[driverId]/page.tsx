@@ -47,13 +47,13 @@ export default function DriverDashboard() {
     const { data: driver, isLoading: isLoadingDriver } = useDoc<Driver>(driverRef);
 
     const servicesQuery = useMemoFirebase(() => 
-        firestore && user ? query(
+        firestore && driverId ? query(
             collection(firestore, 'services'),
-            where('driverId', '==', user.uid),
+            where('driverId', '==', driverId),
             where('status', 'in', activeServiceStatuses),
             orderBy('scheduledStartTime', 'asc')
         ) : null,
-        [firestore, user]
+        [firestore, driverId]
     );
 
     const { data: driverServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);

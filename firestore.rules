@@ -20,7 +20,7 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Master Data collections: Full admin access
+    // Master Data collections: Full admin access for all operations.
     match /clients/{clientId} { allow read, write: if isAdmin(); }
     match /companies/{companyId} { allow read, write: if isAdmin(); }
     match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
@@ -28,7 +28,7 @@ service cloud.firestore {
     match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
     match /notifications/{notificationId} { allow read, write: if isAdmin(); }
     
-    // Service Types: Read for any authenticated user, write for admins
+    // Service Types: Read for any authenticated user, write for admins.
     match /serviceTypes/{serviceTypeId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
@@ -39,48 +39,46 @@ service cloud.firestore {
       }
     }
 
-    // Role management: Admin only
+    // Role management: Only admins can manage roles.
     match /roles_admin/{uid} { allow read, write: if isAdmin(); }
     match /roles_driver/{uid} { allow read, write: if isAdmin(); }
     
-    // Drivers: Admins manage all, drivers can read their own profile
+    // Drivers: Admins have full access. Drivers can read their own profile.
     match /drivers/{driverId} {
       allow write: if isAdmin();
       allow read: if isAdmin() || (isDriver() && isOwner(driverId));
     }
     
-    // Services: This is the critical section for the user's error
+    // Services Collection: Granular access control.
     match /services/{serviceId} {
-      // Admins can read/write everything
-      allow write: if isAdmin();
-      allow read: if isAdmin();
-
-      // Logged-in drivers can query for services where their UID matches the driverId field.
-      // This is the rule that will fix the "list" permission error when combined with the code change.
-      allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
       
-      // A driver can get a single service document if it's assigned to them.
-      allow get: if isDriver() && resource.data.driverId == request.auth.uid;
+      // Admins can create/delete any service.
+      allow create, delete: if isAdmin();
       
-      // A driver can update a service assigned to them, but with restrictions.
-      allow update: if isDriver() && resource.data.driverId == request.auth.uid
-                    && request.resource.data.driverId == resource.data.driverId; // Cannot re-assign
+      // Get: Admins can get any service. Drivers can get their own assigned service.
+      allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
       
-      // Service Subcollections
+      // List: Admins can list all services. Drivers can list their own via a 'driverId' query.
+      allow list: if isAdmin() || (isDriver() && request.query.where.driverId == request.auth.uid);
+      
+      // Update: Admins can update any field. Drivers can update their own assigned service, but cannot re-assign it.
+      allow update: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid && request.resource.data.driverId == resource.data.driverId);
+      
+      // --- Service Subcollections ---
+      
       match /logs/{logId} {
+        // Admins can manage all logs.
         allow read, write: if isAdmin();
         
-        // The assigned driver can read logs and create new ones for their service
-        allow read: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
-        allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid
-                       && request.resource.data.userId == request.auth.uid;
+        // The assigned driver can read logs and create new ones for their own service.
+        allow read, create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
       }
       
       match /formEntries/{formEntryId} {
+         // Admins can manage all form entries.
          allow read, write: if isAdmin();
          
-         // The assigned driver can create, read, and update the form for their assigned service.
-         // NOTE: This uses get(). For better performance, the driverId should be on the formEntry document.
+         // The assigned driver can manage the form for their own assigned service.
          allow read, create, update: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
       }
     }
