@@ -2,9 +2,8 @@
 
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useStorage, useUser } from '@/firebase';
-import { doc, collection, addDoc, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { useFirestore, useUser } from '@/firebase';
+import { doc, collection, writeBatch, serverTimestamp } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -33,7 +32,6 @@ const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', '
 export default function ServiceCompletionForm({ service }: { service: Service }) {
   const router = useRouter();
   const firestore = useFirestore();
-  const storage = useStorage();
   const { user } = useUser();
 
   const [state, setState] = useState<FormState>(initialState);
@@ -93,29 +91,38 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-     if (!user || !storage || !firestore) {
+     if (!user || !firestore) {
         setState({ success: false, message: 'Usuario no autenticado o servicios de Firebase no disponibles.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
         return;
     }
     setIsSubmitting(true);
     setState(initialState);
 
-    try {
-        const uploadPromises = photos.map(async (file) => {
-            const storageRef = ref(storage, `services/${service.id}/completion/${Date.now()}_${file.name}`);
-            const snapshot = await uploadBytes(storageRef, file);
-            const url = await getDownloadURL(snapshot.ref);
-            return { url, name: file.name, type: file.type };
-        });
+    const fileToAttachment = (file: File): Promise<{ url: string; name: string; type: string }> => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          resolve({
+            url: reader.result as string,
+            name: file.name,
+            type: file.type,
+          });
+        };
+        reader.onerror = (error) => reject(error);
+        reader.readAsDataURL(file);
+      });
+    };
 
-        const photoUrls = await Promise.all(uploadPromises);
+    try {
+        const attachmentPromises = photos.map(fileToAttachment);
+        const photoAttachments = await Promise.all(attachmentPromises);
         
         const batch = writeBatch(firestore);
 
         const formEntryData = {
             serviceId: service.id,
             driverNotes: driverNotes,
-            photos: photoUrls.map(p => p.url),
+            photos: photoAttachments.map(p => p.url),
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
             pickupAddress: service.origin,
@@ -134,7 +141,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             timestamp: serverTimestamp(),
             eventType: 'SERVICIO_COMPLETADO',
             description: `Servicio completado. Notas: ${driverNotes || 'Sin notas.'}`,
-            attachments: photoUrls,
+            attachments: photoAttachments,
         };
         const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
         batch.set(logRef, logData);
@@ -161,16 +168,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
     } catch (error: any) {
         console.error('Error completing service:', error);
-        let errorMessage = 'Hubo un error al procesar el servicio. Inténtalo de nuevo.';
-        if (error.code && typeof error.code === 'string' && error.code.startsWith('storage/')) {
-            errorMessage = `Error de Firebase Storage: ${error.message}. Asegúrate de que Storage esté habilitado y las reglas de seguridad estén configuradas correctamente.`;
-        } else if (error.code && typeof error.code === 'string' ) {
-            errorMessage = `Error: ${error.message} (código: ${error.code})`;
-        }
         setState({
             success: false,
-            message: errorMessage,
-            errors: { _form: errorMessage }
+            message: `Hubo un error al procesar el servicio: ${error.message}. Inténtalo de nuevo.`,
+            errors: { _form: error.message }
         });
     } finally {
         setIsSubmitting(false);

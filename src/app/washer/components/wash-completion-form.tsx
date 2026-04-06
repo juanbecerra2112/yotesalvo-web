@@ -2,10 +2,8 @@
 
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useStorage, useUser } from '@/firebase';
-import { doc, updateDoc, serverTimestamp, addDoc, collection, writeBatch } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { z } from 'zod';
+import { useFirestore, useUser } from '@/firebase';
+import { doc, serverTimestamp, addDoc, collection, writeBatch } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -34,7 +32,6 @@ const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', '
 export default function WashCompletionForm({ service }: { service: Service }) {
   const router = useRouter();
   const firestore = useFirestore();
-  const storage = useStorage();
   const { user } = useUser();
 
   const [state, setState] = useState<FormState>(initialState);
@@ -94,22 +91,31 @@ export default function WashCompletionForm({ service }: { service: Service }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || !storage || !firestore) {
+    if (!user || !firestore) {
         setState({ success: false, message: 'Usuario no autenticado o servicios de Firebase no disponibles.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
         return;
     }
     setIsSubmitting(true);
     setState(initialState);
 
-    try {
-        const uploadPromises = photos.map(async (file) => {
-          const storageRef = ref(storage, `services/${service.id}/washes/${Date.now()}_${file.name}`);
-          const snapshot = await uploadBytes(storageRef, file);
-          const url = await getDownloadURL(snapshot.ref);
-          return { url, name: file.name, type: file.type };
-        });
+    const fileToAttachment = (file: File): Promise<{ url: string; name: string; type: string }> => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          resolve({
+            url: reader.result as string,
+            name: file.name,
+            type: file.type,
+          });
+        };
+        reader.onerror = (error) => reject(error);
+        reader.readAsDataURL(file);
+      });
+    };
 
-        const photoUrls = await Promise.all(uploadPromises);
+    try {
+        const attachmentPromises = photos.map(fileToAttachment);
+        const photoAttachments = await Promise.all(attachmentPromises);
         
         const batch = writeBatch(firestore);
         
@@ -121,7 +127,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             timestamp: serverTimestamp(),
             eventType: 'LAVADO_COMPLETADO',
             description: `Lavado completado. Observaciones: ${notes || 'Sin observaciones.'}`,
-            attachments: photoUrls,
+            attachments: photoAttachments,
         };
         const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
         batch.set(logRef, logData);
@@ -147,16 +153,10 @@ export default function WashCompletionForm({ service }: { service: Service }) {
 
     } catch (error: any) {
         console.error('Error completing wash:', error);
-        let errorMessage = 'Hubo un error al procesar el reporte. Inténtalo de nuevo.';
-        if (error.code && typeof error.code === 'string' && error.code.startsWith('storage/')) {
-            errorMessage = `Error de Firebase Storage: ${error.message}. Asegúrate de que Storage esté habilitado y las reglas de seguridad estén configuradas correctamente.`;
-        } else if (error.code && typeof error.code === 'string' ) {
-             errorMessage = `Error: ${error.message} (código: ${error.code})`;
-        }
         setState({
             success: false,
-            message: errorMessage,
-            errors: { _form: errorMessage }
+            message: `Hubo un error al procesar el reporte: ${error.message}. Inténtalo de nuevo.`,
+            errors: { _form: error.message }
         });
     } finally {
         setIsSubmitting(false);
