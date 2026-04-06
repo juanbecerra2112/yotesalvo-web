@@ -1,33 +1,144 @@
-import { services } from '@/lib/data';
+'use client';
+
+import Link from 'next/link';
+import { useMemo, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { doc, collection } from 'firebase/firestore';
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Clock, MapPin, User, Car, Wrench, Phone } from 'lucide-react';
-import Link from 'next/link';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
+import { Skeleton } from '@/components/ui/skeleton';
 
-export default function ServiceDetailPage({ params }: { params: { serviceId: string, driverId: string } }) {
-    const service = services.find(s => s.id === params.serviceId);
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
-    if (!service) {
-        return <div className="p-4 text-center">Servicio no encontrado.</div>
+// Raw types for client-side join
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; };
+type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string, modelId: string, plateNumber: string };
+type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
+type FullVehicle = Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer }};
+type FullService = RawService & { client: Client; driver: Driver; vehicle: FullVehicle; serviceType: ServiceType; };
+
+export default function ServiceDetailPage() {
+    const params = useParams();
+    const serviceId = params.serviceId as string;
+    const driverId = params.driverId as string;
+    const firestore = useFirestore();
+    const { user } = useUser();
+    const [isClient, setIsClient] = useState(false);
+
+    useEffect(() => {
+        setIsClient(true);
+    }, []);
+
+    // Fetch the single service document
+    const serviceRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
+    const { data: service, isLoading: isLoadingService } = useDoc<RawService>(serviceRef);
+    
+    // Fetch all related collections for joining
+    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
+    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
+    const vehiclesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicles') : null, [firestore]);
+    const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
+    const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
+    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+
+    const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
+    const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<RawVehicle>(vehiclesQuery);
+    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
+    const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
+    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+
+    const isLoading = isLoadingService || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
+
+    // --- Client-side Join ---
+    const fullServiceData = useMemo(() => {
+        if (!service || !clients || !drivers || !vehicles || !models || !manufacturers || !serviceTypes) return null;
+
+        const clientMap = new Map(clients.map(c => [c.id, c]));
+        const driverMap = new Map(drivers.map(d => [d.id, d]));
+        const modelMap = new Map(models.map(m => [m.id, m]));
+        const manufacturerMap = new Map(manufacturers.map(m => [m.id, m]));
+        const serviceTypeMap = new Map(serviceTypes.map(st => [st.id, st]));
+        
+        const vehicleMap = new Map<string, FullVehicle>();
+        vehicles.forEach(v => {
+            const model = modelMap.get(v.modelId);
+            const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
+            if (model && manufacturer) {
+                vehicleMap.set(v.id, { ...v, model: { ...model, manufacturer } } as FullVehicle);
+            }
+        });
+
+        const client = clientMap.get(service.clientId);
+        const driver = driverMap.get(service.driverId);
+        const vehicle = vehicleMap.get(service.vehicleId);
+        const serviceType = serviceTypeMap.get(service.serviceTypeId);
+
+        if (!client || !driver || !vehicle || !serviceType) return null;
+
+        return { ...service, client, driver, vehicle, serviceType } as FullService;
+
+    }, [service, clients, drivers, vehicles, models, manufacturers, serviceTypes]);
+
+
+    if (isLoading && isClient) {
+       return (
+         <main className="p-4 pb-20">
+             <header className="mb-6">
+                <Skeleton className="h-5 w-48 mb-2" />
+                <Skeleton className="h-9 w-64" />
+                <Skeleton className="h-4 w-40 mt-1" />
+            </header>
+            <div className="space-y-6">
+                <Card>
+                    <CardHeader><Skeleton className="h-6 w-40" /></CardHeader>
+                    <CardContent className="space-y-4">
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-10 w-full" />
+                    </CardContent>
+                </Card>
+                 <Separator />
+                 <Card>
+                    <CardHeader><Skeleton className="h-6 w-40" /></CardHeader>
+                    <CardContent><Skeleton className="h-48 w-full" /></CardContent>
+                </Card>
+            </div>
+        </main>
+       )
     }
 
+    if (!fullServiceData && !isLoading) {
+        return <div className="p-4 text-center">Servicio no encontrado.</div>
+    }
+    
+    // This check is to avoid rendering before fullServiceData is available
+    if (!fullServiceData) {
+        return null; // Or a minimal loader
+    }
+    
     const infoItems = [
-        { icon: Clock, label: 'Hora', value: new Date(service.scheduledStartTime).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) },
-        { icon: User, label: 'Cliente', value: service.clientName },
-        { icon: Phone, label: 'Teléfono Cliente', value: service.client?.phone, href: `tel:${service.client?.phone}`},
-        { icon: MapPin, label: 'Origen', value: service.origin },
-        { icon: MapPin, label: 'Destino', value: service.destination },
-        { icon: Car, label: 'Vehículo', value: `${service.vehicleManufacturerName} ${service.vehicleModelName}` },
-        { icon: Wrench, label: 'Servicio', value: service.serviceTypeName },
+        { icon: Clock, label: 'Hora', value: fullServiceData.scheduledStartTime ? format(new Date(fullServiceData.scheduledStartTime), 'HH:mm', { locale: es }) : 'N/A' },
+        { icon: User, label: 'Cliente', value: fullServiceData.clientName },
+        { icon: Phone, label: 'Teléfono Cliente', value: fullServiceData.client.phone, href: `tel:${fullServiceData.client.phone}`},
+        { icon: MapPin, label: 'Origen', value: fullServiceData.origin },
+        { icon: MapPin, label: 'Destino', value: fullServiceData.destination },
+        { icon: Car, label: 'Vehículo', value: `${fullServiceData.vehicleManufacturerName} ${fullServiceData.vehicleModelName}` },
+        { icon: Wrench, label: 'Servicio', value: fullServiceData.serviceTypeName },
     ];
 
     return (
         <main className="p-4 pb-20">
              <header className="mb-6">
-                <Link href={`/driver/${params.driverId}`} className="text-sm text-primary hover:underline mb-2 block">&larr; Volver a mis servicios</Link>
+                <Link href={`/driver/${driverId}`} className="text-sm text-primary hover:underline mb-2 block">&larr; Volver a mis servicios</Link>
                 <h1 className="text-3xl font-bold tracking-tight">Detalle del Servicio</h1>
-                <p className="text-muted-foreground">#{service.id}</p>
+                <p className="text-muted-foreground">#{fullServiceData.id}</p>
             </header>
 
             <div className="space-y-6">
@@ -44,7 +155,7 @@ export default function ServiceDetailPage({ params }: { params: { serviceId: str
                                     {item.href ? (
                                         <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
                                     ) : (
-                                        <span className="font-medium">{item.value}</span>
+                                        <span className="font-medium">{item.value || 'N/A'}</span>
                                     )}
                                 </div>
                             </div>
@@ -54,10 +165,8 @@ export default function ServiceDetailPage({ params }: { params: { serviceId: str
 
                 <Separator />
                 
-                <ServiceCompletionForm service={service} />
+                <ServiceCompletionForm service={fullServiceData} />
             </div>
         </main>
     );
 }
-
-    
