@@ -145,7 +145,7 @@ function ServiceLogSection({ serviceId }: { serviceId: string }) {
                                             {log.attachments.map((att, index) => (
                                                 <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
                                                     {att.type.startsWith('image/') ? (
-                                                        <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" />
+                                                        <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
                                                     ) : (
                                                         <div className="flex flex-col items-center justify-center gap-2 p-2 border rounded-md aspect-square bg-muted/50">
                                                             <FileIcon className="h-8 w-8 text-muted-foreground" />
