@@ -5,7 +5,9 @@ service cloud.firestore {
 
     function isAdmin() {
       // User is an admin if their profile in the drivers collection has the ADMINISTRADOR type.
-      return get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.collaboratorType == 'ADMINISTRADOR';
+      // First, check if the document exists to avoid null pointer errors.
+      return exists(/databases/$(database)/documents/drivers/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.collaboratorType == 'ADMINISTRADOR';
     }
 
     function isAuthenticated() {
