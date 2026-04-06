@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
-import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useUser, useAuth, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, collection, query, where } from 'firebase/firestore';
 
 
 import {
@@ -108,11 +108,15 @@ function AdminDebugBanner() {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
 
-    const driverProfileRef = useMemoFirebase(
-        () => (firestore && user) ? doc(firestore, 'drivers', user.uid) : null,
+    const driverQuery = useMemoFirebase(
+        () => (firestore && user?.email)
+            ? query(collection(firestore, 'drivers'), where('email', '==', user.email))
+            : null,
         [firestore, user]
     );
-    const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverProfileRef);
+    const { data: driverProfiles, isLoading: isLoadingRole } = useCollection<Driver>(driverQuery);
+    
+    const driverProfile = driverProfiles?.[0];
     const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
     
     if (isUserLoading || isLoadingRole) {
@@ -135,8 +139,9 @@ function AdminDebugBanner() {
                 <AlertDescription>
                     <p>Tu perfil no tiene el rol de `ADMINISTRADOR`. Ciertas funciones pueden estar restringidas.</p>
                     <p className="mt-2 font-mono text-xs"><b>UID Actual:</b> {user?.uid || 'No autenticado'}</p>
+                     <p className="mt-1 font-mono text-xs"><b>Email:</b> {user?.email || 'No autenticado'}</p>
                     <p className="mt-2">
-                        <b>Solución:</b> Asegúrate de que tu perfil en la sección `Colaboradores` tenga el "Tipo de Colaborador" configurado como `ADMINISTRADOR`.
+                        <b>Solución:</b> Asegúrate de que tu perfil en la sección `Colaboradores` tenga el "Tipo de Colaborador" configurado como `ADMINISTRADOR` y que el email coincida.
                     </p>
                 </AlertDescription>
             </Alert>
