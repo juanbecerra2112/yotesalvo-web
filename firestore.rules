@@ -3,7 +3,6 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- Helper Functions ---
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -12,39 +11,38 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // This function is the likely root cause of issues, but we keep it for write rules.
-    // By relaxing read rules, we can unblock the app loading.
     function isAdmin() {
+      // This is the key: The rule needs permission to `get` the document it's checking.
+      // The `allow read: if isAuthenticated()` on `/drivers/{driverId}` will enable this.
       return isAuthenticated()
              && exists(/databases/$(database)/documents/drivers/$(request.auth.uid))
              && get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.collaboratorType == 'ADMINISTRADOR';
     }
 
-    // --- Collection Rules ---
-
-    // DRIVERS: Authenticated users can read profiles.
+    // DRIVERS: Any authenticated user can read any driver profile. This is necessary for the `isAdmin()` function to work.
+    // Writes are restricted to admins or the owner of the profile.
     match /drivers/{driverId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin() || isOwner(driverId);
     }
 
-    // SERVICES: List is open to authenticated users, but reads are secured per-document.
+    // SERVICES: Admins can do anything. Users can list services (but the `read` rule will filter the results).
+    // Users can read/update their own services.
     match /services/{serviceId} {
       allow list: if isAuthenticated();
       allow read: if isAdmin() || isOwner(resource.data.driverId) || isOwner(resource.data.clientId);
       allow create: if isAdmin() || isOwner(request.resource.data.clientId);
-      allow update: if isAdmin() || isOwner(resource.data.driverId);
+      allow update: if isAdmin() || isOwner(resource.data.driverId) || isOwner(request.resource.data.clientId);
       allow delete: if isAdmin();
 
+      // Rules for subcollections like 'logs' and 'formEntries'
       match /{allChildren=**} {
         allow read, write: if isAdmin() || isOwner(get(/databases/$(database)/documents/services/$(serviceId)).data.driverId);
       }
     }
 
-    // --- MASTER DATA COLLECTIONS ---
-    // NEW RULE: Allow any authenticated user to READ master data (for dropdowns, etc.)
-    // but only allow ADMINS to WRITE to master data. This will fix the `list` error.
-
+    // MASTER DATA: Any authenticated user can read master data for UI population.
+    // Only admins can write to it.
     match /clients/{docId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
@@ -76,6 +74,15 @@ service cloud.firestore {
     match /notifications/{docId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
+    }
+
+    // ROLES collections should not be used, but as a fallback, deny all access
+    // to prevent accidental usage.
+    match /roles_admin/{docId} {
+      allow read, write: if false;
+    }
+    match /roles_driver/{docId} {
+      allow read, write: if false;
     }
   }
 }
