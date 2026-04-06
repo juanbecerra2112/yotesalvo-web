@@ -4,7 +4,7 @@ import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage, useUser } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { z } from 'zod';
 import type { Service, ServiceStatus } from '@/lib/types';
 
@@ -17,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
+import { Progress } from '@/components/ui/progress';
 
 const completeServiceSchema = z.object({
   serviceId: z.string(),
@@ -49,6 +50,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [photos, setPhotos] = useState<File[]>([]);
   const [driverNotes, setDriverNotes] = useState('');
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadingFileName, setUploadingFileName] = useState('');
 
   useEffect(() => {
     if (state.success) {
@@ -78,14 +81,35 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
   };
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData.items;
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+            const blob = items[i].getAsFile();
+            if (blob) {
+                const file = new File([blob], `pasted-image-${Date.now()}.${blob.type.split('/')[1] || 'png'}`, { type: blob.type });
+                imageFiles.push(file);
+            }
+        }
+    }
+    if (imageFiles.length > 0) {
+        setPhotos(prev => [...prev, ...imageFiles]);
+        const newPreviews = imageFiles.map(file => URL.createObjectURL(file));
+        setPhotoPreviews(previews => [...previews, ...newPreviews]);
+        e.preventDefault();
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-     if (!user) {
-        setState({ success: false, message: 'Usuario no autenticado.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
+     if (!user || !storage) {
+        setState({ success: false, message: 'Usuario no autenticado o servicio de storage no disponible.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
         return;
     }
     setIsSubmitting(true);
+    setUploadProgress(0);
+    setUploadingFileName('');
     setState(initialState);
 
     const validatedFields = completeServiceSchema.safeParse({
@@ -107,18 +131,44 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     const { driverNotes: validatedNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
 
     try {
-        const photoUrls: string[] = [];
-        for (const file of validatedPhotos) {
+        const photoUrls: { url: string; name: string; type: string }[] = [];
+        
+        for (let i = 0; i < validatedPhotos.length; i++) {
+            const file = validatedPhotos[i];
+            setUploadingFileName(`Subiendo ${i + 1}/${validatedPhotos.length}: ${file.name}`);
             const storageRef = ref(storage, `services/${serviceId}/completion/${Date.now()}_${file.name}`);
-            await uploadBytes(storageRef, file);
-            const url = await getDownloadURL(storageRef);
-            photoUrls.push(url);
+            
+            const uploadTask = uploadBytesResumable(storageRef, file);
+
+            await new Promise<void>((resolve, reject) => {
+                uploadTask.on(
+                    'state_changed',
+                    (snapshot) => {
+                        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                        setUploadProgress(progress);
+                    },
+                    (error) => {
+                        console.error('Upload error:', error);
+                        reject(error);
+                    },
+                    async () => {
+                        const url = await getDownloadURL(uploadTask.snapshot.ref);
+                        photoUrls.push({ url, name: file.name, type: file.type });
+                        resolve();
+                    }
+                );
+            });
         }
+        
+        setUploadingFileName('Guardando información...');
+        setUploadProgress(100);
+
+        if (!firestore) throw new Error("Firestore is not available.");
 
         const formEntryData = {
             serviceId,
             driverNotes: validatedNotes,
-            photos: photoUrls,
+            photos: photoUrls.map(p => p.url),
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
             pickupAddress: service.origin,
@@ -136,11 +186,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             timestamp: serverTimestamp(),
             eventType: 'SERVICIO_COMPLETADO',
             description: `Servicio completado. Notas: ${validatedNotes}`,
-            attachments: photoUrls.map((url, index) => ({
-                url,
-                name: validatedPhotos[index].name,
-                type: validatedPhotos[index].type,
-            })),
+            attachments: photoUrls,
         };
         await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
 
@@ -172,6 +218,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         });
     } finally {
         setIsSubmitting(false);
+        setUploadProgress(0);
+        setUploadingFileName('');
     }
   };
 
@@ -207,6 +255,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 name="driverNotes"
                 value={driverNotes}
                 onChange={(e) => setDriverNotes(e.target.value)}
+                onPaste={handlePaste}
                 placeholder="Describe cualquier detalle relevante del servicio, estado del vehículo, etc."
                 className="min-h-[120px]"
               />
@@ -246,6 +295,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
+
+            {isSubmitting && (
+                <div className="space-y-2">
+                    <Label>{uploadingFileName}</Label>
+                    <Progress value={uploadProgress} />
+                </div>
+            )}
 
             {state.errors?._form && (
                 <Alert variant="destructive">
