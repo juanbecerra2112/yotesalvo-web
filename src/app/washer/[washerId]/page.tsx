@@ -29,7 +29,6 @@ const statusColors: Record<ServiceStatus, string> = {
     'SOLICITADU': 'bg-gray-500',
 };
 
-const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'PENDIENTE REVISION'];
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
 // Define full types for client-side join
@@ -48,7 +47,7 @@ type FullService = RawService & {
     driver: Driver | undefined;
     vehicle: FullVehicle;
     serviceType: ServiceType;
-    isOverdue: boolean;
+    isAlert: boolean;
 };
 
 export default function WasherDashboard() {
@@ -126,40 +125,60 @@ export default function WasherDashboard() {
     const processedServices = useMemo(() => {
         if (!allServices || washServiceTypeId === null || !clientMap.size || !driverMap.size || !resolvedVehiclesMap.size) return [];
 
-        const today = startOfDay(new Date());
-        
-        let servicesToJoin = allServices.filter(s => s.serviceTypeId !== washServiceTypeId);
-
-        const fullServices = servicesToJoin.map(service => {
+        const fullServices = allServices.map(service => {
             const client = clientMap.get(service.clientId);
             const driver = driverMap.get(service.driverId);
             const vehicle = resolvedVehiclesMap.get(service.vehicleId);
             const serviceType = serviceTypeMap.get(service.serviceTypeId);
             
             if (!client || !vehicle || !serviceType) return null;
-
-            const serviceDate = new Date(service.scheduledStartTime);
-            const isOverdue = isBefore(serviceDate, today) && !terminalStatuses.includes(service.status);
             
-            return { ...service, client, driver, vehicle, serviceType, isOverdue };
+            return { ...service, client, driver, vehicle, serviceType, isAlert: false };
         }).filter((s): s is FullService => s !== null);
 
-        let servicesToDisplay: FullService[];
+        return fullServices;
 
+    }, [allServices, washServiceTypeId, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
+
+    const washServices = useMemo(() => {
+        if (!processedServices || washServiceTypeId === null) return [];
+    
+        const today = startOfDay(new Date());
+    
+        const allWashServices = processedServices.filter(service => {
+            // Rule 1: Must be a wash service
+            if (service.serviceTypeId !== washServiceTypeId) {
+                return false;
+            }
+    
+            const serviceDate = new Date(service.scheduledStartTime);
+            const isTerminal = terminalStatuses.includes(service.status);
+    
+            // Rule 2: Show if it's today or in the future, and not finished.
+            const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
+    
+            // Rule 3: Show as an alert if it's in the past, not finished, AND unassigned.
+            const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driver;
+            if (isPastAlert) {
+                service.isAlert = true;
+            }
+    
+            return isAgenda || isPastAlert;
+        });
+
+        const sortedServices = allWashServices.sort((a, b) => {
+            if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
+            return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
+        });
+    
         if (isAdmin) {
-            servicesToDisplay = fullServices.filter(service => {
-                const serviceDate = new Date(service.scheduledStartTime);
-                return !isBefore(serviceDate, today) || service.isOverdue;
-            });
-        } else {
-            servicesToDisplay = fullServices.filter(service => 
-                service.driverId === washerId && activeServiceStatuses.includes(service.status)
-            );
+            return sortedServices; // Admin sees all wash services matching criteria
         }
-
-        return servicesToDisplay.sort((a, b) => new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime());
-
-    }, [allServices, washerId, isAdmin, washServiceTypeId, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
+        
+        // Regular washer only sees their own assigned services
+        return sortedServices.filter(s => s.driverId === washerId);
+    
+    }, [processedServices, washServiceTypeId, isAdmin, washerId]);
 
 
     if (isLoading) {
@@ -187,7 +206,7 @@ export default function WasherDashboard() {
     const displayName = loggedInUser?.name || `Colaborador #${washerId}`;
     const displayAvatar = loggedInUser?.profilePictureUrl;
     const displayRole = loggedInUser?.collaboratorType || (isAdmin ? 'VISOR ADMIN' : 'LAVADOR');
-    const portalTitle = isAdmin ? 'Agenda de Servicios (Vista Admin)' : 'Mis Servicios Asignados';
+    const portalTitle = isAdmin ? 'Agenda de Lavados (Vista Admin)' : 'Mis Lavados Asignados';
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
@@ -205,13 +224,13 @@ export default function WasherDashboard() {
 
             <section>
                 <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
-                {processedServices.length > 0 ? (
+                {washServices.length > 0 ? (
                     <div className="space-y-4">
-                    {processedServices.map(service => (
-                        <Link href={`/driver/${service.driverId}/service/${service.id}`} key={service.id} className="block group">
+                    {washServices.map(service => (
+                        <Link href={`/washer/${service.driverId || washerId}/service/${service.id}`} key={service.id} className="block group">
                             <Card className={cn(
                                 "transition-all duration-300 ease-in-out hover:border-primary",
-                                service.isOverdue && "border-destructive/40 bg-destructive/5 hover:border-destructive"
+                                service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive"
                             )}>
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
@@ -224,10 +243,10 @@ export default function WasherDashboard() {
                                     <p className="text-sm text-muted-foreground">Patente: {service.vehicle.plateNumber}</p>
                                 </CardHeader>
                                 <CardContent className="space-y-3 text-sm">
-                                    {service.isOverdue && (
+                                    {service.isAlert && (
                                         <div className="flex items-center gap-3 text-destructive font-medium">
                                             <AlertTriangle className="h-4 w-4" />
-                                            <span>Servicio Atrasado</span>
+                                            <span>Servicio atrasado y sin asignar</span>
                                         </div>
                                     )}
                                     <div className="flex items-center gap-3">
@@ -238,7 +257,7 @@ export default function WasherDashboard() {
                                         <User className="h-4 w-4 text-muted-foreground" />
                                         <span>Cliente: {service.client.name}</span>
                                     </div>
-                                    {isAdmin && (
+                                    {isAdmin && service.driverId && (
                                         <div className="flex items-center gap-3">
                                             <User className="h-4 w-4 text-muted-foreground" />
                                             <span>Asignado a: {service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</span>
@@ -246,7 +265,7 @@ export default function WasherDashboard() {
                                     )}
                                 </CardContent>
                                 <CardFooter className="text-xs text-primary flex justify-end items-center">
-                                    Ver Detalle <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
+                                    Registrar Lavado <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
                                 </CardFooter>
                             </Card>
                         </Link>
@@ -254,7 +273,7 @@ export default function WasherDashboard() {
                     </div>
                 ) : (
                     <Card className="text-center p-8">
-                        <p className="text-muted-foreground">No se encontraron servicios para la vista actual.</p>
+                        <p className="text-muted-foreground">No se encontraron servicios de lavado para la vista actual.</p>
                     </Card>
                 )}
             </section>

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -13,6 +13,7 @@ import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@
 import { collection, query, where, orderBy, doc }from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState, useMemo } from 'react';
+import { cn } from '@/lib/utils';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -27,7 +28,6 @@ const statusColors: Record<ServiceStatus, string> = {
     'SOLICITADU': 'bg-gray-500',
 };
 
-const activeServiceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'PENDIENTE REVISION'];
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
 // Full types for client-side join
@@ -46,7 +46,7 @@ type FullService = RawService & {
     driver: Driver | undefined;
     vehicle: FullVehicle;
     serviceType: ServiceType;
-    isOverdue: boolean;
+    isAlert: boolean;
 };
 
 export default function DriverDashboard() {
@@ -66,7 +66,7 @@ export default function DriverDashboard() {
     );
     const { data: driver, isLoading: isLoadingDriver } = useDoc<Driver>(driverRef);
 
-    // Fetch user profile to check for admin role by email
+    // Fetch user profile to check for admin role
     const adminProfileQuery = useMemoFirebase(() =>
         (firestore && user?.email) ? query(collection(firestore, 'drivers'), where('email', '==', user.email)) : null,
         [firestore, user]
@@ -126,11 +126,8 @@ export default function DriverDashboard() {
 
     const processedServices = useMemo(() => {
         if (!allServices || !clientMap.size || !driverMap.size || !resolvedVehiclesMap.size || !serviceTypeMap.size) return [];
-
-        const today = startOfDay(new Date());
         
         return allServices
-            .filter(s => s.serviceTypeId !== washServiceTypeId) // Exclude wash services
             .map(service => {
                 const client = clientMap.get(service.clientId);
                 const driver = driverMap.get(service.driverId);
@@ -138,28 +135,52 @@ export default function DriverDashboard() {
                 const serviceType = serviceTypeMap.get(service.serviceTypeId);
                 
                 if (!client || !vehicle || !serviceType) return null;
-
-                const serviceDate = new Date(service.scheduledStartTime);
-                const isOverdue = isBefore(serviceDate, today) && !terminalStatuses.includes(service.status);
                 
-                return { ...service, client, driver, vehicle, serviceType, isOverdue };
+                return { ...service, client, driver, vehicle, serviceType, isAlert: false };
             })
             .filter((s): s is FullService => s !== null);
 
-    }, [allServices, washServiceTypeId, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
+    }, [allServices, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
     
     const driverServices = useMemo(() => {
-        if (!processedServices) return [];
+        if (!processedServices || washServiceTypeId === null) return [];
+
+        const today = startOfDay(new Date());
+
+        const allDriverServices = processedServices.filter(service => {
+            // Rule 1: Must NOT be a wash service
+            if (service.serviceTypeId === washServiceTypeId) {
+                return false;
+            }
+
+            const serviceDate = new Date(service.scheduledStartTime);
+            const isTerminal = terminalStatuses.includes(service.status);
+
+            // Rule 2: Show if it's today or in the future, and not finished.
+            const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
+
+            // Rule 3: Show as an alert if it's in the past, not finished, AND unassigned.
+            const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driver;
+            if (isPastAlert) {
+                service.isAlert = true;
+            }
+
+            return isAgenda || isPastAlert;
+        });
+
+        const sortedServices = allDriverServices.sort((a, b) => {
+            if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
+            return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
+        });
 
         if (isAdmin) {
-             // Admin sees all services for the driverId in the URL that are not terminal.
-            return processedServices.filter(s => s.driverId === driverId && !terminalStatuses.includes(s.status));
-        } else {
-            // Regular driver sees only their own active services
-            return processedServices.filter(s => s.driverId === driverId && activeServiceStatuses.includes(s.status));
+            return sortedServices;
         }
+        
+        // Regular driver only sees their own assigned services
+        return sortedServices.filter(s => s.driverId === driverId);
 
-    }, [processedServices, isAdmin, driverId]);
+    }, [processedServices, washServiceTypeId, isAdmin, driverId]);
     
     if (isLoading && isClient) {
         return (
@@ -183,22 +204,24 @@ export default function DriverDashboard() {
         )
     }
 
-    if (!driver && !isLoading) {
-        return <div className="p-4 text-center">Conductor no encontrado.</div>
+    if (!isAdmin && !driver && !isLoading) {
+        return <div className="p-4 text-center">Conductor no encontrado o no tienes permiso para ver esta página.</div>
     }
 
-    const portalTitle = isAdmin ? `Agenda de ${driver?.name} (Vista Admin)` : 'Mis Servicios Asignados';
+    const loggedInUser = adminProfiles?.[0] || driver;
+    const displayName = loggedInUser?.name || `Conductor`;
+    const portalTitle = isAdmin ? 'Agenda de Conductores (Vista Admin)' : 'Mis Servicios Asignados';
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
             <header className="flex items-center gap-4">
                 <Avatar className="h-16 w-16 border-2 border-primary">
-                    <AvatarImage src={driver?.profilePictureUrl} alt={driver?.name} />
-                    <AvatarFallback>{driver?.name?.substring(0,2) || 'C'}</AvatarFallback>
+                    <AvatarImage src={loggedInUser?.profilePictureUrl} alt={displayName} />
+                    <AvatarFallback>{displayName?.substring(0,2) || 'C'}</AvatarFallback>
                 </Avatar>
                 <div>
                     <p className="text-muted-foreground">Bienvenido,</p>
-                    <h1 className="text-2xl font-bold">{driver?.name} {driver?.lastName1}</h1>
+                    <h1 className="text-2xl font-bold">{displayName} {loggedInUser?.lastName1}</h1>
                 </div>
             </header>
 
@@ -207,8 +230,8 @@ export default function DriverDashboard() {
                 {driverServices && driverServices.length > 0 ? (
                     <div className="space-y-4">
                     {driverServices.map(service => (
-                        <Link href={`/driver/${driverId}/service/${service.id}`} key={service.id} className="block group">
-                            <Card className="transition-all duration-300 ease-in-out hover:border-primary">
+                        <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
+                            <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
                                         <CardTitle className="text-lg">{service.serviceTypeName}</CardTitle>
@@ -220,6 +243,12 @@ export default function DriverDashboard() {
                                     <p className="text-sm text-muted-foreground">{service.clientName}</p>
                                 </CardHeader>
                                 <CardContent className="space-y-3 text-sm">
+                                     {service.isAlert && (
+                                        <div className="flex items-center gap-3 text-destructive font-medium">
+                                            <AlertTriangle className="h-4 w-4" />
+                                            <span>Servicio atrasado y sin asignar</span>
+                                        </div>
+                                    )}
                                     <div className="flex items-center gap-3">
                                         <Clock className="h-4 w-4 text-muted-foreground" />
                                         <span>{isClient && service.scheduledStartTime ? format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</span>
