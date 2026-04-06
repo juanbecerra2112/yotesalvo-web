@@ -9,7 +9,7 @@ import type { Service, ServiceStatus, Driver } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
-import { useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where, orderBy, doc }from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
@@ -33,6 +33,7 @@ export default function DriverDashboard() {
     const params = useParams();
     const driverId = params.driverId as string;
     const firestore = useFirestore();
+    const { user, isUserLoading: isUserLoadingAuth } = useUser();
     const [isClient, setIsClient] = useState(false);
 
     useEffect(() => {
@@ -46,18 +47,18 @@ export default function DriverDashboard() {
     const { data: driver, isLoading: isLoadingDriver } = useDoc<Driver>(driverRef);
 
     const servicesQuery = useMemoFirebase(() => 
-        firestore && driverId ? query(
+        firestore && user ? query(
             collection(firestore, 'services'),
-            where('driverId', '==', driverId),
+            where('driverId', '==', user.uid),
             where('status', 'in', activeServiceStatuses),
             orderBy('scheduledStartTime', 'asc')
         ) : null,
-        [firestore, driverId]
+        [firestore, user]
     );
 
     const { data: driverServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-    const isLoading = isLoadingDriver || isLoadingServices;
+    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth;
     
     if (isLoading && isClient) {
         return (

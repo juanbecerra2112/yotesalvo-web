@@ -1,11 +1,88 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // DEVELOPMENT ONLY: These rules are permissive to unblock development.
-    // Any authenticated user can read and write to the database.
-    // TODO: Secure your data before launching to production!
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    // Helper functions to check user roles
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    function isDriver() {
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
+    
+    // Auth-related functions
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Master Data collections: Full admin access
+    match /clients/{clientId} { allow read, write: if isAdmin(); }
+    match /companies/{companyId} { allow read, write: if isAdmin(); }
+    match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
+    match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }
+    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
+    match /notifications/{notificationId} { allow read, write: if isAdmin(); }
+    
+    // Service Types: Read for any authenticated user, write for admins
+    match /serviceTypes/{serviceTypeId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+      
+      match /comunaRates/{rateId} {
+        allow read: if isAuthenticated();
+        allow write: if isAdmin();
+      }
+    }
+
+    // Role management: Admin only
+    match /roles_admin/{uid} { allow read, write: if isAdmin(); }
+    match /roles_driver/{uid} { allow read, write: if isAdmin(); }
+    
+    // Drivers: Admins manage all, drivers can read their own profile
+    match /drivers/{driverId} {
+      allow write: if isAdmin();
+      allow read: if isAdmin() || (isDriver() && isOwner(driverId));
+    }
+    
+    // Services: This is the critical section for the user's error
+    match /services/{serviceId} {
+      // Admins can read/write everything
+      allow write: if isAdmin();
+      allow read: if isAdmin();
+
+      // Logged-in drivers can query for services where their UID matches the driverId field.
+      // This is the rule that will fix the "list" permission error when combined with the code change.
+      allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
+      
+      // A driver can get a single service document if it's assigned to them.
+      allow get: if isDriver() && resource.data.driverId == request.auth.uid;
+      
+      // A driver can update a service assigned to them, but with restrictions.
+      allow update: if isDriver() && resource.data.driverId == request.auth.uid
+                    && request.resource.data.driverId == resource.data.driverId; // Cannot re-assign
+      
+      // Service Subcollections
+      match /logs/{logId} {
+        allow read, write: if isAdmin();
+        
+        // The assigned driver can read logs and create new ones for their service
+        allow read: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+        allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid
+                       && request.resource.data.userId == request.auth.uid;
+      }
+      
+      match /formEntries/{formEntryId} {
+         allow read, write: if isAdmin();
+         
+         // The assigned driver can create, read, and update the form for their assigned service.
+         // NOTE: This uses get(). For better performance, the driverId should be on the formEntry document.
+         allow read, create, update: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+      }
     }
   }
 }
