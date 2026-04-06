@@ -3,9 +3,8 @@
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage, useUser } from '@/firebase';
-import { doc, collection, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, addDoc, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { z } from 'zod';
 import type { Service, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -17,12 +16,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
-
-const completeServiceSchema = z.object({
-  serviceId: z.string(),
-  driverNotes: z.string().optional().transform(val => val ? val.toUpperCase() : val),
-  photos: z.array(z.instanceof(File)),
-});
 
 type FormState = {
   success: boolean;
@@ -107,27 +100,9 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setIsSubmitting(true);
     setState(initialState);
 
-    const validatedFields = completeServiceSchema.safeParse({
-        serviceId: service.id,
-        driverNotes: driverNotes,
-        photos: photos,
-    });
-  
-    if (!validatedFields.success) {
-        setState({
-            success: false,
-            message: 'Por favor corrige los errores del formulario.',
-            errors: validatedFields.error.flatten().fieldErrors,
-        });
-        setIsSubmitting(false);
-        return;
-    }
-
-    const { driverNotes: validatedNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
-
     try {
-        const uploadPromises = validatedPhotos.map(async (file) => {
-            const storageRef = ref(storage, `services/${serviceId}/completion/${Date.now()}_${file.name}`);
+        const uploadPromises = photos.map(async (file) => {
+            const storageRef = ref(storage, `services/${service.id}/completion/${Date.now()}_${file.name}`);
             const snapshot = await uploadBytes(storageRef, file);
             const url = await getDownloadURL(snapshot.ref);
             return { url, name: file.name, type: file.type };
@@ -135,9 +110,11 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
         const photoUrls = await Promise.all(uploadPromises);
         
+        const batch = writeBatch(firestore);
+
         const formEntryData = {
-            serviceId,
-            driverNotes: validatedNotes,
+            serviceId: service.id,
+            driverNotes: driverNotes,
             photos: photoUrls.map(p => p.url),
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
@@ -145,29 +122,36 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             dropoffAddress: service.destination,
             clientNameAtService: service.clientName,
         };
-        const formEntryRef = await addDoc(collection(firestore, 'services', serviceId, 'formEntries'), formEntryData);
+        const formEntryRef = doc(collection(firestore, 'services', service.id, 'formEntries'));
+        batch.set(formEntryRef, formEntryData);
 
 
         const logData = {
-            serviceId: serviceId,
+            serviceId: service.id,
             userId: user.uid,
             userName: user.displayName || user.email || 'Usuario del sistema',
             userAvatar: user.photoURL || null,
             timestamp: serverTimestamp(),
             eventType: 'SERVICIO_COMPLETADO',
-            description: `Servicio completado. Notas: ${validatedNotes}`,
+            description: `Servicio completado. Notas: ${driverNotes || 'Sin notas.'}`,
             attachments: photoUrls,
         };
-        await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
+        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
+        batch.set(logRef, logData);
 
-        const serviceRef = doc(firestore, 'services', serviceId);
-        await updateDoc(serviceRef, {
+        const serviceRef = doc(firestore, 'services', service.id);
+        const newNotes = [service.notes, `[CONDUCTOR] ${driverNotes || 'Sin obs.'}`].filter(Boolean).join(' | ');
+
+        batch.update(serviceRef, {
             status: 'FINALIZADO',
+            notes: newNotes,
             serviceFormEntryId: formEntryRef.id,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
         
+        await batch.commit();
+
         setState({
             success: true,
             message: 'Servicio completado exitosamente.',
@@ -180,6 +164,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         let errorMessage = 'Hubo un error al procesar el servicio. Inténtalo de nuevo.';
         if (error.code && typeof error.code === 'string' && error.code.startsWith('storage/')) {
             errorMessage = `Error de Firebase Storage: ${error.message}. Asegúrate de que Storage esté habilitado y las reglas de seguridad estén configuradas correctamente.`;
+        } else if (error.code && typeof error.code === 'string' ) {
+            errorMessage = `Error: ${error.message} (código: ${error.code})`;
         }
         setState({
             success: false,
@@ -227,7 +213,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 placeholder="Describe cualquier detalle relevante del servicio, estado del vehículo, etc."
                 className="min-h-[120px]"
               />
-               {state.errors?.driverNotes && <p className="text-sm font-medium text-destructive">{state.errors.driverNotes[0]}</p>}
             </div>
 
             <div className="space-y-4">
@@ -261,14 +246,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 </Button>
                 <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
                 
-                 {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
 
-            {state.errors?._form && (
+            {state.message && !state.success && (
                 <Alert variant="destructive">
                     <AlertTriangle className="h-4 w-4" />
                     <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{state.errors._form}</AlertDescription>
+                    <AlertDescription>{state.message}</AlertDescription>
                 </Alert>
             )}
 

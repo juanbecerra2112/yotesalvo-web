@@ -3,7 +3,7 @@
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useStorage, useUser } from '@/firebase';
-import { doc, updateDoc, serverTimestamp, addDoc, collection } from 'firebase/firestore';
+import { doc, updateDoc, serverTimestamp, addDoc, collection, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { z } from 'zod';
 import type { Service, ServiceStatus } from '@/lib/types';
@@ -17,12 +17,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
-
-const completeWashSchema = z.object({
-  serviceId: z.string(),
-  notes: z.string().optional().transform(val => val ? val.toUpperCase() : val),
-  photos: z.array(z.instanceof(File)),
-});
 
 type FormState = {
   success: boolean;
@@ -107,53 +101,42 @@ export default function WashCompletionForm({ service }: { service: Service }) {
     setIsSubmitting(true);
     setState(initialState);
 
-    const validatedFields = completeWashSchema.safeParse({
-        serviceId: service.id,
-        notes,
-        photos,
-    });
-  
-    if (!validatedFields.success) {
-        setState({
-            success: false,
-            message: 'Por favor corrige los errores del formulario.',
-            errors: validatedFields.error.flatten().fieldErrors,
-        });
-        setIsSubmitting(false);
-        return;
-    }
-
-    const { notes: validatedNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
-
     try {
-        const uploadPromises = validatedPhotos.map(async (file) => {
-          const storageRef = ref(storage, `services/${serviceId}/washes/${Date.now()}_${file.name}`);
+        const uploadPromises = photos.map(async (file) => {
+          const storageRef = ref(storage, `services/${service.id}/washes/${Date.now()}_${file.name}`);
           const snapshot = await uploadBytes(storageRef, file);
           const url = await getDownloadURL(snapshot.ref);
           return { url, name: file.name, type: file.type };
         });
 
         const photoUrls = await Promise.all(uploadPromises);
-
+        
+        const batch = writeBatch(firestore);
+        
         const logData = {
-            serviceId: serviceId,
+            serviceId: service.id,
             userId: user.uid,
             userName: user.displayName || user.email || 'Usuario del sistema',
             userAvatar: user.photoURL || null,
             timestamp: serverTimestamp(),
             eventType: 'LAVADO_COMPLETADO',
-            description: `Lavado completado. Observaciones: ${validatedNotes || 'Sin observaciones.'}`,
+            description: `Lavado completado. Observaciones: ${notes || 'Sin observaciones.'}`,
             attachments: photoUrls,
         };
-        await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
+        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
+        batch.set(logRef, logData);
 
-        const serviceRef = doc(firestore, 'services', serviceId);
-        await updateDoc(serviceRef, {
+        const serviceRef = doc(firestore, 'services', service.id);
+        const newNotes = [service.notes, `[LAVADO] ${notes || 'Sin obs.'}`].filter(Boolean).join(' | ');
+        
+        batch.update(serviceRef, {
             status: 'FINALIZADO',
-            notes: `[LAVADO] ${validatedNotes}`,
+            notes: newNotes,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+
+        await batch.commit();
 
         setState({
             success: true,
@@ -167,6 +150,8 @@ export default function WashCompletionForm({ service }: { service: Service }) {
         let errorMessage = 'Hubo un error al procesar el reporte. Inténtalo de nuevo.';
         if (error.code && typeof error.code === 'string' && error.code.startsWith('storage/')) {
             errorMessage = `Error de Firebase Storage: ${error.message}. Asegúrate de que Storage esté habilitado y las reglas de seguridad estén configuradas correctamente.`;
+        } else if (error.code && typeof error.code === 'string' ) {
+             errorMessage = `Error: ${error.message} (código: ${error.code})`;
         }
         setState({
             success: false,
@@ -250,11 +235,11 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
 
-            {state.errors?._form && (
+            {state.message && !state.success && (
                 <Alert variant="destructive">
                     <AlertTriangle className="h-4 w-4" />
                     <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{state.errors._form}</AlertDescription>
+                    <AlertDescription>{state.message}</AlertDescription>
                 </Alert>
             )}
 
