@@ -5,11 +5,14 @@ service cloud.firestore {
 
     // Helper functions to check user roles
     function isAdmin() {
-      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+      // An admin is a user whose 'Driver' profile has the collaboratorType set to 'ADMINISTRADOR'.
+      // This requires the /drivers collection to be readable by authenticated users.
+      return get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.collaboratorType == 'ADMINISTRADOR';
     }
 
     function isDriver() {
-      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+      // A driver is any user with a document in the /drivers collection.
+      return exists(/databases/$(database)/documents/drivers/$(request.auth.uid));
     }
     
     // Auth-related functions
@@ -39,45 +42,46 @@ service cloud.firestore {
       }
     }
 
-    // Role management: Only admins can manage roles.
+    // Role management collections are no longer the source of truth for isAdmin/isDriver
     match /roles_admin/{uid} { allow read, write: if isAdmin(); }
     match /roles_driver/{uid} { allow read, write: if isAdmin(); }
     
-    // Drivers: Admins have full access. Drivers can read their own profile.
+    // Drivers: Admins have full write access. Any authenticated user can read driver profiles.
+    // Drivers can only update their own profile.
     match /drivers/{driverId} {
-      allow write: if isAdmin();
-      allow read: if isAdmin() || (isDriver() && isOwner(driverId));
+      allow read: if isAuthenticated();
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (isDriver() && isOwner(driverId));
+      allow delete: if isAdmin();
     }
     
     // Services Collection: Granular access control.
     match /services/{serviceId} {
       
-      // Admins can create/delete any service.
-      allow create, delete: if isAdmin();
+      // Admins can perform any action.
+      allow read, write: if isAdmin();
+
+      // Drivers can list their own services.
+      allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
       
-      // Get: Admins can get any service. Drivers can get their own assigned service.
-      allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+      // Drivers can get their own service.
+      allow get: if isDriver() && resource.data.driverId == request.auth.uid;
       
-      // List: Admins can list all services. Drivers can list their own via a 'driverId' query.
-      allow list: if isAdmin() || (isDriver() && request.query.where.driverId == request.auth.uid);
-      
-      // Update: Admins can update any field. Drivers can update their own assigned service, but cannot re-assign it.
-      allow update: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid && request.resource.data.driverId == resource.data.driverId);
+      // Drivers can update their own assigned service, but cannot re-assign it.
+      allow update: if isDriver() && resource.data.driverId == request.auth.uid && request.resource.data.driverId == resource.data.driverId;
       
       // --- Service Subcollections ---
       
       match /logs/{logId} {
-        // Admins can manage all logs.
+         // Admins have full access
         allow read, write: if isAdmin();
-        
         // The assigned driver can read logs and create new ones for their own service.
         allow read, create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
       }
       
       match /formEntries/{formEntryId} {
-         // Admins can manage all form entries.
+         // Admins have full access
          allow read, write: if isAdmin();
-         
          // The assigned driver can manage the form for their own assigned service.
          allow read, create, update: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
       }
