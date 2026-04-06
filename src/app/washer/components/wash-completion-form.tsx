@@ -106,14 +106,14 @@ export default function WashCompletionForm({ service }: { service: Service }) {
     const { notes: validatedNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
 
     try {
-        // 1. Upload photos to Storage
-        const photoUrls = await Promise.all(validatedPhotos.map(async (file) => {
+        const photoUrls: string[] = [];
+        for (const file of validatedPhotos) {
             const storageRef = ref(storage, `services/${serviceId}/washes/${Date.now()}_${file.name}`);
             await uploadBytes(storageRef, file);
-            return getDownloadURL(storageRef);
-        }));
+            const url = await getDownloadURL(storageRef);
+            photoUrls.push(url);
+        }
 
-        // 2. Create log entry
         const logData = {
             serviceId: serviceId,
             userId: user.uid,
@@ -130,16 +130,14 @@ export default function WashCompletionForm({ service }: { service: Service }) {
         };
         await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
 
-        // 3. Update main service document
         const serviceRef = doc(firestore, 'services', serviceId);
         await updateDoc(serviceRef, {
-            status: 'FINALIZADO', // Set status to FINALIZADO as requested
+            status: 'FINALIZADO',
             notes: `[LAVADO] ${validatedNotes}`,
-            actualEndTime: serverTimestamp(), // Record completion time
+            actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
 
-        // 4. Update state to show success
         setState({
             success: true,
             message: 'Reporte de lavado enviado exitosamente.',

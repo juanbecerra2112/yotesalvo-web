@@ -12,18 +12,16 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
-import { Camera, FileText, PenLine, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
 
 const completeServiceSchema = z.object({
   serviceId: z.string(),
   driverNotes: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   photos: z.array(z.instanceof(File)),
-  clientSignature: z.literal('on', { errorMap: () => ({ message: 'Se requiere la confirmación de firma del cliente.' })}),
 });
 
 type FormState = {
@@ -32,7 +30,6 @@ type FormState = {
   errors?: {
     driverNotes?: string[];
     photos?: string[];
-    clientSignature?: string[];
     _form?: string;
   }
 }
@@ -50,6 +47,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [photos, setPhotos] = useState<File[]>([]);
+  const [driverNotes, setDriverNotes] = useState('');
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
 
   useEffect(() => {
@@ -90,12 +88,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setIsSubmitting(true);
     setState(initialState);
 
-    const formData = new FormData(event.currentTarget);
     const validatedFields = completeServiceSchema.safeParse({
         serviceId: service.id,
-        driverNotes: formData.get('driverNotes'),
+        driverNotes: driverNotes,
         photos: photos,
-        clientSignature: formData.get('clientSignature'),
     });
   
     if (!validatedFields.success) {
@@ -108,20 +104,20 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         return;
     }
 
-    const { driverNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
+    const { driverNotes: validatedNotes, photos: validatedPhotos, serviceId } = validatedFields.data;
 
     try {
-        // 1. Upload photos to Storage
-        const photoUrls = await Promise.all(validatedPhotos.map(async (file) => {
+        const photoUrls: string[] = [];
+        for (const file of validatedPhotos) {
             const storageRef = ref(storage, `services/${serviceId}/completion/${Date.now()}_${file.name}`);
             await uploadBytes(storageRef, file);
-            return getDownloadURL(storageRef);
-        }));
+            const url = await getDownloadURL(storageRef);
+            photoUrls.push(url);
+        }
 
-        // 2. Create ServiceFormEntry document (or similar logging)
         const formEntryData = {
             serviceId,
-            driverNotes,
+            driverNotes: validatedNotes,
             photos: photoUrls,
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
@@ -132,7 +128,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         const formEntryRef = await addDoc(collection(firestore, 'services', serviceId, 'formEntries'), formEntryData);
 
 
-        // 3. Create log entry
         const logData = {
             serviceId: serviceId,
             userId: user.uid,
@@ -140,7 +135,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             userAvatar: user.photoURL || null,
             timestamp: serverTimestamp(),
             eventType: 'SERVICIO_COMPLETADO',
-            description: `Servicio completado. Notas: ${driverNotes}`,
+            description: `Servicio completado. Notas: ${validatedNotes}`,
             attachments: photoUrls.map((url, index) => ({
                 url,
                 name: validatedPhotos[index].name,
@@ -149,7 +144,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         };
         await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
 
-        // 4. Update main service document
         const serviceRef = doc(firestore, 'services', serviceId);
         await updateDoc(serviceRef, {
             status: 'FINALIZADO',
@@ -158,7 +152,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             updatedAt: serverTimestamp(),
         });
         
-        // 5. Update state to show success
         setState({
             success: true,
             message: 'Servicio completado exitosamente.',
@@ -212,6 +205,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
               <Textarea
                 id="driverNotes"
                 name="driverNotes"
+                value={driverNotes}
+                onChange={(e) => setDriverNotes(e.target.value)}
                 placeholder="Describe cualquier detalle relevante del servicio, estado del vehículo, etc."
                 className="min-h-[120px]"
               />
@@ -252,15 +247,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
 
-            <div className="flex items-center space-x-2">
-              <Checkbox id="clientSignature" name="clientSignature" />
-              <Label htmlFor="clientSignature" className="flex items-center gap-2 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                <PenLine className="h-4 w-4" />Confirmación de firma del cliente
-              </Label>
-            </div>
-             {state.errors?.clientSignature && <p className="text-sm font-medium text-destructive">{state.errors.clientSignature[0]}</p>}
-
-            
             {state.errors?._form && (
                 <Alert variant="destructive">
                     <AlertTriangle className="h-4 w-4" />
