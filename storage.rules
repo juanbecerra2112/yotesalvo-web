@@ -2,11 +2,11 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Allow read and write access for all paths to any authenticated user.
-    // This is a permissive rule for development.
-    // You should secure your data before going to production.
+    // DEVELOPMENT ONLY: These rules are intentionally permissive to allow unauthenticated uploads
+    // and resolve CORS preflight issues during development.
+    // WARNING: DO NOT use these rules in production. Secure your storage before launch.
     match /{allPaths=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if true;
     }
   }
 }
