@@ -111,6 +111,7 @@ const editServiceSchema = z.object({
   serviceTypeId: z.string().min(1, 'La prestación es requerida.'),
   prestacionIdentifier: z.string().optional(),
   clientId: z.string().min(1, 'El cliente es requerido.'),
+  clientRut: z.string().optional(),
   driverId: z.string().optional(),
   origin: z.string().optional(),
   destination: z.string().optional(),
@@ -162,6 +163,7 @@ function EditServiceDialog({
                 serviceTypeId: service.serviceTypeId,
                 prestacionIdentifier: service.prestacionIdentifier || '',
                 clientId: service.clientId,
+                clientRut: service.client.rut || '',
                 driverId: service.driverId || '',
                 origin: service.origin,
                 destination: service.destination || '',
@@ -180,7 +182,7 @@ function EditServiceDialog({
         try {
             const serviceRef = doc(firestore, 'services', service.id);
 
-            const { scheduledDate, scheduledTime, ...restOfData } = data;
+            const { scheduledDate, scheduledTime, clientRut, ...restOfData } = data;
             const finalDate = new Date(scheduledDate);
             const [hours, minutes] = scheduledTime.split(':');
             finalDate.setHours(parseInt(hours, 10));
@@ -202,6 +204,12 @@ function EditServiceDialog({
             };
 
             await updateDoc(serviceRef, dataToUpdate);
+
+            const originalClient = clients.find(c => c.id === data.clientId);
+            if (originalClient && !originalClient.rut && clientRut) {
+                const clientRef = doc(firestore, 'clients', data.clientId);
+                await updateDoc(clientRef, { rut: clientRut.toUpperCase() });
+            }
 
             toast({ title: "Servicio Actualizado", description: "Los cambios han sido guardados con éxito." });
             setIsOpen(false);
@@ -279,7 +287,12 @@ function EditServiceDialog({
                                 </div>
                                 <div className="space-y-2">
                                     <Label>RUT Cliente</Label>
-                                    <Input value={selectedClient?.rut || ''} readOnly className="bg-muted/50" />
+                                     <Input
+                                        {...register('clientRut')}
+                                        readOnly={!!selectedClient?.rut}
+                                        className={cn(!!selectedClient?.rut && "bg-muted/50")}
+                                        placeholder={selectedClient && !selectedClient.rut ? "Ingresar RUT manual" : ""}
+                                    />
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Colaborador</Label>

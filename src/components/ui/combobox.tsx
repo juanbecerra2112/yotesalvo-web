@@ -68,7 +68,6 @@ export function Combobox({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="h-9"
-                autoFocus
             />
         </div>
         <ScrollArea className="max-h-60">
