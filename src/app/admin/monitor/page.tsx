@@ -72,6 +72,7 @@ import {
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { Combobox } from '@/components/ui/combobox';
 
 type RawService = Omit<
   Service,
@@ -141,6 +142,11 @@ function EditServiceDialog({
     const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
         resolver: zodResolver(editServiceSchema),
     });
+
+    // Prepare options for Combobox
+    const clientOptions = useMemo(() => clients.map(c => ({ value: c.id, label: c.name })), [clients]);
+    const driverOptions = useMemo(() => drivers.map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const serviceTypeOptions = useMemo(() => serviceTypes.map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
 
     const watchedClientId = watch('clientId');
     const selectedClient = useMemo(() => {
@@ -231,12 +237,19 @@ function EditServiceDialog({
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Prestación</Label>
-                                    <Controller name="serviceTypeId" control={control} render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
-                                            <SelectContent>{serviceTypes.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}</SelectContent>
-                                        </Select>
-                                    )} />
+                                    <Controller
+                                        name="serviceTypeId"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Combobox
+                                                options={serviceTypeOptions}
+                                                value={field.value}
+                                                onChange={field.onChange}
+                                                placeholder="Seleccionar prestación..."
+                                                searchPlaceholder="Buscar prestación..."
+                                            />
+                                        )}
+                                    />
                                 </div>
                                 <div className="space-y-2">
                                     <Label>ID Prestación Cliente</Label>
@@ -246,12 +259,19 @@ function EditServiceDialog({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label>Cliente</Label>
-                                    <Controller name="clientId" control={control} render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger><SelectValue placeholder="Seleccionar cliente..."/></SelectTrigger>
-                                            <SelectContent>{clients.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
-                                        </Select>
-                                    )} />
+                                    <Controller
+                                        name="clientId"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Combobox
+                                                options={clientOptions}
+                                                value={field.value}
+                                                onChange={field.onChange}
+                                                placeholder="Seleccionar cliente..."
+                                                searchPlaceholder="Buscar cliente..."
+                                            />
+                                        )}
+                                    />
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Empresa</Label>
@@ -263,12 +283,19 @@ function EditServiceDialog({
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Colaborador</Label>
-                                    <Controller name="driverId" control={control} render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger><SelectValue placeholder="-- Por Asignar --" /></SelectTrigger>
-                                            <SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.id}>{`${d.name || ''} ${d.lastName1 || ''}`.trim()}</SelectItem>)}</SelectContent>
-                                        </Select>
-                                    )} />
+                                    <Controller
+                                        name="driverId"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Combobox
+                                                options={driverOptions}
+                                                value={field.value}
+                                                onChange={field.onChange}
+                                                placeholder="-- Por Asignar --"
+                                                searchPlaceholder="Buscar colaborador..."
+                                            />
+                                        )}
+                                    />
                                 </div>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
