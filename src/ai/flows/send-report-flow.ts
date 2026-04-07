@@ -5,7 +5,8 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import puppeteer from 'puppeteer';
+import puppeteer from 'puppeteer-core';
+import chromium from '@sparticuz/chromium';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
@@ -46,18 +47,21 @@ const sendReportFlow = ai.defineFlow(
       throw new Error("Firestore is not initialized.");
     }
 
+    let browser;
     try {
       // 1. Generate PDF from the report page
       const reportUrl = `${appUrl}/admin/services/${serviceId}/report`;
       
-      const browser = await puppeteer.launch({ 
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'] 
+      browser = await puppeteer.launch({
+        args: chromium.args,
+        defaultViewport: chromium.defaultViewport,
+        executablePath: await chromium.executablePath(),
+        headless: chromium.headless,
       });
+
       const page = await browser.newPage();
       await page.goto(reportUrl, { waitUntil: 'networkidle0' });
       const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
-      await browser.close();
       
       // 2. Send email with PDF attachment
       const emailHtml = `
@@ -106,6 +110,10 @@ const sendReportFlow = ai.defineFlow(
         return {
             success: false,
             message: `Error al enviar el reporte: ${error.message}`
+        }
+    } finally {
+        if (browser) {
+            await browser.close();
         }
     }
   }
