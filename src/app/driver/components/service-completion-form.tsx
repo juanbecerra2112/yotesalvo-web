@@ -37,7 +37,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [odometerStart, setOdometerStart] = useState('');
   const [fuelLevel, setFuelLevel] = useState('');
   const [odometerEnd, setOdometerEnd] = useState('');
-  const [clientName, setClientName] = useState(service.clientName || '');
+  const [clientName, setClientName] = useState(service.client?.name || service.clientName || '');
   const [clientRut, setClientRut] = useState(service.client?.rut || '');
   const signatureRef = useRef<SignaturePadRef>(null);
 
@@ -321,4 +321,3 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     </Card>
   )
 }
-    

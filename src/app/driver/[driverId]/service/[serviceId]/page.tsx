@@ -123,15 +123,18 @@ export default function ServiceDetailPage() {
         return null; // Or a minimal loader
     }
     
+    const { vehicle, client, serviceType, scheduledStartTime, origin, destination, clientName, serviceTypeName, vehicleManufacturerName, vehicleModelName } = fullServiceData;
+
     const infoItems = [
-        { icon: Clock, label: 'Hora', value: fullServiceData.scheduledStartTime ? format(new Date(fullServiceData.scheduledStartTime), 'HH:mm', { locale: es }) : 'N/A' },
-        { icon: User, label: 'Cliente', value: fullServiceData.clientName },
-        { icon: Phone, label: 'Teléfono Cliente', value: fullServiceData.client.phone, href: `tel:${fullServiceData.client.phone}`},
-        { icon: MapPin, label: 'Origen', value: fullServiceData.origin },
-        { icon: MapPin, label: 'Destino', value: fullServiceData.destination },
-        { icon: Car, label: 'Vehículo', value: `${fullServiceData.vehicleManufacturerName} ${fullServiceData.vehicleModelName}` },
-        { icon: Wrench, label: 'Servicio', value: fullServiceData.serviceTypeName },
+        { icon: Clock, label: 'Hora', value: scheduledStartTime ? format(new Date(scheduledStartTime), 'HH:mm', { locale: es }) : 'N/A' },
+        { icon: User, label: 'Cliente', value: client?.name || clientName || 'N/A' },
+        { icon: Phone, label: 'Teléfono Cliente', value: client?.phone, href: `tel:${client?.phone}`},
+        { icon: MapPin, label: 'Origen', value: origin },
+        { icon: MapPin, label: 'Destino', value: destination },
+        { icon: Car, label: 'Vehículo', value: (vehicle?.model?.manufacturer?.name && vehicle?.model?.name) ? `${vehicle.model.manufacturer.name} ${vehicle.model.name}` : `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() || 'N/A' },
+        { icon: Wrench, label: 'Servicio', value: serviceType?.name || serviceTypeName || 'N/A' },
     ];
+
 
     return (
         <main className="p-4 pb-20">
@@ -152,7 +155,7 @@ export default function ServiceDetailPage() {
                                 <item.icon className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
                                 <div className="flex flex-col">
                                     <span className="text-muted-foreground">{item.label}</span>
-                                    {item.href ? (
+                                    {item.href && item.value ? (
                                         <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
                                     ) : (
                                         <span className="font-medium">{item.value || 'N/A'}</span>
