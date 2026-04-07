@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -231,35 +231,61 @@ export default function DriverDashboard() {
                     <div className="space-y-4">
                     {driverServices.map(service => (
                         <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
-                            <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
+                            <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary hover:shadow-lg", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
                                 <CardHeader>
-                                    <div className="flex justify-between items-start">
+                                    <div className="flex justify-between items-start gap-2">
                                         <CardTitle className="text-lg">{service.serviceTypeName}</CardTitle>
                                         <Badge variant={service.status === 'EN CURSO' ? 'secondary' : 'outline'}>
                                             <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
                                             {service.status}
                                         </Badge>
                                     </div>
-                                    <p className="text-sm text-muted-foreground">{service.clientName}</p>
-                                </CardHeader>
-                                <CardContent className="space-y-3 text-sm">
-                                     {service.isAlert && (
-                                        <div className="flex items-center gap-3 text-destructive font-medium">
+                                    {service.isAlert && (
+                                        <div className="flex items-center gap-2 text-destructive font-medium pt-2">
                                             <AlertTriangle className="h-4 w-4" />
-                                            <span>Servicio atrasado y sin asignar</span>
+                                            <span className="text-xs">Servicio atrasado y sin asignar</span>
                                         </div>
                                     )}
-                                    <div className="flex items-center gap-3">
-                                        <Clock className="h-4 w-4 text-muted-foreground" />
-                                        <span>{isClient && service.scheduledStartTime ? format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</span>
+                                </CardHeader>
+                                <CardContent className="space-y-4 text-sm">
+                                    <div className="flex items-start gap-4">
+                                        <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                        <div className="flex-grow">
+                                            <p className="font-semibold">{service.client.name}</p>
+                                            {service.client.phone && (
+                                                <div className="flex items-center justify-between text-muted-foreground">
+                                                    <span>{service.client.phone}</span>
+                                                    <div className="flex items-center">
+                                                        <a href={`tel:${service.client.phone}`} onClick={(e) => e.stopPropagation()} className="p-2 rounded-md hover:bg-accent hover:text-accent-foreground">
+                                                            <Phone className="h-4 w-4" />
+                                                        </a>
+                                                        <a href={`https://wa.me/${service.client.phone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-2 rounded-md hover:bg-accent hover:text-accent-foreground">
+                                                            <MessageSquare className="h-4 w-4" />
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-3">
-                                        <MapPin className="h-4 w-4 text-muted-foreground" />
-                                        <span>Desde: {service.origin}</span>
+
+                                    <div className="flex items-start gap-4">
+                                        <MapPin className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                        <div>
+                                            <p className="text-muted-foreground">Desde</p>
+                                            <p className="font-semibold">{service.origin}</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="flex items-start gap-4">
+                                        <Clock className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                        <div>
+                                            <p className="text-muted-foreground">Hora</p>
+                                            <p className="font-semibold">{isClient && service.scheduledStartTime ? format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
+                                        </div>
                                     </div>
                                 </CardContent>
-                                <CardFooter className="text-xs text-primary flex justify-end items-center">
-                                    Ver detalles <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
+                                 <CardFooter className="text-sm text-primary font-semibold flex justify-end items-center">
+                                    Ir al servicio <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
                                 </CardFooter>
                             </Card>
                         </Link>
