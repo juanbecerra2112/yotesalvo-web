@@ -179,19 +179,14 @@ export default function ServiceReportPage() {
                     <ReportField label="Nombre" value={clientNameAtService || client.name} />
                     <ReportField label="RUT" value={clientRutAtService || client.rut} />
                     <ReportField label="Teléfono" value={client.phone} />
-                    <ReportField label="Dirección Origen" value={origin} />
-                    <ReportField label="Referencia Origen" value={''} />
-                    <div className="bg-white"></div>
                 </div>
 
                 <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
-                <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
+                <div className="grid grid-cols-3 gap-px bg-gray-600 border border-gray-600">
                      <ReportField label="Patente" value={vehicle?.plateNumber} />
                      <ReportField label="Marca" value={vehicle?.model.manufacturer.name} />
                      <ReportField label="Modelo" value={vehicle?.model.name} />
                      <ReportField label="Color" value={vehicle?.color} />
-                     <ReportField label="Dirección Destino" value={destination} />
-                     <ReportField label="Referencia Destino" value={''} />
                      <ReportField label="Kilometraje" value={odometerStart?.toLocaleString('es-CL')} />
                      <ReportField label="Nivel Combustible" value={fuelLevel} />
                 </div>
@@ -202,6 +197,10 @@ export default function ServiceReportPage() {
                     <ReportField label="Hora de Término" value={isClient ? safeFormat(actualEndTime, 'dd-MM-yyyy HH:mm') : '...'} />
                     <ReportField label="KM de Término" value={odometerEnd?.toLocaleString('es-CL')} />
                     <ReportField label="KM Recorridos" value={totalKms} />
+                    <ReportField label="Dirección Origen" value={origin} />
+                    <ReportField label="Referencia Origen" value={''} />
+                    <ReportField label="Dirección Destino" value={destination} />
+                    <ReportField label="Referencia Destino" value={''} />
                 </div>
                 
                 <SectionTitle>ESTADO DEL VEHÍCULO AL INICIO DEL SERVICIO</SectionTitle>
