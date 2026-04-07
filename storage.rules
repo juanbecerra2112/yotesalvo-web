@@ -5,6 +5,7 @@ service firebase.storage {
     // DEVELOPMENT ONLY: These rules are intentionally permissive to allow unauthenticated uploads
     // and resolve CORS preflight issues during development.
     // WARNING: DO NOT use these rules in production. Secure your storage before launch.
+    // Re-triggering deployment to apply CORS settings.
     match /{allPaths=**} {
       allow read, write: if true;
     }
