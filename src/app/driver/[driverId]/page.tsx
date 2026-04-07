@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -126,21 +127,19 @@ export default function DriverDashboard() {
     }, [serviceTypes]);
 
     const processedServices = useMemo(() => {
-        if (!allServices || !clientMap.size || !driverMap.size || !resolvedVehiclesMap.size || !serviceTypeMap.size) return [];
-        
+        if (!allServices) return [];
         return allServices
-            .map(service => {
+            .map((service) => {
                 const client = clientMap.get(service.clientId);
                 const driver = driverMap.get(service.driverId);
                 const vehicle = resolvedVehiclesMap.get(service.vehicleId);
                 const serviceType = serviceTypeMap.get(service.serviceTypeId);
-                
-                if (!client || !vehicle || !serviceType) return null;
-                
-                return { ...service, client, driver, vehicle, serviceType, isAlert: false };
+                if (client && vehicle && serviceType) {
+                    return { ...service, client, driver, vehicle, serviceType, isAlert: false } as FullService;
+                }
+                return null;
             })
             .filter((s): s is FullService => s !== null);
-
     }, [allServices, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
     
     const driverServices = useMemo(() => {
@@ -215,6 +214,15 @@ export default function DriverDashboard() {
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
+            <div className="flex justify-center items-center my-4">
+                <Image
+                    src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
+                    alt="YOTESALVO.CL Logo"
+                    width={250}
+                    height={66}
+                    priority
+                />
+            </div>
             <header className="flex items-center gap-4">
                 <Avatar className="h-16 w-16 border-2 border-primary">
                     <AvatarImage src={loggedInUser?.profilePictureUrl} alt={displayName} />
@@ -262,6 +270,7 @@ export default function DriverDashboard() {
                                                             size="icon"
                                                             className="h-8 w-8"
                                                             onClick={(e) => {
+                                                                e.preventDefault();
                                                                 e.stopPropagation();
                                                                 window.location.href = `tel:${service.client.phone}`;
                                                             }}
@@ -273,6 +282,7 @@ export default function DriverDashboard() {
                                                             size="icon"
                                                             className="h-8 w-8"
                                                             onClick={(e) => {
+                                                                e.preventDefault();
                                                                 e.stopPropagation();
                                                                 window.open(`https://wa.me/${service.client.phone.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
                                                             }}
@@ -303,7 +313,7 @@ export default function DriverDashboard() {
                                 </CardContent>
                                  <CardFooter className="text-sm text-primary font-semibold flex justify-end items-center">
                                     Ir al servicio <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
-                                </CardFooter>
+                                 </CardFooter>
                             </Card>
                         </Link>
                     ))}

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -123,9 +124,9 @@ export default function WasherDashboard() {
     }, [serviceTypes]);
     
     const processedServices = useMemo(() => {
-        if (!allServices || washServiceTypeId === null || !clientMap.size || !driverMap.size || !resolvedVehiclesMap.size) return [];
+        if (!allServices) return [];
 
-        const fullServices = allServices.map(service => {
+        return allServices.map(service => {
             const client = clientMap.get(service.clientId);
             const driver = driverMap.get(service.driverId);
             const vehicle = resolvedVehiclesMap.get(service.vehicleId);
@@ -136,9 +137,7 @@ export default function WasherDashboard() {
             return { ...service, client, driver, vehicle, serviceType, isAlert: false };
         }).filter((s): s is FullService => s !== null);
 
-        return fullServices;
-
-    }, [allServices, washServiceTypeId, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
+    }, [allServices, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
 
     const washServices = useMemo(() => {
         if (!processedServices || washServiceTypeId === null) return [];
@@ -146,7 +145,6 @@ export default function WasherDashboard() {
         const today = startOfDay(new Date());
     
         const allWashServices = processedServices.filter(service => {
-            // Rule 1: Must be a wash service
             if (service.serviceTypeId !== washServiceTypeId) {
                 return false;
             }
@@ -154,10 +152,8 @@ export default function WasherDashboard() {
             const serviceDate = new Date(service.scheduledStartTime);
             const isTerminal = terminalStatuses.includes(service.status);
     
-            // Rule 2: Show if it's today or in the future, and not finished.
             const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
     
-            // Rule 3: Show as an alert if it's in the past, not finished, AND unassigned.
             const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driver;
             if (isPastAlert) {
                 service.isAlert = true;
@@ -172,10 +168,9 @@ export default function WasherDashboard() {
         });
     
         if (isAdmin) {
-            return sortedServices; // Admin sees all wash services matching criteria
+            return sortedServices;
         }
         
-        // Regular washer only sees their own assigned services
         return sortedServices.filter(s => s.driverId === washerId);
     
     }, [processedServices, washServiceTypeId, isAdmin, washerId]);
@@ -210,6 +205,15 @@ export default function WasherDashboard() {
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
+            <div className="flex justify-center items-center my-4">
+                <Image
+                    src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
+                    alt="YOTESALVO.CL Logo"
+                    width={250}
+                    height={66}
+                    priority
+                />
+            </div>
             <header className="flex items-center gap-4">
                 <Avatar className="h-16 w-16 border-2 border-primary">
                     <AvatarImage src={displayAvatar} alt={displayName} />
