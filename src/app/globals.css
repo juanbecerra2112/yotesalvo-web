@@ -90,3 +90,7 @@
     @apply normal-case;
   }
 }
+
+.pac-container {
+    z-index: 9999 !important;
+}
