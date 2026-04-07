@@ -22,6 +22,7 @@ import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet,
 import Image from 'next/image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
@@ -109,6 +110,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   // Form fields state
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [hasDamages, setHasDamages] = useState<string>('no');
   const [damages, setDamages] = useState<string[]>([]);
   const [currentDamage, setCurrentDamage] = useState('');
   const [odometerStart, setOdometerStart] = useState('');
@@ -464,30 +466,49 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                     
                     <div className="space-y-4">
                         <Label className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" />Registro de Daños</Label>
-                        <div className="p-4 border rounded-md bg-muted/20 flex justify-center">
-                            <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/Gemini_Generated_Image_7krseh7krseh7krs.png?alt=media&token=a04086bb-43b9-458f-a1ef-f9c3d2d0d02b" alt="Esquema del vehículo para registrar daños" width={250} height={150} className="object-contain" unoptimized />
-                        </div>
-                        {damages.length > 0 && (
-                            <ul className="space-y-2">
-                                {damages.map((damage, index) => (
-                                    <li key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
-                                        <span>{damage}</span>
-                                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeDamage(index)}>
-                                            <X className="h-4 w-4" />
-                                        </Button>
-                                    </li>
-                                ))}
-                            </ul>
+                        <RadioGroup
+                            value={hasDamages}
+                            onValueChange={(value) => setHasDamages(value as 'yes' | 'no')}
+                            className="flex gap-4 pt-2"
+                        >
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="no" id="damage-no" />
+                                <Label htmlFor="damage-no" className="font-normal">No presenta daños</Label>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="yes" id="damage-yes" />
+                                <Label htmlFor="damage-yes" className="font-normal">Sí presenta daños</Label>
+                            </div>
+                        </RadioGroup>
+
+                        {hasDamages === 'yes' && (
+                            <div className="space-y-4 border-t pt-6 mt-6 animate-in fade-in-50">
+                                <div className="p-4 border rounded-md bg-muted/20 flex justify-center">
+                                    <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/Gemini_Generated_Image_7krseh7krseh7krs.png?alt=media&token=a04086bb-43b9-458f-a1ef-f9c3d2d0d02b" alt="Esquema del vehículo para registrar daños" width={250} height={150} className="object-contain" unoptimized />
+                                </div>
+                                {damages.length > 0 && (
+                                    <ul className="space-y-2">
+                                        {damages.map((damage, index) => (
+                                            <li key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
+                                                <span>{damage}</span>
+                                                <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeDamage(index)}>
+                                                    <X className="h-4 w-4" />
+                                                </Button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <div className="flex gap-2">
+                                    <Input 
+                                        value={currentDamage}
+                                        onChange={(e) => setCurrentDamage(e.target.value)}
+                                        placeholder="Ej: Rayón en puerta delantera..."
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDamage(); }}}
+                                    />
+                                    <Button type="button" onClick={addDamage}>Añadir</Button>
+                                </div>
+                            </div>
                         )}
-                        <div className="flex gap-2">
-                            <Input 
-                                value={currentDamage}
-                                onChange={(e) => setCurrentDamage(e.target.value)}
-                                placeholder="Ej: Rayón en puerta delantera..."
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDamage(); }}}
-                            />
-                            <Button type="button" onClick={addDamage}>Añadir</Button>
-                        </div>
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4">
