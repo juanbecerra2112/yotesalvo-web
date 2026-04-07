@@ -34,7 +34,7 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string
 type FullServiceWithEntry = Service & { formEntry?: ServiceFormEntry };
 
 const ReportField = ({ label, value }: { label: string, value: React.ReactNode }) => (
-    <div className="flex flex-col border border-gray-600 px-2 py-1">
+    <div className="bg-white flex flex-col px-2 py-1">
         <span className="text-xs font-bold text-gray-800">{label}</span>
         <span className="text-sm uppercase font-medium">{value || '---'}</span>
     </div>
@@ -142,6 +142,13 @@ export default function ServiceReportPage() {
     const totalKms = (odometerEnd && odometerStart) ? odometerEnd - odometerStart : 'N/A';
     const hasDamage = driverNotes && driverNotes.length > 0;
 
+    const safeFormat = (date: any, formatString: string) => {
+        if (!date) return '...';
+        const dateObj = date.toDate ? date.toDate() : new Date(date);
+        if (isNaN(dateObj.getTime())) return '...';
+        return format(dateObj, formatString, { locale: es });
+    };
+
     return (
         <div className="bg-white min-h-screen text-gray-900 font-sans p-2 sm:p-4 md:p-8">
             <div className="max-w-4xl mx-auto border border-gray-400 p-2 sm:p-4 md:p-6 space-y-4">
@@ -161,7 +168,7 @@ export default function ServiceReportPage() {
                 </header>
 
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Fecha" value={isClient && scheduledStartTime ? format(new Date(scheduledStartTime), 'dd-MM-yyyy') : '...'} />
+                    <ReportField label="Fecha" value={isClient ? safeFormat(scheduledStartTime, 'dd-MM-yyyy') : '...'} />
                     <ReportField label="Nº Prestación" value={prestacionIdentifier || serviceId} />
                     <ReportField label="Contrato" value={contract} />
                     <ReportField label="Tipo de Prestación" value={serviceType?.name} />
@@ -191,8 +198,8 @@ export default function ServiceReportPage() {
 
                 <SectionTitle>INFORMACIÓN DEL SERVICIO</SectionTitle>
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Hora Inicio" value={isClient && actualStartTime ? format(actualStartTime.toDate ? actualStartTime.toDate() : new Date(actualStartTime), 'dd-MM-yyyy HH:mm', { locale: es }) : '...'} />
-                    <ReportField label="Hora de Término" value={isClient && actualEndTime ? format(actualEndTime.toDate ? actualEndTime.toDate() : new Date(actualEndTime), 'dd-MM-yyyy HH:mm', { locale: es }) : '...'} />
+                    <ReportField label="Hora Inicio" value={isClient ? safeFormat(actualStartTime, 'dd-MM-yyyy HH:mm') : '...'} />
+                    <ReportField label="Hora de Término" value={isClient ? safeFormat(actualEndTime, 'dd-MM-yyyy HH:mm') : '...'} />
                     <ReportField label="KM de Término" value={odometerEnd?.toLocaleString('es-CL')} />
                     <ReportField label="KM Recorridos" value={totalKms} />
                 </div>
@@ -200,8 +207,8 @@ export default function ServiceReportPage() {
                 <SectionTitle>ESTADO DEL VEHÍCULO AL INICIO DEL SERVICIO</SectionTitle>
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
                     <ReportField label="¿Tiene Daños?" value={hasDamage ? 'SI' : 'NO'} />
-                    <div className="col-span-3 bg-white p-1 border-l border-gray-600">
-                         <p className="text-sm font-medium h-20 overflow-y-auto whitespace-pre-wrap">{driverNotes || 'Sin observaciones.'}</p>
+                    <div className="col-span-3 bg-white px-2 py-1">
+                         <p className="text-sm uppercase font-medium h-20 overflow-y-auto whitespace-pre-wrap">{driverNotes || 'Sin observaciones.'}</p>
                     </div>
                 </div>
 
@@ -232,7 +239,7 @@ export default function ServiceReportPage() {
                 <Separator className="my-6" />
 
                 <div className="text-center text-xs text-gray-500">
-                    <p>Conductor: {driver.name} {driver.lastName1}</p>
+                    <p>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
                     <p>Fecha de Generación de Reporte: {isClient ? format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es }) : '...'}</p>
                 </div>
             </div>
