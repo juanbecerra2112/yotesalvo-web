@@ -35,20 +35,25 @@ const sendReportFlow = ai.defineFlow(
     outputSchema: SendReportOutputSchema,
   },
   async ({ serviceId, clientEmail, clientName, pdfDataUri }) => {
+    console.log(`[sendReportFlow] Starting for service ID: ${serviceId}`);
     const { firestore } = initializeFirebase();
     const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 
     if (!appUrl) {
+      console.error("[sendReportFlow] Error: NEXT_PUBLIC_APP_URL is not set.");
       throw new Error("NEXT_PUBLIC_APP_URL is not set in the environment variables.");
     }
     
     if (!firestore) {
+      console.error("[sendReportFlow] Error: Firestore is not initialized.");
       throw new Error("Firestore is not initialized.");
     }
 
     try {
       // 1. Convert Data URI to Buffer for attachment
+      console.log("[sendReportFlow] Converting PDF data URI to buffer...");
       const pdfBuffer = Buffer.from(pdfDataUri.split(',')[1], 'base64');
+      console.log(`[sendReportFlow] PDF buffer created. Size: ${Math.round(pdfBuffer.length / 1024)} KB.`);
       
       // 2. Send email with PDF attachment
       const emailHtml = `
@@ -58,6 +63,7 @@ const sendReportFlow = ai.defineFlow(
         <p>Gracias por confiar en Ruta Segura.</p>
       `;
 
+      console.log(`[sendReportFlow] Sending email to ${clientEmail}...`);
       await sendEmail({
           to: clientEmail,
           subject: `Reporte de Servicio - ID: ${serviceId}`,
@@ -70,8 +76,10 @@ const sendReportFlow = ai.defineFlow(
               },
           ],
       });
+      console.log("[sendReportFlow] Email sent successfully.");
 
       // 3. Log notification in Firestore
+      console.log("[sendReportFlow] Logging notification to Firestore...");
       const serviceDoc = await getDoc(doc(firestore, 'services', serviceId));
       const clientId = serviceDoc.data()?.clientId;
 
@@ -85,7 +93,9 @@ const sendReportFlow = ai.defineFlow(
         recipientEmail: clientEmail,
         serviceFormUrl: `${appUrl}/admin/services/${serviceId}/report`,
       });
+      console.log(`[sendReportFlow] Notification logged with ID: ${notificationRef.id}`);
 
+      console.log("[sendReportFlow] Flow completed successfully.");
       return {
         success: true,
         message: `Reporte enviado exitosamente a ${clientEmail}.`,
@@ -93,7 +103,7 @@ const sendReportFlow = ai.defineFlow(
       };
 
     } catch (error: any) {
-        console.error("Error in sendReportFlow: ", error);
+        console.error("[sendReportFlow] Error occurred: ", error.message, error.stack);
         return {
             success: false,
             message: `Error al enviar el reporte: ${error.message}`
