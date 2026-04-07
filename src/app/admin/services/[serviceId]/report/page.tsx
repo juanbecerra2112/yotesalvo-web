@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { doc, collection, query, where } from 'firebase/firestore';
@@ -51,6 +51,11 @@ export default function ServiceReportPage() {
     const serviceId = params.serviceId as string;
     const firestore = useFirestore();
     const { user, isUserLoading: isAuthLoading } = useUser();
+    const [isClient, setIsClient] = useState(false);
+
+    useEffect(() => {
+        setIsClient(true);
+    }, []);
 
     // Fetch the single service document
     const serviceRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -156,7 +161,7 @@ export default function ServiceReportPage() {
                 </header>
 
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Fecha" value={scheduledStartTime ? format(new Date(scheduledStartTime), 'dd-MM-yyyy') : 'N/A'} />
+                    <ReportField label="Fecha" value={isClient && scheduledStartTime ? format(new Date(scheduledStartTime), 'dd-MM-yyyy') : '...'} />
                     <ReportField label="Nº Prestación" value={prestacionIdentifier || serviceId} />
                     <ReportField label="Contrato" value={contract} />
                     <ReportField label="Tipo de Prestación" value={serviceType?.name} />
@@ -186,8 +191,8 @@ export default function ServiceReportPage() {
 
                 <SectionTitle>INFORMACIÓN DEL SERVICIO</SectionTitle>
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Hora Inicio" value={actualStartTime ? format(new Date(actualStartTime), 'dd-MM-yyyy HH:mm') : 'N/A'} />
-                    <ReportField label="Hora de Término" value={actualEndTime ? format(new Date(actualEndTime), 'dd-MM-yyyy HH:mm') : 'N/A'} />
+                    <ReportField label="Hora Inicio" value={isClient && actualStartTime ? format(new Date(actualStartTime), 'dd-MM-yyyy HH:mm') : '...'} />
+                    <ReportField label="Hora de Término" value={isClient && actualEndTime ? format(new Date(actualEndTime), 'dd-MM-yyyy HH:mm') : '...'} />
                     <ReportField label="KM de Término" value={odometerEnd?.toLocaleString('es-CL')} />
                     <ReportField label="KM Recorridos" value={totalKms} />
                 </div>
@@ -228,7 +233,7 @@ export default function ServiceReportPage() {
 
                 <div className="text-center text-xs text-gray-500">
                     <p>Conductor: {driver.name} {driver.lastName1}</p>
-                    <p>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
+                    <p>Fecha de Generación de Reporte: {isClient ? format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es }) : '...'}</p>
                 </div>
             </div>
         </div>
