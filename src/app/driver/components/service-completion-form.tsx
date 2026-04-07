@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose, DialogFooter } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck } from 'lucide-react';
 import Image from 'next/image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -121,6 +121,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [clientRut, setClientRut] = useState(service.client?.rut || '');
   const signatureRef = useRef<SignaturePadRef>(null);
 
+  // New state for conformity clause
+  const [conformityStatus, setConformityStatus] = useState<'accepted' | 'rejected' | null>(null);
+  const [nonConformityReason, setNonConformityReason] = useState('');
+
   // Failed Service form state
   const [failureReason, setFailureReason] = useState('');
   const [failurePhotos, setFailurePhotos] = useState<File[]>([]);
@@ -192,9 +196,20 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setError(null);
 
     try {
-        const signatureDataUrl = signatureRef.current?.getSignature();
-        if (!signatureDataUrl) {
-            throw new Error('La firma del cliente es requerida.');
+        if (!conformityStatus) {
+            throw new Error('Debe seleccionar si acepta o no la conformidad del servicio.');
+        }
+
+        let signatureDataUrl: string | null = null;
+        if (conformityStatus === 'accepted') {
+            signatureDataUrl = signatureRef.current?.getSignature();
+            if (!signatureDataUrl) {
+                throw new Error('La firma del cliente es requerida si acepta la conformidad.');
+            }
+        }
+
+        if (conformityStatus === 'rejected' && !nonConformityReason.trim()) {
+            throw new Error('Debe especificar el motivo de la disconformidad.');
         }
 
         const photoUrls: string[] = [];
@@ -217,6 +232,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             odometerEnd: Number(odometerEnd) || 0,
             clientNameAtService: clientName,
             clientRutAtService: clientRut,
+            conformityAccepted: conformityStatus === 'accepted',
+            nonConformityReason: conformityStatus === 'rejected' ? nonConformityReason.trim() : '',
             signatureUri: signatureDataUrl,
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
@@ -550,10 +567,50 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                             </div>
                         </div>
                     </div>
-                    <div className="space-y-2">
-                         <Label htmlFor="signature" className="flex items-center gap-2"><Fingerprint className="h-4 w-4" />Firma del Cliente</Label>
-                        <SignaturePad ref={signatureRef} />
+                    
+                    <div className="space-y-4 p-4 border rounded-md">
+                        <h4 className="font-medium flex items-center gap-2">
+                            <ShieldCheck className="h-4 w-4 text-primary" />
+                            Conformidad del Servicio
+                        </h4>
+                        <p className="text-sm text-muted-foreground bg-muted/50 p-3 rounded-md">
+                            "He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."
+                        </p>
+                        <RadioGroup
+                            value={conformityStatus || ''}
+                            onValueChange={(value: 'accepted' | 'rejected') => setConformityStatus(value)}
+                            className="flex gap-6 pt-2"
+                        >
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="accepted" id="conformity-accepted" />
+                                <Label htmlFor="conformity-accepted" className="font-normal text-base">Acepto Conforme</Label>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="rejected" id="conformity-rejected" />
+                                <Label htmlFor="conformity-rejected" className="font-normal text-base">No Acepto Conforme</Label>
+                            </div>
+                        </RadioGroup>
+
+                        {conformityStatus === 'rejected' && (
+                            <div className="space-y-2 pt-2 animate-in fade-in-50">
+                                <Label htmlFor="nonConformityReason">Motivo de disconformidad:</Label>
+                                <Textarea 
+                                    id="nonConformityReason" 
+                                    value={nonConformityReason}
+                                    onChange={(e) => setNonConformityReason(e.target.value)}
+                                    placeholder="Por favor, detalle el motivo..."
+                                    required
+                                />
+                            </div>
+                        )}
                     </div>
+                    
+                    {conformityStatus === 'accepted' && (
+                        <div className="space-y-2 animate-in fade-in-50">
+                            <Label htmlFor="signature" className="flex items-center gap-2"><Fingerprint className="h-4 w-4" />Firma del Cliente</Label>
+                            <SignaturePad ref={signatureRef} />
+                        </div>
+                    )}
                  </CardContent>
             </Card>
 
