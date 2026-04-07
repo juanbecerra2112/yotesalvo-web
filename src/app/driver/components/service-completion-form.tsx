@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy } from 'firebase/firestore';
+import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy, addDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
@@ -109,7 +109,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   // Form fields state
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
-  const [damageNotes, setDamageNotes] = useState('');
+  const [damages, setDamages] = useState<string[]>([]);
+  const [currentDamage, setCurrentDamage] = useState('');
   const [odometerStart, setOdometerStart] = useState('');
   const [fuelLevel, setFuelLevel] = useState('');
   const [odometerEnd, setOdometerEnd] = useState('');
@@ -165,6 +166,17 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
   };
   
+  const addDamage = () => {
+    if (currentDamage.trim()) {
+      setDamages(prev => [...prev, currentDamage.trim()]);
+      setCurrentDamage('');
+    }
+  };
+
+  const removeDamage = (indexToRemove: number) => {
+    setDamages(prev => prev.filter((_, index) => index !== indexToRemove));
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!user || !firestore || !storage) {
@@ -193,7 +205,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         const formEntryRef = doc(collection(firestore, 'services', service.id, 'formEntries'));
         batch.set(formEntryRef, {
             serviceId: service.id,
-            driverNotes: damageNotes,
+            driverNotes: damages.join('\n'),
             photos: photoUrls,
             odometerStart: Number(odometerStart) || 0,
             fuelLevel: fuelLevel,
@@ -431,7 +443,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 </CardHeader>
                 <CardContent className="space-y-6">
                     <div className="space-y-2">
-                        <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Set Fotográfico</Label>
+                        <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Set Fotográfico (4 caras, 4 diagonales, tablero y daños)</Label>
                         {photoPreviews.length > 0 && (
                             <div className="grid grid-cols-3 gap-2">
                                 {photoPreviews.map((src, index) => (
@@ -450,9 +462,32 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                         <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
                     </div>
                     
-                    <div className="space-y-2">
-                        <Label htmlFor="damageNotes" className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" />Registro de Daños</Label>
-                        <Textarea id="damageNotes" value={damageNotes} onChange={(e) => setDamageNotes(e.target.value)} placeholder="Ej: Rayón en puerta delantera derecha, llanta trasera con raspón."/>
+                    <div className="space-y-4">
+                        <Label className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" />Registro de Daños</Label>
+                        <div className="p-4 border rounded-md bg-muted/20 flex justify-center">
+                            <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/Gemini_Generated_Image_7krseh7krseh7krs.png?alt=media&token=a04086bb-43b9-458f-a1ef-f9c3d2d0d02b" alt="Esquema del vehículo para registrar daños" width={250} height={150} className="object-contain" unoptimized />
+                        </div>
+                        {damages.length > 0 && (
+                            <ul className="space-y-2">
+                                {damages.map((damage, index) => (
+                                    <li key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
+                                        <span>{damage}</span>
+                                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeDamage(index)}>
+                                            <X className="h-4 w-4" />
+                                        </Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <div className="flex gap-2">
+                            <Input 
+                                value={currentDamage}
+                                onChange={(e) => setCurrentDamage(e.target.value)}
+                                placeholder="Ej: Rayón en puerta delantera..."
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDamage(); }}}
+                            />
+                            <Button type="button" onClick={addDamage}>Añadir</Button>
+                        </div>
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4">
