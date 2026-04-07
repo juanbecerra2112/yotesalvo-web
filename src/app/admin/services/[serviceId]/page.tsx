@@ -7,7 +7,7 @@ import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp, wh
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -225,6 +225,7 @@ export default function ServiceDetailsPage() {
     const serviceId = params.serviceId as string;
     const firestore = useFirestore();
     const { user, isUserLoading: isAuthLoading } = useUser();
+    const router = useRouter();
 
     // Memoize references
     const serviceRef = useMemoFirebase(() => (firestore && user && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -321,8 +322,6 @@ export default function ServiceDetailsPage() {
     }
     
     const { client, vehicle, contract } = initialServiceData;
-    const nameParts = client?.name.split(' ') || [''];
-    const serviceHasBeenCompleted = fullExpedienteServices.some(s => s.serviceFormEntryId);
 
     return (
         <div className="flex flex-col gap-6">
@@ -340,14 +339,6 @@ export default function ServiceDetailsPage() {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    {serviceHasBeenCompleted && (
-                        <Button asChild>
-                            <Link href={`/admin/services/${serviceId}/report`} target="_blank">
-                                <FileText className="mr-2 h-4 w-4" />
-                                Generar Reporte
-                            </Link>
-                        </Button>
-                    )}
                     <Button disabled>Guardar Cambios</Button>
                 </div>
             </header>
@@ -408,6 +399,7 @@ export default function ServiceDetailsPage() {
                                 <TableHead className="text-right">Valor Cliente</TableHead>
                                 <TableHead className="text-right">Valor Colaborador</TableHead>
                                 <TableHead className="text-right">Rentabilidad</TableHead>
+                                <TableHead>Acciones</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -419,6 +411,16 @@ export default function ServiceDetailsPage() {
                                     <TableCell className="text-right font-mono">{s.totalPrice?.toLocaleString('es-CL') || '$0'}</TableCell>
                                     <TableCell className="text-right font-mono">{s.valorColaborador?.toLocaleString('es-CL') || '$0'}</TableCell>
                                     <TableCell className="text-right font-mono text-primary font-semibold">{(s.totalPrice || 0) - (s.valorColaborador || 0)}</TableCell>
+                                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                                        {s.serviceFormEntryId && (
+                                            <Button asChild variant="outline" size="sm">
+                                                <Link href={`/admin/services/${s.id}/report`} target="_blank">
+                                                    <FileText className="mr-2 h-4 w-4" />
+                                                    Reporte
+                                                </Link>
+                                            </Button>
+                                        )}
+                                    </TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -428,6 +430,7 @@ export default function ServiceDetailsPage() {
                                 <TableCell className="text-right font-bold font-mono">{expedienteTotals.totalPrice.toLocaleString('es-CL')}</TableCell>
                                 <TableCell className="text-right font-bold font-mono">{expedienteTotals.totalCost.toLocaleString('es-CL')}</TableCell>
                                 <TableCell className="text-right font-bold font-mono text-primary">{expedienteTotals.totalProfit.toLocaleString('es-CL')}</TableCell>
+                                <TableCell />
                             </TableRow>
                         </tfoot>
                     </Table>
