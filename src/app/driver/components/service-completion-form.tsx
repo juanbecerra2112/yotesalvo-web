@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useUser, useStorage } from '@/firebase';
-import { doc, collection, writeBatch, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import type { Service, ServiceStatus } from '@/lib/types';
+import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy } from 'firebase/firestore';
+import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
+import { formatDistanceToNow } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 // UI Components
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -15,11 +16,79 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose, DialogFooter } from '@/components/ui/dialog';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History } from 'lucide-react';
 import Image from 'next/image';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
+
+
+function ServiceLogViewer({ serviceId }: { serviceId: string }) {
+    const firestore = useFirestore();
+    const logsQuery = useMemoFirebase(() =>
+        firestore ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null
+    , [firestore, serviceId]);
+    const { data: logs, isLoading: isLoadingLogs } = useCollection<ServiceLog>(logsQuery);
+
+    if (isLoadingLogs) {
+        return (
+            <div className="space-y-4">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+            </div>
+        )
+    }
+
+    if (!logs || logs.length === 0) {
+        return (
+             <div className="text-center text-muted-foreground py-8">
+                <p>La bitácora de este servicio está vacía.</p>
+            </div>
+        )
+    }
+
+    return (
+        <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-4">
+            {logs.map(log => (
+                <div key={log.id} className="flex items-start gap-3 sm:gap-4">
+                    <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
+                        <AvatarImage src={log.userAvatar || undefined} />
+                        <AvatarFallback>{log.userName?.charAt(0) || 'S'}</AvatarFallback>
+                    </Avatar>
+                    <div className="rounded-lg border bg-background p-3 flex-1">
+                        <div className="flex justify-between items-center mb-1">
+                            <p className="font-semibold text-sm">{log.userName}</p>
+                            <p className="text-xs text-muted-foreground">
+                                {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : 'justo ahora'}
+                            </p>
+                        </div>
+                        <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
+                        {log.attachments && log.attachments.length > 0 && (
+                            <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                {log.attachments.map((att, index) => (
+                                    <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
+                                        {att.type.startsWith('image/') ? (
+                                            <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
+                                        ) : (
+                                            <div className="flex flex-col items-center justify-center gap-2 p-2 border rounded-md aspect-square bg-muted/50">
+                                                <FileText className="h-8 w-8 text-muted-foreground" />
+                                                <span className="text-xs text-center text-muted-foreground truncate w-full">{att.name}</span>
+                                            </div>
+                                        )}
+                                    </a>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
 
 export default function ServiceCompletionForm({ service }: { service: Service }) {
   const router = useRouter();
@@ -30,6 +99,12 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
+  // Dialog states
+  const [showSuccessDialog, setShowSuccessDialog] = useState(false);
+  const [isFailedServiceDialogOpen, setIsFailedServiceDialogOpen] = useState(false);
+  const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
+
+
   // Form fields state
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
@@ -41,14 +116,19 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [clientRut, setClientRut] = useState(service.client?.rut || '');
   const signatureRef = useRef<SignaturePadRef>(null);
 
-  const [showSuccessDialog, setShowSuccessDialog] = useState(false);
+  // Failed Service form state
+  const [failureReason, setFailureReason] = useState('');
+  const [failurePhotos, setFailurePhotos] = useState<File[]>([]);
+  const [failurePhotoPreviews, setFailurePhotoPreviews] = useState<string[]>([]);
+
 
   useEffect(() => {
     // Revoke object URLs on component unmount
     return () => {
       photoPreviews.forEach(url => URL.revokeObjectURL(url));
+      failurePhotoPreviews.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [photoPreviews]);
+  }, [photoPreviews, failurePhotoPreviews]);
 
   const handleStartService = async () => {
     if (!firestore || !service) return;
@@ -59,7 +139,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
-        // The page will re-render due to the onSnapshot listener in the parent component
+        router.refresh();
     } catch (e: any) {
         console.error(e);
         setError("No se pudo iniciar el servicio: " + e.message);
@@ -99,7 +179,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             throw new Error('La firma del cliente es requerida.');
         }
 
-        // 1. Upload photos to Storage
         const photoUrls: string[] = [];
         for (const photo of photos) {
             const photoRef = ref(storage, `services/${service.id}/${Date.now()}_${photo.name}`);
@@ -110,7 +189,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
         const batch = writeBatch(firestore);
 
-        // 2. Create ServiceFormEntry document
         const formEntryRef = doc(collection(firestore, 'services', service.id, 'formEntries'));
         batch.set(formEntryRef, {
             serviceId: service.id,
@@ -126,7 +204,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             submissionDateTime: serverTimestamp(),
         });
         
-        // 3. Create a Log entry
         const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
         batch.set(logRef, {
              serviceId: service.id,
@@ -135,10 +212,9 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             timestamp: serverTimestamp(),
             eventType: 'SERVICIO_COMPLETADO',
             description: `Informe de conductor completado.`,
-            attachments: photoUrls.map(url => ({ url, name: 'foto_servicio', type: 'image/jpeg' })) // Basic attachment info
+            attachments: photoUrls.map(url => ({ url, name: 'foto_servicio', type: 'image/jpeg' }))
         });
         
-        // 4. Update the main Service document
         const serviceRef = doc(firestore, 'services', service.id);
         batch.update(serviceRef, {
             status: 'PENDIENTE REVISION',
@@ -160,8 +236,80 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     }
   };
 
+  const handleFailedService = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!user || !firestore || !storage || !failureReason.trim()) {
+        setError('Debes proporcionar un motivo para el servicio fallido.');
+        return;
+    }
+    setIsSubmitting(true);
+    setError(null);
 
-  // View for terminal statuses
+    try {
+        const photoUrls: { url: string; name: string; type: string }[] = [];
+        for (const photo of failurePhotos) {
+            const photoRef = ref(storage, `services/${service.id}/failed/${Date.now()}_${photo.name}`);
+            await uploadBytes(photoRef, photo);
+            const url = await getDownloadURL(photoRef);
+            photoUrls.push({ url, name: photo.name, type: photo.type });
+        }
+
+        const batch = writeBatch(firestore);
+
+        const serviceRef = doc(firestore, 'services', service.id);
+        const newNotes = `[SERVICIO FALLIDO] ${failureReason}. ${service.notes || ''}`.trim();
+        batch.update(serviceRef, {
+            status: 'FALLIDO',
+            notes: newNotes,
+            actualEndTime: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+        });
+
+        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
+        batch.set(logRef, {
+            serviceId: service.id,
+            userId: user.uid,
+            userName: user.displayName || user.email || 'Usuario del sistema',
+            userAvatar: user.photoURL,
+            timestamp: serverTimestamp(),
+            eventType: 'SERVICIO_FALLIDO',
+            description: failureReason,
+            attachments: photoUrls,
+        });
+
+        await batch.commit();
+
+        setIsFailedServiceDialogOpen(false);
+        setFailureReason('');
+        setFailurePhotos([]);
+        setFailurePhotoPreviews([]);
+        router.refresh();
+
+    } catch (e: any) {
+        console.error(e);
+        setError("Error al reportar servicio fallido: " + e.message);
+    } finally {
+        setIsSubmitting(false);
+    }
+  };
+
+  const handleFailurePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files) {
+      const files = Array.from(event.target.files);
+      const newPreviews = files.map(file => URL.createObjectURL(file));
+      setFailurePhotos(prev => [...prev, ...files]);
+      setFailurePhotoPreviews(previews => [...previews, ...newPreviews]);
+      event.target.value = '';
+    }
+  };
+  
+  const removeFailurePhoto = (indexToRemove: number) => {
+    URL.revokeObjectURL(failurePhotoPreviews[indexToRemove]);
+    setFailurePhotos(prev => prev.filter((_, index) => index !== indexToRemove));
+    setFailurePhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
+  };
+
+
   if (terminalStatuses.includes(service.status)) {
     return (
         <Card>
@@ -175,28 +323,97 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     );
   }
 
-  // View for 'ASIGNADO' status -> show "Start Service" button
   if (service.status === 'ASIGNADO') {
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>Iniciar Servicio</CardTitle>
-                <CardDescription>Presiona el botón para cambiar el estado del servicio a "EN CURSO" y comenzar el registro.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                 {error && (
-                    <Alert variant="destructive" className="mb-4">
-                        <AlertTriangle className="h-4 w-4" />
-                        <AlertTitle>Error</AlertTitle>
-                        <AlertDescription>{error}</AlertDescription>
-                    </Alert>
-                )}
-                <Button onClick={handleStartService} disabled={isSubmitting} className="w-full text-lg py-6">
-                    {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShipWheel className="mr-2 h-5 w-5" />}
-                    Iniciar Servicio
-                </Button>
-            </CardContent>
-        </Card>
+        <>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Acciones del Servicio</CardTitle>
+                    <CardDescription>Inicia el servicio, consulta su historial o reporta si no se puede realizar.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    {error && (
+                        <Alert variant="destructive" className="mb-4">
+                            <AlertTriangle className="h-4 w-4" />
+                            <AlertTitle>Error</AlertTitle>
+                            <AlertDescription>{error}</AlertDescription>
+                        </Alert>
+                    )}
+                    <Button onClick={handleStartService} disabled={isSubmitting} className="w-full text-lg py-6">
+                        {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShipWheel className="mr-2 h-5 w-5" />}
+                        Iniciar Servicio
+                    </Button>
+                    <div className="grid grid-cols-2 gap-4">
+                         <Button variant="outline" onClick={() => setIsLogDialogOpen(true)}>
+                            <History className="mr-2 h-4 w-4" />
+                            Ver Bitácora
+                        </Button>
+                        <Button variant="destructive" onClick={() => setIsFailedServiceDialogOpen(true)}>
+                            <AlertTriangle className="mr-2 h-4 w-4" />
+                            Servicio Fallido
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Dialog open={isFailedServiceDialogOpen} onOpenChange={setIsFailedServiceDialogOpen}>
+                <DialogContent>
+                    <form onSubmit={handleFailedService}>
+                        <DialogHeader>
+                            <DialogTitle>Reportar Servicio Fallido</DialogTitle>
+                            <DialogDescription>
+                                Explica por qué no se pudo realizar el servicio. Esta información se guardará en la bitácora.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="py-4 space-y-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="failure-reason">Motivo</Label>
+                                <Textarea id="failure-reason" value={failureReason} onChange={e => setFailureReason(e.target.value)} placeholder="Ej: El cliente no se encontraba en el domicilio..." required/>
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="failure-photos">Fotografía (opcional)</Label>
+                                 {failurePhotoPreviews.length > 0 && (
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {failurePhotoPreviews.map((src, index) => (
+                                            <div key={index} className="relative group">
+                                                <Image src={src} alt={`Preview ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square w-full" />
+                                                <Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100" onClick={() => removeFailurePhoto(index)}>
+                                                    <X className="h-4 w-4" />
+                                                </Button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                <Button type="button" variant="outline" asChild className="w-full">
+                                    <label htmlFor="failure-photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label>
+                                </Button>
+                                <Input id="failure-photos" type="file" multiple accept="image/*" className="hidden" onChange={handleFailurePhotoChange} />
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+                            <Button type="submit" disabled={isSubmitting || !failureReason.trim()}>
+                                {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Enviar Reporte
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={isLogDialogOpen} onOpenChange={setIsLogDialogOpen}>
+                 <DialogContent className="max-w-md w-full">
+                     <DialogHeader>
+                         <DialogTitle>Bitácora del Servicio</DialogTitle>
+                         <DialogDescription>Historial de eventos y comentarios.</DialogDescription>
+                     </DialogHeader>
+                     <ServiceLogViewer serviceId={service.id} />
+                     <DialogFooter>
+                        <DialogClose asChild><Button>Cerrar</Button></DialogClose>
+                     </DialogFooter>
+                 </DialogContent>
+            </Dialog>
+        </>
     )
   }
 
