@@ -1,12 +1,10 @@
 'use server';
 /**
- * @fileOverview An AI agent that generates a PDF report and sends it via email.
+ * @fileOverview An AI agent that sends a generated PDF report via email.
  */
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import puppeteer from 'puppeteer-core';
-import chromium from '@sparticuz/chromium';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
@@ -15,6 +13,7 @@ const SendReportInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to generate a report for."),
   clientEmail: z.string().email().describe("The recipient's email address."),
   clientName: z.string().describe("The recipient's name."),
+  pdfDataUri: z.string().describe("The PDF report encoded as a Base64 data URI."),
 });
 export type SendReportInput = z.infer<typeof SendReportInputSchema>;
 
@@ -35,7 +34,7 @@ const sendReportFlow = ai.defineFlow(
     inputSchema: SendReportInputSchema,
     outputSchema: SendReportOutputSchema,
   },
-  async ({ serviceId, clientEmail, clientName }) => {
+  async ({ serviceId, clientEmail, clientName, pdfDataUri }) => {
     const { firestore } = initializeFirebase();
     const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 
@@ -47,21 +46,9 @@ const sendReportFlow = ai.defineFlow(
       throw new Error("Firestore is not initialized.");
     }
 
-    let browser;
     try {
-      // 1. Generate PDF from the report page
-      const reportUrl = `${appUrl}/admin/services/${serviceId}/report`;
-      
-      browser = await puppeteer.launch({
-        args: chromium.args,
-        defaultViewport: chromium.defaultViewport,
-        executablePath: await chromium.executablePath(),
-        headless: 'new',
-      });
-
-      const page = await browser.newPage();
-      await page.goto(reportUrl, { waitUntil: 'networkidle0' });
-      const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
+      // 1. Convert Data URI to Buffer for attachment
+      const pdfBuffer = Buffer.from(pdfDataUri.split(',')[1], 'base64');
       
       // 2. Send email with PDF attachment
       const emailHtml = `
@@ -96,7 +83,7 @@ const sendReportFlow = ai.defineFlow(
         sentDateTime: serverTimestamp(),
         isSent: true,
         recipientEmail: clientEmail,
-        serviceFormUrl: reportUrl,
+        serviceFormUrl: `${appUrl}/admin/services/${serviceId}/report`,
       });
 
       return {
@@ -110,10 +97,6 @@ const sendReportFlow = ai.defineFlow(
         return {
             success: false,
             message: `Error al enviar el reporte: ${error.message}`
-        }
-    } finally {
-        if (browser) {
-            await browser.close();
         }
     }
   }

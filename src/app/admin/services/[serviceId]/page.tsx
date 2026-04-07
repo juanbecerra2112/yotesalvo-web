@@ -22,7 +22,6 @@ import Image from 'next/image';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceLog } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 
 // Define the raw types as they are in Firestore
@@ -230,7 +229,6 @@ export default function ServiceDetailsPage() {
     const router = useRouter();
     const { toast } = useToast();
 
-    const [sendingEmailServiceId, setSendingEmailServiceId] = useState<string | null>(null);
     const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
     const [selectedPrestacionForEmail, setSelectedPrestacionForEmail] = useState<any>(null);
     const [newClientEmail, setNewClientEmail] = useState('');
@@ -319,31 +317,8 @@ export default function ServiceDetailsPage() {
             return;
         }
         
-        setSendingEmailServiceId(prestacion.id);
-        try {
-            const result = await sendReportByEmail({
-                serviceId: prestacion.id,
-                clientEmail: client.email,
-                clientName: client.name,
-            });
-
-            if (result.success) {
-                toast({
-                    title: 'Éxito',
-                    description: result.message,
-                });
-            } else {
-                throw new Error(result.message);
-            }
-        } catch (error: any) {
-             toast({
-                variant: 'destructive',
-                title: 'Error al Enviar',
-                description: error.message || 'No se pudo enviar el correo electrónico.',
-            });
-        } finally {
-            setSendingEmailServiceId(null);
-        }
+        // Open the report page in a new tab with a query param to trigger email sending
+        window.open(`/admin/services/${prestacion.id}/report?email=true`, '_blank');
     };
     
     const handleUpdateAndSendEmail = async () => {
@@ -369,25 +344,14 @@ export default function ServiceDetailsPage() {
             toast({ title: 'Email Actualizado', description: `El email para ${client.name} ha sido guardado.` });
             
             setIsEmailModalOpen(false);
-            setSendingEmailServiceId(selectedPrestacionForEmail.id);
-
-            const result = await sendReportByEmail({
-                serviceId: selectedPrestacionForEmail.id,
-                clientEmail: newClientEmail,
-                clientName: client.name,
-            });
             
-            if (result.success) {
-                toast({ title: 'Éxito', description: result.message });
-            } else {
-                throw new Error(result.message);
-            }
+            // Now that email is saved, open the report page to send
+            window.open(`/admin/services/${selectedPrestacionForEmail.id}/report?email=true`, '_blank');
 
         } catch (error: any) {
              toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar o enviar el correo: ${error.message}` });
         } finally {
             setIsUpdatingEmail(false);
-            setSendingEmailServiceId(null);
             setSelectedPrestacionForEmail(null);
         }
     };
@@ -521,13 +485,8 @@ export default function ServiceDetailsPage() {
                                                         variant="outline"
                                                         size="sm"
                                                         onClick={() => handleSendReport(s)}
-                                                        disabled={sendingEmailServiceId === s.id}
                                                     >
-                                                        {sendingEmailServiceId === s.id ? (
-                                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                                        ) : (
-                                                            <Mail className="mr-2 h-4 w-4" />
-                                                        )}
+                                                        <Mail className="mr-2 h-4 w-4" />
                                                         Enviar
                                                     </Button>
                                                 </>
