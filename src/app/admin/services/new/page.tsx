@@ -19,6 +19,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
+import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
 
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO', 'PENDIENTE REVISION'];
@@ -522,14 +523,36 @@ export default function NewServicePage() {
                             <div className="space-y-2">
                                 <Label>Dirección Origen</Label>
                                 <div className="grid grid-cols-3 gap-4">
-                                    <Input placeholder="Dirección" className="col-span-2" {...register(`prestaciones.${index}.origin`)} />
+                                    <Controller
+                                        name={`prestaciones.${index}.origin`}
+                                        control={control}
+                                        render={({ field }) => (
+                                            <PlacesAutocomplete
+                                                value={field.value || ''}
+                                                onChange={field.onChange}
+                                                placeholder="Dirección"
+                                                className="col-span-2"
+                                            />
+                                        )}
+                                    />
                                     <Input placeholder="Referencia" {...register(`prestaciones.${index}.originRef`)} />
                                 </div>
                             </div>
                             <div className="space-y-2">
                                 <Label>Dirección Destino</Label>
                                 <div className="grid grid-cols-3 gap-4">
-                                    <Input placeholder="Dirección" className="col-span-2" {...register(`prestaciones.${index}.destination`)} />
+                                     <Controller
+                                        name={`prestaciones.${index}.destination`}
+                                        control={control}
+                                        render={({ field }) => (
+                                            <PlacesAutocomplete
+                                                value={field.value || ''}
+                                                onChange={field.onChange}
+                                                placeholder="Dirección"
+                                                className="col-span-2"
+                                            />
+                                        )}
+                                    />
                                     <Input placeholder="Referencia" {...register(`prestaciones.${index}.destinationRef`)} />
                                 </div>
                             </div>
@@ -554,5 +577,3 @@ export default function NewServicePage() {
         </form>
     )
 }
-
-    

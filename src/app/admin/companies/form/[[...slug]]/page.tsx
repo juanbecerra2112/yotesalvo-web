@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useFirestore, useDoc, useMemoFirebase, useUser } from '@/firebase';
@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChevronLeft, Loader2 } from 'lucide-react';
 import type { Company } from '@/lib/types';
+import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 
 const companySchema = z.object({
   name: z.string().min(1, 'El nombre es requerido.').transform(val => val.toUpperCase()),
@@ -48,7 +49,7 @@ export default function CompanyFormPage() {
     const companyRef = useMemoFirebase(() => (firestore && user && companyId) ? doc(firestore, 'companies', companyId) : null, [firestore, user, companyId]);
     const { data: companyData, isLoading: isLoadingCompany } = useDoc<Company>(companyRef);
 
-    const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<CompanyFormData>({
+    const { register, handleSubmit, control, setValue, formState: { errors, isSubmitting } } = useForm<CompanyFormData>({
         resolver: zodResolver(companySchema),
     });
 
@@ -151,7 +152,17 @@ export default function CompanyFormPage() {
                     </div>
                     <div className="space-y-2 lg:col-span-2">
                         <Label htmlFor="direccion">Dirección</Label>
-                        <Input id="direccion" {...register('direccion')} />
+                        <Controller
+                            name="direccion"
+                            control={control}
+                            render={({ field }) => (
+                                <PlacesAutocomplete
+                                    value={field.value || ''}
+                                    onChange={field.onChange}
+                                    placeholder="Ingresar dirección..."
+                                />
+                            )}
+                        />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="comuna">Comuna</Label>

@@ -73,6 +73,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
+import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 
 type RawService = Omit<
   Service,
@@ -323,11 +324,31 @@ function EditServiceDialog({
                             </div>
                              <div className="space-y-2">
                                 <Label>Origen</Label>
-                                <Input {...register('origin')} />
+                                <Controller
+                                    name="origin"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <PlacesAutocomplete
+                                            value={field.value || ''}
+                                            onChange={field.onChange}
+                                            placeholder="Ingresar dirección de origen..."
+                                        />
+                                    )}
+                                />
                             </div>
                              <div className="space-y-2">
                                 <Label>Destino</Label>
-                                <Input {...register('destination')} />
+                                <Controller
+                                    name="destination"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <PlacesAutocomplete
+                                            value={field.value || ''}
+                                            onChange={field.onChange}
+                                            placeholder="Ingresar dirección de destino..."
+                                        />
+                                    )}
+                                />
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                <div className="space-y-2">

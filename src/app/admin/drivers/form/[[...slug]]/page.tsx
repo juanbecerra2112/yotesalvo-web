@@ -21,6 +21,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import Image from 'next/image';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 
 const driverSchema = z.object({
   name: z.string().min(1, 'El nombre es requerido.').transform(val => val.toUpperCase()),
@@ -241,7 +242,17 @@ export default function DriverFormPage() {
                     </div>
                     <div className="space-y-2 lg:col-span-2">
                         <Label htmlFor="address">Dirección</Label>
-                        <Input id="address" {...register('address')} />
+                        <Controller
+                            name="address"
+                            control={control}
+                            render={({ field }) => (
+                                <PlacesAutocomplete
+                                    value={field.value || ''}
+                                    onChange={field.onChange}
+                                    placeholder="Ingresar dirección..."
+                                />
+                            )}
+                        />
                     </div>
                      <div className="space-y-2">
                         <Label>Fecha de Ingreso</Label>
