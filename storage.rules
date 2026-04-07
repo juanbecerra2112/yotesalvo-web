@@ -2,11 +2,9 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // DEVELOPMENT ONLY: These rules are intentionally permissive to allow unauthenticated uploads
-    // and resolve CORS preflight issues during development.
-    // WARNING: DO NOT use these rules in production. Secure your storage before launch.
-    // Re-triggering deployment to apply CORS settings.
-    // Forcing a redeploy to fix CORS headers for html2canvas.
+    // Force redeploy to apply CORS settings for html2canvas cross-origin image loading.
+    // This permissive rule is for development ONLY.
+    // WARNING: DO NOT use these rules in production without securing them.
     match /{allPaths=**} {
       allow read, write: if true;
     }

@@ -94,10 +94,11 @@ const sendReportFlow = ai.defineFlow(
       };
 
     } catch (error: any) {
+      console.error("[sendReportFlow] Full error object:", JSON.stringify(error, null, 2));
       console.error("[sendReportFlow] Error occurred: ", error.message, error.stack);
       return {
         success: false,
-        message: `Error al enviar el reporte: ${error.message}`,
+        message: `Error al enviar el reporte: ${error.message} (${error.code || 'storage/unknown'})`,
       };
     }
   }
