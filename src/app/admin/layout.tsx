@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
@@ -202,8 +203,14 @@ export default function AdminLayout({
       <SidebarInset>
         <header className="flex h-14 items-center gap-4 border-b bg-primary text-primary-foreground px-6">
           <SidebarTrigger />
-           <Link href="/admin" className="hidden lg:block text-primary-foreground">
-            <span className="text-xl font-bold tracking-tight">YOTESALVO.CL</span>
+           <Link href="/admin" className="hidden lg:block">
+            <Image
+                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
+                alt="YOTESALVO.CL Logo"
+                width={150}
+                height={40}
+                priority
+            />
           </Link>
           <div className="flex-1">
             {/* Can add breadcrumbs or page title here */}

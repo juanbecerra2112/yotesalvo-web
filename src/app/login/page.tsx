@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { useAuth } from '@/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from 'lucide-react';
-import Logo from '@/components/logo';
 
 export default function LoginPage() {
     const auth = useAuth();
@@ -46,8 +46,14 @@ export default function LoginPage() {
         <main className="flex items-center justify-center min-h-screen p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="text-center">
-                    <div className="flex justify-center items-center gap-4 mb-4">
-                        <Logo className="h-10 w-10 text-primary" />
+                    <div className="flex justify-center items-center mb-4">
+                        <Image
+                            src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
+                            alt="YOTESALVO.CL Logo"
+                            width={200}
+                            height={53}
+                            priority
+                        />
                     </div>
                     <CardTitle className="text-2xl">Iniciar Sesión</CardTitle>
                     <CardDescription>

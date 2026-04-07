@@ -1,13 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
 import { useUser, useAuth } from '@/firebase';
 
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Users, ShieldCheck, ArrowRight, Droplets, LogOut } from 'lucide-react';
-import Logo from '@/components/logo';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -40,11 +40,14 @@ export default function Home() {
       </div>
 
       <div className="text-center mb-12">
-        <div className="flex justify-center items-center gap-4 mb-4">
-          <Logo className="h-12 w-12 text-primary" />
-          <h1 className="text-5xl font-bold tracking-tight text-foreground">
-            Ruta Segura
-          </h1>
+        <div className="flex justify-center items-center mb-4">
+          <Image
+                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
+                alt="YOTESALVO.CL Logo"
+                width={300}
+                height={80}
+                priority
+            />
         </div>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
           Plataforma integral para la gestión de servicios de conductor y custodia vehicular de YOTESALVO.CL
