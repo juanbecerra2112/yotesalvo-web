@@ -3,7 +3,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
-import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp, where, getDocs } from 'firebase/firestore';
+import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp, where, getDocs, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -23,6 +23,7 @@ import Image from 'next/image';
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceLog } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { sendReportByEmail } from '@/ai/flows/send-report-flow';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 
 // Define the raw types as they are in Firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; serviceFormEntryId?: string; };
@@ -230,6 +231,10 @@ export default function ServiceDetailsPage() {
     const { toast } = useToast();
 
     const [sendingEmailServiceId, setSendingEmailServiceId] = useState<string | null>(null);
+    const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+    const [selectedPrestacionForEmail, setSelectedPrestacionForEmail] = useState<any>(null);
+    const [newClientEmail, setNewClientEmail] = useState('');
+    const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
 
     // Memoize references
     const serviceRef = useMemoFirebase(() => (firestore && user && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -302,14 +307,18 @@ export default function ServiceDetailsPage() {
 
     const handleSendReport = async (prestacion: any) => {
         const client = clientMap.get(prestacion.clientId);
-        if (!client?.email) {
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'El cliente no tiene un correo electrónico registrado.',
-            });
+        if (!client) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Cliente no encontrado.' });
             return;
         }
+
+        if (!client.email) {
+            setSelectedPrestacionForEmail(prestacion);
+            setNewClientEmail('');
+            setIsEmailModalOpen(true);
+            return;
+        }
+        
         setSendingEmailServiceId(prestacion.id);
         try {
             const result = await sendReportByEmail({
@@ -334,6 +343,52 @@ export default function ServiceDetailsPage() {
             });
         } finally {
             setSendingEmailServiceId(null);
+        }
+    };
+    
+    const handleUpdateAndSendEmail = async () => {
+        if (!selectedPrestacionForEmail || !newClientEmail || !firestore) return;
+
+        if (!/\S+@\S+\.\S+/.test(newClientEmail)) {
+            toast({ variant: 'destructive', title: 'Email inválido', description: 'Por favor, ingresa un correo electrónico válido.' });
+            return;
+        }
+
+        setIsUpdatingEmail(true);
+        const client = clientMap.get(selectedPrestacionForEmail.clientId);
+        if (!client) {
+             toast({ variant: 'destructive', title: 'Error', description: 'Cliente no encontrado.' });
+             setIsUpdatingEmail(false);
+             return;
+        }
+        
+        try {
+            const clientRef = doc(firestore, 'clients', client.id);
+            await updateDoc(clientRef, { email: newClientEmail });
+            
+            toast({ title: 'Email Actualizado', description: `El email para ${client.name} ha sido guardado.` });
+            
+            setIsEmailModalOpen(false);
+            setSendingEmailServiceId(selectedPrestacionForEmail.id);
+
+            const result = await sendReportByEmail({
+                serviceId: selectedPrestacionForEmail.id,
+                clientEmail: newClientEmail,
+                clientName: client.name,
+            });
+            
+            if (result.success) {
+                toast({ title: 'Éxito', description: result.message });
+            } else {
+                throw new Error(result.message);
+            }
+
+        } catch (error: any) {
+             toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar o enviar el correo: ${error.message}` });
+        } finally {
+            setIsUpdatingEmail(false);
+            setSendingEmailServiceId(null);
+            setSelectedPrestacionForEmail(null);
         }
     };
 
@@ -496,6 +551,38 @@ export default function ServiceDetailsPage() {
             </Card>
 
             <ServiceLogSection serviceId={serviceId} />
+
+             <Dialog open={isEmailModalOpen} onOpenChange={setIsEmailModalOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Correo electrónico faltante</DialogTitle>
+                        <DialogDescription>
+                            El cliente '{clientMap.get(selectedPrestacionForEmail?.clientId)?.name}' no tiene un correo registrado.
+                            Ingrésalo para enviarle el reporte. El correo se guardará en su perfil.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="py-4 space-y-2">
+                        <Label htmlFor="new-email">Correo Electrónico del Cliente</Label>
+                        <Input
+                            id="new-email"
+                            type="email"
+                            value={newClientEmail}
+                            onChange={(e) => setNewClientEmail(e.target.value)}
+                            placeholder="ejemplo@correo.com"
+                            autoFocus
+                        />
+                    </div>
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button variant="outline" type="button">Cancelar</Button>
+                        </DialogClose>
+                        <Button onClick={handleUpdateAndSendEmail} disabled={isUpdatingEmail}>
+                            {isUpdatingEmail ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                            Guardar y Enviar
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     )
 }
