@@ -28,7 +28,7 @@ interface ServiceFormEntry {
 
 // Raw types for client-side join
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; serviceFormEntryId?: string; };
-type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
+type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string, modelId: string, plateNumber: string };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
 type FullServiceWithEntry = Service & { formEntry?: ServiceFormEntry };
@@ -191,8 +191,8 @@ export default function ServiceReportPage() {
 
                 <SectionTitle>INFORMACIÓN DEL SERVICIO</SectionTitle>
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Hora Inicio" value={isClient && actualStartTime ? format(new Date(actualStartTime), 'dd-MM-yyyy HH:mm') : '...'} />
-                    <ReportField label="Hora de Término" value={isClient && actualEndTime ? format(new Date(actualEndTime), 'dd-MM-yyyy HH:mm') : '...'} />
+                    <ReportField label="Hora Inicio" value={isClient && actualStartTime ? format(actualStartTime.toDate ? actualStartTime.toDate() : new Date(actualStartTime), 'dd-MM-yyyy HH:mm', { locale: es }) : '...'} />
+                    <ReportField label="Hora de Término" value={isClient && actualEndTime ? format(actualEndTime.toDate ? actualEndTime.toDate() : new Date(actualEndTime), 'dd-MM-yyyy HH:mm', { locale: es }) : '...'} />
                     <ReportField label="KM de Término" value={odometerEnd?.toLocaleString('es-CL')} />
                     <ReportField label="KM Recorridos" value={totalKms} />
                 </div>
