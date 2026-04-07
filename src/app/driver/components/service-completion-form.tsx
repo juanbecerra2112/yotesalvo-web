@@ -9,6 +9,7 @@ import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { resizeImage } from '@/lib/image-utils';
 
 // UI Components
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -152,13 +153,15 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     }
   };
 
-  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
-      const files = Array.from(event.target.files);
-      const newPreviews = files.map(file => URL.createObjectURL(file));
-      setPhotos(prev => [...prev, ...files]);
-      setPhotoPreviews(previews => [...previews, ...newPreviews]);
-      event.target.value = '';
+        const files = Array.from(event.target.files);
+        const resizedFiles = await Promise.all(files.map(file => resizeImage(file)));
+        const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
+
+        setPhotos(prev => [...prev, ...resizedFiles]);
+        setPhotoPreviews(previews => [...previews, ...newPreviews]);
+        event.target.value = '';
     }
   };
 
