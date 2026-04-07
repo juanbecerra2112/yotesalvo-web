@@ -17,11 +17,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
-import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText } from 'lucide-react';
+import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail } from 'lucide-react';
 import Image from 'next/image';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceLog } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 
 // Define the raw types as they are in Firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; serviceFormEntryId?: string; };
@@ -226,6 +227,9 @@ export default function ServiceDetailsPage() {
     const firestore = useFirestore();
     const { user, isUserLoading: isAuthLoading } = useUser();
     const router = useRouter();
+    const { toast } = useToast();
+
+    const [sendingEmailServiceId, setSendingEmailServiceId] = useState<string | null>(null);
 
     // Memoize references
     const serviceRef = useMemoFirebase(() => (firestore && user && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -295,6 +299,43 @@ export default function ServiceDetailsPage() {
         
         return { client, vehicle, contract: service.contract };
     }, [service, clientMap, vehicleMap, modelMap, manufacturerMap]);
+
+    const handleSendReport = async (prestacion: any) => {
+        const client = clientMap.get(prestacion.clientId);
+        if (!client?.email) {
+            toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'El cliente no tiene un correo electrónico registrado.',
+            });
+            return;
+        }
+        setSendingEmailServiceId(prestacion.id);
+        try {
+            const result = await sendReportByEmail({
+                serviceId: prestacion.id,
+                clientEmail: client.email,
+                clientName: client.name,
+            });
+
+            if (result.success) {
+                toast({
+                    title: 'Éxito',
+                    description: result.message,
+                });
+            } else {
+                throw new Error(result.message);
+            }
+        } catch (error: any) {
+             toast({
+                variant: 'destructive',
+                title: 'Error al Enviar',
+                description: error.message || 'No se pudo enviar el correo electrónico.',
+            });
+        } finally {
+            setSendingEmailServiceId(null);
+        }
+    };
 
 
     if (isLoading) {
@@ -412,14 +453,31 @@ export default function ServiceDetailsPage() {
                                     <TableCell className="text-right font-mono">{s.valorColaborador?.toLocaleString('es-CL') || '$0'}</TableCell>
                                     <TableCell className="text-right font-mono text-primary font-semibold">{(s.totalPrice || 0) - (s.valorColaborador || 0)}</TableCell>
                                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                                        {s.serviceFormEntryId && (
-                                            <Button asChild variant="outline" size="sm">
-                                                <Link href={`/admin/services/${s.id}/report`} target="_blank">
-                                                    <FileText className="mr-2 h-4 w-4" />
-                                                    Reporte
-                                                </Link>
-                                            </Button>
-                                        )}
+                                        <div className="flex items-center justify-end gap-2">
+                                            {s.serviceFormEntryId && (
+                                                <>
+                                                    <Button asChild variant="outline" size="sm">
+                                                        <Link href={`/admin/services/${s.id}/report`} target="_blank">
+                                                            <FileText className="mr-2 h-4 w-4" />
+                                                            Reporte
+                                                        </Link>
+                                                    </Button>
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => handleSendReport(s)}
+                                                        disabled={sendingEmailServiceId === s.id}
+                                                    >
+                                                        {sendingEmailServiceId === s.id ? (
+                                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                        ) : (
+                                                            <Mail className="mr-2 h-4 w-4" />
+                                                        )}
+                                                        Enviar
+                                                    </Button>
+                                                </>
+                                            )}
+                                        </div>
                                     </TableCell>
                                 </TableRow>
                             ))}
