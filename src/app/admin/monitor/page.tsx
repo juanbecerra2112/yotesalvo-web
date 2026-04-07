@@ -2,7 +2,10 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import {
   startOfDay,
   endOfDay,
@@ -23,6 +26,7 @@ import type {
   Company,
   ServiceStatus,
 } from '@/lib/types';
+import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Table,
@@ -44,6 +48,18 @@ import {
 import { DatePicker } from '@/components/ui/date-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogClose
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
   FileText,
   History,
   MapPin,
@@ -51,6 +67,7 @@ import {
   User,
   PlusCircle,
   AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -65,6 +82,11 @@ type RawService = Omit<
   driverId: string;
   vehicleId: string;
   serviceTypeId: string;
+  companyName?: string;
+  destination?: string;
+  totalPrice?: number;
+  valorColaborador?: number;
+  notes?: string;
 };
 
 type FullVehicle = Vehicle & {
@@ -83,9 +105,209 @@ const serviceStatuses: ServiceStatus[] = [
   'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
 ];
 
+const editServiceSchema = z.object({
+  status: z.enum(serviceStatuses),
+  serviceTypeId: z.string().min(1, 'La prestación es requerida.'),
+  prestacionIdentifier: z.string().optional(),
+  clientId: z.string().min(1, 'El cliente es requerido.'),
+  driverId: z.string().optional(),
+  origin: z.string().optional(),
+  destination: z.string().optional(),
+  scheduledDate: z.date(),
+  scheduledTime: z.string(),
+  totalPrice: z.coerce.number().optional(),
+  valorColaborador: z.coerce.number().optional(),
+  notes: z.string().optional(),
+});
+type EditServiceFormData = z.infer<typeof editServiceSchema>;
+
+function EditServiceDialog({
+  isOpen,
+  setIsOpen,
+  service,
+  clients,
+  drivers,
+  serviceTypes,
+}: {
+  isOpen: boolean;
+  setIsOpen: (open: boolean) => void;
+  service: FullService | null;
+  clients: Client[];
+  drivers: Driver[];
+  serviceTypes: ServiceType[];
+}) {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const { register, handleSubmit, control, reset, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
+        resolver: zodResolver(editServiceSchema),
+    });
+
+    useEffect(() => {
+        if (service) {
+            const serviceDate = parseISO(service.scheduledStartTime);
+            reset({
+                status: service.status,
+                serviceTypeId: service.serviceTypeId,
+                prestacionIdentifier: service.prestacionIdentifier || '',
+                clientId: service.clientId,
+                driverId: service.driverId || '',
+                origin: service.origin,
+                destination: service.destination || '',
+                scheduledDate: serviceDate,
+                scheduledTime: format(serviceDate, 'HH:mm'),
+                totalPrice: service.totalPrice || 0,
+                valorColaborador: service.valorColaborador || 0,
+                notes: service.notes || '',
+            });
+        }
+    }, [service, reset]);
+
+    const onSubmit = async (data: EditServiceFormData) => {
+        if (!service || !firestore) return;
+
+        try {
+            const serviceRef = doc(firestore, 'services', service.id);
+
+            const { scheduledDate, scheduledTime, ...restOfData } = data;
+            const finalDate = new Date(scheduledDate);
+            const [hours, minutes] = scheduledTime.split(':');
+            finalDate.setHours(parseInt(hours, 10));
+            finalDate.setMinutes(parseInt(minutes, 10));
+            const scheduledStartTimeISO = finalDate.toISOString();
+
+            const newClient = clients.find(c => c.id === data.clientId);
+            const newDriver = drivers.find(d => d.id === data.driverId);
+            const newServiceType = serviceTypes.find(st => st.id === data.serviceTypeId);
+
+            const dataToUpdate = {
+                ...restOfData,
+                scheduledStartTime: scheduledStartTimeISO,
+                clientName: newClient?.name || '',
+                companyName: newClient?.company || '',
+                driverName: newDriver ? `${newDriver.name} ${newDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+                serviceTypeName: newServiceType?.name || '',
+                updatedAt: new Date().toISOString(),
+            };
+
+            await updateDoc(serviceRef, dataToUpdate);
+
+            toast({ title: "Servicio Actualizado", description: "Los cambios han sido guardados con éxito." });
+            setIsOpen(false);
+        } catch (error: any) {
+            console.error("Error updating service:", error);
+            toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el servicio: ${error.message}` });
+        }
+    };
+
+    if (!service) return null;
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent className="max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>Editar Servicio</DialogTitle>
+                    <DialogDescription>ID: {service.id}</DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleSubmit(onSubmit)}>
+                    <ScrollArea className="max-h-[70vh] p-1">
+                        <div className="space-y-6 p-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="space-y-2">
+                                    <Label>Estado</Label>
+                                    <Controller name="status" control={control} render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                {serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                    )} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Prestación</Label>
+                                    <Controller name="serviceTypeId" control={control} render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectContent>{serviceTypes.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}</SelectContent>
+                                        </Select>
+                                    )} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>ID Prestación Cliente</Label>
+                                    <Input {...register('prestacionIdentifier')} />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <Label>Cliente / Empresa</Label>
+                                    <Controller name="clientId" control={control} render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectContent>{clients.map(c => <SelectItem key={c.id} value={c.id}>{c.name} ({c.company || 'N/A'})</SelectItem>)}</SelectContent>
+                                        </Select>
+                                    )} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Colaborador</Label>
+                                    <Controller name="driverId" control={control} render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger><SelectValue placeholder="-- Por Asignar --" /></SelectTrigger>
+                                            <SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>)}</SelectContent>
+                                        </Select>
+                                    )} />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                               <div className="space-y-2">
+                                    <Label>Fecha</Label>
+                                    <Controller name="scheduledDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                                </div>
+                                 <div className="space-y-2">
+                                    <Label>Hora</Label>
+                                    <Input type="time" {...register('scheduledTime')} />
+                                </div>
+                            </div>
+                             <div className="space-y-2">
+                                <Label>Origen</Label>
+                                <Input {...register('origin')} />
+                            </div>
+                             <div className="space-y-2">
+                                <Label>Destino</Label>
+                                <Input {...register('destination')} />
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                               <div className="space-y-2">
+                                    <Label>Valor Cliente (Neto)</Label>
+                                    <Input type="number" {...register('totalPrice')} />
+                                </div>
+                                 <div className="space-y-2">
+                                    <Label>Valor Colaborador</Label>
+                                    <Input type="number" {...register('valorColaborador')} />
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Notas</Label>
+                                <Textarea {...register('notes')} />
+                            </div>
+                        </div>
+                    </ScrollArea>
+                    <DialogFooter className="pt-4 pr-4">
+                        <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Guardar Cambios
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
 export default function MonitorPage() {
   const firestore = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
+  const { toast } = useToast();
 
   // Filters State
   const [dateFrom, setDateFrom] = useState<Date | undefined>();
@@ -99,6 +321,10 @@ export default function MonitorPage() {
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(100);
+
+  // Dialog State
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [selectedService, setSelectedService] = useState<FullService | null>(null);
 
 
   // Set initial dates on the client to avoid hydration mismatch
@@ -211,7 +437,7 @@ export default function MonitorPage() {
     const selectedCompany = companyFilter !== 'all' ? companyMap.get(companyFilter) : null;
 
     const finalFilteredList = combinedList.filter(service => {
-        if (selectedCompany && (service.client.company || '').toUpperCase() !== selectedCompany.name.toUpperCase()) return false;
+        if (selectedCompany && (service.companyName || service.client.company || '').toUpperCase() !== selectedCompany.name.toUpperCase()) return false;
         if (serviceTypeFilter !== 'all' && service.serviceTypeId !== serviceTypeFilter) return false;
         if (driverFilter !== 'all') {
             if (driverFilter === 'unassigned') {
@@ -225,6 +451,7 @@ export default function MonitorPage() {
             const lowerSearchTerm = searchTerm.toLowerCase();
             const searchableText = [
                 service.client.name,
+                service.companyName,
                 service.client.company,
                 service.prestacionIdentifier,
                 service.serviceType.name,
@@ -282,6 +509,7 @@ export default function MonitorPage() {
   };
 
   return (
+    <>
     <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between">
         <div>
@@ -414,7 +642,7 @@ export default function MonitorPage() {
                                 {format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })}
                             </TableCell>
                             <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.client.company || 'N/A'}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>
                             <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.status}</TableCell>
@@ -426,10 +654,17 @@ export default function MonitorPage() {
                             <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</TableCell>
                             <TableCell>
                             <div className="flex gap-1">
-                                <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación">
-                                  <Link href={`/admin/services/${service.id}`}>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800"
+                                    title="Editar Prestación"
+                                    onClick={() => {
+                                        setSelectedService(service);
+                                        setIsEditDialogOpen(true);
+                                    }}
+                                >
                                     <FileText className="h-4 w-4" />
-                                  </Link>
                                 </Button>
                                 <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora">
                                     <Link href={`/admin/services/${service.id}#log`}>
@@ -482,5 +717,14 @@ export default function MonitorPage() {
         </CardContent>
       </Card>
     </div>
+    <EditServiceDialog
+        isOpen={isEditDialogOpen}
+        setIsOpen={setIsEditDialogOpen}
+        service={selectedService}
+        clients={clients ?? []}
+        drivers={drivers ?? []}
+        serviceTypes={serviceTypes ?? []}
+    />
+    </>
   );
 }
