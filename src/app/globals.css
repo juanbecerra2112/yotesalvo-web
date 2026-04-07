@@ -4,24 +4,24 @@
 
 @layer base {
   :root {
-    --background: 220 20% 12%;
-    --foreground: 210 40% 98%;
-    --card: 220 20% 16%;
-    --card-foreground: 210 40% 98%;
-    --popover: 220 20% 12%;
-    --popover-foreground: 210 40% 98%;
+    --background: 220 20% 97%;
+    --foreground: 220 20% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 20% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 20% 12%;
     --primary: 219 58% 21%;
     --primary-foreground: 210 40% 98%;
-    --secondary: 220 20% 25%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 220 20% 25%;
-    --muted-foreground: 215 20% 65%;
+    --secondary: 220 20% 92%;
+    --secondary-foreground: 220 20% 25%;
+    --muted: 220 20% 92%;
+    --muted-foreground: 215 20% 45%;
     --accent: 356 51% 41%;
     --accent-foreground: 210 40% 98%;
     --destructive: 0 63% 31%;
     --destructive-foreground: 210 40% 98%;
-    --border: 220 20% 20%;
-    --input: 220 20% 20%;
+    --border: 220 20% 85%;
+    --input: 220 20% 85%;
     --ring: 356 51% 51%;
     --radius: 0.5rem;
     --chart-1: 12 76% 61%;
@@ -29,13 +29,13 @@
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
-    --sidebar-background: 220 20% 8%;
-    --sidebar-foreground: 210 40% 98%;
+    --sidebar-background: 220 20% 95%;
+    --sidebar-foreground: 220 20% 12%;
     --sidebar-primary: 356 51% 41%;
     --sidebar-primary-foreground: 210 40% 98%;
-    --sidebar-accent: 220 20% 25%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 220 20% 20%;
+    --sidebar-accent: 220 20% 90%;
+    --sidebar-accent-foreground: 220 20% 12%;
+    --sidebar-border: 220 20% 85%;
     --sidebar-ring: 356 51% 51%;
   }
 
