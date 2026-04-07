@@ -6,6 +6,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
 
@@ -36,45 +37,35 @@ const sendReportFlow = ai.defineFlow(
   },
   async ({ serviceId, clientEmail, clientName, pdfDataUri }) => {
     console.log(`[sendReportFlow] Starting for service ID: ${serviceId}`);
-    const { firestore } = initializeFirebase();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    const { firestore, storage } = initializeFirebase();
 
-    if (!appUrl) {
-      console.error("[sendReportFlow] Error: NEXT_PUBLIC_APP_URL is not set.");
-      throw new Error("NEXT_PUBLIC_APP_URL is not set in the environment variables.");
-    }
-    
-    if (!firestore) {
-      console.error("[sendReportFlow] Error: Firestore is not initialized.");
-      throw new Error("Firestore is not initialized.");
+    if (!firestore || !storage) {
+      console.error("[sendReportFlow] Error: Firestore or Storage is not initialized.");
+      throw new Error("Firestore or Storage is not initialized.");
     }
 
     try {
-      // 1. Convert Data URI to Buffer for attachment
-      console.log("[sendReportFlow] Converting PDF data URI to buffer...");
-      const pdfBuffer = Buffer.from(pdfDataUri.split(',')[1], 'base64');
-      console.log(`[sendReportFlow] PDF buffer created. Size: ${Math.round(pdfBuffer.length / 1024)} KB.`);
-      
-      // 2. Send email with PDF attachment
+      // 1. Upload PDF to Firebase Storage
+      console.log('[sendReportFlow] Uploading PDF to Firebase Storage...');
+      const storageRef = ref(storage, `service_reports/${serviceId}_${Date.now()}.pdf`);
+      await uploadString(storageRef, pdfDataUri, 'data_url');
+      const downloadURL = await getDownloadURL(storageRef);
+      console.log(`[sendReportFlow] PDF uploaded successfully. URL: ${downloadURL}`);
+
+      // 2. Send email with a link to the PDF
       const emailHtml = `
         <h1>Reporte de Servicio</h1>
         <p>Hola ${clientName},</p>
-        <p>Adjunto encontrarás el reporte detallado de tu servicio.</p>
+        <p>Tu reporte de servicio está listo. Puedes verlo o descargarlo haciendo clic en el siguiente enlace:</p>
+        <p><a href="${downloadURL}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007bff; text-decoration: none; border-radius: 5px;">Ver Reporte de Servicio</a></p>
         <p>Gracias por confiar en Ruta Segura.</p>
       `;
 
       console.log(`[sendReportFlow] Sending email to ${clientEmail}...`);
       await sendEmail({
-          to: clientEmail,
-          subject: `Reporte de Servicio - ID: ${serviceId}`,
-          html: emailHtml,
-          attachments: [
-              {
-                  filename: `reporte-servicio-${serviceId}.pdf`,
-                  content: pdfBuffer,
-                  contentType: 'application/pdf',
-              },
-          ],
+        to: clientEmail,
+        subject: `Reporte de Servicio - ID: ${serviceId}`,
+        html: emailHtml,
       });
       console.log("[sendReportFlow] Email sent successfully.");
 
@@ -91,7 +82,7 @@ const sendReportFlow = ai.defineFlow(
         sentDateTime: serverTimestamp(),
         isSent: true,
         recipientEmail: clientEmail,
-        serviceFormUrl: `${appUrl}/admin/services/${serviceId}/report`,
+        serviceFormUrl: downloadURL, // Store the public URL of the PDF
       });
       console.log(`[sendReportFlow] Notification logged with ID: ${notificationRef.id}`);
 
@@ -103,11 +94,11 @@ const sendReportFlow = ai.defineFlow(
       };
 
     } catch (error: any) {
-        console.error("[sendReportFlow] Error occurred: ", error.message, error.stack);
-        return {
-            success: false,
-            message: `Error al enviar el reporte: ${error.message}`
-        }
+      console.error("[sendReportFlow] Error occurred: ", error.message, error.stack);
+      return {
+        success: false,
+        message: `Error al enviar el reporte: ${error.message}`,
+      };
     }
   }
 );
