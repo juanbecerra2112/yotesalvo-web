@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Clock, MapPin, User, Car, Wrench, Phone } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
+import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
@@ -165,6 +166,10 @@ export default function ServiceDetailPage() {
                         ))}
                     </CardContent>
                 </Card>
+
+                {origin && destination && (
+                    <ServiceMap origin={origin} destination={destination} />
+                )}
 
                 <Separator />
                 
