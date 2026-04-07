@@ -205,7 +205,7 @@ export default function AdminLayout({
           <SidebarTrigger />
            <Link href="/admin" className="hidden lg:block">
             <Image
-                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
+                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/LOGO%20YOTESALVO%20bLANCO.png?alt=media&token=e0779ece-4338-4159-802b-94e9e4a7334d"
                 alt="YOTESALVO.CL Logo"
                 width={150}
                 height={40}
