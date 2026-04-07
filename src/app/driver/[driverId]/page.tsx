@@ -14,6 +14,7 @@ import { collection, query, where, orderBy, doc }from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState, useMemo } from 'react';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -256,12 +257,28 @@ export default function DriverDashboard() {
                                                 <div className="flex items-center justify-between text-muted-foreground">
                                                     <span>{service.client.phone}</span>
                                                     <div className="flex items-center">
-                                                        <a href={`tel:${service.client.phone}`} onClick={(e) => e.stopPropagation()} className="p-2 rounded-md hover:bg-accent hover:text-accent-foreground">
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="h-8 w-8"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                window.location.href = `tel:${service.client.phone}`;
+                                                            }}
+                                                        >
                                                             <Phone className="h-4 w-4" />
-                                                        </a>
-                                                        <a href={`https://wa.me/${service.client.phone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="p-2 rounded-md hover:bg-accent hover:text-accent-foreground">
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="h-8 w-8"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                window.open(`https://wa.me/${service.client.phone.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
+                                                            }}
+                                                        >
                                                             <MessageSquare className="h-4 w-4" />
-                                                        </a>
+                                                        </Button>
                                                     </div>
                                                 </div>
                                             )}
