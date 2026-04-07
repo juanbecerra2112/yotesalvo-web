@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, orderBy, doc, updateDoc } from 'firebase/firestore';
 import { useForm, Controller } from 'react-hook-form';
@@ -71,7 +72,6 @@ import {
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import Link from 'next/link';
 
 type RawService = Omit<
   Service,
@@ -138,9 +138,15 @@ function EditServiceDialog({
 }) {
     const firestore = useFirestore();
     const { toast } = useToast();
-    const { register, handleSubmit, control, reset, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
+    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
         resolver: zodResolver(editServiceSchema),
     });
+
+    const watchedClientId = watch('clientId');
+    const selectedClient = useMemo(() => {
+        if (!watchedClientId || !clients) return null;
+        return clients.find(c => c.id === watchedClientId);
+    }, [watchedClientId, clients]);
 
     useEffect(() => {
         if (service) {
@@ -239,20 +245,28 @@ function EditServiceDialog({
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label>Cliente / Empresa</Label>
+                                    <Label>Cliente</Label>
                                     <Controller name="clientId" control={control} render={({ field }) => (
                                         <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
-                                            <SelectContent>{clients.map(c => <SelectItem key={c.id} value={c.id}>{c.name} ({c.company || 'N/A'})</SelectItem>)}</SelectContent>
+                                            <SelectTrigger><SelectValue placeholder="Seleccionar cliente..."/></SelectTrigger>
+                                            <SelectContent>{clients.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
                                         </Select>
                                     )} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Empresa</Label>
+                                    <Input value={selectedClient?.company || ''} readOnly className="bg-muted/50" />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>RUT Cliente</Label>
+                                    <Input value={selectedClient?.rut || ''} readOnly className="bg-muted/50" />
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Colaborador</Label>
                                     <Controller name="driverId" control={control} render={({ field }) => (
                                         <Select onValueChange={field.onChange} value={field.value}>
                                             <SelectTrigger><SelectValue placeholder="-- Por Asignar --" /></SelectTrigger>
-                                            <SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>)}</SelectContent>
+                                            <SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.id}>{`${d.name || ''} ${d.lastName1 || ''}`.trim()}</SelectItem>)}</SelectContent>
                                         </Select>
                                     )} />
                                 </div>
