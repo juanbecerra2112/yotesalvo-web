@@ -50,7 +50,7 @@ export default function Home() {
             />
         </div>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-          Plataforma integral para la gestión de servicios de conductor y custodia vehicular de YOTESALVO.CL
+          PLATAFORMA DE GESTION
         </p>
       </div>
 
