@@ -8,7 +8,7 @@ import { z } from 'genkit';
 import puppeteer from 'puppeteer';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendEmail } from '@/services/email';
-import { initializeFirebase } from '@/firebase';
+import { initializeFirebase } from '@/firebase/config';
 
 const SendReportInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to generate a report for."),
