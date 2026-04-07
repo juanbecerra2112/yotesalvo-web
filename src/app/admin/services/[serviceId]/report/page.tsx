@@ -275,6 +275,7 @@ export default function ServiceReportPage() {
                                 width={200}
                                 height={53}
                                 priority
+                                crossOrigin="anonymous"
                             />
                         </div>
                         <div className="border-2 border-dashed border-gray-600 px-4 py-2">
@@ -332,7 +333,7 @@ export default function ServiceReportPage() {
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                 {photos.map((url, index) => (
                                     <div key={index} className="border p-1">
-                                        <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized/>
+                                        <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized crossOrigin="anonymous" />
                                     </div>
                                 ))}
                             </div>
@@ -344,7 +345,7 @@ export default function ServiceReportPage() {
                         <div className="flex justify-center items-center">
                             {signatureUri ? (
                                 <div className="border p-2 bg-gray-50">
-                                    <Image src={signatureUri} alt="Firma del cliente" width={300} height={150} />
+                                    <Image src={signatureUri} alt="Firma del cliente" width={300} height={150} crossOrigin="anonymous" />
                                 </div>
                             ) : <p className="text-center text-gray-500">No se registró firma.</p>}
                         </div>

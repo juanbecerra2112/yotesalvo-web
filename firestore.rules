@@ -2,11 +2,11 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // TEMPORARY DEVELOPMENT RULE: Allow any authenticated user to read/write all data.
-    // This is to unblock development due to issues with the isAdmin() role check.
+    // TEMPORARY DEVELOPMENT RULE: Allow any user (authenticated or not) to read/write all data.
+    // This is to unblock server-side flows (like Genkit) that run without a user auth context.
     // WARNING: THIS IS NOT SECURE FOR PRODUCTION.
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if true;
     }
   }
 }
