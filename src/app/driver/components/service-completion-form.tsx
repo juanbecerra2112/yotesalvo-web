@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'reac
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
 import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
 import { formatDistanceToNow } from 'date-fns';
