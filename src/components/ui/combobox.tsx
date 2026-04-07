@@ -67,6 +67,7 @@ export function Combobox({
                 placeholder={searchPlaceholder}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
                 className="h-9"
             />
         </div>
