@@ -122,6 +122,8 @@ export interface Service {
   invoiceNumber?: string;
   invoiceUrl?: string;
   isInvoiceGenerated?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Company {
@@ -159,5 +161,3 @@ export interface ServiceComunaRate {
   clientPrice: number;
   collaboratorCost?: number;
 }
-
-    

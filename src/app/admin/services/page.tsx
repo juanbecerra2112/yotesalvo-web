@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { collection, query, orderBy } from 'firebase/firestore';
 
 import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus } from '@/lib/types';
 
@@ -22,7 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 
-// Raw types to match Firestore structure
+// Raw types to match Firestore structure to avoid breaking changes in lib/types.ts
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
     id: string;
     clientId: string;
@@ -72,7 +72,7 @@ export default function ServicesPage() {
     const { user, isUserLoading } = useUser();
 
     // Data fetching
-    const servicesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'services') : null, [firestore, user]);
+    const servicesQuery = useMemoFirebase(() => (firestore && user) ? query(collection(firestore, 'services'), orderBy('createdAt', 'desc')) : null, [firestore, user]);
     const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
     const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
     const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
