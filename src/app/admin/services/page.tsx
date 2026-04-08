@@ -4,6 +4,8 @@ import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, orderBy } from 'firebase/firestore';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus } from '@/lib/types';
 
@@ -32,6 +34,7 @@ type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'servic
     prestacionIdentifier?: string;
     contract?: string;
     status: ServiceStatus;
+    createdAt?: string; // Ensure this is here for ordering
 };
 type RawVehicle = Omit<Vehicle, 'id' | 'model'> & { id: string, modelId: string, plateNumber: string };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer'> & { id: string, manufacturerId: string };
@@ -51,6 +54,15 @@ type FullService = RawService & {
             }
         }
     }
+};
+
+type Expediente = {
+    id: string;
+    mainService: FullService;
+    services: FullService[];
+    prestacionesCount: number;
+    latestDate: string;
+    statusSummary: React.ReactNode;
 };
 
 const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
@@ -92,12 +104,12 @@ export default function ServicesPage() {
     const modelMap = useMemo(() => new Map(models?.map(m => [m.id, m])), [models]);
     const manufacturerMap = useMemo(() => new Map(manufacturers?.map(m => [m.id, m])), [manufacturers]);
 
-    const fullServices = useMemo(() => {
+    const expedientes = useMemo(() => {
         if (!services || clientMap.size === 0 || vehicleMap.size === 0 || modelMap.size === 0 || manufacturerMap.size === 0) {
             return [];
         }
 
-        return services.map(service => {
+        const fullServices = services.map(service => {
             const client = clientMap.get(service.clientId);
             const vehicle = vehicleMap.get(service.vehicleId);
             const model = vehicle ? modelMap.get(vehicle.modelId) : undefined;
@@ -119,21 +131,56 @@ export default function ServicesPage() {
             return null;
         }).filter((s): s is FullService => s !== null);
 
+        const expedientesMap = new Map<string, FullService[]>();
+
+        for (const service of fullServices) {
+            const expedienteId = service.expedienteId || service.id;
+            if (!expedientesMap.has(expedienteId)) {
+                expedientesMap.set(expedienteId, []);
+            }
+            expedientesMap.get(expedienteId)!.push(service);
+        }
+
+        return Array.from(expedientesMap.entries()).map(([id, services]) => {
+            const mainService = services[0]; // Already sorted by createdAt desc
+            const statusCounts = services.reduce((acc, s) => {
+                acc[s.status] = (acc[s.status] || 0) + 1;
+                return acc;
+            }, {} as Record<ServiceStatus, number>);
+
+            return {
+                id,
+                mainService,
+                services,
+                prestacionesCount: services.length,
+                latestDate: mainService.createdAt ? format(new Date(mainService.createdAt), "dd-MM-yyyy HH:mm", { locale: es }) : 'N/A',
+                statusSummary: (
+                    <div className="flex flex-wrap gap-1">
+                        {Object.entries(statusCounts).map(([status, count]) => (
+                             <Badge key={status} variant={statusVariant[status as ServiceStatus]} className="text-xs">
+                                {count > 1 ? `${count} ` : ''}{status}
+                            </Badge>
+                        ))}
+                    </div>
+                )
+            } as Expediente;
+        });
+
     }, [services, clientMap, vehicleMap, modelMap, manufacturerMap]);
 
     return (
         <div className="flex flex-col gap-6">
             <header className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Servicios</h1>
+                    <h1 className="text-3xl font-bold tracking-tight">Expedientes de Servicio</h1>
                     <p className="text-muted-foreground">
-                        Gestiona todos los servicios de la plataforma.
+                        Gestiona todos los expedientes de la plataforma.
                     </p>
                 </div>
                 <Button asChild>
                     <Link href="/admin/services/new">
                         <PlusCircle className="mr-2 h-4 w-4" />
-                        Añadir Servicio
+                        Añadir Expediente
                     </Link>
                 </Button>
             </header>
@@ -143,17 +190,12 @@ export default function ServicesPage() {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead>ID</TableHead>
-                                <TableHead>Estado</TableHead>
-                                <TableHead>Empresa</TableHead>
-                                <TableHead># Orden Empresa</TableHead>
-                                <TableHead># Servicio Empresa</TableHead>
-                                <TableHead>Nombre Cliente</TableHead>
-                                <TableHead>Teléfono</TableHead>
-                                <TableHead>Contrato</TableHead>
+                                <TableHead>ID Expediente</TableHead>
+                                <TableHead>Cliente</TableHead>
                                 <TableHead>Patente</TableHead>
-                                <TableHead>Marca</TableHead>
-                                <TableHead>Modelo</TableHead>
+                                <TableHead>Prestaciones</TableHead>
+                                <TableHead>Estado(s)</TableHead>
+                                <TableHead>Última Actualización</TableHead>
                                 <TableHead><span className="sr-only">Acciones</span></TableHead>
                             </TableRow>
                         </TableHeader>
@@ -161,23 +203,18 @@ export default function ServicesPage() {
                             {isLoading ? (
                                 Array.from({ length: 10 }).map((_, i) => (
                                     <TableRow key={i}>
-                                        <TableCell colSpan={12}><Skeleton className="h-5 w-full" /></TableCell>
+                                        <TableCell colSpan={7}><Skeleton className="h-5 w-full" /></TableCell>
                                     </TableRow>
                                 ))
                             ) : (
-                                fullServices.map((service) => (
-                                    <TableRow key={service.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${service.id}`)}>
-                                        <TableCell className="font-mono text-xs">{service.id.substring(0, 7)}</TableCell>
-                                        <TableCell><Badge variant={statusVariant[service.status]}>{service.status}</Badge></TableCell>
-                                        <TableCell>{service.companyName || service.client.company || 'N/A'}</TableCell>
-                                        <TableCell>{service.expedienteId}</TableCell>
-                                        <TableCell>{service.prestacionIdentifier}</TableCell>
-                                        <TableCell>{service.client.name}</TableCell>
-                                        <TableCell>{service.client.phone}</TableCell>
-                                        <TableCell>{service.contract}</TableCell>
-                                        <TableCell>{service.vehicle.plateNumber}</TableCell>
-                                        <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
-                                        <TableCell>{service.vehicle.model.name}</TableCell>
+                                expedientes.map((expediente) => (
+                                    <TableRow key={expediente.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${expediente.mainService.id}`)}>
+                                        <TableCell className="font-mono text-xs">{expediente.id.substring(0, 7)}</TableCell>
+                                        <TableCell>{expediente.mainService.client.name}</TableCell>
+                                        <TableCell>{expediente.mainService.vehicle.plateNumber}</TableCell>
+                                        <TableCell>{expediente.prestacionesCount}</TableCell>
+                                        <TableCell>{expediente.statusSummary}</TableCell>
+                                        <TableCell>{expediente.latestDate}</TableCell>
                                         <TableCell onClick={(e) => e.stopPropagation()}>
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
@@ -188,7 +225,7 @@ export default function ServicesPage() {
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
                                                     <DropdownMenuLabel>Acciones</DropdownMenuLabel>
-                                                    <DropdownMenuItem onSelect={() => router.push(`/admin/services/${service.id}`)}>
+                                                    <DropdownMenuItem onSelect={() => router.push(`/admin/services/${expediente.mainService.id}`)}>
                                                         Ver/Editar
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem disabled>Cancelar</DropdownMenuItem>
@@ -198,10 +235,10 @@ export default function ServicesPage() {
                                     </TableRow>
                                 ))
                             )}
-                            {!isLoading && fullServices.length === 0 && (
+                            {!isLoading && expedientes.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={12} className="h-24 text-center">
-                                        No se encontraron servicios.
+                                    <TableCell colSpan={7} className="h-24 text-center">
+                                        No se encontraron expedientes.
                                     </TableCell>
                                 </TableRow>
                             )}
