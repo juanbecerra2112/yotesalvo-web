@@ -1,0 +1,63 @@
+'use client';
+
+import { useState, ChangeEvent } from 'react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import Image from 'next/image';
+import { UploadCloud, X } from 'lucide-react';
+
+interface ImageUploadProps {
+  onFileChange: (file: File | null) => void;
+  preview: string | null;
+  setPreview: (preview: string | null) => void;
+  setFile: (file: File | null) => void;
+}
+
+export function ImageUpload({ onFileChange, preview, setPreview, setFile }: ImageUploadProps) {
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null;
+    onFileChange(file);
+    if (file) {
+      setPreview(URL.createObjectURL(file));
+    } else {
+      setPreview(null);
+    }
+  };
+  
+  const clearImage = () => {
+    setFile(null);
+    setPreview(null);
+    onFileChange(null);
+  }
+
+  return (
+    <Card>
+      <CardContent className="p-4 flex flex-col items-center justify-center gap-4">
+        {preview ? (
+          <div className="relative w-full">
+            <Image
+              src={preview}
+              alt="Vista previa del requerimiento"
+              width={500}
+              height={300}
+              className="rounded-md object-contain w-full max-h-96"
+            />
+             <Button variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7" onClick={clearImage}>
+                <X className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : (
+            <label htmlFor="image-upload" className="w-full cursor-pointer border-2 border-dashed border-muted-foreground/30 rounded-lg p-8 text-center hover:bg-muted/50">
+                <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                    <UploadCloud className="h-10 w-10" />
+                    <span className="font-medium">Seleccionar captura de pantalla</span>
+                    <span className="text-xs">O arrastra y suelta la imagen aquí</span>
+                </div>
+                <Input id="image-upload" type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
+            </label>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
