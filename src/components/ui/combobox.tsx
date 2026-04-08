@@ -76,7 +76,7 @@ export function Combobox({
                 filteredOptions.map((option) => (
                     <div
                         key={option.value}
-                        onClick={() => handleSelect(option.value)}
+                        onMouseDown={() => handleSelect(option.value)}
                         className="relative flex cursor-pointer select-none items-center rounded-sm py-2 pl-8 pr-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
                     >
                          <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
