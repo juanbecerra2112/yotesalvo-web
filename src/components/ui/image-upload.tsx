@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, ChangeEvent } from 'react';
+import { ChangeEvent, ClipboardEvent } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -29,10 +29,27 @@ export function ImageUpload({ onFileChange, preview, setPreview, setFile }: Imag
     setFile(null);
     setPreview(null);
     onFileChange(null);
-  }
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    const items = e.clipboardData.items;
+    for (let i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+            const blob = items[i].getAsFile();
+            if (blob) {
+                const file = new File([blob], `pasted-image-${Date.now()}.${blob.type.split('/')[1] || 'png'}`, { type: blob.type });
+                setFile(file);
+                onFileChange(file);
+                setPreview(URL.createObjectURL(file));
+                e.preventDefault();
+                return; // We only handle one image
+            }
+        }
+    }
+  };
 
   return (
-    <Card>
+    <Card onPaste={handlePaste}>
       <CardContent className="p-4 flex flex-col items-center justify-center gap-4">
         {preview ? (
           <div className="relative w-full">
@@ -52,7 +69,7 @@ export function ImageUpload({ onFileChange, preview, setPreview, setFile }: Imag
                 <div className="flex flex-col items-center gap-2 text-muted-foreground">
                     <UploadCloud className="h-10 w-10" />
                     <span className="font-medium">Seleccionar captura de pantalla</span>
-                    <span className="text-xs">O arrastra y suelta la imagen aquí</span>
+                    <span className="text-xs">O arrastra, suelta o pega la imagen aquí</span>
                 </div>
                 <Input id="image-upload" type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
             </label>
