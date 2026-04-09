@@ -38,6 +38,12 @@ const driverSchema = z.object({
   licenseExpirationDate: z.date().optional(),
   associatedVehicles: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   isActive: z.boolean().default(true),
+  // Add image fields to schema to ensure they are part of formData
+  profilePictureUrl: z.string().url().optional().or(z.literal('')),
+  idCardFrontUrl: z.string().url().optional().or(z.literal('')),
+  idCardBackUrl: z.string().url().optional().or(z.literal('')),
+  licenseFrontUrl: z.string().url().optional().or(z.literal('')),
+  licenseBackUrl: z.string().url().optional().or(z.literal('')),
 });
 
 type DriverFormData = z.infer<typeof driverSchema>;
@@ -109,23 +115,25 @@ export default function DriverFormPage() {
                 if (key in driverSchema.shape) {
                     const value = driverData[key];
                     if ((key === 'hireDate' || key === 'idCardExpirationDate' || key === 'licenseExpirationDate') && value) {
-                        setValue(key, new Date(value));
+                        // Ensure value is a string before creating a new Date to avoid invalid date errors
+                        if (typeof value === 'string' && value) {
+                            setValue(key, new Date(value));
+                        }
                     } else {
-                        setValue(key as keyof DriverFormData, value);
+                        setValue(key as keyof DriverFormData, value || '');
                     }
                 }
             });
 
             setValue('id', driverData.id || driverId);
 
-            // Set current image URLs
             Object.entries(imageStates).forEach(([key, { set }]) => {
                 if (driverData[key]) {
                     set(s => ({ ...s, currentUrl: driverData[key] }));
                 }
             });
         }
-    }, [driverData, isEditMode, setValue, imageStates, driverId]);
+    }, [driverData, isEditMode, setValue, driverId]);
 
     const handleFileChange = (setter: React.Dispatch<React.SetStateAction<ImageFileState>>) => (file: File | null) => {
         if (file) {
@@ -144,9 +152,6 @@ export default function DriverFormPage() {
             return;
         }
 
-        setIsSubmitting(true);
-        const batch = writeBatch(firestore);
-
         try {
             const uploadedImageUrls: { [key: string]: string } = {};
             for (const [key, { state }] of Object.entries(imageStates)) {
@@ -158,7 +163,7 @@ export default function DriverFormPage() {
                 }
             }
 
-            const dataToSave = {
+            const dataForFirestore = {
                 ...formData,
                 id: newUid,
                 hireDate: formData.hireDate ? formData.hireDate.toISOString() : null,
@@ -168,11 +173,12 @@ export default function DriverFormPage() {
             };
 
             const sanitizedData = Object.fromEntries(
-                Object.entries(dataToSave).map(([key, value]) => [key, value === undefined ? null : value])
+                Object.entries(dataForFirestore).filter(([_, value]) => value !== undefined)
             );
 
+            const batch = writeBatch(firestore);
             const newDriverDocRef = doc(firestore, 'drivers', newUid);
-            
+
             if (isEditMode && driverId && driverId !== newUid) {
                 const oldDriverDocRef = doc(firestore, 'drivers', driverId);
                 batch.delete(oldDriverDocRef);
@@ -180,24 +186,21 @@ export default function DriverFormPage() {
                 batch.delete(oldAdminRoleRef);
                 const oldDriverRoleRef = doc(firestore, 'roles_driver', driverId);
                 batch.delete(oldDriverRoleRef);
-            }
 
-            batch.set(newDriverDocRef, sanitizedData, { merge: true });
+                batch.set(newDriverDocRef, sanitizedData);
+            } else {
+                batch.set(newDriverDocRef, sanitizedData, { merge: true });
+            }
 
             if (formData.collaboratorType === 'ADMINISTRADOR') {
-                const roleRef = doc(firestore, 'roles_admin', newUid);
-                batch.set(roleRef, { email: formData.email });
+                batch.set(doc(firestore, 'roles_admin', newUid), { email: formData.email });
+                batch.delete(doc(firestore, 'roles_driver', newUid));
+            } else if (formData.collaboratorType === 'CONDUCTOR' || formData.collaboratorType === 'LAVADOR') {
+                batch.set(doc(firestore, 'roles_driver', newUid), { email: formData.email });
+                batch.delete(doc(firestore, 'roles_admin', newUid));
             } else {
-                 const roleRef = doc(firestore, 'roles_admin', newUid);
-                 batch.delete(roleRef);
-            }
-
-            if (formData.collaboratorType === 'CONDUCTOR' || formData.collaboratorType === 'LAVADOR') {
-                const roleRef = doc(firestore, 'roles_driver', newUid);
-                batch.set(roleRef, { email: formData.email });
-            } else {
-                const roleRef = doc(firestore, 'roles_driver', newUid);
-                batch.delete(roleRef);
+                batch.delete(doc(firestore, 'roles_admin', newUid));
+                batch.delete(doc(firestore, 'roles_driver', newUid));
             }
 
             await batch.commit();
@@ -209,8 +212,6 @@ export default function DriverFormPage() {
         } catch (error: any) {
             console.error("Error saving driver:", error);
             toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error.message || error}` });
-        } finally {
-            setIsSubmitting(false);
         }
     };
     
