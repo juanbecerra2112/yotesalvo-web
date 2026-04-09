@@ -608,7 +608,7 @@ export default function NewServicePage() {
                                                         <SelectTrigger><SelectValue placeholder="-- Asignar --" /></SelectTrigger>
                                                         <SelectContent>
                                                             {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                                drivers?.map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
+                                                                drivers?.filter(d => d.isActive !== false).map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
                                                             }
                                                         </SelectContent>
                                                     </Select>

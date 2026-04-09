@@ -69,6 +69,7 @@ import {
   PlusCircle,
   AlertTriangle,
   Loader2,
+  UserCheck,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -106,6 +107,92 @@ const serviceStatuses: ServiceStatus[] = [
   'POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO',
   'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
 ];
+
+function AssignDriverDialog({
+  isOpen,
+  setIsOpen,
+  service,
+  drivers,
+}: {
+  isOpen: boolean;
+  setIsOpen: (open: boolean) => void;
+  service: FullService | null;
+  drivers: Driver[];
+}) {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [selectedDriverId, setSelectedDriverId] = useState<string>('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    useEffect(() => {
+        if (service) {
+            setSelectedDriverId(service.driverId || '');
+        }
+    }, [service]);
+    
+    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+
+    const handleSave = async () => {
+        if (!service || !firestore) return;
+        
+        setIsSubmitting(true);
+        try {
+            const serviceRef = doc(firestore, 'services', service.id);
+            const selectedDriver = drivers.find(d => d.id === selectedDriverId);
+            
+            const dataToUpdate: any = {
+                driverId: selectedDriverId,
+                driverName: selectedDriver ? `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+            };
+
+            if (service.status === 'POR ASIGNAR' && selectedDriverId) {
+                dataToUpdate.status = 'ASIGNADO';
+            }
+
+            await updateDoc(serviceRef, dataToUpdate);
+
+            toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
+            setIsOpen(false);
+        } catch (error: any) {
+            console.error("Error assigning driver:", error);
+            toast({ variant: 'destructive', title: "Error", description: `No se pudo asignar el colaborador: ${error.message}` });
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    if (!service) return null;
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Asignar Colaborador</DialogTitle>
+                    <DialogDescription>
+                        Servicio: {service.serviceType.name} para {service.client.name}
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4">
+                    <Label>Colaborador</Label>
+                    <Combobox
+                        options={driverOptions}
+                        value={selectedDriverId}
+                        onChange={setSelectedDriverId}
+                        placeholder="-- Seleccionar Colaborador --"
+                        searchPlaceholder="Buscar colaborador..."
+                    />
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+                    <Button onClick={handleSave} disabled={isSubmitting}>
+                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Guardar Asignación
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
 
 const editServiceSchema = z.object({
   status: z.enum(serviceStatuses),
@@ -147,7 +234,7 @@ function EditServiceDialog({
 
     // Prepare options for Combobox
     const clientOptions = useMemo(() => clients.map(c => ({ value: c.id, label: c.name })), [clients]);
-    const driverOptions = useMemo(() => drivers.map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
     const serviceTypeOptions = useMemo(() => serviceTypes.map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
 
     const watchedClientId = watch('clientId');
@@ -400,6 +487,7 @@ export default function MonitorPage() {
   // Dialog State
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<FullService | null>(null);
+  const [isAssignDriverDialogOpen, setIsAssignDriverDialogOpen] = useState(false);
 
 
   // Set initial dates on the client to avoid hydration mismatch
@@ -748,7 +836,18 @@ export default function MonitorPage() {
                                 </Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"><User className="h-4 w-4" /></Button>
+                                <Button 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"
+                                    title="Asignar Colaborador"
+                                    onClick={() => {
+                                        setSelectedService(service);
+                                        setIsAssignDriverDialogOpen(true);
+                                    }}
+                                >
+                                    <UserCheck className="h-4 w-4" />
+                                </Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"><User className="h-4 w-4" /></Button>
                             </div>
                             </TableCell>
@@ -799,6 +898,12 @@ export default function MonitorPage() {
         clients={clients ?? []}
         drivers={drivers ?? []}
         serviceTypes={serviceTypes ?? []}
+    />
+     <AssignDriverDialog
+        isOpen={isAssignDriverDialogOpen}
+        setIsOpen={setIsAssignDriverDialogOpen}
+        service={selectedService}
+        drivers={drivers ?? []}
     />
     </>
   );
