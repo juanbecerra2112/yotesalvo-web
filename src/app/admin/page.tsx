@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, query, orderBy, doc, where } from 'firebase/firestore';
-import type { Service, Driver } from '@/lib/types';
+import type { Service } from '@/lib/types';
 
 import { StatsCards } from './components/stats-cards';
 import { RecentServices } from './components/recent-services';
@@ -12,13 +12,13 @@ export default function DashboardPage() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
 
-  // Get user profile to check for admin role
-  const driverProfileRef = useMemoFirebase(
-    () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
+  // Get user role
+  const adminRoleRef = useMemoFirebase(
+    () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
     [firestore, user]
   );
-  const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverProfileRef);
-  const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
+  const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+  const isAdmin = !!adminRole;
 
   const servicesQuery = useMemoFirebase(() => {
       // Wait until we know the user's role before creating the query

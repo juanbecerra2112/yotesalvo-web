@@ -54,7 +54,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import type { Driver } from '@/lib/types';
 
 
 const navItems = [
@@ -109,13 +108,12 @@ function AdminDebugBanner() {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
 
-    const driverRef = useMemoFirebase(
-        () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
+    const adminRoleRef = useMemoFirebase(
+        () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
         [firestore, user]
     );
-    const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverRef);
-    
-    const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = !!adminRole;
     
     if (isUserLoading || isLoadingRole) {
         return (
@@ -133,13 +131,13 @@ function AdminDebugBanner() {
         return (
             <Alert variant="destructive" className="mb-4">
                 <Terminal className="h-4 w-4" />
-                <AlertTitle>¡Rol de Administrador no detectado!</AlertTitle>
+                <AlertTitle>¡Permisos de Administrador no detectados!</AlertTitle>
                 <AlertDescription>
-                    <p>Tu perfil no tiene el rol de `ADMINISTRADOR`. Ciertas funciones pueden estar restringidas.</p>
+                    <p>Tu cuenta no tiene los permisos necesarios para acceder a todas las funciones de administrador.</p>
                     <p className="mt-2 font-mono text-xs"><b>UID Actual:</b> {user?.uid || 'No autenticado'}</p>
                      <p className="mt-1 font-mono text-xs"><b>Email:</b> {user?.email || 'No autenticado'}</p>
-                    <p className="mt-2">
-                        <b>Solución:</b> Asegúrate de que tu perfil en la sección `Colaboradores` tenga el "Tipo de Colaborador" configurado como `ADMINISTRADOR` y que el email coincida.
+                    <p className="mt-2 text-xs">
+                        Contacta al soporte si crees que esto es un error.
                     </p>
                 </AlertDescription>
             </Alert>

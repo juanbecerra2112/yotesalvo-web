@@ -7,7 +7,7 @@ import { collection, query, orderBy, doc, where } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus, Driver } from '@/lib/types';
+import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -83,12 +83,12 @@ export default function ServicesPage() {
     const firestore = useFirestore();
     const { user, isUserLoading } = useUser();
 
-    const driverProfileRef = useMemoFirebase(
-      () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
+    const adminRoleRef = useMemoFirebase(
+      () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
       [firestore, user]
     );
-    const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverProfileRef);
-    const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = !!adminRole;
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {

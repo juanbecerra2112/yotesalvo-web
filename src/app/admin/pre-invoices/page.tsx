@@ -84,12 +84,12 @@ export default function PreInvoicesPage() {
         setEndDate(endOfMonth(now));
     }, []);
 
-    const driverProfileRef = useMemoFirebase(
-      () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
+    const adminRoleRef = useMemoFirebase(
+      () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
       [firestore, user]
     );
-    const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverProfileRef);
-    const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = !!adminRole;
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
