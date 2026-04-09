@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser } from '@/firebase';
 import { collection, writeBatch, doc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { startOfMonth, endOfMonth, format } from 'date-fns';
+import { startOfMonth, endOfMonth, format, startOfDay, endOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import * as XLSX from 'xlsx';
 import { useToast } from '@/hooks/use-toast';
@@ -17,14 +17,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2 } from 'lucide-react';
+import { Download, FileText, Loader2, ChevronDown } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
 
 // Raw types from firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
@@ -63,9 +62,10 @@ export default function PreInvoicesPage() {
     const [isClient, setIsClient] = useState(false);
 
     // Filters
-    const [date, setDate] = useState<Date | undefined>();
-    const [companyId, setCompanyId] = useState<string>('all');
-    const [serviceTypeId, setServiceTypeId] = useState<string>('all');
+    const [startDate, setStartDate] = useState<Date | undefined>();
+    const [endDate, setEndDate] = useState<Date | undefined>();
+    const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+    const [selectedServiceTypes, setSelectedServiceTypes] = useState<string[]>([]);
     const [minValue, setMinValue] = useState('');
     const [maxValue, setMaxValue] = useState('');
 
@@ -79,7 +79,9 @@ export default function PreInvoicesPage() {
 
     useEffect(() => {
         setIsClient(true);
-        setDate(new Date()); // Initialize date on client
+        const now = new Date();
+        setStartDate(startOfMonth(now));
+        setEndDate(endOfMonth(now));
     }, []);
 
     // Data fetching
@@ -106,6 +108,7 @@ export default function PreInvoicesPage() {
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
     const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map(st => [st.id, st])), [serviceTypes]);
     const companyMap = useMemo(() => new Map(companies?.map(c => [c.id, c])), [companies]);
+    const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [c.name.toUpperCase(), c.id])), [companies]);
 
     const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
     const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])),[manufacturers]);
@@ -130,11 +133,8 @@ export default function PreInvoicesPage() {
     }, [vehicles, modelMap, manufacturerMap]);
 
     const filteredServices = useMemo(() => {
-        if (!services || !date) return [];
+        if (!services || !startDate) return [];
 
-        const startDate = startOfMonth(date);
-        const endDate = endOfMonth(date);
-        const selectedCompanyName = companyId !== 'all' ? companyMap.get(companyId)?.name.toUpperCase() : null;
         const min = minValue ? parseFloat(minValue) : -Infinity;
         const max = maxValue ? parseFloat(maxValue) : Infinity;
         
@@ -150,15 +150,21 @@ export default function PreInvoicesPage() {
             .filter((s): s is FullService => {
                 if (s === null) return false;
 
-                // Date filter (for the selected month)
+                // Date filter
                 const serviceDate = new Date(s.scheduledStartTime);
-                if (serviceDate < startDate || serviceDate > endDate) return false;
+                if (startDate && serviceDate < startOfDay(startDate)) return false;
+                if (endDate && serviceDate > endOfDay(endDate)) return false;
 
                 // Company filter
-                if (selectedCompanyName && s.client.company?.toUpperCase() !== selectedCompanyName) return false;
+                if (selectedCompanies.length > 0) {
+                    const serviceCompanyName = s.companyName?.toUpperCase() || s.client.company?.toUpperCase();
+                    if (!serviceCompanyName) return false;
+                    const serviceCompanyId = companyNameToIdMap.get(serviceCompanyName);
+                    if (!serviceCompanyId || !selectedCompanies.includes(serviceCompanyId)) return false;
+                }
                 
                 // Service Type filter
-                if (serviceTypeId !== 'all' && s.serviceTypeId !== serviceTypeId) return false;
+                if (selectedServiceTypes.length > 0 && !selectedServiceTypes.includes(s.serviceTypeId)) return false;
 
                 // Value filter
                 const serviceValue = s.totalPrice || 0;
@@ -172,7 +178,7 @@ export default function PreInvoicesPage() {
                 return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
             });
 
-    }, [services, date, companyId, serviceTypeId, minValue, maxValue, clientMap, serviceTypeMap, companyMap, resolvedVehiclesMap]);
+    }, [services, startDate, endDate, selectedCompanies, selectedServiceTypes, minValue, maxValue, clientMap, serviceTypeMap, companyNameToIdMap, resolvedVehiclesMap]);
     
     const totals = useMemo(() => {
         const neto = filteredServices.reduce((acc, service) => acc + (service.totalPrice || 0), 0);
@@ -229,7 +235,7 @@ export default function PreInvoicesPage() {
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, "Prefactura");
-        const monthName = date ? format(date, 'MMMM-yyyy', {locale: es}) : format(new Date(), 'MMMM-yyyy', {locale: es});
+        const monthName = startDate ? format(startDate, 'MMMM-yyyy', {locale: es}) : format(new Date(), 'MMMM-yyyy', {locale: es});
         XLSX.writeFile(workbook, `Prefactura_${monthName}.xlsx`);
     };
 
@@ -280,6 +286,16 @@ export default function PreInvoicesPage() {
         }
     };
 
+    const handleMultiSelectChange = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (id: string, checked: boolean) => {
+        setter(prev => {
+            if (checked) {
+                return [...prev, id];
+            } else {
+                return prev.filter(item => item !== id);
+            }
+        });
+    };
+
     return (
       <>
         <div className="flex flex-col gap-6">
@@ -294,37 +310,67 @@ export default function PreInvoicesPage() {
             <CardHeader>
                 <CardTitle>Filtros</CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div className="space-y-2">
-                    <Label>Mes de Facturación</Label>
-                    {isClient && <DatePicker date={date} setDate={setDate} />}
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="space-y-2 col-span-1 lg:col-span-2 grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                        <Label>Fecha de Inicio</Label>
+                        {isClient && <DatePicker date={startDate} setDate={setStartDate} />}
+                    </div>
+                    <div className="space-y-2">
+                        <Label>Fecha de Término</Label>
+                        {isClient && <DatePicker date={endDate} setDate={setEndDate} />}
+                    </div>
                 </div>
-                <div className="space-y-2">
-                    <Label>Empresa</Label>
-                    <Select value={companyId} onValueChange={setCompanyId} disabled={isLoadingCompanies}>
-                        <SelectTrigger><SelectValue placeholder="Todas" /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Todas</SelectItem>
-                            {companies?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
-                <div className="space-y-2">
-                    <Label>Tipo de Prestación</Label>
-                    <Select value={serviceTypeId} onValueChange={setServiceTypeId} disabled={isLoadingServiceTypes}>
-                        <SelectTrigger><SelectValue placeholder="Todas" /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Todas</SelectItem>
-                            {serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
-                <div className="space-y-2">
+                 <div className="space-y-2">
                     <Label>Valor Prestación</Label>
                     <div className="flex items-center gap-2">
                         <Input type="number" placeholder="Mín." value={minValue} onChange={e => setMinValue(e.target.value)} className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"/>
                         <Input type="number" placeholder="Máx." value={maxValue} onChange={e => setMaxValue(e.target.value)} className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"/>
                     </div>
+                </div>
+                <div className="space-y-2">
+                    <Label>Empresa</Label>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" className="w-full justify-between">
+                                <span>{selectedCompanies.length > 0 ? `${selectedCompanies.length} seleccionada(s)` : 'Todas las empresas'}</span>
+                                <ChevronDown className="h-4 w-4 opacity-50" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                             {companies?.map(company => (
+                                <DropdownMenuCheckboxItem
+                                    key={company.id}
+                                    checked={selectedCompanies.includes(company.id)}
+                                    onCheckedChange={(checked) => handleMultiSelectChange(setSelectedCompanies)(company.id, !!checked)}
+                                >
+                                    {company.name}
+                                </DropdownMenuCheckboxItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+                <div className="space-y-2">
+                    <Label>Tipo de Prestación</Label>
+                     <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" className="w-full justify-between">
+                                <span>{selectedServiceTypes.length > 0 ? `${selectedServiceTypes.length} seleccionada(s)` : 'Todas las prestaciones'}</span>
+                                <ChevronDown className="h-4 w-4 opacity-50" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                             {serviceTypes?.map(st => (
+                                <DropdownMenuCheckboxItem
+                                    key={st.id}
+                                    checked={selectedServiceTypes.includes(st.id)}
+                                    onCheckedChange={(checked) => handleMultiSelectChange(setSelectedServiceTypes)(st.id, !!checked)}
+                                >
+                                    {st.name}
+                                </DropdownMenuCheckboxItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             </CardContent>
             </Card>
