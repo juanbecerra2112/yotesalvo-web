@@ -6,7 +6,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useFirestore, useDoc, useMemoFirebase, useStorage, useUser } from '@/firebase';
-import { collection, doc, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 
 const driverSchema = z.object({
+  id: z.string().min(20, 'El UID de Firebase es requerido y tiene al menos 20 caracteres.').optional(),
   name: z.string().min(1, 'El nombre es requerido.').transform(val => val.toUpperCase()),
   lastName1: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   lastName2: z.string().optional().transform(val => val ? val.toUpperCase() : val),
@@ -135,7 +136,13 @@ export default function DriverFormPage() {
     const onSubmit = async (formData: DriverFormData) => {
         if (!firestore || !storage) return;
 
-        const effectiveDriverId = isEditMode ? driverId! : doc(collection(firestore, 'drivers')).id;
+        const effectiveDriverId = isEditMode ? driverId! : formData.id!;
+        if (!effectiveDriverId) {
+            toast({ variant: 'destructive', title: "Error", description: "El UID de Firebase es requerido para crear un nuevo colaborador." });
+            return;
+        }
+
+        const batch = writeBatch(firestore);
 
         try {
             const uploadedImageUrls: { [key: string]: string } = {};
@@ -149,32 +156,46 @@ export default function DriverFormPage() {
                 }
             }
 
-            const dataToSave = {
-                ...formData,
+            const { id, ...restOfFormData } = formData;
+            const dataToSave: Omit<DriverFormData, 'id'> & {id?: string} = {
+                ...restOfFormData,
                 hireDate: formData.hireDate ? formData.hireDate.toISOString() : null,
                 idCardExpirationDate: formData.idCardExpirationDate ? formData.idCardExpirationDate.toISOString() : null,
                 licenseExpirationDate: formData.licenseExpirationDate ? formData.licenseExpirationDate.toISOString() : null,
                 ...uploadedImageUrls,
             };
-            
-            // Sanitize object for Firestore by converting undefined to null
+
             const sanitizedData = Object.fromEntries(
                 Object.entries(dataToSave).map(([key, value]) => [key, value === undefined ? null : value])
             );
 
+            const driverDocRef = doc(firestore, 'drivers', effectiveDriverId);
 
             if (isEditMode) {
-                await updateDoc(doc(firestore, 'drivers', driverId!), sanitizedData);
+                batch.update(driverDocRef, sanitizedData);
                 toast({ title: "Colaborador Actualizado", description: "El colaborador ha sido actualizado exitosamente." });
             } else {
-                await setDoc(doc(firestore, 'drivers', effectiveDriverId), sanitizedData);
+                batch.set(driverDocRef, { ...sanitizedData, id: effectiveDriverId });
                 toast({ title: "Colaborador Creado", description: "El nuevo colaborador ha sido creado exitosamente." });
             }
+            
+            // Handle role creation
+            if (formData.collaboratorType === 'ADMINISTRADOR') {
+                const roleRef = doc(firestore, 'roles_admin', effectiveDriverId);
+                batch.set(roleRef, { email: formData.email });
+            }
+            if (formData.collaboratorType === 'CONDUCTOR' || formData.collaboratorType === 'LAVADOR') {
+                const roleRef = doc(firestore, 'roles_driver', effectiveDriverId);
+                batch.set(roleRef, { email: formData.email });
+            }
+            
+            await batch.commit();
+
             router.push('/admin/drivers');
             router.refresh();
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error saving driver:", error);
-            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error}` });
+            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error.message || error}` });
         }
     };
     
@@ -207,10 +228,11 @@ export default function DriverFormPage() {
             <Card>
                 <CardHeader><CardTitle>Información Personal</CardTitle></CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {isEditMode && (
-                        <div className="space-y-2">
-                            <Label htmlFor="id">ID</Label>
-                            <Input id="id" value={driverId || ''} readOnly className="font-mono" />
+                    {!isEditMode && (
+                        <div className="space-y-2 lg:col-span-4">
+                            <Label htmlFor="id">Firebase UID</Label>
+                            <Input id="id" {...register('id')} placeholder="Pegar el UID de Firebase Authentication aquí" />
+                            {errors.id && <p className="text-sm font-medium text-destructive">{errors.id.message}</p>}
                         </div>
                     )}
                     <div className="space-y-2">
