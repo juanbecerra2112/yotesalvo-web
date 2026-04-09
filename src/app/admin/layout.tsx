@@ -5,8 +5,8 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
-import { useUser, useAuth, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, where } from 'firebase/firestore';
+import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
 
 
 import {
@@ -109,15 +109,12 @@ function AdminDebugBanner() {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
 
-    const driverQuery = useMemoFirebase(
-        () => (firestore && user?.email)
-            ? query(collection(firestore, 'drivers'), where('email', '==', user.email))
-            : null,
+    const driverRef = useMemoFirebase(
+        () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
         [firestore, user]
     );
-    const { data: driverProfiles, isLoading: isLoadingRole } = useCollection<Driver>(driverQuery);
+    const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverRef);
     
-    const driverProfile = driverProfiles?.[0];
     const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
     
     if (isUserLoading || isLoadingRole) {
