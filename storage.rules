@@ -5,6 +5,7 @@ service firebase.storage {
     // Force redeploy to apply CORS settings for html2canvas cross-origin image loading.
     // This permissive rule is for development ONLY.
     // WARNING: DO NOT use these rules in production without securing them.
+    // Update trigger comment to fix images in report.
     match /{allPaths=**} {
       allow read, write: if true;
     }
