@@ -60,7 +60,7 @@ import type { Driver } from '@/lib/types';
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
-    { href: '#', icon: Map, label: 'Mapa Colaboradores' },
+    { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
     { href: '#', icon: Bookmark, label: 'Servicios Reservados' },
     { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },

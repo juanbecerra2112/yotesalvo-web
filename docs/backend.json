@@ -153,6 +153,45 @@
         "isActive"
       ]
     },
+    "DriverLocation": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "DriverLocation",
+      "type": "object",
+      "description": "Represents the real-time location of a driver.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The driver's UID."
+        },
+        "location": {
+          "type": "object",
+          "description": "The geographical coordinates of the driver.",
+          "properties": {
+            "latitude": {
+              "type": "number"
+            },
+            "longitude": {
+              "type": "number"
+            }
+          }
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The timestamp of the last location update."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Indicates if the driver is actively sharing their location."
+        }
+      },
+      "required": [
+        "id",
+        "location",
+        "timestamp",
+        "isActive"
+      ]
+    },
     "VehicleManufacturer": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "VehicleManufacturer",
@@ -808,6 +847,22 @@
             {
               "name": "driverId",
               "description": "Unique identifier for a driver, corresponding to their Firebase Auth UID."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/driverLocations/{driverId}",
+        "definition": {
+          "entityName": "DriverLocation",
+          "schema": {
+            "$ref": "#/backend/entities/DriverLocation"
+          },
+          "description": "Stores the last known location of drivers who are actively sharing.",
+          "params": [
+            {
+              "name": "driverId",
+              "description": "The UID of the driver."
             }
           ]
         }

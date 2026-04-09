@@ -2,20 +2,22 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, where, orderBy, doc }from 'firebase/firestore';
+import { collection, query, where, orderBy, doc, setDoc, serverTimestamp, GeoPoint } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -58,9 +60,23 @@ export default function DriverDashboard() {
     const { user, isUserLoading: isUserLoadingAuth } = useUser();
     const [isClient, setIsClient] = useState(false);
 
+    const [isSharingLocation, setIsSharingLocation] = useState(false);
+    const [locationError, setLocationError] = useState<string | null>(null);
+    const watchIdRef = useRef<number | null>(null);
+
     useEffect(() => {
         setIsClient(true);
-    }, []);
+        // Clean up location watch on unmount
+        return () => {
+            if (watchIdRef.current !== null) {
+                navigator.geolocation.clearWatch(watchIdRef.current);
+            }
+             if (firestore && driverId) {
+                const locationRef = doc(firestore, 'driverLocations', driverId);
+                setDoc(locationRef, { isActive: false }, { merge: true });
+            }
+        }
+    }, [firestore, driverId]);
 
     const driverRef = useMemoFirebase(() => 
         firestore && driverId ? doc(firestore, 'drivers', driverId) : null,
@@ -181,6 +197,57 @@ export default function DriverDashboard() {
         return sortedServices.filter(s => s.driverId === driverId);
 
     }, [processedServices, washServiceTypeId, isAdmin, driverId]);
+
+     const handleLocationSharingChange = (checked: boolean) => {
+        if (checked) {
+            if (!navigator.geolocation) {
+                setLocationError("Geolocalización no es soportada por este navegador.");
+                return;
+            }
+
+            const options = {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0,
+            };
+
+            watchIdRef.current = navigator.geolocation.watchPosition(
+                async (position) => {
+                    const { latitude, longitude } = position.coords;
+                    if (firestore && driverId) {
+                        const locationRef = doc(firestore, 'driverLocations', driverId);
+                        await setDoc(locationRef, {
+                            id: driverId,
+                            location: new GeoPoint(latitude, longitude),
+                            timestamp: serverTimestamp(),
+                            isActive: true,
+                        });
+                    }
+                },
+                (error) => {
+                    if (error.code === error.PERMISSION_DENIED) {
+                        setLocationError("Permiso de ubicación denegado. Por favor, habilítalo en la configuración de tu navegador.");
+                    } else {
+                        setLocationError(`Error de ubicación: ${error.message}`);
+                    }
+                    setIsSharingLocation(false);
+                },
+                options
+            );
+            setIsSharingLocation(true);
+            setLocationError(null);
+        } else {
+            if (watchIdRef.current !== null) {
+                navigator.geolocation.clearWatch(watchIdRef.current);
+                watchIdRef.current = null;
+            }
+            if (firestore && driverId) {
+                const locationRef = doc(firestore, 'driverLocations', driverId);
+                setDoc(locationRef, { isActive: false }, { merge: true });
+            }
+            setIsSharingLocation(false);
+        }
+    };
     
     if (isLoading && isClient) {
         return (
@@ -233,6 +300,26 @@ export default function DriverDashboard() {
                     <h1 className="text-2xl font-bold">{displayName} {loggedInUser?.lastName1}</h1>
                 </div>
             </header>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><Satellite className="h-5 w-5 text-primary" />Estado</CardTitle>
+                    <CardDescription>Activa para compartir tu ubicación en tiempo real con el administrador.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div className="flex items-center space-x-3">
+                        <Switch
+                            id="location-sharing"
+                            checked={isSharingLocation}
+                            onCheckedChange={handleLocationSharingChange}
+                        />
+                        <Label htmlFor="location-sharing" className="text-sm">
+                            {isSharingLocation ? 'Compartiendo ubicación' : 'Ubicación desactivada'}
+                        </Label>
+                    </div>
+                    {locationError && <p className="text-sm font-medium text-destructive mt-2">{locationError}</p>}
+                </CardContent>
+            </Card>
 
             <section>
                 <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>

@@ -1,4 +1,4 @@
-import type { Timestamp } from 'firebase/firestore';
+import type { Timestamp, GeoPoint } from 'firebase/firestore';
 
 export type ServiceStatus =
   | 'POR ASIGNAR'
@@ -160,4 +160,11 @@ export interface ServiceComunaRate {
   comunaName: string;
   clientPrice: number;
   collaboratorCost?: number;
+}
+
+export interface DriverLocation {
+  id: string;
+  location: GeoPoint;
+  timestamp: Timestamp;
+  isActive: boolean;
 }
