@@ -38,8 +38,8 @@ type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'servic
     invoiceUrl?: string;
     isInvoiceGenerated?: boolean;
     expedienteId?: string;
-    actualStartTime?: string;
-    actualEndTime?: string;
+    actualStartTime?: any;
+    actualEndTime?: any;
     kmsRecorridos?: number;
 };
 type RawVehicle = Omit<Vehicle, 'id' | 'model'> & { id: string, modelId: string };
@@ -220,8 +220,8 @@ export default function PreInvoicesPage() {
             'Marca': s.vehicle.model.manufacturer.name,
             'Matricula': s.vehicle.plateNumber,
             'Modelo': s.vehicle.model.name,
-            'HORA LLEGADA': s.actualStartTime ? format(new Date(s.actualStartTime), 'HH:mm') : 'N/A',
-            'HORA TERMINO': s.actualEndTime ? format(new Date(s.actualEndTime), 'HH:mm') : 'N/A',
+            'HORA LLEGADA': s.actualStartTime?.toDate ? format(s.actualStartTime.toDate(), 'HH:mm') : 'N/A',
+            'HORA TERMINO': s.actualEndTime?.toDate ? format(s.actualEndTime.toDate(), 'HH:mm') : 'N/A',
             'KMS Recorridos': s.kmsRecorridos ?? 'N/A',
             'Costo Servicio NETO': s.totalPrice || 0,
         }));
@@ -419,8 +419,8 @@ export default function PreInvoicesPage() {
                                         <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
                                         <TableCell>{service.vehicle.plateNumber}</TableCell>
                                         <TableCell>{service.vehicle.model.name}</TableCell>
-                                        <TableCell>{service.actualStartTime ? format(new Date(service.actualStartTime), 'HH:mm') : 'N/A'}</TableCell>
-                                        <TableCell>{service.actualEndTime ? format(new Date(service.actualEndTime), 'HH:mm') : 'N/A'}</TableCell>
+                                        <TableCell>{service.actualStartTime?.toDate ? format(service.actualStartTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
+                                        <TableCell>{service.actualEndTime?.toDate ? format(service.actualEndTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
                                         <TableCell>{service.kmsRecorridos ?? 'N/A'}</TableCell>
                                         <TableCell className="text-right font-mono">
                                             {(service.totalPrice || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
