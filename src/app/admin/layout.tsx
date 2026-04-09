@@ -163,6 +163,11 @@ export default function AdminLayout({
     }
   }, [user, isUserLoading, router]);
 
+  // If the path is for a report, render a clean layout.
+  if (pathname.includes('/report')) {
+    return <>{children}</>;
+  }
+
   if (isUserLoading || !user || user.isAnonymous) {
     return <FullPageLoader />;
   }

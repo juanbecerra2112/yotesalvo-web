@@ -149,6 +149,7 @@ export default function ServiceReportPage() {
                     const canvas = await html2canvas(reportRef.current, {
                         scale: 2,
                         useCORS: true,
+                        allowTaint: false,
                         logging: false,
                         onclone: (document) => {
                             // Hide status overlay on the cloned document for canvas
