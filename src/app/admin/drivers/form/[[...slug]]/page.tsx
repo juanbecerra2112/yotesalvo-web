@@ -116,6 +116,8 @@ export default function DriverFormPage() {
                 }
             });
 
+            setValue('id', driverData.id || driverId);
+
             // Set current image URLs
             Object.entries(imageStates).forEach(([key, { set }]) => {
                 if (driverData[key]) {
@@ -123,7 +125,7 @@ export default function DriverFormPage() {
                 }
             });
         }
-    }, [driverData, isEditMode, setValue, imageStates]);
+    }, [driverData, isEditMode, setValue, imageStates, driverId]);
 
     const handleFileChange = (setter: React.Dispatch<React.SetStateAction<ImageFileState>>) => (file: File | null) => {
         if (file) {
@@ -156,9 +158,8 @@ export default function DriverFormPage() {
                 }
             }
 
-            const { id, ...restOfFormData } = formData;
-            const dataToSave: Omit<DriverFormData, 'id'> & {id?: string} = {
-                ...restOfFormData,
+            const dataToSave = {
+                ...formData,
                 hireDate: formData.hireDate ? formData.hireDate.toISOString() : null,
                 idCardExpirationDate: formData.idCardExpirationDate ? formData.idCardExpirationDate.toISOString() : null,
                 licenseExpirationDate: formData.licenseExpirationDate ? formData.licenseExpirationDate.toISOString() : null,
@@ -232,13 +233,11 @@ export default function DriverFormPage() {
                         <Label htmlFor="id">Firebase UID</Label>
                         <Input
                             id="id"
-                            {...(isEditMode 
-                                ? { value: driverId || '', readOnly: true, className:"font-mono bg-muted/50" } 
-                                : { ...register('id'), placeholder: "Pegar el UID de Firebase Authentication aquí" }
-                            )}
+                            {...register('id')}
+                            placeholder="Pegar el UID de Firebase Authentication aquí"
+                            className="font-mono"
                         />
-                        {isEditMode && <CardDescription>El UID de Firebase es el identificador del documento y no se puede cambiar después de la creación.</CardDescription>}
-                        {!isEditMode && errors.id && <p className="text-sm font-medium text-destructive">{errors.id.message}</p>}
+                        {errors.id && <p className="text-sm font-medium text-destructive">{errors.id.message}</p>}
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="rut">RUT</Label>
