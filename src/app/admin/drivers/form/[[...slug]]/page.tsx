@@ -228,13 +228,18 @@ export default function DriverFormPage() {
             <Card>
                 <CardHeader><CardTitle>Información Personal</CardTitle></CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {!isEditMode && (
-                        <div className="space-y-2 lg:col-span-4">
-                            <Label htmlFor="id">Firebase UID</Label>
-                            <Input id="id" {...register('id')} placeholder="Pegar el UID de Firebase Authentication aquí" />
-                            {errors.id && <p className="text-sm font-medium text-destructive">{errors.id.message}</p>}
-                        </div>
-                    )}
+                    <div className="space-y-2 lg:col-span-4">
+                        <Label htmlFor="id">Firebase UID</Label>
+                        <Input
+                            id="id"
+                            {...(isEditMode 
+                                ? { value: driverId || '', readOnly: true, className:"font-mono bg-muted/50" } 
+                                : { ...register('id'), placeholder: "Pegar el UID de Firebase Authentication aquí" }
+                            )}
+                        />
+                        {isEditMode && <CardDescription>El UID de Firebase es el identificador del documento y no se puede cambiar después de la creación.</CardDescription>}
+                        {!isEditMode && errors.id && <p className="text-sm font-medium text-destructive">{errors.id.message}</p>}
+                    </div>
                     <div className="space-y-2">
                         <Label htmlFor="rut">RUT</Label>
                         <Input id="rut" {...register('rut')} />
