@@ -44,6 +44,52 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
+  ![CDATA['use client';
+
+import React, { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { collection, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import {
+  startOfDay,
+  endOfDay,
+  isWithinInterval,
+  format,
+  parseISO,
+} from 'date-fns';
+import { es } from 'date-fns/locale';
+
+import type {
+  Service,
+  Client,
+  Driver,
+  Vehicle,
+  VehicleManufacturer,
+  VehicleModel,
+  ServiceType,
+  Company,
+  ServiceStatus,
+} from '@/lib/types';
+import { useToast } from '@/hooks/use-toast';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -642,6 +688,18 @@ export default function MonitorPage() {
       return filteredAndSortedServices.slice(startIndex, endIndex);
   }, [filteredAndSortedServices, currentPage, rowsPerPage]);
 
+  const servicesByDay = useMemo(() => {
+    const grouped = new Map<string, FullService[]>();
+    paginatedServices.forEach(service => {
+        const dayKey = format(parseISO(service.scheduledStartTime), 'yyyy-MM-dd');
+        if (!grouped.has(dayKey)) {
+            grouped.set(dayKey, []);
+        }
+        grouped.get(dayKey)!.push(service);
+    });
+    return Array.from(grouped.entries());
+  }, [paginatedServices]);
+
   const handleClearFilters = () => {
       setDateFrom(new Date());
       setDateTo(undefined);
@@ -762,7 +820,6 @@ export default function MonitorPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className='whitespace-nowrap'>Fecha</TableHead>
                   <TableHead className='whitespace-nowrap'>Hora</TableHead>
                   <TableHead className='whitespace-nowrap'>Empresa</TableHead>
                   <TableHead className='whitespace-nowrap'>Expediente</TableHead>
@@ -781,83 +838,92 @@ export default function MonitorPage() {
                 {isLoading ? (
                     Array.from({length: 10}).map((_, i) => (
                         <TableRow key={i}>
-                            <TableCell colSpan={13}><Skeleton className="h-6 w-full" /></TableCell>
+                            <TableCell colSpan={12}><Skeleton className="h-6 w-full" /></TableCell>
                         </TableRow>
                     ))
+                ) : servicesByDay.length > 0 ? (
+                    servicesByDay.map(([day, servicesInDay]) => (
+                        <React.Fragment key={day}>
+                            <TableRow className="bg-muted/30 hover:bg-muted/30">
+                                <TableCell colSpan={12} className="py-3">
+                                    <h3 className="font-semibold text-base text-foreground capitalize">
+                                        {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
+                                    </h3>
+                                </TableCell>
+                            </TableRow>
+                            {servicesInDay.map((service) => {
+                                const highlight = getRowHighlight(service);
+                                return (
+                                <TableRow key={service.id} className={cn(highlight?.className)}>
+                                    <TableCell className="whitespace-nowrap">
+                                        {highlight ? (
+                                            <TooltipProvider>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <highlight.Icon className="h-4 w-4 mr-2 -ml-1 inline-block" />
+                                                    </TooltipTrigger>
+                                                    <TooltipContent>
+                                                        <p>{highlight.tooltip}</p>
+                                                    </TooltipContent>
+                                                </Tooltip>
+                                            </TooltipProvider>
+                                        ) : null}
+                                        {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
+                                    </TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>
+                                    <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.status}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
+                                    <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.vehicle.plateNumber}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.vehicle.model.manufacturer.name}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.vehicle.model.name}</TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</TableCell>
+                                    <TableCell>
+                                    <div className="flex gap-1">
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800"
+                                            title="Editar Prestación"
+                                            onClick={() => {
+                                                setSelectedService(service);
+                                                setIsEditDialogOpen(true);
+                                            }}
+                                        >
+                                            <FileText className="h-4 w-4" />
+                                        </Button>
+                                        <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora">
+                                            <Link href={`/admin/services/${service.id}#log`}>
+                                                <History className="h-4 w-4" />
+                                            </Link>
+                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
+                                        <Button 
+                                            variant="ghost" 
+                                            size="icon" 
+                                            className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"
+                                            title="Asignar Colaborador"
+                                            onClick={() => {
+                                                setSelectedService(service);
+                                                setIsAssignDriverDialogOpen(true);
+                                            }}
+                                        >
+                                            <UserCheck className="h-4 w-4" />
+                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"><User className="h-4 w-4" /></Button>
+                                    </div>
+                                    </TableCell>
+                                </TableRow>
+                                );
+                            })}
+                        </React.Fragment>
+                    ))
                 ) : (
-                    paginatedServices.map((service) => {
-                         const highlight = getRowHighlight(service);
-                         return (
-                         <TableRow key={service.id} className={cn(highlight?.className)}>
-                            <TableCell className="whitespace-nowrap">
-                                {highlight ? (
-                                    <TooltipProvider>
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <highlight.Icon className="h-4 w-4 mr-2 -ml-1 inline-block" />
-                                            </TooltipTrigger>
-                                            <TooltipContent>
-                                                <p>{highlight.tooltip}</p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
-                                ) : null}
-                                {format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })}
-                            </TableCell>
-                            <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>
-                            <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.status}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
-                            <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.vehicle.plateNumber}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.vehicle.model.manufacturer.name}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.vehicle.model.name}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</TableCell>
-                            <TableCell>
-                            <div className="flex gap-1">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800"
-                                    title="Editar Prestación"
-                                    onClick={() => {
-                                        setSelectedService(service);
-                                        setIsEditDialogOpen(true);
-                                    }}
-                                >
-                                    <FileText className="h-4 w-4" />
-                                </Button>
-                                <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora">
-                                    <Link href={`/admin/services/${service.id}#log`}>
-                                        <History className="h-4 w-4" />
-                                    </Link>
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
-                                <Button 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"
-                                    title="Asignar Colaborador"
-                                    onClick={() => {
-                                        setSelectedService(service);
-                                        setIsAssignDriverDialogOpen(true);
-                                    }}
-                                >
-                                    <UserCheck className="h-4 w-4" />
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"><User className="h-4 w-4" /></Button>
-                            </div>
-                            </TableCell>
-                        </TableRow>
-                         );
-                    })
-                )}
-                {!isLoading && paginatedServices.length === 0 && (
                     <TableRow>
-                        <TableCell colSpan={13} className="text-center text-muted-foreground py-10">
+                        <TableCell colSpan={12} className="text-center text-muted-foreground py-10">
                             No se encontraron servicios para los filtros seleccionados.
                         </TableCell>
                     </TableRow>
