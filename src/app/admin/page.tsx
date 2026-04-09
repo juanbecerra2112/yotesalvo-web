@@ -1,9 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
-import type { Service } from '@/lib/types';
+import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { collection, query, orderBy, doc, where } from 'firebase/firestore';
+import type { Service, Driver } from '@/lib/types';
 
 import { StatsCards } from './components/stats-cards';
 import { RecentServices } from './components/recent-services';
@@ -12,16 +12,36 @@ export default function DashboardPage() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
 
-  const servicesQuery = useMemoFirebase(
-    () => (firestore && user)
-        ? query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'))
-        : null,
+  // Get user profile to check for admin role
+  const driverProfileRef = useMemoFirebase(
+    () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
     [firestore, user]
   );
+  const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverProfileRef);
+  const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
+
+  const servicesQuery = useMemoFirebase(() => {
+      // Wait until we know the user's role before creating the query
+      if (!firestore || !user || isLoadingRole) {
+          return null;
+      }
+      
+      // If user is admin, fetch all services.
+      // Otherwise, just fetch their own services to avoid permission errors on this admin-focused page.
+      const baseQuery = isAdmin
+        ? query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'))
+        : query(
+            collection(firestore, 'services'),
+            where('driverId', '==', user.uid),
+            orderBy('scheduledStartTime', 'desc')
+          );
+      
+      return baseQuery;
+  }, [firestore, user, isLoadingRole, isAdmin]);
   
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-  const isLoading = isUserLoading || isLoadingServices;
+  const isLoading = isUserLoading || isLoadingServices || isLoadingRole;
 
   const stats = useMemo(() => {
     if (!services) return { total: 0, finalizados: 0, enCurso: 0, pendientes: 0 };

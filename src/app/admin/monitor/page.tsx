@@ -2,8 +2,8 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { collection, query, orderBy, doc, updateDoc, where } from 'firebase/firestore';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -496,8 +496,30 @@ export default function MonitorPage() {
     setDateTo(undefined);
   }, []);
 
+  const driverProfileRef = useMemoFirebase(
+    () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
+    [firestore, user]
+  );
+  const { data: driverProfile, isLoading: isLoadingRole } = useDoc<Driver>(driverProfileRef);
+  const isAdmin = driverProfile?.collaboratorType === 'ADMINISTRADOR';
+  
   // Data fetching from Firestore
-  const servicesQuery = useMemoFirebase(() => (firestore && user) ? query(collection(firestore, 'services'), orderBy('scheduledStartTime')) : null, [firestore, user]);
+  const servicesQuery = useMemoFirebase(() => {
+    if (!firestore || !user || isLoadingRole) {
+      return null;
+    }
+    
+    if (isAdmin) {
+      return query(collection(firestore, 'services'), orderBy('scheduledStartTime'));
+    }
+
+    // Fallback for non-admins to prevent crash
+    return query(
+      collection(firestore, 'services'),
+      where('driverId', '==', user.uid),
+      orderBy('scheduledStartTime')
+    );
+  }, [firestore, user, isLoadingRole, isAdmin]);
   const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
   const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
   const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
@@ -517,6 +539,7 @@ export default function MonitorPage() {
 
   const isLoading =
     isAuthLoading ||
+    isLoadingRole ||
     isLoadingServices ||
     isLoadingClients ||
     isLoadingDrivers ||
