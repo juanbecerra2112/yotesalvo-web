@@ -44,52 +44,6 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  ![CDATA['use client';
-
-import React, { useState, useMemo, useEffect } from 'react';
-import Link from 'next/link';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc } from 'firebase/firestore';
-import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import {
-  startOfDay,
-  endOfDay,
-  isWithinInterval,
-  format,
-  parseISO,
-} from 'date-fns';
-import { es } from 'date-fns/locale';
-
-import type {
-  Service,
-  Client,
-  Driver,
-  Vehicle,
-  VehicleManufacturer,
-  VehicleModel,
-  ServiceType,
-  Company,
-  ServiceStatus,
-} from '@/lib/types';
-import { useToast } from '@/hooks/use-toast';
-import { Card, CardContent } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -766,7 +720,7 @@ export default function MonitorPage() {
                <SelectContent>
                 <SelectItem value="all">Todos los Colaboradores</SelectItem>
                 <SelectItem value="unassigned">POR ASIGNAR</SelectItem>
-                {drivers?.filter(d => d.isActive).map(d => <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>)}
+                {drivers?.filter(d => d.isActive !== false).map(d => <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>)}
               </SelectContent>
             </Select>
 
