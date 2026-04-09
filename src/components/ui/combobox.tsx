@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
 
 interface ComboboxProps {
   options: { value: string; label: string }[];
@@ -67,16 +66,15 @@ export function Combobox({
                 placeholder={searchPlaceholder}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.stopPropagation()}
                 className="h-9"
             />
         </div>
-        <ScrollArea className="max-h-60">
+        <div className="max-h-60 overflow-y-auto">
             {filteredOptions.length > 0 ? (
                 filteredOptions.map((option) => (
                     <div
                         key={option.value}
-                        onMouseDown={() => handleSelect(option.value)}
+                        onClick={() => handleSelect(option.value)}
                         className="relative flex cursor-pointer select-none items-center rounded-sm py-2 pl-8 pr-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
                     >
                          <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
@@ -88,7 +86,7 @@ export function Combobox({
             ) : (
                  <p className="p-4 text-center text-sm text-muted-foreground">{notFoundMessage}</p>
             )}
-        </ScrollArea>
+        </div>
       </PopoverContent>
     </Popover>
   );
