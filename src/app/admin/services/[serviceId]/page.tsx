@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
-import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail, FilePenLine } from 'lucide-react';
+import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail, FilePenLine, MapPin } from 'lucide-react';
 import Image from 'next/image';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceLog, ServiceStatus } from '@/lib/types';
@@ -151,6 +151,14 @@ const ServiceLogSection: React.FC<{ serviceId: string }> = ({ serviceId }) => {
                                         </p>
                                     </div>
                                     <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
+                                    {log.location && (
+                                        <div className="mt-2">
+                                            <a href={log.location} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition-colors">
+                                                <MapPin className="h-3 w-3" />
+                                                Ver Ubicación del Evento
+                                            </a>
+                                        </div>
+                                    )}
                                     {log.attachments && log.attachments.length > 0 && (
                                         <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                                             {log.attachments.map((att, index) => (

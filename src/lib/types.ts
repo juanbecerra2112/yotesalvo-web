@@ -152,6 +152,7 @@ export interface ServiceLog {
   eventType: string;
   description: string;
   attachments?: { url: string; name: string; type: string }[];
+  location?: string;
 }
 
 export interface ServiceComunaRate {

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy, addDoc } from 'firebase/firestore';
+import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
@@ -140,14 +140,50 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   }, [photoPreviews, failurePhotoPreviews]);
 
   const handleStartService = async () => {
-    if (!firestore || !service) return;
+    if (!firestore || !service || !user) {
+        setError("Error de autenticación o de conexión. Intente de nuevo.");
+        return;
+    }
     setIsSubmitting(true);
+    setError(null);
     try {
+        // 1. Check if location is active
+        const locationRef = doc(firestore, 'driverLocations', service.driverId);
+        const locationSnap = await getDoc(locationRef);
+
+        if (!locationSnap.exists() || !locationSnap.data().isActive) {
+            throw new Error("Debe activar y permitir la compartición de ubicación para poder iniciar un servicio.");
+        }
+
+        const locationData = locationSnap.data();
+        const locationUrl = `https://www.google.com/maps?q=${locationData.location.latitude},${locationData.location.longitude}`;
+
+        // 2. Create a batch for atomic write
+        const batch = writeBatch(firestore);
+
+        // 3. Update service status and start time
         const serviceRef = doc(firestore, 'services', service.id);
-        await updateDoc(serviceRef, {
+        batch.update(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
+        
+        // 4. Log the status change with location
+        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
+        batch.set(logRef, {
+            serviceId: service.id,
+            userId: user.uid,
+            userName: user.displayName || user.email || 'Usuario del sistema',
+            userAvatar: user.photoURL,
+            timestamp: serverTimestamp(),
+            eventType: 'STATUS_CHANGE',
+            description: `Servicio iniciado. Estado cambiado a EN CURSO.`,
+            location: locationUrl,
+        });
+
+        // 5. Commit the batch
+        await batch.commit();
+
         router.refresh();
     } catch (e: any) {
         console.error(e);
