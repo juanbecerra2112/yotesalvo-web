@@ -57,6 +57,7 @@ import {
   DialogFooter,
   DialogClose
 } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -70,6 +71,7 @@ import {
   AlertTriangle,
   Loader2,
   UserCheck,
+  ChevronDown,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -475,10 +477,10 @@ export default function MonitorPage() {
   const [dateFrom, setDateFrom] = useState<Date | undefined>();
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
-  const [companyFilter, setCompanyFilter] = useState('all');
-  const [serviceTypeFilter, setServiceTypeFilter] = useState('all');
-  const [driverFilter, setDriverFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [selectedServiceTypes, setSelectedServiceTypes] = useState<string[]>([]);
+  const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -555,7 +557,7 @@ export default function MonitorPage() {
   const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
   const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
   const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-  const companyMap = useMemo(() => new Map(companies?.map((c) => [c.id, c])), [companies]);
+  const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [c.name.toUpperCase(), c.id])), [companies]);
 
   const resolvedVehiclesMap = useMemo(() => {
     const map = new Map<string, FullVehicle>();
@@ -620,19 +622,28 @@ export default function MonitorPage() {
     
     const combinedList = [...sortedAlerts, ...sortedRegular];
     
-    const selectedCompany = companyFilter !== 'all' ? companyMap.get(companyFilter) : null;
-
     const finalFilteredList = combinedList.filter(service => {
-        if (selectedCompany && (service.companyName || service.client.company || '').toUpperCase() !== selectedCompany.name.toUpperCase()) return false;
-        if (serviceTypeFilter !== 'all' && service.serviceTypeId !== serviceTypeFilter) return false;
-        if (driverFilter !== 'all') {
-            if (driverFilter === 'unassigned') {
-                if (service.driver) return false;
-            } else if (service.driverId !== driverFilter) {
+        if (selectedCompanies.length > 0) {
+            const serviceCompanyName = (service.companyName || service.client.company || '').toUpperCase();
+            if (!serviceCompanyName) return false;
+            const serviceCompanyId = companyNameToIdMap.get(serviceCompanyName);
+            if (!serviceCompanyId || !selectedCompanies.includes(serviceCompanyId)) return false;
+        }
+        if (selectedServiceTypes.length > 0 && !selectedServiceTypes.includes(service.serviceTypeId)) return false;
+        
+        if (selectedDrivers.length > 0) {
+            let driverMatch = false;
+            if (selectedDrivers.includes('unassigned') && !service.driverId) {
+                driverMatch = true;
+            }
+            if (service.driverId && selectedDrivers.includes(service.driverId)) {
+                driverMatch = true;
+            }
+            if (!driverMatch) {
                 return false;
             }
         }
-        if (statusFilter !== 'all' && service.status !== statusFilter) return false;
+        if (selectedStatuses.length > 0 && !selectedStatuses.includes(service.status)) return false;
         if (searchTerm) {
             const lowerSearchTerm = searchTerm.toLowerCase();
             const searchableText = [
@@ -653,7 +664,7 @@ export default function MonitorPage() {
     });
 
     return finalFilteredList;
-  }, [processedServices, dateFrom, dateTo, companyFilter, serviceTypeFilter, driverFilter, statusFilter, searchTerm, companyMap]);
+  }, [processedServices, dateFrom, dateTo, selectedCompanies, selectedServiceTypes, selectedDrivers, selectedStatuses, searchTerm, companyNameToIdMap]);
 
   const totalServices = filteredAndSortedServices.length;
   const totalPages = rowsPerPage > 0 ? Math.ceil(totalServices / rowsPerPage) : 1;
@@ -681,11 +692,22 @@ export default function MonitorPage() {
       setDateFrom(new Date());
       setDateTo(undefined);
       setSearchTerm('');
-      setCompanyFilter('all');
-      setServiceTypeFilter('all');
-      setDriverFilter('all');
-      setStatusFilter('all');
+      setSelectedCompanies([]);
+      setSelectedServiceTypes([]);
+      setSelectedDrivers([]);
+      setSelectedStatuses([]);
       setCurrentPage(1);
+  };
+  
+  const handleMultiSelectChange = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (id: string, checked: boolean) => {
+    setter(prev => {
+        if (checked) {
+            return [...prev, id];
+        } else {
+            return prev.filter(item => item !== id);
+        }
+    });
+    setCurrentPage(1);
   };
 
   const getRowHighlight = (service: FullService) => {
@@ -730,38 +752,92 @@ export default function MonitorPage() {
             <DatePicker date={dateFrom} setDate={setDateFrom} />
             <DatePicker date={dateTo} setDate={setDateTo} />
             
-            <Select value={serviceTypeFilter} onValueChange={v => { setServiceTypeFilter(v); setCurrentPage(1); }} disabled={isLoadingServiceTypes}>
-              <SelectTrigger><SelectValue placeholder="Prestación..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas las Prestaciones</SelectItem>
-                {serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between">
+                      <span>{selectedServiceTypes.length > 0 ? `${selectedServiceTypes.length} prestación(es)` : 'Todas las Prestaciones'}</span>
+                      <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                    {serviceTypes?.map(st => (
+                      <DropdownMenuCheckboxItem
+                          key={st.id}
+                          checked={selectedServiceTypes.includes(st.id)}
+                          onCheckedChange={(checked) => handleMultiSelectChange(setSelectedServiceTypes)(st.id, !!checked)}
+                      >
+                          {st.name}
+                      </DropdownMenuCheckboxItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-            <Select value={driverFilter} onValueChange={v => { setDriverFilter(v); setCurrentPage(1); }} disabled={isLoadingDrivers}>
-               <SelectTrigger><SelectValue placeholder="Colaborador..." /></SelectTrigger>
-               <SelectContent>
-                <SelectItem value="all">Todos los Colaboradores</SelectItem>
-                <SelectItem value="unassigned">POR ASIGNAR</SelectItem>
-                {drivers?.filter(d => d.isActive !== false).map(d => <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between">
+                      <span>{selectedDrivers.length > 0 ? `${selectedDrivers.length} colaborador(es)` : 'Todos los Colaboradores'}</span>
+                      <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                  <DropdownMenuCheckboxItem
+                      checked={selectedDrivers.includes('unassigned')}
+                      onCheckedChange={(checked) => handleMultiSelectChange(setSelectedDrivers)('unassigned', !!checked)}
+                  >
+                      POR ASIGNAR
+                  </DropdownMenuCheckboxItem>
+                    {drivers?.filter(d => d.isActive !== false).map(driver => (
+                      <DropdownMenuCheckboxItem
+                          key={driver.id}
+                          checked={selectedDrivers.includes(driver.id)}
+                          onCheckedChange={(checked) => handleMultiSelectChange(setSelectedDrivers)(driver.id, !!checked)}
+                      >
+                          {driver.name} {driver.lastName1}
+                      </DropdownMenuCheckboxItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-            <Select value={companyFilter} onValueChange={v => { setCompanyFilter(v); setCurrentPage(1); }} disabled={isLoadingCompanies}>
-              <SelectTrigger><SelectValue placeholder="Empresa..." /></SelectTrigger>
-               <SelectContent>
-                <SelectItem value="all">Todas las Empresas</SelectItem>
-                {companies?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between">
+                      <span>{selectedCompanies.length > 0 ? `${selectedCompanies.length} empresa(s)` : 'Todas las Empresas'}</span>
+                      <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                    {companies?.map(c => (
+                      <DropdownMenuCheckboxItem
+                          key={c.id}
+                          checked={selectedCompanies.includes(c.id)}
+                          onCheckedChange={(checked) => handleMultiSelectChange(setSelectedCompanies)(c.id, !!checked)}
+                      >
+                          {c.name}
+                      </DropdownMenuCheckboxItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             
-            <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setCurrentPage(1); }}>
-              <SelectTrigger><SelectValue placeholder="Estado..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los Estados</SelectItem>
-                {serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between">
+                      <span>{selectedStatuses.length > 0 ? `${selectedStatuses.length} estado(s)` : 'Todos los Estados'}</span>
+                      <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                    {serviceStatuses.map(s => (
+                      <DropdownMenuCheckboxItem
+                          key={s}
+                          checked={selectedStatuses.includes(s)}
+                          onCheckedChange={(checked) => handleMultiSelectChange(setSelectedStatuses)(s, !!checked)}
+                      >
+                          {s}
+                      </DropdownMenuCheckboxItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             <div className="flex gap-2">
                 <Button variant="outline" className="w-full" onClick={handleClearFilters}>Limpiar</Button>
             </div>
