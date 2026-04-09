@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -318,6 +318,21 @@ export default function DriverDashboard() {
                         </Label>
                     </div>
                     {locationError && <p className="text-sm font-medium text-destructive mt-2">{locationError}</p>}
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-primary" />Producción</CardTitle>
+                    <CardDescription>Revisa el resumen de tus servicios completados por mes.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Button asChild className="w-full">
+                        <Link href={`/driver/${driverId}/production`}>
+                            Ver mi Producción
+                            <ArrowRight className="ml-2 h-4 w-4" />
+                        </Link>
+                    </Button>
                 </CardContent>
             </Card>
 

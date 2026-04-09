@@ -1,0 +1,188 @@
+'use client';
+
+import React, { useState, useMemo, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { collection, query, where, orderBy } from 'firebase/firestore';
+import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ArrowLeft, Calendar, DollarSign, Wrench } from 'lucide-react';
+import type { Service, ServiceStatus } from '@/lib/types';
+
+// Simplified type for this page
+type CompletedService = Pick<Service, 'id' | 'serviceTypeName' | 'clientName' | 'scheduledStartTime' | 'valorColaborador' | 'status'>;
+
+const ProductionPage = () => {
+    const params = useParams();
+    const router = useRouter();
+    const driverId = params.driverId as string;
+    const firestore = useFirestore();
+    const { user, isUserLoading } = useUser();
+
+    // State for the month filter, initialized to the current month
+    const [selectedMonth, setSelectedMonth] = useState(startOfMonth(new Date()));
+
+    // Generate options for the last 12 months
+    const monthOptions = useMemo(() => {
+        const options = [];
+        let currentDate = new Date();
+        for (let i = 0; i < 12; i++) {
+            const monthStart = startOfMonth(currentDate);
+            options.push({
+                value: monthStart.toISOString(),
+                label: format(monthStart, "MMMM yyyy", { locale: es }),
+            });
+            currentDate = subMonths(currentDate, 1);
+        }
+        return options;
+    }, []);
+
+    // Fetch services that are completed for this driver
+    const servicesQuery = useMemoFirebase(() =>
+        (firestore && driverId)
+            ? query(
+                collection(firestore, 'services'),
+                where('driverId', '==', driverId),
+                where('status', 'in', ['FINALIZADO', 'CERRADO']),
+                orderBy('scheduledStartTime', 'desc')
+              )
+            : null,
+        [firestore, driverId]
+    );
+    const { data: services, isLoading: isLoadingServices } = useCollection<CompletedService>(servicesQuery);
+
+    // Filter services based on the selected month
+    const filteredServices = useMemo(() => {
+        if (!services) return [];
+
+        const monthStart = selectedMonth;
+        const monthEnd = endOfMonth(selectedMonth);
+
+        return services.filter(service => {
+            const serviceDate = parseISO(service.scheduledStartTime);
+            return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
+        });
+    }, [services, selectedMonth]);
+
+    // Calculate totals for the filtered services
+    const productionTotals = useMemo(() => {
+        const totalGanado = filteredServices.reduce((acc, service) => acc + (service.valorColaborador || 0), 0);
+        return {
+            totalServicios: filteredServices.length,
+            totalGanado,
+        };
+    }, [filteredServices]);
+
+    const isLoading = isUserLoading || isLoadingServices;
+
+    return (
+        <main className="p-4 flex flex-col gap-6 pb-20">
+            <header className="flex items-center gap-4">
+                <Button asChild variant="outline" size="icon" className="h-9 w-9">
+                    <Link href={`/driver/${driverId}`}>
+                        <ArrowLeft className="h-4 w-4" />
+                        <span className="sr-only">Volver</span>
+                    </Link>
+                </Button>
+                <div>
+                    <h1 className="text-2xl font-bold">Mi Producción</h1>
+                    <p className="text-muted-foreground">Resumen de tus servicios completados.</p>
+                </div>
+            </header>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Filtro por Mes</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <Select
+                        value={selectedMonth.toISOString()}
+                        onValueChange={(value) => setSelectedMonth(new Date(value))}
+                    >
+                        <SelectTrigger>
+                            <SelectValue placeholder="Seleccionar mes..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {monthOptions.map(option => (
+                                <SelectItem key={option.value} value={option.value}>
+                                    {option.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </CardContent>
+            </Card>
+
+            <div className="grid grid-cols-2 gap-4">
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Servicios Realizados</CardTitle>
+                        <Wrench className="h-4 w-4 text-muted-foreground" />
+                    </CardHeader>
+                    <CardContent>
+                        {isLoading ? <Skeleton className="h-8 w-16" /> : (
+                            <div className="text-2xl font-bold">{productionTotals.totalServicios}</div>
+                        )}
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Total Ganado</CardTitle>
+                        <DollarSign className="h-4 w-4 text-muted-foreground" />
+                    </CardHeader>
+                    <CardContent>
+                         {isLoading ? <Skeleton className="h-8 w-24" /> : (
+                            <div className="text-2xl font-bold">
+                                {productionTotals.totalGanado.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
+
+            <section className="space-y-4">
+                <h2 className="text-xl font-semibold">Detalle de Servicios</h2>
+                {isLoading ? (
+                    <div className="space-y-4">
+                        <Skeleton className="h-24 w-full" />
+                        <Skeleton className="h-24 w-full" />
+                        <Skeleton className="h-24 w-full" />
+                    </div>
+                ) : filteredServices.length > 0 ? (
+                    <div className="space-y-4">
+                        {filteredServices.map(service => (
+                            <Card key={service.id}>
+                                <CardHeader>
+                                    <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
+                                    <CardDescription>{service.clientName}</CardDescription>
+                                </CardHeader>
+                                <CardContent className="flex justify-between items-center">
+                                    <div className="text-sm text-muted-foreground flex items-center gap-2">
+                                        <Calendar className="h-4 w-4" />
+                                        {format(parseISO(service.scheduledStartTime), "dd 'de' MMMM, yyyy", { locale: es })}
+                                    </div>
+                                    <div className="text-lg font-bold text-primary">
+                                        {(service.valorColaborador || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+                ) : (
+                    <Card className="text-center p-8">
+                        <p className="text-muted-foreground">No se encontraron servicios para el mes seleccionado.</p>
+                    </Card>
+                )}
+            </section>
+
+        </main>
+    );
+}
+
+export default ProductionPage;
