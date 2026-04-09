@@ -252,6 +252,12 @@ function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/">
+            <LayoutDashboard className="mr-2 h-4 w-4" />
+            <span>Selector de Portales</span>
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem>
           <Cog className="mr-2 h-4 w-4" />
           <span>Configuración</span>
