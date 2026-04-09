@@ -169,3 +169,18 @@ export interface DriverLocation {
   timestamp: Timestamp;
   isActive: boolean;
 }
+
+export interface Expense {
+  id: string;
+  serviceId: string;
+  driverId: string;
+  driverName?: string; 
+  serviceIdentifier?: string;
+  amount: number;
+  expenseType: 'ESTACIONAMIENTO' | 'TAXI' | 'COMBUSTIBLE' | 'PEAJE' | 'OTRO';
+  description?: string;
+  receiptUrls: string[];
+  status: 'PENDIENTE' | 'PAGADO';
+  createdAt: string; // ISO String
+  paidAt?: string; // ISO String
+}

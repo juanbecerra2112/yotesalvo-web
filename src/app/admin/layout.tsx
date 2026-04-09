@@ -67,7 +67,7 @@ const navItems = [
     { href: '/admin/pre-invoices', icon: FileText, label: 'PreFacturas' },
     { href: '#', icon: Send, label: 'Servicios Publicados' },
     { href: '#', icon: Calendar, label: 'Agendamiento' },
-    { href: '#', icon: DollarSign, label: 'Costos' },
+    { href: '/admin/expenses', icon: DollarSign, label: 'Rendición de Gastos' },
     { href: '/admin/clients', icon: Users, label: 'Clientes' },
     { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
     { href: '#', icon: UserCircle, label: 'Usuarios' },

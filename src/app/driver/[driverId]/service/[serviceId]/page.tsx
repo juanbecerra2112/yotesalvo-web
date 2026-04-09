@@ -6,9 +6,9 @@ import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { doc, collection } from 'firebase/firestore';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Clock, MapPin, User, Car, Wrench, Phone } from 'lucide-react';
+import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
 import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,6 +16,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import ExpenseFormDialog from '@/app/driver/components/expense-form';
+import { Button } from '@/components/ui/button';
 
 // Raw types for client-side join
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; };
@@ -31,6 +33,8 @@ export default function ServiceDetailPage() {
     const firestore = useFirestore();
     const { user } = useUser();
     const [isClient, setIsClient] = useState(false);
+    const [isExpenseDialogOpen, setIsExpenseDialogOpen] = useState(false);
+
 
     useEffect(() => {
         setIsClient(true);
@@ -138,43 +142,62 @@ export default function ServiceDetailPage() {
 
 
     return (
-        <main className="p-4 pb-20">
-             <header className="mb-6">
-                <Link href={`/driver/${driverId}`} className="text-sm text-primary hover:underline mb-2 block">&larr; Volver a mis servicios</Link>
-                <h1 className="text-3xl font-bold tracking-tight">Detalle del Servicio</h1>
-                <p className="text-muted-foreground">#{fullServiceData.id}</p>
-            </header>
+        <>
+            <main className="p-4 pb-20">
+                <header className="mb-6">
+                    <Link href={`/driver/${driverId}`} className="text-sm text-primary hover:underline mb-2 block">&larr; Volver a mis servicios</Link>
+                    <h1 className="text-3xl font-bold tracking-tight">Detalle del Servicio</h1>
+                    <p className="text-muted-foreground">#{fullServiceData.id}</p>
+                </header>
 
-            <div className="space-y-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Información del Servicio</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        {infoItems.map((item, index) => (
-                            <div key={index} className="flex items-start gap-4 text-sm">
-                                <item.icon className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                                <div className="flex flex-col">
-                                    <span className="text-muted-foreground">{item.label}</span>
-                                    {item.href && item.value ? (
-                                        <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
-                                    ) : (
-                                        <span className="font-medium">{item.value || 'N/A'}</span>
-                                    )}
+                <div className="space-y-6">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Información del Servicio</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            {infoItems.map((item, index) => (
+                                <div key={index} className="flex items-start gap-4 text-sm">
+                                    <item.icon className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                                    <div className="flex flex-col">
+                                        <span className="text-muted-foreground">{item.label}</span>
+                                        {item.href && item.value ? (
+                                            <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
+                                        ) : (
+                                            <span className="font-medium">{item.value || 'N/A'}</span>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
-                    </CardContent>
-                </Card>
+                            ))}
+                        </CardContent>
+                    </Card>
 
-                {origin && destination && (
-                    <ServiceMap origin={origin} destination={destination} />
-                )}
+                    {origin && destination && (
+                        <ServiceMap origin={origin} destination={destination} />
+                    )}
 
-                <Separator />
-                
-                <ServiceCompletionForm service={fullServiceData} />
-            </div>
-        </main>
+                    <Separator />
+                    
+                    <ServiceCompletionForm service={fullServiceData} />
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2"><DollarSign className="h-5 w-5 text-primary"/>Rendición de Gastos</CardTitle>
+                            <CardDescription>Añade gastos asociados a este servicio, como peajes o estacionamiento.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Button className="w-full" variant="outline" onClick={() => setIsExpenseDialogOpen(true)}>
+                                Añadir Gasto
+                            </Button>
+                        </CardContent>
+                    </Card>
+                </div>
+            </main>
+            <ExpenseFormDialog 
+                isOpen={isExpenseDialogOpen} 
+                setIsOpen={setIsExpenseDialogOpen} 
+                service={fullServiceData} 
+            />
+        </>
     );
 }
