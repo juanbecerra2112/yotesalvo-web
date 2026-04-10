@@ -13,7 +13,7 @@ const SendReportInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to generate a report for."),
   clientEmail: z.string().email().describe("The recipient's email address."),
   clientName: z.string().describe("The recipient's name."),
-  pdfDataUri: z.string().describe("The PDF report encoded as a Base64 data URI."),
+  pdfUrl: z.string().url().describe("The public URL of the PDF report in Firebase Storage."),
 });
 export type SendReportInput = z.infer<typeof SendReportInputSchema>;
 
@@ -34,7 +34,7 @@ const sendReportFlow = ai.defineFlow(
     inputSchema: SendReportInputSchema,
     outputSchema: SendReportOutputSchema,
   },
-  async ({ serviceId, clientEmail, clientName, pdfDataUri }) => {
+  async ({ serviceId, clientEmail, clientName, pdfUrl }) => {
     console.log(`[sendReportFlow] Starting for service ID: ${serviceId}`);
     const { firestore } = initializeFirebase();
 
@@ -44,10 +44,7 @@ const sendReportFlow = ai.defineFlow(
     }
 
     try {
-      // 1. Prepare PDF attachment from Data URI
-      const pdfBuffer = Buffer.from(pdfDataUri.split(';base64,').pop()!, 'base64');
-      
-      // 2. Prepare email content and attachments
+      // 1. Prepare email content and attachments
       const emailHtml = `
         <img src="cid:logo_empresa" alt="Logo Ruta Segura" style="width: 200px; height: auto;" />
         <h1>Reporte de Servicio</h1>
@@ -59,7 +56,7 @@ const sendReportFlow = ai.defineFlow(
       const attachments: any[] = [
         {
           filename: `reporte_${serviceId}.pdf`,
-          content: pdfBuffer,
+          path: pdfUrl,
           contentType: 'application/pdf',
         },
         {
@@ -78,7 +75,7 @@ const sendReportFlow = ai.defineFlow(
       });
       console.log("[sendReportFlow] Email sent successfully.");
 
-      // 3. Log notification in Firestore
+      // 2. Log notification in Firestore
       console.log("[sendReportFlow] Logging notification to Firestore...");
       const serviceDoc = await getDoc(doc(firestore, 'services', serviceId));
       const clientId = serviceDoc.data()?.clientId;
@@ -91,6 +88,7 @@ const sendReportFlow = ai.defineFlow(
         sentDateTime: serverTimestamp(),
         isSent: true,
         recipientEmail: clientEmail,
+        serviceFormUrl: pdfUrl,
       });
       console.log(`[sendReportFlow] Notification logged with ID: ${notificationRef.id}`);
 

@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
-import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
 import { doc, collection, query, where } from 'firebase/firestore';
+import { ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Image from 'next/image';
@@ -57,6 +58,7 @@ export default function ServiceReportPage() {
     const params = useParams();
     const searchParams = useSearchParams();
     const { toast } = useToast();
+    const storage = useStorage();
 
     const serviceId = params.serviceId as string;
     const firestore = useFirestore();
@@ -64,7 +66,7 @@ export default function ServiceReportPage() {
     const [isClient, setIsClient] = useState(false);
 
     const reportRef = useRef<HTMLDivElement>(null);
-    const [status, setStatus] = useState<'idle' | 'generating' | 'sending' | 'sent' | 'error'>('idle');
+    const [status, setStatus] = useState<'idle' | 'generating' | 'uploading' | 'sending' | 'sent' | 'error'>('idle');
     const [statusMessage, setStatusMessage] = useState('');
     
     // State for proxied image URIs
@@ -153,22 +155,19 @@ export default function ServiceReportPage() {
                 const photoPromises = photoUrls.map(url =>
                     getImageAsDataUri({ imageUrl: url })
                 );
-
-                // Signature - Handle directly
-                const signatureUri = fullServiceData.formEntry?.signatureUri;
-                if (signatureUri && signatureUri.startsWith('data:image')) {
-                    setSignatureDataUri(signatureUri);
-                } else if (signatureUri) {
-                    // This case is unlikely but handles if signature is a URL
-                    const signatureData = await getImageAsDataUri({ imageUrl: signatureUri });
-                    setSignatureDataUri(signatureData.dataUri);
-                }
-
+                
                 // Wait for logo and photos
                 const [logoResult, ...photoResults] = await Promise.all([logoPromise, ...photoPromises]);
                 
                 setLogoDataUri(logoResult.dataUri);
                 setPhotoDataUris(photoResults.map(p => p.dataUri));
+                
+                // Signature is already a data URI, handle directly
+                const signatureUri = fullServiceData.formEntry?.signatureUri;
+                if (signatureUri) {
+                    setSignatureDataUri(signatureUri);
+                }
+
 
             } catch (error: any) {
                 console.error("Error proxying images:", error);
@@ -176,7 +175,7 @@ export default function ServiceReportPage() {
                      toast({
                         variant: 'destructive',
                         title: 'Error al cargar imagen',
-                        description: 'Una o más imágenes no se pudieron cargar desde el almacenamiento. Revisa la consola para más detalles.',
+                        description: 'Una o más imágenes no se pudieron cargar. Revisa la consola.',
                     });
                 } else {
                      toast({
@@ -235,7 +234,16 @@ export default function ServiceReportPage() {
                     
                     pdf.addImage(canvas, 'JPEG', 0, 0, finalWidth, finalHeight, undefined, 'FAST');
                     const pdfDataUri = pdf.output('datauristring');
+                    
+                    // UPLOAD to Storage from client
+                    setStatus('uploading');
+                    setStatusMessage('Subiendo reporte a almacenamiento...');
+                    const reportFileRef = ref(storage, `reports/${fullServiceData.id}/report-${Date.now()}.pdf`);
+                    await uploadString(reportFileRef, pdfDataUri, 'data_url');
+                    const pdfUrl = await getDownloadURL(reportFileRef);
 
+
+                    // SEND URL to server action
                     setStatus('sending');
                     setStatusMessage('Enviando correo...');
                     
@@ -243,7 +251,7 @@ export default function ServiceReportPage() {
                         serviceId: fullServiceData.id,
                         clientEmail: fullServiceData.client.email || '',
                         clientName: fullServiceData.client.name,
-                        pdfDataUri: pdfDataUri
+                        pdfUrl: pdfUrl
                     });
 
                     if (result.success) {
@@ -273,7 +281,7 @@ export default function ServiceReportPage() {
             setTimeout(generateAndSend, 500); // Short delay to ensure images render from data URI
         }
 
-    }, [searchParams, fullServiceData, status, toast, isProxyingImages]);
+    }, [searchParams, fullServiceData, status, toast, isProxyingImages, storage]);
 
 
     if (isLoadingCoreData || isProxyingImages) {
@@ -310,7 +318,7 @@ export default function ServiceReportPage() {
         <>
             {status !== 'idle' && (
                 <div id="status-overlay" className="fixed inset-0 bg-gray-900 bg-opacity-80 flex flex-col items-center justify-center z-50 text-white p-4">
-                    {['generating', 'sending'].includes(status) && <Loader2 className="h-12 w-12 animate-spin mb-4" />}
+                    {['generating', 'sending', 'uploading'].includes(status) && <Loader2 className="h-12 w-12 animate-spin mb-4" />}
                     {status === 'sent' && <MailCheck className="h-12 w-12 text-green-400 mb-4" />}
                     {status === 'error' && <AlertTriangle className="h-12 w-12 text-red-400 mb-4" />}
                     
