@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc } from 'firebase/firestore';
+import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
@@ -147,28 +147,44 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setIsSubmitting(true);
     setError(null);
     try {
-        // 1. Check if location is active
+        // New check: Try to get current location right now.
+        const getCurrentLocation = (): Promise<GeolocationPosition> => {
+            return new Promise((resolve, reject) => {
+                if (!navigator.geolocation) {
+                    return reject(new Error("Geolocalización no es soportada por este navegador."));
+                }
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 0,
+                });
+            });
+        };
+
+        const position = await getCurrentLocation();
+        const { latitude, longitude } = position.coords;
+        const locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+        
+        // Also update the driver's location in Firestore as we have it
         const locationRef = doc(firestore, 'driverLocations', service.driverId);
-        const locationSnap = await getDoc(locationRef);
+        await setDoc(locationRef, {
+            id: service.driverId,
+            location: new GeoPoint(latitude, longitude),
+            timestamp: serverTimestamp(),
+            isActive: true,
+        }, { merge: true });
 
-        if (!locationSnap.exists() || !locationSnap.data().isActive) {
-            throw new Error("Debe activar y permitir la compartición de ubicación para poder iniciar un servicio.");
-        }
+        // If we got here, permission is granted and location is active.
+        // Proceed with starting the service.
 
-        const locationData = locationSnap.data();
-        const locationUrl = `https://www.google.com/maps?q=${locationData.location.latitude},${locationData.location.longitude}`;
-
-        // 2. Create a batch for atomic write
         const batch = writeBatch(firestore);
 
-        // 3. Update service status and start time
         const serviceRef = doc(firestore, 'services', service.id);
         batch.update(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
         
-        // 4. Log the status change with location
         const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
         batch.set(logRef, {
             serviceId: service.id,
@@ -181,13 +197,16 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             location: locationUrl,
         });
 
-        // 5. Commit the batch
         await batch.commit();
 
         router.refresh();
     } catch (e: any) {
         console.error(e);
-        setError("No se pudo iniciar el servicio: " + e.message);
+        let errorMessage = "No se pudo iniciar el servicio: " + e.message;
+        if (e.code === 1) { // PERMISSION_DENIED
+             errorMessage = "No se pudo iniciar el servicio: Debe activar y permitir la compartición de ubicación para poder iniciar un servicio.";
+        }
+        setError(errorMessage);
     } finally {
         setIsSubmitting(false);
     }
