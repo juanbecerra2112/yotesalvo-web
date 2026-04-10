@@ -258,9 +258,15 @@ function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/">
-            <LayoutDashboard className="mr-2 h-4 w-4" />
-            <span>Selector de Portales</span>
+          <Link href={user ? `/driver/${user.uid}` : '/login'}>
+            <Car className="mr-2 h-4 w-4" />
+            <span>Portal Conductor</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={user ? `/washer/${user.uid}` : '/login'}>
+            <UserRound className="mr-2 h-4 w-4" />
+            <span>Portal Lavador</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem>
