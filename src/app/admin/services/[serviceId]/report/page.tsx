@@ -219,7 +219,6 @@ export default function ServiceReportPage() {
                         }
                     });
                     
-                    const imgData = canvas.toDataURL('image/jpeg', 0.8);
                     const pdf = new jsPDF({ orientation: 'p', unit: 'px', format: 'a4' });
                     
                     const pdfWidth = pdf.internal.pageSize.getWidth();
@@ -234,7 +233,7 @@ export default function ServiceReportPage() {
                         finalWidth = pdfHeight * imgRatio;
                     }
                     
-                    pdf.addImage(imgData, 'JPEG', 0, 0, finalWidth, finalHeight, undefined, 'FAST');
+                    pdf.addImage(canvas, 'JPEG', 0, 0, finalWidth, finalHeight, undefined, 'FAST');
                     const pdfDataUri = pdf.output('datauristring');
 
                     setStatus('sending');

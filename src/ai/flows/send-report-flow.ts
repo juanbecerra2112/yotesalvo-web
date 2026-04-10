@@ -49,8 +49,10 @@ const sendReportFlow = ai.defineFlow(
       console.log('[sendReportFlow] Uploading PDF to Firebase Storage...');
       const storageRef = ref(storage, `service_reports/${serviceId}_${Date.now()}.pdf`);
       
-      if (!pdfDataUri.startsWith('data:application/pdf;base64,')) {
-        throw new Error('Invalid PDF data URI format for upload.');
+      // The Data URI must be in the format: "data:<mime_type>;base64,<data>"
+      const dataUriParts = pdfDataUri.split(',');
+      if (dataUriParts.length !== 2 || !dataUriParts[0].startsWith('data:') || !dataUriParts[0].endsWith(';base64')) {
+        throw new Error('Invalid data URI format for upload. Expected "data:<mime_type>;base64,<data>".');
       }
       
       await uploadString(storageRef, pdfDataUri, 'data_url');
