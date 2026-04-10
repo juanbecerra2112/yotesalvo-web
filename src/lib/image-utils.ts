@@ -43,7 +43,7 @@ export function resizeImage(file: File): Promise<File> {
             lastModified: Date.now(),
           });
           resolve(newFile);
-        }, 'image/jpeg', 0.9); // Adjust quality here
+        }, 'image/jpeg', 0.8); // Adjust quality here
       };
       img.onerror = (error) => reject(error);
       img.src = event.target?.result as string;
