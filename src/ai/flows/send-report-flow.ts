@@ -8,8 +8,6 @@ import { z } from 'genkit';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
-import path from 'path';
-import { promises as fs } from 'fs';
 
 const SendReportInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to generate a report for."),
@@ -47,10 +45,7 @@ const sendReportFlow = ai.defineFlow(
 
     try {
       // 1. Prepare PDF attachment from Data URI
-      if (!pdfDataUri.startsWith('data:application/pdf;base64,')) {
-        throw new Error('Invalid PDF data URI format.');
-      }
-      const pdfBuffer = Buffer.from(pdfDataUri.split('base64,')[1], 'base64');
+      const pdfBuffer = Buffer.from(pdfDataUri.split(';base64,').pop()!, 'base64');
       
       // 2. Prepare email content and attachments
       const emailHtml = `
@@ -67,19 +62,12 @@ const sendReportFlow = ai.defineFlow(
           content: pdfBuffer,
           contentType: 'application/pdf',
         },
-      ];
-  
-      const logoPath = path.join(process.cwd(), 'public', 'logo.png');
-      try {
-        const logoBuffer = await fs.readFile(logoPath);
-        attachments.push({
+        {
           filename: 'logo.png',
-          content: logoBuffer,
+          path: 'https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31',
           cid: 'logo_empresa', // reference for the embedded image
-        });
-      } catch (error) {
-        console.warn("[sendReportFlow] Logo file not found or could not be read at 'public/logo.png', sending email without it.", error);
-      }
+        },
+      ];
 
       console.log(`[sendReportFlow] Sending email to ${clientEmail}...`);
       await sendEmail({
@@ -114,7 +102,7 @@ const sendReportFlow = ai.defineFlow(
       };
 
     } catch (error: any) {
-      console.error("[sendReportFlow] Full error object:", JSON.stringify(error, null, 2));
+      console.error("[sendReportFlow] Full error object:", error);
       console.error("[sendReportFlow] Error occurred: ", error.message, error.stack);
       return {
         success: false,
