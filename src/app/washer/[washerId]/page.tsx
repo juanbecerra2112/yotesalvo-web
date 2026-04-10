@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, Car, AlertTriangle, User } from 'lucide-react';
+import { ArrowRight, Clock, Car, AlertTriangle, User, Shield } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -15,6 +15,7 @@ import { useFirestore, useCollection, useMemoFirebase, useDoc, useUser } from '@
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -214,6 +215,14 @@ export default function WasherDashboard() {
                     priority
                 />
             </div>
+             {isAdmin && (
+                <Button asChild variant="outline">
+                    <Link href="/admin">
+                        <Shield className="mr-2 h-4 w-4" />
+                        Volver al Portal de Administración
+                    </Link>
+                </Button>
+            )}
             <header className="flex items-center gap-4">
                 <Avatar className="h-16 w-16 border-2 border-primary">
                     <AvatarImage src={displayAvatar} alt={displayName} />
