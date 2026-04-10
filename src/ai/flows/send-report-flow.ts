@@ -34,13 +34,19 @@ const sendReportFlow = ai.defineFlow(
     inputSchema: SendReportInputSchema,
     outputSchema: SendReportOutputSchema,
   },
-  async ({ serviceId, clientEmail, clientName, pdfUrl }) => {
+  async (input) => {
+    const { serviceId, clientEmail, clientName, pdfUrl } = input;
+
     console.log(`[sendReportFlow] Starting for service ID: ${serviceId}`);
     const { firestore } = initializeFirebase();
 
     if (!firestore) {
       console.error("[sendReportFlow] Error: Firestore is not initialized.");
       throw new Error("Firestore is not initialized.");
+    }
+    
+    if (!pdfUrl) {
+        throw new Error("Invalid PDF data URI format.");
     }
 
     try {
