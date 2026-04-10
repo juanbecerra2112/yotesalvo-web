@@ -6,9 +6,10 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
+import path from 'path';
+import fs from 'fs';
 
 const SendReportInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to generate a report for."),
@@ -37,43 +38,51 @@ const sendReportFlow = ai.defineFlow(
   },
   async ({ serviceId, clientEmail, clientName, pdfDataUri }) => {
     console.log(`[sendReportFlow] Starting for service ID: ${serviceId}`);
-    const { firestore, storage } = initializeFirebase();
+    const { firestore } = initializeFirebase();
 
-    if (!firestore || !storage) {
-      console.error("[sendReportFlow] Error: Firestore or Storage is not initialized.");
-      throw new Error("Firestore or Storage is not initialized.");
+    if (!firestore) {
+      console.error("[sendReportFlow] Error: Firestore is not initialized.");
+      throw new Error("Firestore is not initialized.");
     }
 
     try {
-      // 1. Upload PDF to Firebase Storage using uploadString with data_url format
-      console.log('[sendReportFlow] Uploading PDF to Firebase Storage...');
-      const storageRef = ref(storage, `service_reports/${serviceId}_${Date.now()}.pdf`);
+      // 1. Prepare PDF attachment from Data URI
+      const pdfBuffer = Buffer.from(pdfDataUri.split(',')[1], 'base64');
       
-      // The Data URI must be in the format: "data:<mime_type>;base64,<data>"
-      const dataUriParts = pdfDataUri.split(',');
-      if (dataUriParts.length !== 2 || !dataUriParts[0].startsWith('data:') || !dataUriParts[0].endsWith(';base64')) {
-        throw new Error('Invalid data URI format for upload. Expected "data:<mime_type>;base64,<data>".');
-      }
-      
-      await uploadString(storageRef, pdfDataUri, 'data_url');
-      
-      const downloadURL = await getDownloadURL(storageRef);
-      console.log(`[sendReportFlow] PDF uploaded successfully. URL: ${downloadURL}`);
-
-      // 2. Send email with a link to the PDF
+      // 2. Prepare email content and attachments
       const emailHtml = `
+        <img src="cid:logo_empresa" alt="Logo Ruta Segura" style="width: 200px; height: auto;" />
         <h1>Reporte de Servicio</h1>
         <p>Hola ${clientName},</p>
-        <p>Tu reporte de servicio está listo. Puedes verlo o descargarlo haciendo clic en el siguiente enlace:</p>
-        <p><a href="${downloadURL}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007bff; text-decoration: none; border-radius: 5px;">Ver Reporte de Servicio</a></p>
+        <p>Adjunto encontrarás el reporte de tu servicio (ID: ${serviceId}).</p>
         <p>Gracias por confiar en Ruta Segura.</p>
       `;
+
+      const attachments: any[] = [
+        {
+          filename: `reporte_${serviceId}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf',
+        },
+      ];
+  
+      const logoPath = path.join(process.cwd(), 'public', 'logo.png');
+      if (fs.existsSync(logoPath)) {
+        attachments.push({
+          filename: 'logo.png',
+          path: logoPath,
+          cid: 'logo_empresa', // reference for the embedded image
+        });
+      } else {
+        console.warn("[sendReportFlow] Logo file not found at 'public/logo.png', sending email without it.");
+      }
 
       console.log(`[sendReportFlow] Sending email to ${clientEmail}...`);
       await sendEmail({
         to: clientEmail,
         subject: `Reporte de Servicio - ID: ${serviceId}`,
         html: emailHtml,
+        attachments: attachments,
       });
       console.log("[sendReportFlow] Email sent successfully.");
 
@@ -86,11 +95,10 @@ const sendReportFlow = ai.defineFlow(
         serviceId,
         clientId: clientId,
         type: 'ServiceReport',
-        message: `Reporte enviado por email a ${clientEmail}`,
+        message: `Reporte enviado por email como adjunto a ${clientEmail}`,
         sentDateTime: serverTimestamp(),
         isSent: true,
         recipientEmail: clientEmail,
-        serviceFormUrl: downloadURL, // Store the public URL of the PDF
       });
       console.log(`[sendReportFlow] Notification logged with ID: ${notificationRef.id}`);
 
@@ -106,7 +114,7 @@ const sendReportFlow = ai.defineFlow(
       console.error("[sendReportFlow] Error occurred: ", error.message, error.stack);
       return {
         success: false,
-        message: `Error al enviar el reporte: ${error.message} (${error.code || 'storage/unknown'})`,
+        message: `Error al enviar el reporte: ${error.message}`,
       };
     }
   }

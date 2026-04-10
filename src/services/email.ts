@@ -8,8 +8,10 @@ interface EmailOptions {
     html: string;
     attachments?: {
         filename: string;
-        content: Buffer;
-        contentType: string;
+        content?: Buffer | string;
+        path?: string;
+        contentType?: string;
+        cid?: string;
     }[];
 }
 
