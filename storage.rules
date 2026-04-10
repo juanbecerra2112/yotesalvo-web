@@ -2,9 +2,10 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Force redeploy to apply CORS settings for html2canvas cross-origin image loading.
+    // Force redeploy to apply CORS settings.
+    // This allows the frontend to directly upload files (like the generated PDF)
+    // and for html2canvas to read images for PDF generation.
     // This permissive rule is for development ONLY and should be secured for production.
-    // Updated on 2024-05-23 to re-apply CORS settings.
     match /{allPaths=**} {
       allow read, write: if true;
     }
