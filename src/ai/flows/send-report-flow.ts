@@ -6,7 +6,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
+import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
 
@@ -48,7 +48,16 @@ const sendReportFlow = ai.defineFlow(
       // 1. Upload PDF to Firebase Storage
       console.log('[sendReportFlow] Uploading PDF to Firebase Storage...');
       const storageRef = ref(storage, `service_reports/${serviceId}_${Date.now()}.pdf`);
-      await uploadString(storageRef, pdfDataUri, 'data_url');
+      
+      const base64String = pdfDataUri.split(',')[1];
+      if (!base64String) {
+        throw new Error('Invalid PDF data URI format.');
+      }
+      
+      const pdfBuffer = Buffer.from(base64String, 'base64');
+      
+      await uploadBytes(storageRef, pdfBuffer, { contentType: 'application/pdf' });
+      
       const downloadURL = await getDownloadURL(storageRef);
       console.log(`[sendReportFlow] PDF uploaded successfully. URL: ${downloadURL}`);
 
