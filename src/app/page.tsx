@@ -27,21 +27,19 @@ export default function HomePage() {
   const firestore = useFirestore();
   const router = useRouter();
 
-  // 1. Check for Admin role
+  // Fetch all potential roles in parallel to avoid sequential dependencies
   const adminRoleRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
     [firestore, user]
   );
   const { data: adminRole, isLoading: isLoadingAdminRole } = useDoc(adminRoleRef);
 
-  // 2. If not admin, check for Driver role
   const driverRoleRef = useMemoFirebase(
-    () => (firestore && user?.uid && !isLoadingAdminRole && !adminRole) ? doc(firestore, 'roles_driver', user.uid) : null,
-    [firestore, user, isLoadingAdminRole, adminRole]
+    () => (firestore && user?.uid) ? doc(firestore, 'roles_driver', user.uid) : null,
+    [firestore, user]
   );
   const { data: driverRole, isLoading: isLoadingDriverRole } = useDoc(driverRoleRef);
-
-  // 3. Get driver data to differentiate between CONDUCTOR and LAVADOR
+  
   const driverDataRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
     [firestore, user]
@@ -51,38 +49,49 @@ export default function HomePage() {
   const isLoading = isUserLoading || isLoadingAdminRole || isLoadingDriverRole || isLoadingDriverData;
 
   useEffect(() => {
+    // Wait until all authentication and role checks are complete
     if (isLoading) {
-      return; // Wait until all data is loaded
+      return;
     }
 
+    // If no user is logged in, redirect to login
     if (!user) {
       router.push('/login');
       return;
     }
 
-    // If user is NOT an admin, redirect them immediately.
-    if (!adminRole) {
-      if (driverRole) {
-        if (driverData?.collaboratorType === 'LAVADOR') {
-          router.push(`/washer/${user.uid}`);
-        } else {
-          router.push(`/driver/${user.uid}`);
-        }
-      } else {
-        // User is authenticated but has no role, send to login.
-        console.warn(`User ${user.uid} has no defined role. Redirecting to login.`);
-        router.push('/login');
-      }
+    // Role-based redirection logic, executed only after loading is complete
+    // Priority: Admin > Driver/Washer > No Role
+    
+    if (adminRole) {
+      // User is an admin, do nothing. The component will render the admin portal selector.
+      return;
     }
-    // If user IS an admin, do nothing and let the page render the cards.
+
+    if (driverRole) {
+      // User has a driver role, check if they are a washer or regular driver
+      if (driverData?.collaboratorType === 'LAVADOR') {
+        router.push(`/washer/${user.uid}`);
+      } else {
+        router.push(`/driver/${user.uid}`);
+      }
+      return;
+    }
+
+    // If we reach here, the user is authenticated but has no assigned role.
+    console.warn(`User ${user.uid} has no defined role. Redirecting to login.`);
+    router.push('/login');
+    
   }, [user, isLoading, adminRole, driverRole, driverData, router]);
 
-  // Conditional Rendering
+  // Render logic
   if (isLoading) {
     return <FullPageLoader />;
   }
 
-  // If user is an admin, show the portal selection cards.
+  // If the user is an admin, show the portal selector.
+  // For all other cases (non-admins being redirected, users with no roles),
+  // show the loader to provide a smooth transition.
   if (adminRole) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-4 sm:p-6 md:p-8">
@@ -137,6 +146,6 @@ export default function HomePage() {
     );
   }
 
-  // For non-admins, show loader while redirecting
+  // Show a loader for non-admins while the redirection from useEffect takes place.
   return <FullPageLoader />;
 }
