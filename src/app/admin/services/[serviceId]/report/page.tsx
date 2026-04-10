@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Loader2, MailCheck, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { sendReportByEmail } from '@/ai/flows/send-report-flow';
+import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
 
@@ -65,6 +66,12 @@ export default function ServiceReportPage() {
     const reportRef = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState<'idle' | 'generating' | 'sending' | 'sent' | 'error'>('idle');
     const [statusMessage, setStatusMessage] = useState('');
+    
+    // State for proxied image URIs
+    const [logoDataUri, setLogoDataUri] = useState<string | null>(null);
+    const [photoDataUris, setPhotoDataUris] = useState<(string | null)[]>([]);
+    const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
+    const [isProxyingImages, setIsProxyingImages] = useState(true);
 
     useEffect(() => {
         setIsClient(true);
@@ -99,7 +106,7 @@ export default function ServiceReportPage() {
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const isLoading = isLoadingService || isLoadingFormEntry || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
+    const isLoadingCoreData = isLoadingService || isLoadingFormEntry || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
 
     // --- Client-side Join ---
     const fullServiceData = useMemo(() => {
@@ -132,8 +139,50 @@ export default function ServiceReportPage() {
     }, [service, formEntry, clients, drivers, vehicles, models, manufacturers, serviceTypes]);
 
     useEffect(() => {
+        if (!fullServiceData) return;
+
+        const proxyImages = async () => {
+            setIsProxyingImages(true);
+            try {
+                // Logo
+                const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
+                const logoPromise = getImageAsDataUri({ imageUrl: logoUrl }).then(res => setLogoDataUri(res.dataUri));
+
+                // Photos
+                const photoUrls = fullServiceData.formEntry?.photos || [];
+                const photoPromises = photoUrls.map(url =>
+                    getImageAsDataUri({ imageUrl: url }).then(res => res.dataUri)
+                );
+                
+                // Signature
+                let signaturePromise: Promise<any> = Promise.resolve(null);
+                if (fullServiceData.formEntry?.signatureUri) {
+                    signaturePromise = getImageAsDataUri({ imageUrl: fullServiceData.formEntry.signatureUri }).then(res => setSignatureDataUri(res.dataUri));
+                }
+
+                const resolvedPhotoUris = await Promise.all(photoPromises);
+                setPhotoDataUris(resolvedPhotoUris);
+
+                await Promise.all([logoPromise, signaturePromise]);
+
+            } catch (error) {
+                console.error("Error proxying images:", error);
+                toast({
+                    variant: 'destructive',
+                    title: 'Error al cargar imágenes',
+                    description: 'No se pudieron cargar algunas imágenes para el reporte.',
+                });
+            } finally {
+                setIsProxyingImages(false);
+            }
+        };
+
+        proxyImages();
+    }, [fullServiceData, toast]);
+
+    useEffect(() => {
         const shouldSendEmail = searchParams.get('email') === 'true';
-        if (shouldSendEmail && fullServiceData && status === 'idle' && reportRef.current) {
+        if (shouldSendEmail && fullServiceData && status === 'idle' && reportRef.current && !isProxyingImages) {
             
             const generateAndSend = async () => {
                 if (!reportRef.current) {
@@ -152,7 +201,6 @@ export default function ServiceReportPage() {
                         allowTaint: false,
                         logging: false,
                         onclone: (document) => {
-                            // Hide status overlay on the cloned document for canvas
                             const overlay = document.getElementById('status-overlay');
                             if (overlay) overlay.style.display = 'none';
                         }
@@ -210,14 +258,13 @@ export default function ServiceReportPage() {
                 }
             };
 
-            // Delay slightly to ensure all images have loaded
-            setTimeout(generateAndSend, 1500);
+            setTimeout(generateAndSend, 500); // Short delay to ensure images render from data URI
         }
 
-    }, [searchParams, fullServiceData, status, toast]);
+    }, [searchParams, fullServiceData, status, toast, isProxyingImages]);
 
 
-    if (isLoading) {
+    if (isLoadingCoreData || isProxyingImages) {
        return (
          <div className="bg-white min-h-screen p-8">
              <div className="max-w-4xl mx-auto space-y-4">
@@ -270,14 +317,15 @@ export default function ServiceReportPage() {
                 <div className="max-w-4xl mx-auto p-2 sm:p-4 md:p-6 space-y-4">
                     <header className="flex justify-between items-center mb-4">
                         <div className="w-48">
-                            <Image
-                                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
-                                alt="YOTESALVO.CL Logo"
-                                width={200}
-                                height={53}
-                                priority
-                                crossOrigin="anonymous"
-                            />
+                            {logoDataUri ? (
+                                <Image
+                                    src={logoDataUri}
+                                    alt="YOTESALVO.CL Logo"
+                                    width={200}
+                                    height={53}
+                                    priority
+                                />
+                            ) : <Skeleton className="h-[53px] w-[200px]" />}
                         </div>
                         <div className="border-2 border-dashed border-gray-600 px-4 py-2">
                             <h1 className="text-lg font-bold tracking-wider">REGISTRO PRESTACIÓN DE SERVICIO</h1>
@@ -330,11 +378,11 @@ export default function ServiceReportPage() {
 
                     <div className="pt-6">
                         <h3 className="font-bold text-center mb-4">SET FOTOGRÁFICO</h3>
-                        {photos && photos.length > 0 ? (
+                        {photoDataUris && photoDataUris.length > 0 ? (
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                                {photos.map((url, index) => (
+                                {photoDataUris.map((url, index) => (
                                     <div key={index} className="border p-1">
-                                        <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized crossOrigin="anonymous" />
+                                        {url ? <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized /> : <Skeleton className="w-full aspect-[4/3]" />}
                                     </div>
                                 ))}
                             </div>
@@ -344,9 +392,9 @@ export default function ServiceReportPage() {
                     <div className="pt-6">
                         <h3 className="font-bold text-center mb-4">FIRMA DEL CLIENTE</h3>
                         <div className="flex justify-center items-center">
-                            {signatureUri ? (
+                            {signatureDataUri ? (
                                 <div className="border p-2 bg-gray-50">
-                                    <Image src={signatureUri} alt="Firma del cliente" width={300} height={150} crossOrigin="anonymous" />
+                                    <Image src={signatureDataUri} alt="Firma del cliente" width={300} height={150} />
                                 </div>
                             ) : <p className="text-center text-gray-500">No se registró firma.</p>}
                         </div>

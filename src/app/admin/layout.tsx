@@ -165,7 +165,7 @@ export default function AdminLayout({
 
   // If the path is for a report, render a clean layout.
   if (pathname.includes('/report')) {
-    return <>{children}</>;
+    return <main className="flex-1 bg-white">{children}</main>;
   }
 
   if (isUserLoading || !user || user.isAnonymous) {
