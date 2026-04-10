@@ -103,7 +103,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [error, setError] = useState<string | null>(null);
   
   // Dialog states
-  const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [isFailedServiceDialogOpen, setIsFailedServiceDialogOpen] = useState(false);
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
 
@@ -315,8 +314,9 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
         await batch.commit();
         
-        setShowSuccessDialog(true);
-        router.refresh();
+        // Redirect to the report page to trigger PDF generation and upload
+        router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`);
+
 
     } catch (e: any) {
         console.error(e);
@@ -684,18 +684,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             </Button>
           </div>
         </form>
-
-         <Dialog open={showSuccessDialog} onOpenChange={setShowSuccessDialog}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2"><CheckCircle className="text-green-500"/>Servicio Completado</DialogTitle>
-                    <DialogDescription>El reporte ha sido guardado exitosamente y está pendiente de revisión.</DialogDescription>
-                </DialogHeader>
-                <DialogClose asChild>
-                    <Button className="w-full" onClick={() => router.push(`/driver/${service.driverId}`)}>Cerrar</Button>
-                </DialogClose>
-            </DialogContent>
-        </Dialog>
       </>
     );
   }

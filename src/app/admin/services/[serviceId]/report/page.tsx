@@ -1,12 +1,15 @@
 'use client';
 
 import { useMemo, useState, useEffect, useRef } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useFirebaseApp } from '@/firebase';
-import { doc, collection, query, where } from 'firebase/firestore';
+import { doc, collection, query, where, updateDoc } from 'firebase/firestore';
+import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Image from 'next/image';
+import html2canvas from 'html2canvas';
+import jsPDF from 'jspdf';
 
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
@@ -30,7 +33,7 @@ interface ServiceFormEntry {
 }
 
 // Raw types for client-side join
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; serviceFormEntryId?: string; };
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; serviceFormEntryId?: string; reportUrl?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string, modelId: string, plateNumber: string };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
@@ -51,22 +54,24 @@ const SectionTitle = ({ children }: { children: React.ReactNode }) => (
 
 export default function ServiceReportPage() {
     const params = useParams();
+    const router = useRouter();
+    const searchParams = useSearchParams();
     const { toast } = useToast();
 
     const serviceId = params.serviceId as string;
     const firestore = useFirestore();
-    const { user, isUserLoading: isAuthLoading } = useUser();
-    const [isClient, setIsClient] = useState(false);
+    const firebaseApp = useFirebaseApp();
+    const { user } = useUser();
     
-    // State for proxied image URIs
+    const isFinalizing = searchParams.get('finalize') === 'true';
+    const redirectPath = searchParams.get('redirect');
+
+    const [isGenerating, setIsGenerating] = useState(isFinalizing);
+    const [generationMessage, setGenerationMessage] = useState('Finalizando y generando reporte PDF...');
     const [logoDataUri, setLogoDataUri] = useState<string | null>(null);
     const [photoDataUris, setPhotoDataUris] = useState<(string | null)[]>([]);
     const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
     const [isProxyingImages, setIsProxyingImages] = useState(true);
-
-    useEffect(() => {
-        setIsClient(true);
-    }, []);
 
     // Fetch the single service document
     const serviceRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -128,51 +133,41 @@ export default function ServiceReportPage() {
         return { ...service, client, driver, vehicle, serviceType, formEntry } as FullServiceWithEntry;
 
     }, [service, formEntry, clients, drivers, vehicles, models, manufacturers, serviceTypes]);
+    
+    // Effect for non-finalizing viewers
+    useEffect(() => {
+        if (!isFinalizing && fullServiceData?.reportUrl) {
+            window.location.replace(fullServiceData.reportUrl);
+        }
+    }, [isFinalizing, fullServiceData]);
 
+    // Effect for image proxying
     useEffect(() => {
         if (!fullServiceData) return;
 
         const proxyImages = async () => {
             setIsProxyingImages(true);
             try {
-                // Logo
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
                 const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
 
-                // Photos
                 const photoUrls = fullServiceData.formEntry?.photos || [];
                 const photoPromises = photoUrls.map(url =>
-                    getImageAsDataUri({ imageUrl: url })
+                    getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; })
                 );
                 
-                // Wait for logo and photos
-                const [logoResult, ...photoResults] = await Promise.all([logoPromise, ...photoPromises]);
-                
-                setLogoDataUri(logoResult.dataUri);
-                setPhotoDataUris(photoResults.map(p => p.dataUri));
-                
-                // Signature is already a data URI, handle directly
                 const signatureUri = fullServiceData.formEntry?.signatureUri;
-                if (signatureUri) {
-                    setSignatureDataUri(signatureUri);
-                }
-
+                const signaturePromise = signatureUri ? Promise.resolve({dataUri: signatureUri}) : Promise.resolve(null);
+                
+                const [logoResult, signatureResult, ...photoResults] = await Promise.all([logoPromise, signaturePromise, ...photoPromises]);
+                
+                if (logoResult) setLogoDataUri(logoResult.dataUri);
+                if (signatureResult) setSignatureDataUri(signatureResult.dataUri);
+                setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
 
             } catch (error: any) {
                 console.error("Error proxying images:", error);
-                if (error.message && error.message.includes('Failed to fetch image from storage')) {
-                     toast({
-                        variant: 'destructive',
-                        title: 'Error al cargar imagen',
-                        description: 'Una o más imágenes no se pudieron cargar. Revisa la consola.',
-                    });
-                } else {
-                     toast({
-                        variant: 'destructive',
-                        title: 'Error inesperado',
-                        description: 'Ocurrió un error al preparar el reporte.',
-                    });
-                }
+                toast({ variant: 'destructive', title: 'Error al cargar imagen', description: 'Una o más imágenes no se pudieron cargar. Revisa la consola.', });
             } finally {
                 setIsProxyingImages(false);
             }
@@ -181,7 +176,53 @@ export default function ServiceReportPage() {
         proxyImages();
     }, [fullServiceData, toast]);
 
-    if (isLoadingCoreData || isProxyingImages) {
+    // Effect for finalization and upload
+     useEffect(() => {
+        if (!isFinalizing || !fullServiceData || isProxyingImages || fullServiceData.reportUrl) {
+            return;
+        }
+
+        const generateAndUpload = async () => {
+            const reportContainer = document.getElementById('report-container');
+            if (!reportContainer) return;
+
+            try {
+                setGenerationMessage('Generando PDF del reporte...');
+                const canvas = await html2canvas(reportContainer, { scale: 2, useCORS: true, allowTaint: true, logging: true });
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const imgData = canvas.toDataURL('image/jpeg', 0.9);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                const pdfDataUri = pdf.output('datauristring');
+                
+                setGenerationMessage('Guardando reporte en la nube...');
+                const storage = getStorage(firebaseApp);
+                const storageRef = ref(storage, `reports/${serviceId}/${Date.now()}.pdf`);
+                await uploadString(storageRef, pdfDataUri, 'data_url');
+                const downloadUrl = await getDownloadURL(storageRef);
+
+                setGenerationMessage('Actualizando servicio...');
+                const serviceDocRef = doc(firestore, 'services', serviceId);
+                await updateDoc(serviceDocRef, { reportUrl: downloadUrl });
+
+                toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
+                if (redirectPath) {
+                    router.push(redirectPath);
+                }
+            } catch (err: any) {
+                console.error("Finalization error:", err);
+                toast({ variant: 'destructive', title: 'Error de Finalización', description: `No se pudo generar el reporte: ${err.message}`});
+                setIsGenerating(false);
+            }
+        };
+
+        // Delay generation slightly to ensure images are rendered
+        setTimeout(generateAndUpload, 1000);
+
+    }, [isFinalizing, fullServiceData, isProxyingImages, redirectPath, firebaseApp, firestore, serviceId, router, toast]);
+
+    if (isLoadingCoreData) {
        return (
          <div className="bg-white min-h-screen p-8 flex items-center justify-center">
              <div className="flex flex-col items-center gap-4">
@@ -196,8 +237,27 @@ export default function ServiceReportPage() {
         return <div className="p-8 text-center bg-white text-black">Reporte no encontrado o datos incompletos.</div>
     }
 
+    if (fullServiceData.reportUrl && !isFinalizing) {
+        return (
+            <div className="bg-white min-h-screen p-8 flex items-center justify-center">
+                <p className="text-muted-foreground">Redirigiendo al reporte guardado...</p>
+            </div>
+        );
+    }
+
+    if (!fullServiceData.reportUrl && !isFinalizing) {
+        return (
+            <div className="bg-white min-h-screen p-8 flex items-center justify-center">
+                <div className="text-center space-y-2">
+                    <h2 className="text-xl font-bold">Reporte No Generado</h2>
+                    <p className="text-muted-foreground">El conductor aún no ha finalizado este servicio para generar el reporte.</p>
+                </div>
+            </div>
+        )
+    }
+
     const { vehicle, client, serviceType, scheduledStartTime, actualStartTime, actualEndTime, origin, destination, contract, prestacionIdentifier, driver } = fullServiceData;
-    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, signatureUri, photos } = fullServiceData.formEntry || {};
+    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos } = fullServiceData.formEntry || {};
 
     const totalKms = (odometerEnd && odometerStart) ? odometerEnd - odometerStart : 'N/A';
     const hasDamage = driverNotes && driverNotes.length > 0;
@@ -211,7 +271,15 @@ export default function ServiceReportPage() {
 
     return (
         <div className="bg-white min-h-screen text-gray-900 font-sans">
-            <div className="max-w-4xl mx-auto p-2 sm:p-4 md:p-6 space-y-4">
+             {isGenerating && (
+                <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center">
+                    <div className="flex flex-col items-center gap-4">
+                        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                        <p className="text-muted-foreground font-medium">{generationMessage}</p>
+                    </div>
+                </div>
+            )}
+            <div id="report-container" className="max-w-4xl mx-auto p-2 sm:p-4 md:p-6 space-y-4">
                 <header className="flex justify-between items-center mb-4">
                     <div className="w-48">
                         {logoDataUri ? (
@@ -231,7 +299,7 @@ export default function ServiceReportPage() {
                 </header>
 
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Fecha" value={isClient ? safeFormat(scheduledStartTime, 'dd-MM-yyyy') : '...'} />
+                    <ReportField label="Fecha" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} />
                     <ReportField label="Nº Prestación" value={prestacionIdentifier || serviceId} />
                     <ReportField label="Contrato" value={contract} />
                     <ReportField label="Tipo de Prestación" value={serviceType?.name} />
@@ -256,8 +324,8 @@ export default function ServiceReportPage() {
 
                 <SectionTitle>INFORMACIÓN DEL SERVICIO</SectionTitle>
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Hora Inicio" value={isClient ? safeFormat(actualStartTime, 'dd-MM-yyyy HH:mm') : '...'} />
-                    <ReportField label="Hora de Término" value={isClient ? safeFormat(actualEndTime, 'dd-MM-yyyy HH:mm') : '...'} />
+                    <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'dd-MM-yyyy HH:mm')} />
+                    <ReportField label="Hora de Término" value={safeFormat(actualEndTime, 'dd-MM-yyyy HH:mm')} />
                     <ReportField label="KM de Término" value={odometerEnd?.toLocaleString('es-CL')} />
                     <ReportField label="KM Recorridos" value={totalKms} />
                     <ReportField label="Dirección Origen" value={origin} />
@@ -276,7 +344,7 @@ export default function ServiceReportPage() {
 
                 <div className="pt-6">
                     <h3 className="font-bold text-center mb-4">SET FOTOGRÁFICO</h3>
-                    {photoDataUris && photoDataUris.length > 0 ? (
+                    {(photoDataUris && photoDataUris.length > 0) ? (
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                             {photoDataUris.map((url, index) => (
                                 <div key={index} className="border p-1">
@@ -302,7 +370,7 @@ export default function ServiceReportPage() {
 
                 <div className="text-center text-xs text-gray-500">
                     <p>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
-                    <p>Fecha de Generación de Reporte: {isClient ? format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es }) : '...'}</p>
+                    <p>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                 </div>
             </div>
         </div>

@@ -70,21 +70,19 @@ const sendReportFlow = ai.defineFlow(
             return { success: false, message: 'El cliente no tiene un correo electrónico registrado.' };
         }
 
-        // 1. Prepare email content and attachments
+        // 1. Prepare email content with a link to the report
         const emailHtml = `
-            <img src="cid:logo_empresa" alt="Logo Ruta Segura" style="width: 200px; height: auto;" />
-            <h1>Reporte de Servicio</h1>
-            <p>Hola ${clientName},</p>
-            <p>Adjunto encontrarás el reporte de tu servicio (ID: ${serviceId}).</p>
-            <p>Gracias por confiar en Ruta Segura.</p>
+            <div style="font-family: Arial, sans-serif; line-height: 1.6;">
+                <img src="cid:logo_empresa" alt="Logo Ruta Segura" style="width: 200px; height: auto; margin-bottom: 20px;" />
+                <h1>Reporte de Servicio</h1>
+                <p>Hola ${clientName},</p>
+                <p>Tu reporte para el servicio (ID: ${serviceId}) está listo. Puedes verlo o descargarlo haciendo clic en el siguiente botón:</p>
+                <a href="${reportUrl}" target="_blank" style="display: inline-block; background-color: #1a237e; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 5px; font-weight: bold;">Ver Reporte de Servicio</a>
+                <p style="margin-top: 20px;">Gracias por confiar en Ruta Segura.</p>
+            </div>
         `;
 
         const attachments = [
-            {
-                filename: `reporte_${serviceId}.pdf`,
-                path: reportUrl,
-                contentType: 'application/pdf',
-            },
             {
                 filename: 'logo.png',
                 path: 'https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31',
@@ -108,11 +106,11 @@ const sendReportFlow = ai.defineFlow(
             serviceId,
             clientId,
             type: 'ServiceReport',
-            message: `Reporte enviado por email como adjunto a ${clientEmail}`,
+            message: `Reporte enviado por email a ${clientEmail}. Enlace: ${reportUrl}`,
             sentDateTime: serverTimestamp(),
             isSent: true,
             recipientEmail: clientEmail,
-            serviceFormUrl: reportUrl, // Use the reportUrl from the service doc
+            serviceFormUrl: reportUrl,
         });
         console.log(`[sendReportFlow] Notification logged with ID: ${notificationRef.id}`);
 

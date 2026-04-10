@@ -32,9 +32,10 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 
 // Define the raw types as they are in Firestore
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; serviceFormEntryId?: string; };
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; serviceFormEntryId?: string; reportUrl?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
@@ -528,6 +529,7 @@ export default function ServiceDetailsPage() {
     const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
     const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
     const [selectedServiceForEdit, setSelectedServiceForEdit] = useState<any>(null);
+    const [isSendingEmail, setIsSendingEmail] = useState(false);
 
     // Memoize references
     const serviceRef = useMemoFirebase(() => (firestore && user && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -620,8 +622,19 @@ export default function ServiceDetailsPage() {
             return;
         }
         
-        // Open the report page in a new tab with a query param to trigger email sending
-        window.open(`/admin/services/${prestacion.id}/report?email=true`, '_blank');
+        setIsSendingEmail(true);
+        try {
+            const result = await sendReportByEmail({ serviceId: prestacion.id });
+            if (result.success) {
+                toast({ title: 'Correo Enviado', description: result.message });
+            } else {
+                toast({ variant: 'destructive', title: 'Error de Envío', description: result.message });
+            }
+        } catch (error: any) {
+             toast({ variant: 'destructive', title: 'Error de Red', description: `No se pudo conectar con el servicio de envío: ${error.message}` });
+        } finally {
+            setIsSendingEmail(false);
+        }
     };
     
     const handleUpdateAndSendEmail = async () => {
@@ -648,8 +661,8 @@ export default function ServiceDetailsPage() {
             
             setIsEmailModalOpen(false);
             
-            // Now that email is saved, open the report page to send
-            window.open(`/admin/services/${selectedPrestacionForEmail.id}/report?email=true`, '_blank');
+            // Now that email is saved, trigger the send flow
+            await handleSendReport({ ...selectedPrestacionForEmail, client: { ...client, email: newClientEmail } });
 
         } catch (error: any) {
              toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar o enviar el correo: ${error.message}` });
@@ -787,20 +800,21 @@ export default function ServiceDetailsPage() {
                                                 <FilePenLine className="mr-2 h-4 w-4" />
                                                 Editar
                                             </Button>
-                                            {s.serviceFormEntryId && (
+                                            {s.reportUrl && (
                                                 <>
                                                     <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/services/${s.id}/report`} target="_blank">
+                                                        <a href={s.reportUrl} target="_blank" rel="noopener noreferrer">
                                                             <FileText className="mr-2 h-4 w-4" />
                                                             Reporte
-                                                        </Link>
+                                                        </a>
                                                     </Button>
                                                     <Button
                                                         variant="outline"
                                                         size="sm"
+                                                        disabled={isSendingEmail}
                                                         onClick={() => handleSendReport(s)}
                                                     >
-                                                        <Mail className="mr-2 h-4 w-4" />
+                                                        {isSendingEmail ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
                                                         Enviar
                                                     </Button>
                                                 </>
