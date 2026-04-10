@@ -507,6 +507,11 @@
         "isInvoiceGenerated": {
           "type": "boolean",
           "description": "Flag indicating if the service has been invoiced."
+        },
+        "reportUrl": {
+            "type": "string",
+            "description": "URL of the generated service report PDF in Firebase Storage.",
+            "format": "uri"
         }
       },
       "required": [

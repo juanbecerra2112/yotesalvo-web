@@ -122,6 +122,7 @@ export interface Service {
   invoiceNumber?: string;
   invoiceUrl?: string;
   isInvoiceGenerated?: boolean;
+  reportUrl?: string;
   createdAt?: string;
   updatedAt?: string;
 }
