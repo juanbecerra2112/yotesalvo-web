@@ -146,32 +146,45 @@ export default function ServiceReportPage() {
             try {
                 // Logo
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
-                const logoPromise = getImageAsDataUri({ imageUrl: logoUrl }).then(res => setLogoDataUri(res.dataUri));
+                const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
 
                 // Photos
                 const photoUrls = fullServiceData.formEntry?.photos || [];
                 const photoPromises = photoUrls.map(url =>
-                    getImageAsDataUri({ imageUrl: url }).then(res => res.dataUri)
+                    getImageAsDataUri({ imageUrl: url })
                 );
-                
-                // Signature
-                let signaturePromise: Promise<any> = Promise.resolve(null);
-                if (fullServiceData.formEntry?.signatureUri) {
-                    signaturePromise = getImageAsDataUri({ imageUrl: fullServiceData.formEntry.signatureUri }).then(res => setSignatureDataUri(res.dataUri));
+
+                // Signature - Handle directly
+                const signatureUri = fullServiceData.formEntry?.signatureUri;
+                if (signatureUri && signatureUri.startsWith('data:image')) {
+                    setSignatureDataUri(signatureUri);
+                } else if (signatureUri) {
+                    // This case is unlikely but handles if signature is a URL
+                    const signatureData = await getImageAsDataUri({ imageUrl: signatureUri });
+                    setSignatureDataUri(signatureData.dataUri);
                 }
 
-                const resolvedPhotoUris = await Promise.all(photoPromises);
-                setPhotoDataUris(resolvedPhotoUris);
+                // Wait for logo and photos
+                const [logoResult, ...photoResults] = await Promise.all([logoPromise, ...photoPromises]);
+                
+                setLogoDataUri(logoResult.dataUri);
+                setPhotoDataUris(photoResults.map(p => p.dataUri));
 
-                await Promise.all([logoPromise, signaturePromise]);
-
-            } catch (error) {
+            } catch (error: any) {
                 console.error("Error proxying images:", error);
-                toast({
-                    variant: 'destructive',
-                    title: 'Error al cargar imágenes',
-                    description: 'No se pudieron cargar algunas imágenes para el reporte.',
-                });
+                if (error.message && error.message.includes('Failed to fetch image from storage')) {
+                     toast({
+                        variant: 'destructive',
+                        title: 'Error al cargar imagen',
+                        description: 'Una o más imágenes no se pudieron cargar desde el almacenamiento. Revisa la consola para más detalles.',
+                    });
+                } else {
+                     toast({
+                        variant: 'destructive',
+                        title: 'Error inesperado',
+                        description: 'Ocurrió un error al preparar el reporte.',
+                    });
+                }
             } finally {
                 setIsProxyingImages(false);
             }
@@ -324,6 +337,7 @@ export default function ServiceReportPage() {
                                     width={200}
                                     height={53}
                                     priority
+                                    crossOrigin="anonymous"
                                 />
                             ) : <Skeleton className="h-[53px] w-[200px]" />}
                         </div>
@@ -382,7 +396,7 @@ export default function ServiceReportPage() {
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                 {photoDataUris.map((url, index) => (
                                     <div key={index} className="border p-1">
-                                        {url ? <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized /> : <Skeleton className="w-full aspect-[4/3]" />}
+                                        {url ? <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized crossOrigin="anonymous" /> : <Skeleton className="w-full aspect-[4/3]" />}
                                     </div>
                                 ))}
                             </div>
@@ -394,7 +408,7 @@ export default function ServiceReportPage() {
                         <div className="flex justify-center items-center">
                             {signatureDataUri ? (
                                 <div className="border p-2 bg-gray-50">
-                                    <Image src={signatureDataUri} alt="Firma del cliente" width={300} height={150} />
+                                    <Image src={signatureDataUri} alt="Firma del cliente" width={300} height={150} crossOrigin="anonymous" />
                                 </div>
                             ) : <p className="text-center text-gray-500">No se registró firma.</p>}
                         </div>
