@@ -2,9 +2,9 @@
 
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
-import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useFirebaseApp } from '@/firebase';
 import { doc, collection, query, where } from 'firebase/firestore';
-import { ref, uploadString, getDownloadURL } from 'firebase/storage';
+import { ref, uploadString, getDownloadURL, getStorage } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Image from 'next/image';
@@ -58,7 +58,7 @@ export default function ServiceReportPage() {
     const params = useParams();
     const searchParams = useSearchParams();
     const { toast } = useToast();
-    const storage = useStorage();
+    const firebaseApp = useFirebaseApp();
 
     const serviceId = params.serviceId as string;
     const firestore = useFirestore();
@@ -238,6 +238,7 @@ export default function ServiceReportPage() {
                     // UPLOAD to Storage from client
                     setStatus('uploading');
                     setStatusMessage('Subiendo reporte a almacenamiento...');
+                    const storage = getStorage(firebaseApp);
                     const reportFileRef = ref(storage, `reports/${fullServiceData.id}/report-${Date.now()}.pdf`);
                     await uploadString(reportFileRef, pdfDataUri, 'data_url');
                     const pdfUrl = await getDownloadURL(reportFileRef);
@@ -281,7 +282,7 @@ export default function ServiceReportPage() {
             setTimeout(generateAndSend, 500); // Short delay to ensure images render from data URI
         }
 
-    }, [searchParams, fullServiceData, status, toast, isProxyingImages, storage]);
+    }, [searchParams, fullServiceData, status, toast, isProxyingImages, firebaseApp]);
 
 
     if (isLoadingCoreData || isProxyingImages) {
