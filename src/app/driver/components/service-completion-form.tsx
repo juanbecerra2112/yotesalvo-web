@@ -401,13 +401,44 @@ export default function ServiceCompletionForm({ service }: { service: Service })
 
 
   if (terminalStatuses.includes(service.status)) {
+    // Special case for failed report generation
+    if (service.status === 'PENDIENTE REVISION' && !service.reportUrl) {
+        return (
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><AlertTriangle className="text-yellow-500" /> Error en Reporte</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                        El formulario se guardó, pero hubo un error al generar o guardar el reporte PDF. Por favor, inténtalo de nuevo.
+                    </p>
+                    <Button
+                        onClick={() => router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`)}
+                        className="w-full"
+                    >
+                        <FileText className="mr-2 h-4 w-4" />
+                        Regenerar Reporte
+                    </Button>
+                </CardContent>
+            </Card>
+        );
+    }
+      
     return (
         <Card>
             <CardHeader>
                 <CardTitle className="flex items-center gap-2"><CheckCircle className="text-green-500" /> Servicio Concluido</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-                <p className="text-sm text-muted-foreground">Este servicio ya ha sido concluido (Estado: {service.status}) y no puede ser modificado.</p>
+                <p className="text-sm text-muted-foreground">Este servicio ya ha sido concluido (Estado: {service.status}) y no puede ser modificado desde aquí.</p>
+                {service.reportUrl && (
+                    <Button asChild className="w-full" variant="outline">
+                        <a href={service.reportUrl} target="_blank" rel="noopener noreferrer">
+                            <FileText className="mr-2 h-4 w-4" />
+                            Ver Reporte Generado
+                        </a>
+                    </Button>
+                )}
             </CardContent>
         </Card>
     );
