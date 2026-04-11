@@ -485,6 +485,7 @@ function EmailMissingDialog({
     service: FullService | null;
     onEmailSubmit: (email: string) => void;
 }) {
+    const firestore = useFirestore();
     const [email, setEmail] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -492,7 +493,7 @@ function EmailMissingDialog({
         if (!service || !email) return;
         setIsSubmitting(true);
         try {
-            const clientRef = doc(useFirestore(), 'clients', service.clientId);
+            const clientRef = doc(firestore, 'clients', service.clientId);
             await updateDoc(clientRef, { email: email });
             onEmailSubmit(email);
             setIsOpen(false);
