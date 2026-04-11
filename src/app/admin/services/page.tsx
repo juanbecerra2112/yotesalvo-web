@@ -56,26 +56,21 @@ type FullService = RawService & {
     }
 };
 
+type ExpedienteStatus = 'PENDIENTE REALIZAR' | 'EN EJECUCION' | 'FINALIZADO';
+
 type Expediente = {
     id: string;
     mainService: FullService;
     services: FullService[];
     prestacionesCount: number;
     latestDate: string;
-    statusSummary: React.ReactNode;
+    expedienteStatus: ExpedienteStatus;
 };
 
-const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
+const expedienteStatusVariant: Record<ExpedienteStatus, 'default' | 'secondary' | 'outline'> = {
     'FINALIZADO': 'default',
-    'CERRADO': 'default',
-    'EN CURSO': 'secondary',
-    'ASIGNADO': 'secondary',
-    'POR ASIGNAR': 'outline',
-    'ANULADO': 'destructive',
-    'FALLIDO': 'destructive',
-    'PENDIENTE REVISION': 'outline',
-    'SOLICITADO': 'outline',
-    'SOLICITADU': 'outline',
+    'EN EJECUCION': 'secondary',
+    'PENDIENTE REALIZAR': 'outline',
 };
 
 export default function ServicesPage() {
@@ -165,10 +160,19 @@ export default function ServicesPage() {
 
         return Array.from(expedientesMap.entries()).map(([id, services]) => {
             const mainService = services[0]; // Already sorted by createdAt desc
-            const statusCounts = services.reduce((acc, s) => {
-                acc[s.status] = (acc[s.status] || 0) + 1;
-                return acc;
-            }, {} as Record<ServiceStatus, number>);
+            
+            const terminalPrestacionStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
+            const totalPrestaciones = services.length;
+            const finalizadasCount = services.filter(s => terminalPrestacionStatuses.includes(s.status)).length;
+            
+            let expedienteStatus: ExpedienteStatus;
+            if (finalizadasCount === totalPrestaciones) {
+                expedienteStatus = 'FINALIZADO';
+            } else if (finalizadasCount > 0) {
+                expedienteStatus = 'EN EJECUCION';
+            } else {
+                expedienteStatus = 'PENDIENTE REALIZAR';
+            }
 
             return {
                 id,
@@ -176,15 +180,7 @@ export default function ServicesPage() {
                 services,
                 prestacionesCount: services.length,
                 latestDate: mainService.createdAt ? format(new Date(mainService.createdAt), "dd-MM-yyyy HH:mm", { locale: es }) : 'N/A',
-                statusSummary: (
-                    <div className="flex flex-wrap gap-1">
-                        {Object.entries(statusCounts).map(([status, count]) => (
-                             <Badge key={status} variant={statusVariant[status as ServiceStatus]} className="text-xs">
-                                {count > 1 ? `${count} ` : ''}{status}
-                            </Badge>
-                        ))}
-                    </div>
-                )
+                expedienteStatus,
             } as Expediente;
         });
 
@@ -216,7 +212,7 @@ export default function ServicesPage() {
                                 <TableHead>Cliente</TableHead>
                                 <TableHead>Patente</TableHead>
                                 <TableHead>Prestaciones</TableHead>
-                                <TableHead>Estado(s)</TableHead>
+                                <TableHead>Estado</TableHead>
                                 <TableHead>Última Actualización</TableHead>
                                 <TableHead><span className="sr-only">Acciones</span></TableHead>
                             </TableRow>
@@ -235,7 +231,11 @@ export default function ServicesPage() {
                                         <TableCell>{expediente.mainService.client.name}</TableCell>
                                         <TableCell>{expediente.mainService.vehicle.plateNumber}</TableCell>
                                         <TableCell>{expediente.prestacionesCount}</TableCell>
-                                        <TableCell>{expediente.statusSummary}</TableCell>
+                                        <TableCell>
+                                            <Badge variant={expedienteStatusVariant[expediente.expedienteStatus]}>
+                                                {expediente.expedienteStatus}
+                                            </Badge>
+                                        </TableCell>
                                         <TableCell>{expediente.latestDate}</TableCell>
                                         <TableCell onClick={(e) => e.stopPropagation()}>
                                             <DropdownMenu>
