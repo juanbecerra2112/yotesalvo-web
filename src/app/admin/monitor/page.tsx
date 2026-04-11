@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc, where, getDocs } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, where, getDocs, writeBatch } from 'firebase/firestore';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -589,6 +589,98 @@ function PhoneMissingDialog({
     );
 }
 
+function BulkAssignDriverDialog({
+    isOpen,
+    setIsOpen,
+    selectedServiceIds,
+    drivers,
+    services,
+    onSuccess,
+}: {
+    isOpen: boolean;
+    setIsOpen: (open: boolean) => void;
+    selectedServiceIds: string[];
+    drivers: Driver[];
+    services: FullService[];
+    onSuccess: () => void;
+}) {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [selectedDriverId, setSelectedDriverId] = useState<string>('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+
+    const handleSave = async () => {
+        if (selectedServiceIds.length === 0 || !selectedDriverId || !firestore) return;
+        
+        setIsSubmitting(true);
+        try {
+            const selectedDriver = drivers.find(d => d.id === selectedDriverId);
+            if (!selectedDriver) {
+                throw new Error("Colaborador seleccionado no es válido.");
+            }
+            
+            const batch = writeBatch(firestore);
+            const servicesToUpdate = services.filter(s => selectedServiceIds.includes(s.id));
+            
+            for (const service of servicesToUpdate) {
+                const serviceRef = doc(firestore, 'services', service.id);
+                const dataToUpdate: any = {
+                    driverId: selectedDriverId,
+                    driverName: `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim(),
+                };
+
+                if (service.status === 'POR ASIGNAR') {
+                    dataToUpdate.status = 'ASIGNADO';
+                }
+                batch.update(serviceRef, dataToUpdate);
+            }
+
+            await batch.commit();
+
+            toast({ title: "Asignación Masiva Exitosa", description: `${selectedServiceIds.length} servicios han sido asignados.` });
+            onSuccess();
+        } catch (error: any) {
+            console.error("Error bulk assigning driver:", error);
+            toast({ variant: 'destructive', title: "Error", description: `No se pudo completar la asignación masiva: ${error.message}` });
+        } finally {
+            setIsSubmitting(false);
+            setIsOpen(false);
+        }
+    };
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Asignar Colaborador Masivamente</DialogTitle>
+                    <DialogDescription>
+                        Asignar un colaborador a los {selectedServiceIds.length} servicios seleccionados.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4">
+                    <Label>Colaborador</Label>
+                    <Combobox
+                        options={driverOptions}
+                        value={selectedDriverId}
+                        onChange={setSelectedDriverId}
+                        placeholder="-- Seleccionar Colaborador --"
+                        searchPlaceholder="Buscar colaborador..."
+                    />
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+                    <Button onClick={handleSave} disabled={isSubmitting || !selectedDriverId}>
+                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Asignar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function MonitorPage() {
   const firestore = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
@@ -613,6 +705,7 @@ export default function MonitorPage() {
   const [isAssignDriverDialogOpen, setIsAssignDriverDialogOpen] = useState(false);
   const [isEmailMissingDialogOpen, setIsEmailMissingDialogOpen] = useState(false);
   const [isPhoneMissingDialogOpen, setIsPhoneMissingDialogOpen] = useState(false);
+  const [isBulkAssignDialogOpen, setIsBulkAssignDialogOpen] = useState(false);
   
   // Bulk actions state
   const [selectedForBulkAction, setSelectedForBulkAction] = useState<string[]>([]);
@@ -756,7 +849,7 @@ export default function MonitorPage() {
     for (const service of processedServices) {
         const serviceDate = parseISO(service.scheduledStartTime);
         const isOverdue = serviceDate < today && !terminalStatuses.includes(service.status);
-        const isUnassigned = serviceDate <= endOfDay(now) && !service.driver;
+        const isUnassigned = !service.driver;
 
         if (isOverdue || isUnassigned) {
             alertServices.set(service.id, service);
@@ -1011,6 +1104,10 @@ export default function MonitorPage() {
                         <MessageSquare className="mr-2 h-4 w-4" />
                         Notificar por WhatsApp ({selectedForBulkAction.length})
                     </Button>
+                    <Button onClick={() => setIsBulkAssignDialogOpen(true)} disabled={selectedForBulkAction.length === 0}>
+                        <UserCheck className="mr-2 h-4 w-4" />
+                        Asignar Colaborador ({selectedForBulkAction.length})
+                    </Button>
                     <Button variant="outline" onClick={() => { setIsBulkMode(false); setSelectedForBulkAction([]); }}>
                         Cancelar
                     </Button>
@@ -1019,7 +1116,7 @@ export default function MonitorPage() {
                 <>
                     <Button variant="outline" onClick={() => setIsBulkMode(true)}>
                         <Mail className="mr-2 h-4 w-4" />
-                        Notificación Masiva
+                        Acciones Masivas
                     </Button>
                     <Button asChild>
                         <Link href="/admin/services/new">
@@ -1355,6 +1452,17 @@ export default function MonitorPage() {
                 const updatedService = { ...selectedService, client: { ...selectedService.client, phone }};
                 handleSendAssignmentWhatsApp(updatedService);
             }
+        }}
+    />
+    <BulkAssignDriverDialog
+        isOpen={isBulkAssignDialogOpen}
+        setIsOpen={setIsBulkAssignDialogOpen}
+        selectedServiceIds={selectedForBulkAction}
+        drivers={drivers ?? []}
+        services={processedServices}
+        onSuccess={() => {
+            setIsBulkAssignDialogOpen(false);
+            setSelectedForBulkAction([]);
         }}
     />
     </>
