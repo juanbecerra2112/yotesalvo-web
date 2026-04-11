@@ -11,9 +11,20 @@ interface WhatsAppOptions {
 export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: WhatsAppOptions) {
     const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID, TWILIO_WHATSAPP_FROM } = process.env;
 
+    // --- START NEW LOGGING ---
+    console.log("--- [sendWhatsAppMessage] START ---");
+    console.log("Attempting to send WhatsApp message with the following details:");
+    console.log(`- To: ${to}`);
+    console.log(`- From (TWILIO_WHATSAPP_FROM): ${TWILIO_WHATSAPP_FROM}`);
+    console.log(`- Messaging Service SID: ${TWILIO_MESSAGING_SERVICE_SID}`);
+    console.log(`- Content/Template SID: ${contentSid}`);
+    console.log("- Content Variables:", JSON.stringify(contentVariables, null, 2));
+    // --- END NEW LOGGING ---
+
     if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_MESSAGING_SERVICE_SID || !TWILIO_WHATSAPP_FROM) {
-        console.error("WhatsApp service is not configured. Missing Twilio environment variables (SID, Token, Messaging Service, or From Number).");
-        throw new Error("WhatsApp service is not configured.");
+        const errorMessage = "WhatsApp service is not configured. Missing Twilio environment variables (SID, Token, Messaging Service, or From Number).";
+        console.error(`[sendWhatsAppMessage] ERROR: ${errorMessage}`);
+        throw new Error(errorMessage);
     }
 
     const client = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
@@ -29,7 +40,7 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
         contentVariables: JSON.stringify(contentVariables),
     };
 
-    console.log("[sendWhatsAppMessage] Attempting to send message with data:", JSON.stringify({
+    console.log("[sendWhatsAppMessage] Final payload for Twilio API:", JSON.stringify({
         to: messageData.to,
         from: messageData.from,
         messagingServiceSid: messageData.messagingServiceSid,
@@ -38,10 +49,9 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
 
     try {
         const message = await client.messages.create(messageData);
-        console.log(`[sendWhatsAppMessage] Successfully queued message with SID: ${message.sid}. Status: ${message.status}`);
+        console.log(`[sendWhatsAppMessage] Twilio API call successful. Full response:`, JSON.stringify(message, null, 2));
         return message;
     } catch (error: any) {
-        // Log the full error from Twilio for better diagnostics
         console.error("--- TWILIO WHATSAPP ERROR ---");
         console.error(`Error Code: ${error.code}`);
         console.error(`Error Message: ${error.message}`);
@@ -49,7 +59,6 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
         console.error("Full error object:", JSON.stringify(error, null, 2));
         console.error("--- END TWILIO WHATSAPP ERROR ---");
 
-        // Throw a more informative error
         throw new Error(`Twilio Error ${error.code || 'N/A'}: ${error.message || 'Unknown error'}`);
     }
 }
