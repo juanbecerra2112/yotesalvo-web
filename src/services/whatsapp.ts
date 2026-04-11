@@ -20,11 +20,11 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
 
     const messageData = {
         to,
-        from: process.env.TWILIO_PHONE_NUMBER,
+        from: `whatsapp:${process.env.TWILIO_PHONE_NUMBER}`,
         contentSid: contentSid,
         contentVariables: JSON.stringify(contentVariables),
     };
-
+    
     try {
         const message = await client.messages.create(messageData);
         console.log("WhatsApp message sent: " + message.sid);
