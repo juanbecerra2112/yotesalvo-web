@@ -24,6 +24,8 @@ import Image from 'next/image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { useToast } from '@/hooks/use-toast';
+import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp-flow';
 
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
@@ -98,6 +100,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const firestore = useFirestore();
   const storage = useStorage();
   const { user } = useUser();
+  const { toast } = useToast();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +200,21 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         });
 
         await batch.commit();
+
+        // Send WhatsApp notification, but don't block the UI
+        sendStartServiceWhatsApp({ serviceId: service.id }).then(result => {
+            if (result.success) {
+                toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
+            } else {
+                console.error("Failed to send start service notification:", result.message);
+                // Silently fail or show a non-intrusive error
+                toast({
+                    variant: 'destructive',
+                    title: 'Error de Notificación',
+                    description: `No se pudo enviar el WhatsApp: ${result.message}`,
+                });
+            }
+        });
 
         router.refresh();
     } catch (e: any) {
