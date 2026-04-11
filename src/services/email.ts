@@ -34,7 +34,7 @@ export async function sendEmail({ to, subject, html, attachments }: EmailOptions
     });
 
     const mailOptions = {
-        from: `"Ruta Segura" <${SMTP_USER}>`,
+        from: `"Notificaciones yotesalvo.cl" <${SMTP_USER}>`,
         to,
         subject,
         html,
