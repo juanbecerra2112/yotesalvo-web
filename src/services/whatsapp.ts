@@ -25,8 +25,9 @@ export async function sendWhatsAppMessage({ to, body }: WhatsAppOptions) {
         });
         console.log("WhatsApp message sent: " + message.sid);
         return message;
-    } catch (error) {
+    } catch (error: any) {
         console.error("Error sending WhatsApp message:", error);
-        throw new Error("Could not send WhatsApp message.");
+        // Pass the actual error message from Twilio for better debugging
+        throw new Error(error.message || "Could not send WhatsApp message.");
     }
 }
