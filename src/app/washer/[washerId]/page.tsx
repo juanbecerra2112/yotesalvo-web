@@ -121,7 +121,7 @@ export default function WasherDashboard() {
 
     const washServiceTypeId = useMemo(() => {
         if (!serviceTypes) return null;
-        return serviceTypes.find(st => st.name.trim().toUpperCase() === 'LAVADO')?.id || null;
+        return serviceTypes.find(st => st.name && st.name.trim().toUpperCase() === 'LAVADO')?.id || null;
     }, [serviceTypes]);
     
     const processedServices = useMemo(() => {
