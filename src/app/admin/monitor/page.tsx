@@ -71,12 +71,14 @@ import {
   ChevronDown,
   Mail,
   PlusCircle,
+  MessageSquare,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
+import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
 import { Checkbox } from '@/components/ui/checkbox';
 
 
@@ -105,7 +107,8 @@ type FullService = RawService & {
     driver: Driver | undefined;
     vehicle: FullVehicle;
     serviceType: ServiceType;
-    assignmentNotified?: boolean;
+    emailNotified?: boolean;
+    whatsAppNotified?: boolean;
 };
 
 const serviceStatuses: ServiceStatus[] = [
@@ -528,6 +531,63 @@ function EmailMissingDialog({
     );
 }
 
+function PhoneMissingDialog({
+    isOpen,
+    setIsOpen,
+    service,
+    onPhoneSubmit
+}: {
+    isOpen: boolean;
+    setIsOpen: (open: boolean) => void;
+    service: FullService | null;
+    onPhoneSubmit: (phone: string) => void;
+}) {
+    const firestore = useFirestore();
+    const [phone, setPhone] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleSubmit = async () => {
+        if (!service || !phone || !firestore) return;
+        setIsSubmitting(true);
+        try {
+            const clientRef = doc(firestore, 'clients', service.clientId);
+            await updateDoc(clientRef, { phone: phone });
+            onPhoneSubmit(phone);
+            setIsOpen(false);
+        } catch (error) {
+            console.error("Error updating phone", error);
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    if (!service) return null;
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Teléfono Faltante</DialogTitle>
+                    <DialogDescription>
+                        El cliente {service.client.name} no tiene un teléfono registrado.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4">
+                    <Label htmlFor="phone">Teléfono del Cliente</Label>
+                    <Input id="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+                    <Button onClick={handleSubmit} disabled={isSubmitting}>
+                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Guardar y Enviar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function MonitorPage() {
   const firestore = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
@@ -551,6 +611,7 @@ export default function MonitorPage() {
   const [selectedService, setSelectedService] = useState<FullService | null>(null);
   const [isAssignDriverDialogOpen, setIsAssignDriverDialogOpen] = useState(false);
   const [isEmailMissingDialogOpen, setIsEmailMissingDialogOpen] = useState(false);
+  const [isPhoneMissingDialogOpen, setIsPhoneMissingDialogOpen] = useState(false);
   
   // Bulk actions state
   const [selectedForBulkAction, setSelectedForBulkAction] = useState<string[]>([]);
@@ -626,16 +687,19 @@ export default function MonitorPage() {
   const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
   const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
   const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [c.name.toUpperCase(), c.id])), [companies]);
-  const assignmentNotificationsMap = useMemo(() => {
-    const map = new Set<string>();
+  const notificationStatusMap = useMemo(() => {
+    const emailSet = new Set<string>();
+    const whatsAppSet = new Set<string>();
     if (notifications) {
       for (const notif of notifications) {
         if (notif.type === 'DriverAssigned') {
-          map.add(notif.serviceId);
+          emailSet.add(notif.serviceId);
+        } else if (notif.type === 'DriverAssignedWhatsApp') {
+          whatsAppSet.add(notif.serviceId);
         }
       }
     }
-    return map;
+    return { emailSent: emailSet, whatsAppSent: whatsAppSet };
   }, [notifications]);
 
   const resolvedVehiclesMap = useMemo(() => {
@@ -661,12 +725,20 @@ export default function MonitorPage() {
         const vehicle = resolvedVehiclesMap.get(service.vehicleId);
         const serviceType = serviceTypeMap.get(service.serviceTypeId);
         if (client && vehicle && serviceType) {
-          return { ...service, client, driver, vehicle, serviceType, assignmentNotified: assignmentNotificationsMap.has(service.id) } as FullService;
+          return {
+            ...service,
+            client,
+            driver,
+            vehicle,
+            serviceType,
+            emailNotified: notificationStatusMap.emailSent.has(service.id),
+            whatsAppNotified: notificationStatusMap.whatsAppSent.has(service.id)
+          } as FullService;
         }
         return null;
       })
       .filter((s): s is FullService => s !== null);
-  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, assignmentNotificationsMap]);
+  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, notificationStatusMap]);
 
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices || !dateFrom) return [];
@@ -832,6 +904,31 @@ export default function MonitorPage() {
     }
   }
 
+  const handleSendAssignmentWhatsApp = async (service: FullService) => {
+    if (!service.driverId) {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se puede notificar un servicio sin conductor asignado.' });
+        return;
+    }
+    
+    if (!service.client.phone) {
+        setSelectedService(service);
+        setIsPhoneMissingDialogOpen(true);
+        return;
+    }
+
+    toast({ title: 'Enviando WhatsApp...', description: `Preparando mensaje para ${service.client.name}.` });
+    try {
+        const result = await sendAssignmentWhatsApp({ serviceId: service.id });
+        if (result.success) {
+            toast({ title: 'Éxito', description: result.message });
+        } else {
+            toast({ variant: 'destructive', title: 'Error de Envío', description: result.message });
+        }
+    } catch (e: any) {
+        toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
+    }
+  }
+
   const handleBulkSendAssignment = async () => {
     toast({ title: 'Iniciando Envío Masivo...', description: `Se notificarán ${selectedForBulkAction.length} servicios.` });
     
@@ -862,6 +959,36 @@ export default function MonitorPage() {
     setSelectedForBulkAction([]);
   }
 
+  const handleBulkSendWhatsApp = async () => {
+    toast({ title: 'Iniciando Envío Masivo por WhatsApp...', description: `Se notificarán ${selectedForBulkAction.length} servicios.` });
+    
+    let successCount = 0;
+    let errorCount = 0;
+
+    for (const serviceId of selectedForBulkAction) {
+        const service = processedServices.find(s => s.id === serviceId);
+        if (service && service.driverId && service.client.phone) {
+            try {
+                const result = await sendAssignmentWhatsApp({ serviceId });
+                if (result.success) {
+                    successCount++;
+                } else {
+                    errorCount++;
+                    console.error(`Failed to send WhatsApp for ${serviceId}: ${result.message}`);
+                }
+            } catch (e) {
+                errorCount++;
+                console.error(`Exception sending WhatsApp for ${serviceId}`, e);
+            }
+        } else {
+            errorCount++;
+        }
+    }
+
+    toast({ title: 'Envío Masivo Completado', description: `${successCount} notificaciones de WhatsApp enviadas. ${errorCount} fallaron.` });
+    setSelectedForBulkAction([]);
+  }
+
   return (
     <>
     <div className="flex flex-col gap-6">
@@ -877,7 +1004,11 @@ export default function MonitorPage() {
                 <>
                     <Button onClick={handleBulkSendAssignment} disabled={selectedForBulkAction.length === 0}>
                         <Mail className="mr-2 h-4 w-4" />
-                        Notificar Asignación ({selectedForBulkAction.length})
+                        Notificar por Email ({selectedForBulkAction.length})
+                    </Button>
+                    <Button onClick={handleBulkSendWhatsApp} disabled={selectedForBulkAction.length === 0}>
+                        <MessageSquare className="mr-2 h-4 w-4" />
+                        Notificar por WhatsApp ({selectedForBulkAction.length})
                     </Button>
                     <Button variant="outline" onClick={() => { setIsBulkMode(false); setSelectedForBulkAction([]); }}>
                         Cancelar
@@ -1030,10 +1161,10 @@ export default function MonitorPage() {
                   {isBulkMode && (
                       <TableHead className='px-2'>
                         <Checkbox
-                            checked={paginatedServices.filter(s => !s.assignmentNotified && s.driverId).length > 0 && paginatedServices.filter(s => !s.assignmentNotified && s.driverId).every(s => selectedForBulkAction.includes(s.id))}
+                            checked={paginatedServices.filter(s => !s.emailNotified && s.driverId).length > 0 && paginatedServices.filter(s => !s.emailNotified && s.driverId).every(s => selectedForBulkAction.includes(s.id))}
                             onCheckedChange={(checked) => {
                                 if (checked) {
-                                    const selectableIds = paginatedServices.filter(s => !s.assignmentNotified && s.driverId).map(s => s.id);
+                                    const selectableIds = paginatedServices.filter(s => !s.emailNotified && s.driverId).map(s => s.id);
                                     setSelectedForBulkAction(Array.from(new Set([...selectedForBulkAction, ...selectableIds])));
                                 } else {
                                     const paginatedIds = paginatedServices.map(s => s.id);
@@ -1139,7 +1270,8 @@ export default function MonitorPage() {
                                     <div className="flex gap-1">
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación" onClick={() => { setSelectedService(service); setIsEditDialogOpen(true); }}><FileText className="h-4 w-4" /></Button>
                                         <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"><Link href={`/admin/services/${service.id}#log`}><History className="h-4 w-4" /></Link></Button>
-                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.assignmentNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800" title="Asignar Colaborador" onClick={() => { setSelectedService(service); setIsAssignDriverDialogOpen(true); }}><UserCheck className="h-4 w-4" /></Button>
                                     </div>
                                     </TableCell>
@@ -1206,6 +1338,17 @@ export default function MonitorPage() {
             if (selectedService) {
                 const updatedService = { ...selectedService, client: { ...selectedService.client, email }};
                 handleSendAssignmentEmail(updatedService);
+            }
+        }}
+    />
+    <PhoneMissingDialog
+        isOpen={isPhoneMissingDialogOpen}
+        setIsOpen={setIsPhoneMissingDialogOpen}
+        service={selectedService}
+        onPhoneSubmit={(phone) => {
+            if (selectedService) {
+                const updatedService = { ...selectedService, client: { ...selectedService.client, phone }};
+                handleSendAssignmentWhatsApp(updatedService);
             }
         }}
     />
