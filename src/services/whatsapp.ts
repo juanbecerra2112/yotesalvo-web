@@ -9,21 +9,31 @@ interface WhatsAppOptions {
 }
 
 export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: WhatsAppOptions) {
-    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID } = process.env;
+    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER } = process.env;
 
-    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_MESSAGING_SERVICE_SID) {
-        console.error("Twilio environment variables check failed:");
-        console.error(`- TWILIO_ACCOUNT_SID found: ${!!TWILIO_ACCOUNT_SID}`);
-        console.error(`- TWILIO_AUTH_TOKEN found: ${!!TWILIO_AUTH_TOKEN}`);
-        console.error(`- TWILIO_MESSAGING_SERVICE_SID found: ${!!TWILIO_MESSAGING_SERVICE_SID}`);
-        throw new Error("WhatsApp service is not configured. Missing Account SID, Auth Token, or Messaging Service SID.");
+    // Detailed check for debugging
+    const twilioVars = {
+        TWILIO_ACCOUNT_SID,
+        TWILIO_AUTH_TOKEN,
+        TWILIO_PHONE_NUMBER,
+    };
+
+    console.log("[sendWhatsAppMessage] Checking Twilio environment variables:");
+    for (const [key, value] of Object.entries(twilioVars)) {
+        console.log(`- ${key}: ${value ? 'Encontrada' : 'NO ENCONTRADA'}`);
+    }
+
+
+    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_PHONE_NUMBER) {
+        console.error("WhatsApp service is not configured. Missing Account SID, Auth Token, or Phone Number.");
+        throw new Error("WhatsApp service is not configured.");
     }
 
     const client = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
 
     const messageData = {
         to,
-        messagingServiceSid: TWILIO_MESSAGING_SERVICE_SID,
+        from: TWILIO_PHONE_NUMBER,
         contentSid: contentSid,
         contentVariables: JSON.stringify(contentVariables),
     };
