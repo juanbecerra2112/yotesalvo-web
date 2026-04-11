@@ -660,7 +660,7 @@ export default function MonitorPage() {
 
   const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
   const { data: notifications, isLoading: isLoadingNotifications } = useCollection<Notification>(notificationsQuery);
-  const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clients);
+  const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
   const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
   const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<Omit<Vehicle, 'model'> & { modelId: string }>(vehiclesQuery);
   const { data: models, isLoading: isLoadingModels } = useCollection<Omit<VehicleModel, 'manufacturer'> & { manufacturerId: string }>(modelsQuery);
