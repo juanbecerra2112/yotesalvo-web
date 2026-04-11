@@ -181,40 +181,48 @@ export default function DriverDashboard() {
     
     const pendingServices = useMemo(() => {
         if (!processedServices || washServiceTypeId === null) return [];
-
-        const today = startOfDay(new Date());
-
-        const allDriverServices = processedServices.filter(service => {
-            if (service.serviceTypeId === washServiceTypeId) return false;
-            const serviceDate = new Date(service.scheduledStartTime);
-            const isTerminal = terminalStatuses.includes(service.status);
-            const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
-            const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driver;
-            if (isPastAlert) service.isAlert = true;
-            return isAgenda || isPastAlert;
+    
+        const driverServices = isAdmin 
+            ? processedServices 
+            : processedServices.filter(s => s.driverId === driverId);
+    
+        const pending = driverServices.filter(service => {
+            if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
+            return !terminalStatuses.includes(service.status);
         });
-
-        const sortedServices = allDriverServices.sort((a, b) => {
+    
+        // Add alert logic
+        const today = startOfDay(new Date());
+        pending.forEach(service => {
+            const serviceDate = new Date(service.scheduledStartTime);
+            const isOverdueUnassigned = isBefore(serviceDate, today) && !service.driver;
+            if (isOverdueUnassigned) {
+                service.isAlert = true;
+            }
+        });
+    
+        // Sort: alerts first, then by scheduled time
+        return pending.sort((a, b) => {
             if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
             return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
         });
-
-        if (isAdmin) return sortedServices;
-        
-        return sortedServices.filter(s => s.driverId === driverId);
-
+    
     }, [processedServices, washServiceTypeId, isAdmin, driverId]);
-
+    
     const completedServices = useMemo(() => {
         if (!processedServices || washServiceTypeId === null) return [];
     
-        const myCompletedServices = processedServices.filter(service => {
-            if (service.serviceTypeId === washServiceTypeId) return false;
-            if (!isAdmin && service.driverId !== driverId) return false;
+        const driverServices = isAdmin 
+            ? processedServices 
+            : processedServices.filter(s => s.driverId === driverId);
+    
+        const completed = driverServices.filter(service => {
+            if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
             return terminalStatuses.includes(service.status);
         });
     
-        return myCompletedServices.sort((a, b) => {
+        // Sort by end time descending
+        return completed.sort((a, b) => {
             const dateA = safeGetDate(a.actualEndTime) || safeGetDate(a.scheduledStartTime) || new Date(0);
             const dateB = safeGetDate(b.actualEndTime) || safeGetDate(b.scheduledStartTime) || new Date(0);
             return dateB.getTime() - dateA.getTime();
