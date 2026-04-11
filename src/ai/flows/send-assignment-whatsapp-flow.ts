@@ -56,7 +56,6 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
     outputSchema: SendAssignmentWhatsAppOutputSchema,
   },
   async ({ serviceId }) => {
-    console.log(`[sendAssignmentWhatsAppFlow] Starting for service ID: ${serviceId}`);
     const { firestore } = initializeFirebase();
     const contentSid = process.env.TWILIO_ASSIGNMENT_TEMPLATE_SID;
 
@@ -111,7 +110,7 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
             return { success: false, message: `El número de teléfono '${clientPhone}' no tiene un formato válido para WhatsApp.` };
         }
 
-        let formattedTime = 'Por confirmar';
+        let formattedTime = '-';
         try {
             if (scheduledStartTime) {
                 const date = new Date(scheduledStartTime);
@@ -124,16 +123,21 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
         }
 
         // "Blindamos" las variables para evitar el Error 21656
+        const sanitize = (value: string | null | undefined, fallback: string): string => {
+          const strValue = String(value || '').trim();
+          return strValue === '' ? fallback : strValue;
+        };
+
         const contentVariables = {
-            "1": String(clientName || "Cliente"),
-            "2": String(prestacionIdentifier || "No especificado"),
-            "3": String(serviceTypeName || "Asistencia"),
-            "4": String(`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() || "Vehículo no especificado"),
-            "5": String(vehiclePlateNumber || "Pendiente"),
-            "6": String(formattedTime || "Por confirmar"),
-            "7": String(origin || "Dirección no especificada"),
-            "8": String(`${driverData.name || ''} ${driverData.lastName1 || ''}`.trim() || "Conductor Asignado"),
-            "9": String(driverData.rut || "N/A")
+            "1": sanitize(clientName, "Cliente"),
+            "2": sanitize(prestacionIdentifier, "-"),
+            "3": sanitize(serviceTypeName, "Asistencia"),
+            "4": sanitize(`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim(), "Vehículo no especificado"),
+            "5": sanitize(vehiclePlateNumber, "-"),
+            "6": sanitize(formattedTime, "-"),
+            "7": sanitize(origin, "-"),
+            "8": sanitize(`${driverData.name || ''} ${driverData.lastName1 || ''}`.trim(), "Conductor Asignado"),
+            "9": sanitize(driverData.rut, "-")
         };
 
         await sendWhatsAppMessage({ 

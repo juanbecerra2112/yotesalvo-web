@@ -11,18 +11,6 @@ interface WhatsAppOptions {
 export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: WhatsAppOptions) {
     const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER } = process.env;
 
-    const twilioVars = {
-        TWILIO_ACCOUNT_SID,
-        TWILIO_AUTH_TOKEN,
-        TWILIO_PHONE_NUMBER,
-    };
-
-    console.log("[sendWhatsAppMessage] Checking Twilio environment variables:");
-    for (const [key, value] of Object.entries(twilioVars)) {
-        console.log(`- ${key}: ${value ? 'Encontrada' : 'NO ENCONTRADA'}`);
-    }
-
-
     if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_PHONE_NUMBER) {
         console.error("WhatsApp service is not configured. Missing Account SID, Auth Token, or Phone Number.");
         throw new Error("WhatsApp service is not configured.");
@@ -36,8 +24,6 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
         contentSid: contentSid,
         contentVariables: JSON.stringify(contentVariables),
     };
-
-    console.log("[sendWhatsAppMessage] Attempting to send with data:", JSON.stringify(messageData, null, 2));
 
     try {
         const message = await client.messages.create(messageData);
