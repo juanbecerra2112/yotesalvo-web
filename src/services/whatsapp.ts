@@ -11,7 +11,6 @@ interface WhatsAppOptions {
 export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: WhatsAppOptions) {
     const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER } = process.env;
 
-    // Detailed check for debugging
     const twilioVars = {
         TWILIO_ACCOUNT_SID,
         TWILIO_AUTH_TOKEN,
@@ -33,10 +32,12 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
 
     const messageData = {
         to,
-        from: TWILIO_PHONE_NUMBER,
+        from: process.env.TWILIO_PHONE_NUMBER,
         contentSid: contentSid,
         contentVariables: JSON.stringify(contentVariables),
     };
+
+    console.log("[sendWhatsAppMessage] Attempting to send with data:", JSON.stringify(messageData, null, 2));
 
     try {
         const message = await client.messages.create(messageData);

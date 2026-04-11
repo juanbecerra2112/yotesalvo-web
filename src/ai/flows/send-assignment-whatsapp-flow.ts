@@ -31,7 +31,7 @@ function formatPhoneNumberForWhatsApp(phone: string): string | null {
     let digits = phone.replace(/\D/g, '');
 
     // Case 1: Already in international format for Chile (e.g., 569...)
-    if (digits.startsWith('569')) {
+    if (digits.startsWith('569') && digits.length === 11) {
         return `whatsapp:+${digits}`;
     }
     // Case 2: Standard Chilean mobile format (e.g., 9...)
@@ -41,7 +41,7 @@ function formatPhoneNumberForWhatsApp(phone: string): string | null {
     
     // If it doesn't match known formats, we can't be sure.
     console.warn(`[formatPhoneNumberForWhatsApp] Unrecognized phone number format: ${phone}`);
-    return null;
+    return `whatsapp:${phone}`; // Fallback to allow manual entry of other formats
 }
 
 
@@ -112,15 +112,15 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
         }
 
         const contentVariables = {
-            '1': clientName || '',
-            '2': prestacionIdentifier || '',
-            '3': serviceTypeName || '',
-            '4': `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim(),
-            '5': vehiclePlateNumber || '',
-            '6': format(new Date(scheduledStartTime), "HH:mm 'hrs'", { locale: es }),
-            '7': origin || '',
-            '8': `${driverData.name || ''} ${driverData.lastName1 || ''}`.trim(),
-            '9': driverData.rut || ''
+            '1': clientName || 'Cliente',
+            '2': prestacionIdentifier || 'N/A',
+            '3': serviceTypeName || 'N/A',
+            '4': (`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`).trim() || 'N/A',
+            '5': vehiclePlateNumber || 'N/A',
+            '6': scheduledStartTime ? format(new Date(scheduledStartTime), "HH:mm 'hrs'", { locale: es }) : 'N/A',
+            '7': origin || 'N/A',
+            '8': (`${driverData.name || ''} ${driverData.lastName1 || ''}`).trim() || 'N/A',
+            '9': driverData.rut || ' ' // Use a space for potentially empty but required fields
         };
 
 
