@@ -123,18 +123,23 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
             console.error('[sendAssignmentWhatsAppFlow] Error formatting date, using fallback.', e);
         }
 
-        const contentVariables = {
-            '1': clientName || '-',
-            '2': prestacionIdentifier || '-',
-            '3': serviceTypeName || '-',
-            '4': (`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`).trim() || '-',
-            '5': vehiclePlateNumber || '-',
-            '6': formattedTime,
-            '7': origin || '-',
-            '8': (`${driverData.name || ''} ${driverData.lastName1 || ''}`).trim() || '-',
-            '9': driverData.rut || '-'
+        const sanitize = (str: string | undefined | null): string => {
+            if (str === null || str === undefined) return '-';
+            const trimmed = str.replace(/[\n\r]/g, ' ').trim();
+            return trimmed === '' ? '-' : trimmed;
         };
 
+        const contentVariables = {
+            '1': sanitize(clientName),
+            '2': sanitize(prestacionIdentifier),
+            '3': sanitize(serviceTypeName),
+            '4': sanitize(`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`),
+            '5': sanitize(vehiclePlateNumber),
+            '6': sanitize(formattedTime),
+            '7': sanitize(origin),
+            '8': sanitize(`${driverData.name || ''} ${driverData.lastName1 || ''}`),
+            '9': sanitize(driverData.rut)
+        };
 
         await sendWhatsAppMessage({ 
             to: formattedPhone, 
