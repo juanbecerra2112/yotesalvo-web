@@ -190,10 +190,11 @@ export interface Notification {
   id: string;
   serviceId: string;
   clientId: string;
-  type: 'ServiceReport' | 'DriverAssigned' | 'ServiceReminder';
+  type: 'ServiceReport' | 'DriverAssigned' | 'ServiceReminder' | 'DriverAssignedWhatsApp';
   message: string;
   sentDateTime: Timestamp;
   isSent: boolean;
-  recipientEmail: string;
+  recipientEmail?: string;
+  recipientPhone?: string;
   serviceFormUrl?: string;
 }
