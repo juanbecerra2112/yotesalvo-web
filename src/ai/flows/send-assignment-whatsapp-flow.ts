@@ -110,31 +110,18 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
             return { success: false, message: `El número de teléfono '${clientPhone}' no tiene un formato válido para WhatsApp.` };
         }
 
-        let formattedTime = '-';
-        try {
-            if (scheduledStartTime) {
-                const date = new Date(scheduledStartTime);
-                if (!isNaN(date.getTime())) {
-                    formattedTime = format(date, "HH:mm 'hrs'", { locale: es });
-                }
-            }
-        } catch (e) {
-            console.error('[sendAssignmentWhatsAppFlow] Error formatting date, using fallback.', e);
-        }
-
-        // "Blindamos" las variables para evitar el Error 21656
+        // Using static test data to isolate the problem
         const contentVariables = {
-            "1": String(clientName || "Cliente"),
-            "2": String(prestacionIdentifier || "-"),
-            "3": String(serviceTypeName || "Asistencia"),
-            "4": String((vehicleModelName || vehicleManufacturerName) || "Vehículo no especificado"),
-            "5": String(vehiclePlateNumber || "-"),
-            "6": String(formattedTime || "-"),
-            "7": String(origin || "-"),
-            "8": String(driverData.name || "Conductor Asignado"),
-            "9": String(driverData.rut || "-")
+            "1": "Prueba1",
+            "2": "Prueba2",
+            "3": "Prueba3",
+            "4": "Prueba4",
+            "5": "Prueba5",
+            "6": "Prueba6",
+            "7": "Prueba7",
+            "8": "Prueba8",
+            "9": "Prueba9"
         };
-
 
         await sendWhatsAppMessage({ 
             to: formattedPhone, 
