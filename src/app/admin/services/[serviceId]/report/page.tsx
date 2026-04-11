@@ -186,36 +186,33 @@ export default function ServiceReportPage() {
         }
 
         const generateAndUpload = async () => {
-            const reportContainer = document.getElementById('report-container-for-pdf');
-            if (!reportContainer) return;
-            
             setGenerationMessage('Generando PDF del reporte...');
             
             try {
-                const canvas = await html2canvas(reportContainer, {
-                    scale: 2,
-                    useCORS: true,
-                    allowTaint: true,
-                    logging: false,
-                    windowWidth: 794,
-                    width: 794,
-                    backgroundColor: "#ffffff",
-                });
-                
-                const imgData = canvas.toDataURL('image/jpeg', 0.8);
-                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdf = new jsPDF("p", "mm", "a4");
                 const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                const pageIds = ["pdf-page-1", "pdf-page-2"];
 
-                const totalPages = Math.ceil(pdfHeight / pdf.internal.pageSize.getHeight());
-                let position = 0;
-                
-                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                for (let i = 0; i < pageIds.length; i++) {
+                    const element = document.getElementById(pageIds[i]);
+                    if (element) {
+                        const canvas = await html2canvas(element, {
+                            scale: 2,
+                            useCORS: true,
+                            logging: false,
+                            backgroundColor: "#ffffff",
+                            windowWidth: 794,
+                            width: 794
+                        });
 
-                for (let i = 1; i < totalPages; i++) {
-                    pdf.addPage();
-                    position = -(pdf.internal.pageSize.getHeight() * i);
-                    pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, pdfHeight);
+                        const imgData = canvas.toDataURL('image/jpeg', 0.8);
+                        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                        
+                        if (i > 0) {
+                            pdf.addPage();
+                        }
+                        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                    }
                 }
                 
                 const pdfDataUri = pdf.output('datauristring');
@@ -298,13 +295,13 @@ export default function ServiceReportPage() {
 
     const ReportField = ({ label, value, colSpan = 1 }: { label: string, value: React.ReactNode, colSpan?: number }) => (
         <div style={{ gridColumn: `span ${colSpan}` }}>
-            <p style={{ fontSize: '8px', color: '#666', margin: '0 0 2px 0', textTransform: 'uppercase' }}>{label}</p>
-            <p style={{ fontSize: '10px', fontWeight: '500', margin: 0, borderBottom: '1px solid #eee', paddingBottom: '4px' }}>{value || '---'}</p>
+            <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px 0', textTransform: 'uppercase' }}>{label}</p>
+            <p style={{ fontSize: '12px', fontWeight: '500', margin: 0, borderBottom: '1px solid #eee', paddingBottom: '4px' }}>{value || '---'}</p>
         </div>
     );
     
     const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-        <h2 style={{ fontSize: '12px', fontWeight: 'bold', color: 'hsl(var(--primary))', borderBottom: '2px solid hsl(var(--primary))', paddingBottom: '4px', marginTop: '15px', marginBottom: '8px' }}>
+        <h2 style={{ fontSize: '14px', fontWeight: 'bold', color: 'hsl(var(--primary))', borderBottom: '2px solid hsl(var(--primary))', paddingBottom: '4px', marginTop: '15px', marginBottom: '10px' }}>
             {children}
         </h2>
     );
@@ -319,28 +316,15 @@ export default function ServiceReportPage() {
                     </div>
                 </div>
             )}
-             <div style={{ overflow: "hidden", height: 0, width: 0, fontFamily: 'sans-serif' }}>
-                 <div 
-                    id="report-container-for-pdf" 
-                    style={{ 
-                        width: "794px",
-                        minHeight: "1123px",
-                        padding: "40px",
-                        backgroundColor: "white", 
-                        color: "black",
-                        fontFamily: "Arial, sans-serif",
-                        boxSizing: "border-box",
-                        fontSize: "10px"
-                    }}
-                >
-                    
+             <div style={{ overflow: "hidden", height: 0, width: 0 }}>
+                 <div id="pdf-page-1" style={{ width: "794px", height: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
                     <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
                         <div style={{ width: '150px' }}>
                             {logoDataUri ? <Image src={logoDataUri} alt="Logo" width={150} height={40} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
                         </div>
                         <div style={{ textAlign: 'right' }}>
                             <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
-                            <p style={{ margin: '0', fontSize: '10px' }}><strong>ID Servicio:</strong> {prestacionIdentifier || serviceId}</p>
+                            <p style={{ margin: '0', fontSize: '12px' }}><strong>ID Servicio:</strong> {prestacionIdentifier || serviceId}</p>
                         </div>
                     </header>
 
@@ -377,36 +361,40 @@ export default function ServiceReportPage() {
                         <ReportField label="Origen" value={origin} colSpan={2}/>
                         <ReportField label="Destino" value={destination} colSpan={2}/>
                     </div>
-
+                    
                     <SectionTitle>ESTADO DEL VEHÍCULO</SectionTitle>
-                     <div style={{ border: '1px solid #eee', padding: '8px', borderRadius: '5px' }}>
-                        <h3 style={{ fontSize: '11px', fontWeight: 'bold', margin: '0 0 5px 0' }}>Observaciones y Daños</h3>
-                        <p style={{ minHeight: '40px', whiteSpace: 'pre-wrap', fontSize: '9px' }}>{driverNotes || 'Sin observaciones.'}</p>
+                     <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', minHeight: '80px' }}>
+                        <h3 style={{ fontSize: '12px', fontWeight: 'bold', margin: '0 0 5px 0' }}>Observaciones y Daños</h3>
+                        <p style={{ minHeight: '40px', whiteSpace: 'pre-wrap', fontSize: '10px' }}>{driverNotes || 'Sin observaciones.'}</p>
                     </div>
 
-                    <div style={{ pageBreakInside: 'avoid', marginTop: '15px' }}>
-                        <SectionTitle>SET FOTOGRÁFICO</SectionTitle>
-                        {(photoDataUris && photoDataUris.length > 0) ? (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                                {photoDataUris.map((url, index) => (
-                                    <div key={index} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
-                                        {url ? <Image src={url} alt={`Foto ${index + 1}`} width={250} height={180} style={{ objectFit: 'cover', width: '100%' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
-                                    </div>
-                                ))}
-                            </div>
-                        ) : <p style={{ fontSize: '10px', color: '#666' }}>No se adjuntaron fotografías.</p>}
-                    </div>
+                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                        <p style={{ margin: 0 }}>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
+                        <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
+                    </footer>
+                 </div>
+                 <div id="pdf-page-2" style={{ width: "794px", height: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+                    <SectionTitle>SET FOTOGRÁFICO</SectionTitle>
+                    {(photoDataUris && photoDataUris.length > 0) ? (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                            {photoDataUris.map((url, index) => (
+                                <div key={index} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
+                                    {url ? <Image src={url} alt={`Foto ${index + 1}`} width={250} height={180} style={{ objectFit: 'cover', width: '100%' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
+                                </div>
+                            ))}
+                        </div>
+                    ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías.</p>}
 
-                    <div style={{ pageBreakInside: 'avoid', marginTop: '15px' }}>
+                     <div style={{ marginTop: 'auto', pageBreakBefore: 'always' }}>
                          <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
-                         <div style={{ border: '1px solid #eee', padding: '8px', borderRadius: '5px' }}>
-                             <p style={{ fontSize: '9px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}>
+                         <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
+                             <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}>
                                 "He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."
                              </p>
                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid #eee' }}>
                                  <div>
-                                     <p style={{ fontSize: '10px', margin: 0 }}><strong>Estado Conformidad:</strong> {conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : 'NO REGISTRADO'}</p>
-                                     {conformityAccepted === false && <p style={{ fontSize: '9px', margin: '4px 0 0 0' }}><strong>Motivo:</strong> {nonConformityReason}</p>}
+                                     <p style={{ fontSize: '12px', margin: 0 }}><strong>Estado Conformidad:</strong> {conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : 'NO REGISTRADO'}</p>
+                                     {conformityAccepted === false && <p style={{ fontSize: '10px', margin: '4px 0 0 0' }}><strong>Motivo:</strong> {nonConformityReason}</p>}
                                  </div>
                                 <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     {signatureDataUri ? <Image src={signatureDataUri} alt="Firma" width={200} height={100} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
@@ -414,14 +402,8 @@ export default function ServiceReportPage() {
                              </div>
                          </div>
                     </div>
-                    
-                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
-                        <p style={{ margin: 0 }}>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
-                        <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
-                    </footer>
-                </div>
+                 </div>
             </div>
         </div>
     );
 }
-
