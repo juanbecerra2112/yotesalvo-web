@@ -4,47 +4,29 @@ import twilio from 'twilio';
 
 interface WhatsAppOptions {
     to: string; // E.g., 'whatsapp:+56912345678'
-    body?: string;
-    contentSid?: string;
-    contentVariables?: Record<string, string>;
+    contentSid: string;
+    contentVariables: Record<string, string>;
 }
 
-export async function sendWhatsAppMessage({ to, body, contentSid, contentVariables }: WhatsAppOptions) {
-    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, TWILIO_ASSIGNMENT_TEMPLATE_SID } = process.env;
+export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: WhatsAppOptions) {
+    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID } = process.env;
 
-    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_PHONE_NUMBER || !TWILIO_ASSIGNMENT_TEMPLATE_SID) {
+    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_MESSAGING_SERVICE_SID) {
         console.error("Twilio environment variables check failed:");
         console.error(`- TWILIO_ACCOUNT_SID found: ${!!TWILIO_ACCOUNT_SID}`);
         console.error(`- TWILIO_AUTH_TOKEN found: ${!!TWILIO_AUTH_TOKEN}`);
-        console.error(`- TWILIO_PHONE_NUMBER found: ${!!TWILIO_PHONE_NUMBER}`);
-        console.error(`- TWILIO_ASSIGNMENT_TEMPLATE_SID found: ${!!TWILIO_ASSIGNMENT_TEMPLATE_SID}`);
-        throw new Error("WhatsApp service is not configured.");
+        console.error(`- TWILIO_MESSAGING_SERVICE_SID found: ${!!TWILIO_MESSAGING_SERVICE_SID}`);
+        throw new Error("WhatsApp service is not configured. Missing Account SID, Auth Token, or Messaging Service SID.");
     }
 
     const client = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
 
-    const messageData: {
-        from: string;
-        to: string;
-        body?: string;
-        contentSid?: string;
-        contentVariables?: string;
-    } = {
-        from: TWILIO_PHONE_NUMBER,
+    const messageData = {
         to,
+        messagingServiceSid: TWILIO_MESSAGING_SERVICE_SID,
+        contentSid: contentSid,
+        contentVariables: JSON.stringify(contentVariables),
     };
-
-    if (contentSid) {
-        messageData.contentSid = contentSid;
-        if (contentVariables) {
-            messageData.contentVariables = JSON.stringify(contentVariables);
-        }
-    } else if (body) {
-        messageData.body = body;
-    } else {
-        throw new Error("WhatsApp message must have either a 'body' or a 'contentSid'.");
-    }
-
 
     try {
         const message = await client.messages.create(messageData);
