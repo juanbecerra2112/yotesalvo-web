@@ -25,11 +25,8 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
         contentVariables: JSON.stringify(contentVariables),
     };
 
-    console.log('[sendWhatsAppMessage] Attempting to send with data:', messageData);
-    
     try {
         const message = await client.messages.create(messageData);
-        console.log("WhatsApp message sent: " + message.sid);
         return message;
     } catch (error: any) {
         console.error("Error sending WhatsApp message:", error);
