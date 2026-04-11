@@ -106,15 +106,26 @@ export default function DriverDashboard() {
     const { data: driver, isLoading: isLoadingDriver } = useDoc<Driver>(driverRef);
 
     // Fetch user profile to check for admin role
-    const adminProfileQuery = useMemoFirebase(() =>
-        (firestore && user?.email) ? query(collection(firestore, 'drivers'), where('email', '==', user.email)) : null,
+    const adminRoleRef = useMemoFirebase(() =>
+        (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
         [firestore, user]
     );
-    const { data: adminProfiles, isLoading: isLoadingRole } = useCollection<Driver>(adminProfileQuery);
-    const isAdmin = useMemo(() => adminProfiles?.[0]?.collaboratorType === 'ADMINISTRADOR', [adminProfiles]);
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = useMemo(() => !!adminRole, [adminRole]);
 
     // Fetch all data for client-side join
-    const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc')) : null, [firestore]);
+    const servicesQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        if (isLoadingRole) return null;
+
+        // If user is admin, they can view any driver's portal and see all services.
+        // This query will be filtered client-side.
+        // A non-admin can only query for their own services.
+        if (isAdmin) {
+            return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc'));
+        }
+        return query(collection(firestore, 'services'), where('driverId', '==', driverId), orderBy('scheduledStartTime', 'asc'));
+    }, [firestore, driverId, isAdmin, isLoadingRole]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     
     const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
@@ -183,8 +194,8 @@ export default function DriverDashboard() {
         if (!processedServices || washServiceTypeId === null) return [];
     
         const driverServices = isAdmin 
-            ? processedServices 
-            : processedServices.filter(s => s.driverId === driverId);
+            ? processedServices.filter(s => s.driverId === driverId) 
+            : processedServices;
     
         const pending = driverServices.filter(service => {
             if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
@@ -220,8 +231,8 @@ export default function DriverDashboard() {
         if (!processedServices || washServiceTypeId === null) return [];
     
         const driverServices = isAdmin 
-            ? processedServices 
-            : processedServices.filter(s => s.driverId === driverId);
+            ? processedServices.filter(s => s.driverId === driverId)
+            : processedServices;
     
         const completed = driverServices.filter(service => {
             if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
@@ -309,15 +320,15 @@ export default function DriverDashboard() {
         )
     }
 
-    const loggedInUserForHeader = adminProfiles?.[0] || driver;
+    const loggedInUserForHeader = driver; // This page is always for the driver in the URL
     const displayName = loggedInUserForHeader?.name || 'Conductor';
     const displayAvatar = loggedInUserForHeader?.profilePictureUrl;
     
-    if (!driver && !isLoading && !isAdmin) {
+    if (!driver && !isLoading) {
         return <div className="p-4 text-center">Conductor no encontrado o no tienes permiso para ver esta página.</div>
     }
 
-    const portalTitle = isAdmin ? 'Agenda de Conductores (Vista Admin)' : 'Mis Servicios';
+    const portalTitle = isAdmin ? `Agenda de ${displayName} (Vista Admin)` : 'Mis Servicios';
 
     const renderServiceList = (services: FullService[], isPending: boolean) => {
         if (services.length === 0) {

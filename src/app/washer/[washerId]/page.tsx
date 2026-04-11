@@ -79,18 +79,30 @@ export default function WasherDashboard() {
     }, []);
 
     // Check for admin role
-    const adminProfileQuery = useMemoFirebase(() =>
-        (firestore && user?.email) ? query(collection(firestore, 'drivers'), where('email', '==', user.email)) : null,
+    const adminRoleRef = useMemoFirebase(() =>
+        (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
         [firestore, user]
     );
-    const { data: adminProfiles, isLoading: isLoadingRole } = useCollection<Driver>(adminProfileQuery);
-    const isAdmin = useMemo(() => adminProfiles?.[0]?.collaboratorType === 'ADMINISTRADOR', [adminProfiles]);
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = useMemo(() => !!adminRole, [adminRole]);
 
     // Data Fetching for all collections
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
-    const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc')) : null, [firestore]);
+    const servicesQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        if (isLoadingRole) return null; // Wait for role check
+        
+        if (isAdmin) {
+            return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc'));
+        }
+        return query(
+            collection(firestore, 'services'),
+            where('driverId', '==', washerId),
+            orderBy('scheduledStartTime', 'asc')
+        );
+    }, [firestore, washerId, isAdmin, isLoadingRole]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
 
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
@@ -224,7 +236,7 @@ export default function WasherDashboard() {
         )
     }
     
-    const loggedInUser = adminProfiles?.[0] || washer;
+    const loggedInUser = isAdmin ? (drivers?.find(d => d.id === user?.uid)) : washer;
     const displayName = loggedInUser?.name || `Colaborador #${washerId}`;
     const displayAvatar = loggedInUser?.profilePictureUrl;
     const displayRole = loggedInUser?.collaboratorType || (isAdmin ? 'VISOR ADMIN' : 'LAVADOR');
