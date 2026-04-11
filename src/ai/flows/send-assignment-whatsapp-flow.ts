@@ -109,18 +109,19 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
         if (!formattedPhone) {
             return { success: false, message: `El número de teléfono '${clientPhone}' no tiene un formato válido para WhatsApp.` };
         }
+        
+        const safeString = (value: any, fallback: string = '-') => String(value || fallback).replace(/[\r\n]+/g, ' ');
 
-        // Using static test data to isolate the problem
         const contentVariables = {
-            "1": "Prueba1",
-            "2": "Prueba2",
-            "3": "Prueba3",
-            "4": "Prueba4",
-            "5": "Prueba5",
-            "6": "Prueba6",
-            "7": "Prueba7",
-            "8": "Prueba8",
-            "9": "Prueba9"
+            "1": safeString(clientName, "Cliente"),
+            "2": safeString(prestacionIdentifier, "-"),
+            "3": safeString(serviceTypeName, "Asistencia"),
+            "4": safeString(`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim(), "-"),
+            "5": safeString(vehiclePlateNumber, "-"),
+            "6": safeString(scheduledStartTime ? format(new Date(scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "-", "-"),
+            "7": safeString(origin, "-"),
+            "8": safeString(driverData.name, "-"),
+            "9": safeString(driverData.rut, "N/A"),
         };
 
         await sendWhatsAppMessage({ 

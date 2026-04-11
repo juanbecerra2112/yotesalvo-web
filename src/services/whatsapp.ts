@@ -9,10 +9,10 @@ interface WhatsAppOptions {
 }
 
 export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: WhatsAppOptions) {
-    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER } = process.env;
+    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID } = process.env;
 
-    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_PHONE_NUMBER) {
-        console.error("WhatsApp service is not configured. Missing Account SID, Auth Token, or Phone Number.");
+    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_MESSAGING_SERVICE_SID) {
+        console.error("WhatsApp service is not configured. Missing Account SID, Auth Token, or Messaging Service SID.");
         throw new Error("WhatsApp service is not configured.");
     }
 
@@ -20,10 +20,12 @@ export async function sendWhatsAppMessage({ to, contentSid, contentVariables }: 
 
     const messageData = {
         to,
-        from: `whatsapp:${process.env.TWILIO_PHONE_NUMBER}`,
+        messagingServiceSid: TWILIO_MESSAGING_SERVICE_SID,
         contentSid: contentSid,
         contentVariables: JSON.stringify(contentVariables),
     };
+
+    console.log('[sendWhatsAppMessage] Attempting to send with data:', messageData);
     
     try {
         const message = await client.messages.create(messageData);
