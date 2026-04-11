@@ -1,17 +1,18 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, query, orderBy, doc, where } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus } from '@/lib/types';
+import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus, Driver } from '@/lib/types';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
 import {
     DropdownMenu,
@@ -28,6 +29,7 @@ import Link from 'next/link';
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
     id: string;
     clientId: string;
+    driverId: string;
     vehicleId: string;
     companyName?: string;
     expedienteId?: string;
@@ -42,6 +44,7 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer'> & { id: string,
 // Combined "full" type for display
 type FullService = RawService & {
     client: Client;
+    driver?: Driver;
     vehicle: {
         id: string;
         plateNumber: string;
@@ -77,6 +80,7 @@ export default function ServicesPage() {
     const router = useRouter();
     const firestore = useFirestore();
     const { user, isUserLoading } = useUser();
+    const [searchTerm, setSearchTerm] = useState('');
 
     const adminRoleRef = useMemoFirebase(
       () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
@@ -103,31 +107,35 @@ export default function ServicesPage() {
       );
     }, [firestore, user, isLoadingRole, isAdmin]);
     const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
+    const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
     const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
     const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
     const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
 
     const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
+    const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
     const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<RawVehicle>(vehiclesQuery);
     const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
 
-    const isLoading = isUserLoading || isLoadingRole || isLoadingServices || isLoadingClients || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
+    const isLoading = isUserLoading || isLoadingRole || isLoadingServices || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
 
     // Data processing
-    const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
-    const vehicleMap = useMemo(() => new Map(vehicles?.map(v => [v.id, v])), [vehicles]);
-    const modelMap = useMemo(() => new Map(models?.map(m => [m.id, m])), [models]);
-    const manufacturerMap = useMemo(() => new Map(manufacturers?.map(m => [m.id, m])), [manufacturers]);
-
     const expedientes = useMemo(() => {
-        if (!services || clientMap.size === 0 || vehicleMap.size === 0 || modelMap.size === 0 || manufacturerMap.size === 0) {
+        if (!services || !clients || !drivers || !vehicles || !models || !manufacturers) {
             return [];
         }
 
+        const clientMap = new Map(clients.map(c => [c.id, c]));
+        const driverMap = new Map(drivers.map(d => [d.id, d]));
+        const vehicleMap = new Map(vehicles.map(v => [v.id, v]));
+        const modelMap = new Map(models.map(m => [m.id, m]));
+        const manufacturerMap = new Map(manufacturers.map(m => [m.id, m]));
+
         const fullServices = services.map(service => {
             const client = clientMap.get(service.clientId);
+            const driver = driverMap.get(service.driverId);
             const vehicle = vehicleMap.get(service.vehicleId);
             const model = vehicle ? modelMap.get(vehicle.modelId) : undefined;
             const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
@@ -136,6 +144,7 @@ export default function ServicesPage() {
                 return {
                     ...service,
                     client,
+                    driver,
                     vehicle: {
                         ...vehicle,
                         model: {
@@ -158,7 +167,7 @@ export default function ServicesPage() {
             expedientesMap.get(expedienteId)!.push(service);
         }
 
-        return Array.from(expedientesMap.entries()).map(([id, services]) => {
+        const allExpedientes = Array.from(expedientesMap.entries()).map(([id, services]) => {
             const mainService = services[0]; // Already sorted by createdAt desc
             
             const terminalPrestacionStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
@@ -184,23 +193,59 @@ export default function ServicesPage() {
             } as Expediente;
         });
 
-    }, [services, clientMap, vehicleMap, modelMap, manufacturerMap]);
+        if (!searchTerm.trim()) {
+            return allExpedientes;
+        }
+    
+        const lowerCaseSearch = searchTerm.toLowerCase();
+    
+        return allExpedientes.filter(expediente => {
+            // Check main expediente ID first
+            if (expediente.id.toLowerCase().includes(lowerCaseSearch)) {
+                return true;
+            }
+    
+            // Check across all services within the expediente
+            return expediente.services.some(service => {
+                const checks = [
+                    service.client?.name,
+                    service.client?.rut,
+                    service.vehicle?.plateNumber,
+                    service.prestacionIdentifier,
+                    service.contract,
+                    service.driver?.name,
+                    service.driver?.lastName1,
+                    service.driver?.rut,
+                ];
+                return checks.some(field => field && field.toLowerCase().includes(lowerCaseSearch));
+            });
+        });
+
+    }, [services, clients, drivers, vehicles, models, manufacturers, searchTerm]);
 
     return (
         <div className="flex flex-col gap-6">
-            <header className="flex items-center justify-between">
+            <header className="flex items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">Expedientes de Servicio</h1>
                     <p className="text-muted-foreground">
                         Gestiona todos los expedientes de la plataforma.
                     </p>
                 </div>
-                <Button asChild>
-                    <Link href="/admin/services/new">
-                        <PlusCircle className="mr-2 h-4 w-4" />
-                        Añadir Expediente
-                    </Link>
-                </Button>
+                <div className="flex items-center gap-4">
+                    <Input
+                        placeholder="Buscar por patente, RUT, cliente..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="w-full max-w-xs"
+                    />
+                    <Button asChild>
+                        <Link href="/admin/services/new">
+                            <PlusCircle className="mr-2 h-4 w-4" />
+                            Añadir Expediente
+                        </Link>
+                    </Button>
+                </div>
             </header>
             
             <Card>
