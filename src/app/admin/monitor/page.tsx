@@ -65,15 +65,12 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   FileText,
   History,
-  MapPin,
-  MessageSquare,
-  User,
-  PlusCircle,
   AlertTriangle,
   Loader2,
   UserCheck,
   ChevronDown,
   Mail,
+  PlusCircle,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -557,6 +554,7 @@ export default function MonitorPage() {
   
   // Bulk actions state
   const [selectedForBulkAction, setSelectedForBulkAction] = useState<string[]>([]);
+  const [isBulkMode, setIsBulkMode] = useState(false);
 
 
   // Set initial dates on the client to avoid hydration mismatch
@@ -875,18 +873,30 @@ export default function MonitorPage() {
             </p>
         </div>
         <div className="flex items-center gap-2">
-            {selectedForBulkAction.length > 0 && (
-                <Button onClick={handleBulkSendAssignment}>
-                    <Mail className="mr-2 h-4 w-4" />
-                    Notificar Asignación ({selectedForBulkAction.length})
-                </Button>
+            {isBulkMode ? (
+                <>
+                    <Button onClick={handleBulkSendAssignment} disabled={selectedForBulkAction.length === 0}>
+                        <Mail className="mr-2 h-4 w-4" />
+                        Notificar Asignación ({selectedForBulkAction.length})
+                    </Button>
+                    <Button variant="outline" onClick={() => { setIsBulkMode(false); setSelectedForBulkAction([]); }}>
+                        Cancelar
+                    </Button>
+                </>
+            ) : (
+                <>
+                    <Button variant="outline" onClick={() => setIsBulkMode(true)}>
+                        <Mail className="mr-2 h-4 w-4" />
+                        Notificación Masiva
+                    </Button>
+                    <Button asChild>
+                        <Link href="/admin/services/new">
+                            <PlusCircle className="mr-2 h-4 w-4" />
+                            Agregar servicio
+                        </Link>
+                    </Button>
+                </>
             )}
-            <Button asChild>
-                <Link href="/admin/services/new">
-                    <PlusCircle className="mr-2 h-4 w-4" />
-                    Agregar servicio
-                </Link>
-            </Button>
         </div>
       </header>
 
@@ -1017,18 +1027,23 @@ export default function MonitorPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className='px-2'>
-                    <Checkbox
-                        checked={selectedForBulkAction.length > 0 && paginatedServices.every(s => selectedForBulkAction.includes(s.id))}
-                        onCheckedChange={(checked) => {
-                            if (checked) {
-                                setSelectedForBulkAction(Array.from(new Set([...selectedForBulkAction, ...paginatedServices.map(s => s.id)])));
-                            } else {
-                                setSelectedForBulkAction(selectedForBulkAction.filter(id => !paginatedServices.some(s => s.id === id)));
-                            }
-                        }}
-                    />
-                  </TableHead>
+                  {isBulkMode && (
+                      <TableHead className='px-2'>
+                        <Checkbox
+                            checked={paginatedServices.filter(s => !s.assignmentNotified && s.driverId).length > 0 && paginatedServices.filter(s => !s.assignmentNotified && s.driverId).every(s => selectedForBulkAction.includes(s.id))}
+                            onCheckedChange={(checked) => {
+                                if (checked) {
+                                    const selectableIds = paginatedServices.filter(s => !s.assignmentNotified && s.driverId).map(s => s.id);
+                                    setSelectedForBulkAction(Array.from(new Set([...selectedForBulkAction, ...selectableIds])));
+                                } else {
+                                    const paginatedIds = paginatedServices.map(s => s.id);
+                                    setSelectedForBulkAction(selectedForBulkAction.filter(id => !paginatedIds.includes(id)));
+                                }
+                            }}
+                            aria-label="Seleccionar todos en esta página"
+                        />
+                      </TableHead>
+                  )}
                   <TableHead className='whitespace-nowrap'>Hora</TableHead>
                   <TableHead className='whitespace-nowrap'>Empresa</TableHead>
                   <TableHead className='whitespace-nowrap'>Expediente</TableHead>
@@ -1047,14 +1062,14 @@ export default function MonitorPage() {
                 {isLoading ? (
                     Array.from({length: 10}).map((_, i) => (
                         <TableRow key={i}>
-                            <TableCell colSpan={13}><Skeleton className="h-6 w-full" /></TableCell>
+                            <TableCell colSpan={isBulkMode ? 13 : 12}><Skeleton className="h-6 w-full" /></TableCell>
                         </TableRow>
                     ))
                 ) : servicesByDay.length > 0 ? (
                     servicesByDay.map(([day, servicesInDay]) => (
                         <React.Fragment key={day}>
                             <TableRow className="bg-muted/30 hover:bg-muted/30">
-                                <TableCell colSpan={13} className="py-3">
+                                <TableCell colSpan={isBulkMode ? 13 : 12} className="py-3">
                                     <h3 className="font-semibold text-base text-foreground capitalize">
                                         {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
                                     </h3>
@@ -1064,32 +1079,51 @@ export default function MonitorPage() {
                                 const highlight = getRowHighlight(service);
                                 return (
                                 <TableRow key={service.id} className={cn(highlight?.className)} data-state={selectedForBulkAction.includes(service.id) && "selected"}>
-                                    <TableCell className='px-2'>
-                                        <Checkbox
-                                            checked={selectedForBulkAction.includes(service.id)}
-                                            onCheckedChange={(checked) => {
-                                                if (checked) {
-                                                    setSelectedForBulkAction([...selectedForBulkAction, service.id]);
-                                                } else {
-                                                    setSelectedForBulkAction(selectedForBulkAction.filter(id => id !== service.id));
-                                                }
-                                            }}
-                                        />
-                                    </TableCell>
+                                    {isBulkMode && (
+                                        <TableCell className='px-2'>
+                                            <TooltipProvider>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <span className={!service.driverId ? "cursor-not-allowed" : ""}>
+                                                            <Checkbox
+                                                                checked={selectedForBulkAction.includes(service.id)}
+                                                                onCheckedChange={(checked) => {
+                                                                    if (checked) {
+                                                                        setSelectedForBulkAction([...selectedForBulkAction, service.id]);
+                                                                    } else {
+                                                                        setSelectedForBulkAction(selectedForBulkAction.filter(id => id !== service.id));
+                                                                    }
+                                                                }}
+                                                                disabled={!service.driverId}
+                                                                aria-label="Seleccionar fila"
+                                                            />
+                                                        </span>
+                                                    </TooltipTrigger>
+                                                    {!service.driverId && (
+                                                        <TooltipContent>
+                                                            <p>Se requiere un conductor asignado.</p>
+                                                        </TooltipContent>
+                                                    )}
+                                                </Tooltip>
+                                            </TooltipProvider>
+                                        </TableCell>
+                                    )}
                                     <TableCell className="whitespace-nowrap">
                                         {highlight ? (
                                             <TooltipProvider>
                                                 <Tooltip>
                                                     <TooltipTrigger asChild>
-                                                        <highlight.Icon className="h-4 w-4 mr-2 -ml-1 inline-block" />
+                                                        <span className="inline-flex items-center">
+                                                          <highlight.Icon className="h-4 w-4 mr-2 -ml-1" />
+                                                          {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
+                                                        </span>
                                                     </TooltipTrigger>
                                                     <TooltipContent>
                                                         <p>{highlight.tooltip}</p>
                                                     </TooltipContent>
                                                 </Tooltip>
                                             </TooltipProvider>
-                                        ) : null}
-                                        {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
+                                        ) : format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
                                     </TableCell>
                                     <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>
                                     <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
@@ -1116,7 +1150,7 @@ export default function MonitorPage() {
                     ))
                 ) : (
                     <TableRow>
-                        <TableCell colSpan={13} className="text-center text-muted-foreground py-10">
+                        <TableCell colSpan={isBulkMode ? 13 : 12} className="text-center text-muted-foreground py-10">
                             No se encontraron servicios para los filtros seleccionados.
                         </TableCell>
                     </TableRow>
