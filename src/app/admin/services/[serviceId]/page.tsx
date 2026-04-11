@@ -3,7 +3,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
-import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp, where, getDocs, updateDoc } from 'firebase/firestore';
+import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -23,7 +23,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail, FilePenLine, MapPin } from 'lucide-react';
 import Image from 'next/image';
 
-import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceLog, ServiceStatus } from '@/lib/types';
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -38,6 +38,8 @@ import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; serviceFormEntryId?: string; reportUrl?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
+type RawServiceLog = Omit<ServiceLog, 'timestamp'> & { timestamp: Timestamp };
+
 
 const ServiceLogSection: React.FC<{ serviceId: string }> = ({ serviceId }) => {
     const firestore = useFirestore();
@@ -52,7 +54,7 @@ const ServiceLogSection: React.FC<{ serviceId: string }> = ({ serviceId }) => {
     const logsQuery = useMemoFirebase(() =>
         (firestore && user) ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null
     , [firestore, user, serviceId]);
-    const { data: logs, isLoading: isLoadingLogs } = useCollection<ServiceLog>(logsQuery);
+    const { data: logs, isLoading: isLoadingLogs } = useCollection<RawServiceLog>(logsQuery);
     
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
@@ -515,6 +517,22 @@ function EditServiceDialog({
     )
 }
 
+const expedienteSchema = z.object({
+  clientName: z.string().min(1, "El nombre del cliente es requerido."),
+  clientRut: z.string().optional(),
+  clientCompany: z.string().optional(),
+  clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
+  clientPhone: z.string().optional(),
+  contract: z.string().optional(),
+  plateNumber: z.string().min(1, "La patente es requerida."),
+  color: z.string().optional(),
+  manufacturerId: z.string().min(1, "La marca es requerida."),
+  modelId: z.string().min(1, "El modelo es requerido."),
+});
+
+type ExpedienteFormData = z.infer<typeof expedienteSchema>;
+
+
 export default function ServiceDetailsPage() {
     const params = useParams();
     const serviceId = params.serviceId as string;
@@ -555,6 +573,15 @@ export default function ServiceDetailsPage() {
     const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+
+    const { register, handleSubmit, control, setValue, watch, formState: { isSubmitting, errors } } = useForm<ExpedienteFormData>({
+        resolver: zodResolver(expedienteSchema),
+    });
+    const selectedManufacturerId = watch('manufacturerId');
+    const filteredModels = useMemo(() => {
+        if (!models || !selectedManufacturerId) return [];
+        return models.filter(model => model.manufacturerId === selectedManufacturerId);
+    }, [models, selectedManufacturerId]);
 
     const isLoading = isAuthLoading || isLoadingService || isLoadingExpediente || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
 
@@ -599,14 +626,37 @@ export default function ServiceDetailsPage() {
         const vehicleRaw = vehicleMap.get(service.vehicleId);
         const modelRaw = vehicleRaw ? modelMap.get(vehicleRaw.modelId) : undefined;
         const manufacturer = modelRaw ? manufacturerMap.get(modelRaw.manufacturerId) : undefined;
-        let vehicle: Vehicle | undefined;
-        if (vehicleRaw && modelRaw && manufacturer) {
-            const model: VehicleModel = { ...modelRaw, manufacturer };
-            vehicle = { ...vehicleRaw, model } as Vehicle;
+        let vehicle: (Vehicle & { model: VehicleModel }) | undefined;
+        if (vehicleRaw && modelRaw) {
+            const model: VehicleModel = { ...modelRaw };
+            vehicle = { ...vehicleRaw, model } as (Vehicle & { model: VehicleModel });
         }
         
         return { client, vehicle, contract: service.contract };
     }, [service, clientMap, vehicleMap, modelMap, manufacturerMap]);
+
+     useEffect(() => {
+        if (initialServiceData && models) {
+            const { client, vehicle, contract } = initialServiceData;
+            
+            setValue('clientName', client?.name || '');
+            setValue('clientRut', client?.rut || '');
+            setValue('clientCompany', client?.company || '');
+            setValue('clientEmail', client?.email || '');
+            setValue('clientPhone', client?.phone || '');
+            setValue('contract', contract || '');
+            setValue('plateNumber', vehicle?.plateNumber || '');
+            setValue('color', vehicle?.color || '');
+            if (vehicle) {
+                const model = models.find(m => m.id === vehicle.modelId);
+                if (model) {
+                    setValue('manufacturerId', model.manufacturerId || '');
+                    // Use a short timeout to ensure the model list is filtered before setting the modelId
+                    setTimeout(() => setValue('modelId', vehicle.modelId || ''), 100);
+                }
+            }
+        }
+    }, [initialServiceData, models, setValue]);
 
     const handleSendReport = async (prestacion: any) => {
         const client = clientMap.get(prestacion.clientId);
@@ -672,6 +722,59 @@ export default function ServiceDetailsPage() {
         }
     };
 
+    const onExpedienteSubmit = async (data: ExpedienteFormData) => {
+        if (!firestore || !service || !initialServiceData?.client || !initialServiceData?.vehicle) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Datos insuficientes para guardar. Refresca la página.' });
+            return;
+        }
+
+        try {
+            const batch = writeBatch(firestore);
+
+            // 1. Update Client document
+            const clientRef = doc(firestore, 'clients', initialServiceData.client.id);
+            batch.update(clientRef, {
+                name: data.clientName.toUpperCase(),
+                rut: data.clientRut?.toUpperCase() || '',
+                company: data.clientCompany?.toUpperCase() || '',
+                email: data.clientEmail || '',
+                phone: data.clientPhone || '',
+            });
+
+            // 2. Update Vehicle document
+            const vehicleRef = doc(firestore, 'vehicles', initialServiceData.vehicle.id);
+            batch.update(vehicleRef, {
+                plateNumber: data.plateNumber.toUpperCase(),
+                color: data.color?.toUpperCase() || '',
+                modelId: data.modelId,
+            });
+
+            // 3. Update all related service documents
+            const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
+            const modelName = models?.find(m => m.id === data.modelId)?.name || '';
+
+            fullExpedienteServices.forEach(s => {
+                const serviceDocRef = doc(firestore, 'services', s.id);
+                batch.update(serviceDocRef, {
+                    contract: data.contract?.toUpperCase() || '',
+                    clientName: data.clientName.toUpperCase(),
+                    companyName: data.clientCompany?.toUpperCase() || '',
+                    vehiclePlateNumber: data.plateNumber.toUpperCase(),
+                    vehicleManufacturerName: manufacturerName,
+                    vehicleModelName: modelName,
+                    // Note: We don't update individual service notes here, only the main ones.
+                });
+            });
+
+            await batch.commit();
+            toast({ title: "Expediente Actualizado", description: "Los datos generales se han guardado exitosamente." });
+            router.refresh();
+
+        } catch (error: any) {
+            console.error("Error updating expediente:", error);
+            toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el expediente: ${error.message}` });
+        }
+    };
 
     if (isLoading) {
         return (
@@ -697,9 +800,8 @@ export default function ServiceDetailsPage() {
         return <div>Servicio no encontrado.</div>;
     }
     
-    const { client, vehicle, contract } = initialServiceData;
-
     return (
+      <form onSubmit={handleSubmit(onExpedienteSubmit)}>
         <div className="flex flex-col gap-6">
             <header className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
@@ -715,7 +817,10 @@ export default function ServiceDetailsPage() {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button disabled>Guardar Cambios</Button>
+                    <Button type="submit" disabled={isSubmitting}>
+                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Guardar Cambios
+                    </Button>
                 </div>
             </header>
 
@@ -725,37 +830,75 @@ export default function ServiceDetailsPage() {
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                         <div className="space-y-2">
+                        <div className="space-y-2">
                             <Label>Cliente</Label>
-                            <Input value={client?.name || ''} readOnly />
+                            <Input {...register('clientName')} />
+                            {errors.clientName && <p className="text-sm font-medium text-destructive">{errors.clientName.message}</p>}
                         </div>
                         <div className="space-y-2">
                             <Label>RUT</Label>
-                            <Input value={client?.rut || ''} readOnly />
+                            <Input {...register('clientRut')} />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Teléfono</Label>
+                            <Input {...register('clientPhone')} />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Correo Electrónico</Label>
+                            <Input type="email" {...register('clientEmail')} className="normal-case"/>
+                            {errors.clientEmail && <p className="text-sm font-medium text-destructive">{errors.clientEmail.message}</p>}
                         </div>
                         <div className="space-y-2">
                             <Label>Empresa</Label>
-                             <Input value={client?.company || ''} readOnly />
+                            <Input {...register('clientCompany')} />
                         </div>
-                         <div className="space-y-2">
+                        <div className="space-y-2">
                             <Label>Contrato</Label>
-                            <Input value={contract || ''} readOnly />
+                            <Input {...register('contract')} />
                         </div>
                          <div className="space-y-2">
                             <Label>Patente</Label>
-                            <Input value={vehicle?.plateNumber || ''} readOnly />
-                        </div>
-                         <div className="space-y-2">
-                            <Label>Marca</Label>
-                             <Input value={vehicle?.model?.manufacturer?.name || ''} readOnly />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Modelo</Label>
-                            <Input value={vehicle?.model?.name || ''} readOnly />
+                            <Input {...register('plateNumber')} />
+                            {errors.plateNumber && <p className="text-sm font-medium text-destructive">{errors.plateNumber.message}</p>}
                         </div>
                          <div className="space-y-2">
                             <Label>Color</Label>
-                            <Input value={vehicle?.color || ''} readOnly />
+                            <Input {...register('color')} />
+                        </div>
+                         <div className="space-y-2">
+                            <Label>Marca</Label>
+                             <Controller
+                                name="manufacturerId"
+                                control={control}
+                                render={({ field }) => (
+                                    <Select onValueChange={value => {
+                                        field.onChange(value);
+                                        setValue('modelId', '');
+                                    }} value={field.value}>
+                                        <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                                        <SelectContent>
+                                            {manufacturers?.map(man => <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
+                            {errors.manufacturerId && <p className="text-sm font-medium text-destructive">{errors.manufacturerId.message}</p>}
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Modelo</Label>
+                            <Controller
+                                name="modelId"
+                                control={control}
+                                render={({ field }) => (
+                                    <Select onValueChange={field.onChange} value={field.value} disabled={!selectedManufacturerId}>
+                                        <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                                        <SelectContent>
+                                            {filteredModels.map(model => <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
+                            {errors.modelId && <p className="text-sm font-medium text-destructive">{errors.modelId.message}</p>}
                         </div>
                     </div>
                 </CardContent>
@@ -880,5 +1023,6 @@ export default function ServiceDetailsPage() {
                 serviceTypes={serviceTypes ?? []}
             />
         </div>
+      </form>
     )
 }
