@@ -204,9 +204,9 @@ export default function ServiceReportPage() {
             try {
                 const pdf = new jsPDF('l', 'mm', 'a4');
                 await pdf.html(reportContainer, {
-                    callback: async (doc) => {
+                    callback: async (pdfDocument) => {
                         try {
-                            const pdfDataUri = doc.output('datauristring');
+                            const pdfDataUri = pdfDocument.output('datauristring');
                             
                             setGenerationMessage('Guardando reporte en la nube...');
                             const storage = getStorage(firebaseApp);
@@ -405,5 +405,6 @@ export default function ServiceReportPage() {
         </div>
     );
 }
+
 
 
