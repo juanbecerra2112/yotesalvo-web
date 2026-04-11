@@ -7,9 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, Car, AlertTriangle, User, Shield } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
-import { format, startOfDay, isBefore } => 'date-fns';
-import { es } => 'date-fns/locale';
-import { useParams } => 'next/navigation';
+import { format, startOfDay, isBefore } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { useParams } from 'next/navigation';
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useDoc, useUser } from '@/firebase';
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
@@ -91,22 +91,14 @@ export default function WasherDashboard() {
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || isLoadingRole || !user) return null; // Wait for deps
-
-        // A non-admin can only view their own washer page
-        if (!isAdmin && user.uid !== washerId) {
-            console.warn("Access denied to washer page.");
-            return null;
-        }
-
-        // An admin viewing this page, or a washer viewing their own, should see services for this washer.
-        // We only query for services assigned to the washerId in the URL.
+        if (!firestore || !washerId) return null;
+        
         return query(
             collection(firestore, 'services'),
             where('driverId', '==', washerId),
             orderBy('scheduledStartTime', 'asc')
         );
-    }, [firestore, washerId, user, isAdmin, isLoadingRole]);
+    }, [firestore, washerId]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
 
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);

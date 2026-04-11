@@ -115,19 +115,11 @@ export default function DriverDashboard() {
 
     // Fetch all data for client-side join
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || isLoadingRole || !user) return null;
-
-        // A non-admin user can only view their own page.
-        if (!isAdmin && user.uid !== driverId) {
-            console.warn("Access denied: A non-admin user is attempting to view another driver's page.");
-            return null;
-        }
-
-        // Both admins and the correct driver can query for this driverId's services.
-        // The security rules will handle whether this is allowed by the user.
+        if (!firestore || !driverId) return null;
+        
         return query(collection(firestore, 'services'), where('driverId', '==', driverId), orderBy('scheduledStartTime', 'asc'));
 
-    }, [firestore, driverId, user, isAdmin, isLoadingRole]);
+    }, [firestore, driverId]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     
     const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
@@ -148,7 +140,7 @@ export default function DriverDashboard() {
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
+    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
 
     // Memoized maps for joining
     const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
