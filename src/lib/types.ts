@@ -185,3 +185,15 @@ export interface Expense {
   createdAt: string; // ISO String
   paidAt?: string; // ISO String
 }
+
+export interface Notification {
+  id: string;
+  serviceId: string;
+  clientId: string;
+  type: 'ServiceReport' | 'DriverAssigned' | 'ServiceReminder';
+  message: string;
+  sentDateTime: Timestamp;
+  isSent: boolean;
+  recipientEmail: string;
+  serviceFormUrl?: string;
+}

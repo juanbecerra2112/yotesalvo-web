@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc, where } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, where, getDocs } from 'firebase/firestore';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -26,6 +26,7 @@ import type {
   ServiceType,
   Company,
   ServiceStatus,
+  Notification,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent } from '@/components/ui/card';
@@ -72,11 +73,15 @@ import {
   Loader2,
   UserCheck,
   ChevronDown,
+  Mail,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
+import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
+import { Checkbox } from '@/components/ui/checkbox';
+
 
 type RawService = Omit<
   Service,
@@ -103,6 +108,7 @@ type FullService = RawService & {
     driver: Driver | undefined;
     vehicle: FullVehicle;
     serviceType: ServiceType;
+    assignmentNotified?: boolean;
 };
 
 const serviceStatuses: ServiceStatus[] = [
@@ -468,6 +474,62 @@ function EditServiceDialog({
     )
 }
 
+function EmailMissingDialog({
+    isOpen,
+    setIsOpen,
+    service,
+    onEmailSubmit
+}: {
+    isOpen: boolean;
+    setIsOpen: (open: boolean) => void;
+    service: FullService | null;
+    onEmailSubmit: (email: string) => void;
+}) {
+    const [email, setEmail] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleSubmit = async () => {
+        if (!service || !email) return;
+        setIsSubmitting(true);
+        try {
+            const clientRef = doc(useFirestore(), 'clients', service.clientId);
+            await updateDoc(clientRef, { email: email });
+            onEmailSubmit(email);
+            setIsOpen(false);
+        } catch (error) {
+            console.error("Error updating email", error);
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    if (!service) return null;
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Correo Electrónico Faltante</DialogTitle>
+                    <DialogDescription>
+                        El cliente {service.client.name} no tiene un correo registrado.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4">
+                    <Label htmlFor="email">Email del Cliente</Label>
+                    <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+                    <Button onClick={handleSubmit} disabled={isSubmitting}>
+                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Guardar y Enviar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function MonitorPage() {
   const firestore = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
@@ -490,6 +552,10 @@ export default function MonitorPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<FullService | null>(null);
   const [isAssignDriverDialogOpen, setIsAssignDriverDialogOpen] = useState(false);
+  const [isEmailMissingDialogOpen, setIsEmailMissingDialogOpen] = useState(false);
+  
+  // Bulk actions state
+  const [selectedForBulkAction, setSelectedForBulkAction] = useState<string[]>([]);
 
 
   // Set initial dates on the client to avoid hydration mismatch
@@ -522,6 +588,7 @@ export default function MonitorPage() {
       orderBy('scheduledStartTime')
     );
   }, [firestore, user, isLoadingRole, isAdmin]);
+  const notificationsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'notifications') : null, [firestore, user]);
   const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
   const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
   const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
@@ -531,6 +598,7 @@ export default function MonitorPage() {
   const companiesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'companies') : null, [firestore, user]);
 
   const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
+  const { data: notifications, isLoading: isLoadingNotifications } = useCollection<Notification>(notificationsQuery);
   const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
   const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
   const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<Omit<Vehicle, 'model'> & { modelId: string }>(vehiclesQuery);
@@ -543,6 +611,7 @@ export default function MonitorPage() {
     isAuthLoading ||
     isLoadingRole ||
     isLoadingServices ||
+    isLoadingNotifications ||
     isLoadingClients ||
     isLoadingDrivers ||
     isLoadingVehicles ||
@@ -558,6 +627,17 @@ export default function MonitorPage() {
   const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
   const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
   const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [c.name.toUpperCase(), c.id])), [companies]);
+  const assignmentNotificationsMap = useMemo(() => {
+    const map = new Set<string>();
+    if (notifications) {
+      for (const notif of notifications) {
+        if (notif.type === 'DriverAssigned') {
+          map.add(notif.serviceId);
+        }
+      }
+    }
+    return map;
+  }, [notifications]);
 
   const resolvedVehiclesMap = useMemo(() => {
     const map = new Map<string, FullVehicle>();
@@ -582,12 +662,12 @@ export default function MonitorPage() {
         const vehicle = resolvedVehiclesMap.get(service.vehicleId);
         const serviceType = serviceTypeMap.get(service.serviceTypeId);
         if (client && vehicle && serviceType) {
-          return { ...service, client, driver, vehicle, serviceType } as FullService;
+          return { ...service, client, driver, vehicle, serviceType, assignmentNotified: assignmentNotificationsMap.has(service.id) } as FullService;
         }
         return null;
       })
       .filter((s): s is FullService => s !== null);
-  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
+  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, assignmentNotificationsMap]);
 
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices || !dateFrom) return [];
@@ -727,6 +807,61 @@ export default function MonitorPage() {
     }
     return null;
   };
+  
+  const handleSendAssignmentEmail = async (service: FullService) => {
+    if (!service.driverId) {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se puede notificar un servicio sin conductor asignado.' });
+        return;
+    }
+    
+    if (!service.client.email) {
+        setSelectedService(service);
+        setIsEmailMissingDialogOpen(true);
+        return;
+    }
+
+    toast({ title: 'Enviando Notificación...', description: `Preparando correo para ${service.client.name}.` });
+    try {
+        const result = await sendAssignmentEmail({ serviceId: service.id });
+        if (result.success) {
+            toast({ title: 'Éxito', description: result.message });
+        } else {
+            toast({ variant: 'destructive', title: 'Error de Envío', description: result.message });
+        }
+    } catch (e: any) {
+        toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
+    }
+  }
+
+  const handleBulkSendAssignment = async () => {
+    toast({ title: 'Iniciando Envío Masivo...', description: `Se notificarán ${selectedForBulkAction.length} servicios.` });
+    
+    let successCount = 0;
+    let errorCount = 0;
+
+    for (const serviceId of selectedForBulkAction) {
+        const service = processedServices.find(s => s.id === serviceId);
+        if (service && service.driverId && service.client.email) {
+            try {
+                const result = await sendAssignmentEmail({ serviceId });
+                if (result.success) {
+                    successCount++;
+                } else {
+                    errorCount++;
+                    console.error(`Failed to send email for ${serviceId}: ${result.message}`);
+                }
+            } catch (e) {
+                errorCount++;
+                console.error(`Exception sending email for ${serviceId}`, e);
+            }
+        } else {
+            errorCount++;
+        }
+    }
+
+    toast({ title: 'Envío Masivo Completado', description: `${successCount} notificaciones enviadas. ${errorCount} fallaron.` });
+    setSelectedForBulkAction([]);
+  }
 
   return (
     <>
@@ -738,12 +873,20 @@ export default function MonitorPage() {
               Visualización de las prestaciones del día.
             </p>
         </div>
-        <Button asChild>
-            <Link href="/admin/services/new">
-                <PlusCircle className="mr-2 h-4 w-4" />
-                Agregar servicio
-            </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+            {selectedForBulkAction.length > 0 && (
+                <Button onClick={handleBulkSendAssignment}>
+                    <Mail className="mr-2 h-4 w-4" />
+                    Notificar Asignación ({selectedForBulkAction.length})
+                </Button>
+            )}
+            <Button asChild>
+                <Link href="/admin/services/new">
+                    <PlusCircle className="mr-2 h-4 w-4" />
+                    Agregar servicio
+                </Link>
+            </Button>
+        </div>
       </header>
 
       <Card>
@@ -873,6 +1016,18 @@ export default function MonitorPage() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className='px-2'>
+                    <Checkbox
+                        checked={selectedForBulkAction.length > 0 && paginatedServices.every(s => selectedForBulkAction.includes(s.id))}
+                        onCheckedChange={(checked) => {
+                            if (checked) {
+                                setSelectedForBulkAction(Array.from(new Set([...selectedForBulkAction, ...paginatedServices.map(s => s.id)])));
+                            } else {
+                                setSelectedForBulkAction(selectedForBulkAction.filter(id => !paginatedServices.some(s => s.id === id)));
+                            }
+                        }}
+                    />
+                  </TableHead>
                   <TableHead className='whitespace-nowrap'>Hora</TableHead>
                   <TableHead className='whitespace-nowrap'>Empresa</TableHead>
                   <TableHead className='whitespace-nowrap'>Expediente</TableHead>
@@ -891,14 +1046,14 @@ export default function MonitorPage() {
                 {isLoading ? (
                     Array.from({length: 10}).map((_, i) => (
                         <TableRow key={i}>
-                            <TableCell colSpan={12}><Skeleton className="h-6 w-full" /></TableCell>
+                            <TableCell colSpan={13}><Skeleton className="h-6 w-full" /></TableCell>
                         </TableRow>
                     ))
                 ) : servicesByDay.length > 0 ? (
                     servicesByDay.map(([day, servicesInDay]) => (
                         <React.Fragment key={day}>
                             <TableRow className="bg-muted/30 hover:bg-muted/30">
-                                <TableCell colSpan={12} className="py-3">
+                                <TableCell colSpan={13} className="py-3">
                                     <h3 className="font-semibold text-base text-foreground capitalize">
                                         {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
                                     </h3>
@@ -907,7 +1062,19 @@ export default function MonitorPage() {
                             {servicesInDay.map((service) => {
                                 const highlight = getRowHighlight(service);
                                 return (
-                                <TableRow key={service.id} className={cn(highlight?.className)}>
+                                <TableRow key={service.id} className={cn(highlight?.className)} data-state={selectedForBulkAction.includes(service.id) && "selected"}>
+                                    <TableCell className='px-2'>
+                                        <Checkbox
+                                            checked={selectedForBulkAction.includes(service.id)}
+                                            onCheckedChange={(checked) => {
+                                                if (checked) {
+                                                    setSelectedForBulkAction([...selectedForBulkAction, service.id]);
+                                                } else {
+                                                    setSelectedForBulkAction(selectedForBulkAction.filter(id => id !== service.id));
+                                                }
+                                            }}
+                                        />
+                                    </TableCell>
                                     <TableCell className="whitespace-nowrap">
                                         {highlight ? (
                                             <TooltipProvider>
@@ -935,37 +1102,12 @@ export default function MonitorPage() {
                                     <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</TableCell>
                                     <TableCell>
                                     <div className="flex gap-1">
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800"
-                                            title="Editar Prestación"
-                                            onClick={() => {
-                                                setSelectedService(service);
-                                                setIsEditDialogOpen(true);
-                                            }}
-                                        >
-                                            <FileText className="h-4 w-4" />
-                                        </Button>
-                                        <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora">
-                                            <Link href={`/admin/services/${service.id}#log`}>
-                                                <History className="h-4 w-4" />
-                                            </Link>
-                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación" onClick={() => { setSelectedService(service); setIsEditDialogOpen(true); }} > <FileText className="h-4 w-4" /> </Button>
+                                        <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"> <Link href={`/admin/services/${service.id}#log`}> <History className="h-4 w-4" /> </Link> </Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7 hover:bg-blue-200 hover:text-blue-800", service.assignmentNotified ? "bg-blue-200 text-blue-800" : "bg-blue-100 text-blue-700")} title="Notificar Asignación" onClick={() => handleSendAssignmentEmail(service)} > <Mail className="h-4 w-4" /> </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800" title="Asignar Colaborador" onClick={() => { setSelectedService(service); setIsAssignDriverDialogOpen(true); }} > <UserCheck className="h-4 w-4" /> </Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
-                                        <Button 
-                                            variant="ghost" 
-                                            size="icon" 
-                                            className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800"
-                                            title="Asignar Colaborador"
-                                            onClick={() => {
-                                                setSelectedService(service);
-                                                setIsAssignDriverDialogOpen(true);
-                                            }}
-                                        >
-                                            <UserCheck className="h-4 w-4" />
-                                        </Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"><User className="h-4 w-4" /></Button>
                                     </div>
                                     </TableCell>
@@ -976,7 +1118,7 @@ export default function MonitorPage() {
                     ))
                 ) : (
                     <TableRow>
-                        <TableCell colSpan={12} className="text-center text-muted-foreground py-10">
+                        <TableCell colSpan={13} className="text-center text-muted-foreground py-10">
                             No se encontraron servicios para los filtros seleccionados.
                         </TableCell>
                     </TableRow>
@@ -1023,6 +1165,17 @@ export default function MonitorPage() {
         setIsOpen={setIsAssignDriverDialogOpen}
         service={selectedService}
         drivers={drivers ?? []}
+    />
+     <EmailMissingDialog
+        isOpen={isEmailMissingDialogOpen}
+        setIsOpen={setIsEmailMissingDialogOpen}
+        service={selectedService}
+        onEmailSubmit={(email) => {
+            if (selectedService) {
+                const updatedService = { ...selectedService, client: { ...selectedService.client, email }};
+                handleSendAssignmentEmail(updatedService);
+            }
+        }}
     />
     </>
   );

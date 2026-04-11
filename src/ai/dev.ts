@@ -7,3 +7,4 @@ import '@/ai/flows/service-summary-generator-flow.ts';
 import '@/ai/flows/send-report-flow.ts';
 import '@/ai/flows/extract-service-from-image-flow.ts';
 import '@/ai/flows/image-proxy-flow.ts';
+import '@/ai/flows/send-assignment-email-flow.ts';
