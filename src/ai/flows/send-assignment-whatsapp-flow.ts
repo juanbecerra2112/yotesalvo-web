@@ -127,11 +127,11 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
             "1": String(clientName || "Cliente"),
             "2": String(prestacionIdentifier || "-"),
             "3": String(serviceTypeName || "Asistencia"),
-            "4": String(`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() || "Vehículo no especificado"),
+            "4": String((vehicleModelName || vehicleManufacturerName) || "Vehículo no especificado"),
             "5": String(vehiclePlateNumber || "-"),
             "6": String(formattedTime || "-"),
             "7": String(origin || "-"),
-            "8": String(`${driverData.name || ''} ${driverData.lastName1 || ''}`.trim() || "Conductor Asignado"),
+            "8": String(driverData.name || "Conductor Asignado"),
             "9": String(driverData.rut || "-")
         };
 
