@@ -41,14 +41,14 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string
 type FullServiceWithEntry = Service & { formEntry?: ServiceFormEntry };
 
 const ReportField = ({ label, value }: { label: string, value: React.ReactNode }) => (
-    <div className="bg-white flex flex-col px-2 py-1">
+    <div className="bg-white flex flex-col px-2 py-0.5">
         <span className="text-xs font-bold text-gray-800">{label}</span>
-        <span className="text-sm uppercase font-medium">{value || '---'}</span>
+        <span className="text-xs uppercase font-medium">{value || '---'}</span>
     </div>
 );
 
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-    <div className="bg-primary text-primary-foreground text-center py-1 text-sm font-bold tracking-wider">
+    <div className="bg-primary text-primary-foreground text-center py-0.5 text-xs font-bold tracking-wider">
         {children}
     </div>
 );
@@ -199,62 +199,49 @@ export default function ServiceReportPage() {
         const generateAndUpload = async () => {
             const reportContainer = document.getElementById('report-container');
             if (!reportContainer) return;
-
+            setGenerationMessage('Generando PDF del reporte...');
+            
             try {
-                setGenerationMessage('Generando PDF del reporte...');
-                
-                const canvas = await html2canvas(reportContainer, { 
-                    scale: 2, 
-                    useCORS: true, 
-                    allowTaint: true, 
-                    logging: false, // Set to true for debugging
-                    windowWidth: reportContainer.scrollWidth,
-                    windowHeight: reportContainer.scrollHeight,
+                const pdf = new jsPDF('l', 'mm', 'a4');
+                await pdf.html(reportContainer, {
+                    callback: async (doc) => {
+                        try {
+                            const pdfDataUri = doc.output('datauristring');
+                            
+                            setGenerationMessage('Guardando reporte en la nube...');
+                            const storage = getStorage(firebaseApp);
+                            const storageRef = ref(storage, `reports/${serviceId}/${Date.now()}.pdf`);
+                            await uploadString(storageRef, pdfDataUri, 'data_url');
+                            const downloadUrl = await getDownloadURL(storageRef);
+
+                            setGenerationMessage('Actualizando servicio...');
+                            const serviceDocRef = doc(firestore, 'services', serviceId);
+                            await updateDoc(serviceDocRef, { reportUrl: downloadUrl });
+
+                            toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
+                            if (redirectPath) {
+                                router.push(redirectPath);
+                            }
+                        } catch(err: any) {
+                             console.error("Finalization error (inside callback):", err);
+                            toast({ variant: 'destructive', title: 'Error de Finalización', description: `No se pudo subir o guardar el reporte: ${err.message}`});
+                            setIsGenerating(false);
+                        }
+                    },
+                    margin: [5, 5, 5, 5],
+                    autoPaging: 'text',
+                    width: 287, // A4 landscape width in mm is 297, minus margins
+                    windowWidth: 1122,
+                    html2canvas: {
+                        scale: 2, 
+                        useCORS: true, 
+                        allowTaint: true,
+                        logging: false,
+                    },
                 });
-                
-                const imgData = canvas.toDataURL('image/jpeg', 0.95);
-                const imgWidth = canvas.width;
-                const imgHeight = canvas.height;
-
-                const pdf = new jsPDF('l', 'mm', 'a4'); // 'l' for landscape
-                const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = pdf.internal.pageSize.getHeight();
-                
-                const ratio = imgWidth / pdfWidth;
-                const imgHeightInPdf = imgHeight / ratio;
-
-                let heightLeft = imgHeightInPdf;
-                let position = 0;
-
-                pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeightInPdf);
-                heightLeft -= pdfHeight;
-
-                while (heightLeft > 0) {
-                    position = - (imgHeightInPdf - heightLeft); // Recalculate position as negative offset
-                    pdf.addPage();
-                    pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeightInPdf);
-                    heightLeft -= pdfHeight;
-                }
-
-                const pdfDataUri = pdf.output('datauristring');
-                
-                setGenerationMessage('Guardando reporte en la nube...');
-                const storage = getStorage(firebaseApp);
-                const storageRef = ref(storage, `reports/${serviceId}/${Date.now()}.pdf`);
-                await uploadString(storageRef, pdfDataUri, 'data_url');
-                const downloadUrl = await getDownloadURL(storageRef);
-
-                setGenerationMessage('Actualizando servicio...');
-                const serviceDocRef = doc(firestore, 'services', serviceId);
-                await updateDoc(serviceDocRef, { reportUrl: downloadUrl });
-
-                toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
-                if (redirectPath) {
-                    router.push(redirectPath);
-                }
             } catch (err: any) {
-                console.error("Finalization error:", err);
-                toast({ variant: 'destructive', title: 'Error de Finalización', description: `No se pudo generar el reporte: ${err.message}`});
+                console.error("Finalization error (during pdf.html call):", err);
+                toast({ variant: 'destructive', title: 'Error de Generación', description: `No se pudo generar el PDF: ${err.message}`});
                 setIsGenerating(false);
             }
         };
@@ -320,8 +307,8 @@ export default function ServiceReportPage() {
                     </div>
                 </div>
             )}
-            <div id="report-container" className="max-w-4xl mx-auto p-2 sm:p-4 md:p-6 space-y-4">
-                <header className="flex justify-between items-center mb-4">
+            <div id="report-container" className="max-w-4xl mx-auto p-2 space-y-2">
+                <header className="flex justify-between items-center mb-2">
                     <div className="w-48">
                         {logoDataUri ? (
                             <Image
@@ -336,7 +323,7 @@ export default function ServiceReportPage() {
                         ) : <Skeleton className="h-[53px] w-[200px]" />}
                     </div>
                     <div className="border-2 border-dashed border-gray-600 px-4 py-2">
-                        <h1 className="text-lg font-bold tracking-wider">REGISTRO PRESTACIÓN DE SERVICIO</h1>
+                        <h1 className="text-base font-bold tracking-wider">REGISTRO PRESTACIÓN DE SERVICIO</h1>
                     </div>
                 </header>
 
@@ -380,35 +367,35 @@ export default function ServiceReportPage() {
                 <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
                     <ReportField label="¿Tiene Daños?" value={hasDamage ? 'SI' : 'NO'} />
                     <div className="col-span-3 bg-white px-2 py-1">
-                        <p className="text-sm uppercase font-medium h-20 overflow-y-auto whitespace-pre-wrap">{driverNotes || 'Sin observaciones.'}</p>
+                        <p className="text-xs uppercase font-medium h-20 overflow-y-auto whitespace-pre-wrap">{driverNotes || 'Sin observaciones.'}</p>
                     </div>
                 </div>
 
-                <div className="pt-6">
-                    <h3 className="font-bold text-center mb-4">SET FOTOGRÁFICO</h3>
+                <div className="pt-2">
+                    <h3 className="font-bold text-center mb-2 text-sm">SET FOTOGRÁFICO</h3>
                     {(photoDataUris && photoDataUris.length > 0) ? (
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-3 gap-2">
                             {photoDataUris.map((url, index) => (
                                 <div key={index} className="border p-1">
                                     {url ? <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized onLoad={handleImageLoad} crossOrigin="anonymous" /> : <Skeleton className="w-full aspect-[4/3]" />}
                                 </div>
                             ))}
                         </div>
-                    ) : <p className="text-center text-gray-500">No se adjuntaron fotografías.</p>}
+                    ) : <p className="text-center text-xs text-gray-500">No se adjuntaron fotografías.</p>}
                 </div>
                 
-                <div className="pt-6">
-                    <h3 className="font-bold text-center mb-4">FIRMA DEL CLIENTE</h3>
+                <div className="pt-2">
+                    <h3 className="font-bold text-center mb-2 text-sm">FIRMA DEL CLIENTE</h3>
                     <div className="flex justify-center items-center">
                         {signatureDataUri ? (
                             <div className="border p-2 bg-gray-50">
                                 <Image src={signatureDataUri} alt="Firma del cliente" width={300} height={150} onLoad={handleImageLoad} crossOrigin="anonymous" />
                             </div>
-                        ) : <p className="text-center text-gray-500">No se registró firma.</p>}
+                        ) : <p className="text-center text-xs text-gray-500">No se registró firma.</p>}
                     </div>
                 </div>
 
-                <Separator className="my-6" />
+                <Separator className="my-2" />
 
                 <div className="text-center text-xs text-gray-500">
                     <p>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
@@ -418,4 +405,5 @@ export default function ServiceReportPage() {
         </div>
     );
 }
+
 
