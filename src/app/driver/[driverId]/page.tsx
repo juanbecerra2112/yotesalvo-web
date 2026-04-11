@@ -194,7 +194,12 @@ export default function DriverDashboard() {
         // Add alert logic
         const today = startOfDay(new Date());
         pending.forEach(service => {
-            const serviceDate = new Date(service.scheduledStartTime);
+            const serviceDate = safeGetDate(service.scheduledStartTime);
+            // Treat services with invalid dates as alerts
+            if (!serviceDate) {
+                service.isAlert = true;
+                return;
+            }
             const isOverdueUnassigned = isBefore(serviceDate, today) && !service.driver;
             if (isOverdueUnassigned) {
                 service.isAlert = true;
@@ -204,7 +209,9 @@ export default function DriverDashboard() {
         // Sort: alerts first, then by scheduled time
         return pending.sort((a, b) => {
             if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
-            return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
+            const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
+            const dateB = safeGetDate(b.scheduledStartTime) || new Date(0);
+            return dateA.getTime() - dateB.getTime();
         });
     
     }, [processedServices, washServiceTypeId, isAdmin, driverId]);

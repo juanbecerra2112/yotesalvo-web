@@ -52,6 +52,21 @@ type FullService = RawService & {
     isAlert: boolean;
 };
 
+const safeGetDate = (timestamp: any): Date | null => {
+    if (!timestamp) return null;
+    if (typeof timestamp.toDate === 'function') {
+        return timestamp.toDate();
+    }
+    if (timestamp instanceof Date) {
+        return timestamp;
+    }
+    const d = new Date(timestamp);
+    if (!isNaN(d.getTime())) {
+        return d;
+    }
+    return null;
+};
+
 export default function WasherDashboard() {
     const params = useParams();
     const washerId = params.washerId as string;
@@ -150,8 +165,17 @@ export default function WasherDashboard() {
                 return false;
             }
     
-            const serviceDate = new Date(service.scheduledStartTime);
+            const serviceDate = safeGetDate(service.scheduledStartTime);
             const isTerminal = terminalStatuses.includes(service.status);
+
+            // If date is invalid, it shouldn't be on the agenda, but might be an alert if it's unassigned.
+            if (!serviceDate) {
+                if (!isTerminal && !service.driver) {
+                    service.isAlert = true;
+                    return true;
+                }
+                return false;
+            }
     
             const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
     
@@ -165,7 +189,9 @@ export default function WasherDashboard() {
 
         const sortedServices = allWashServices.sort((a, b) => {
             if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
-            return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
+            const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
+            const dateB = safeGetDate(b.scheduledStartTime) || new Date(0);
+            return dateA.getTime() - dateB.getTime();
         });
     
         if (isAdmin) {
