@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { format, endOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { DatePicker } from '@/components/ui/date-picker';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function MasterDataPage() {
     const { toast } = useToast();
@@ -38,9 +39,10 @@ export default function MasterDataPage() {
     const [serviceFile, setServiceFile] = useState<File | null>(null);
     const [isImportingServices, setIsImportingServices] = useState(false);
     const [isUpdatingStatuses, setIsUpdatingStatuses] = useState(false);
-    const [isFinalizingUnassigned, setIsFinalizingUnassigned] = useState(false);
     const [cleanupCutoffDate, setCleanupCutoffDate] = useState<Date | undefined>();
     const [isClient, setIsClient] = useState(false);
+    const [massAssignDriverId, setMassAssignDriverId] = useState('');
+    const [isMassAssigning, setIsMassAssigning] = useState(false);
 
     useEffect(() => {
       // Set initial date on client to avoid hydration mismatch
@@ -431,38 +433,55 @@ export default function MasterDataPage() {
         }
     };
     
-    const handleFinalizeUnassignedServices = async () => {
+    const handleMassAssignDriver = async () => {
         if (!firestore) {
             toast({ variant: 'destructive', title: 'Error', description: 'Firestore no está disponible.' });
             return;
         }
-        setIsFinalizingUnassigned(true);
+        if (!massAssignDriverId) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Debes seleccionar un colaborador para asignar.' });
+            return;
+        }
+        setIsMassAssigning(true);
         try {
+            const driverToAssign = drivers?.find(d => d.id === massAssignDriverId);
+            if (!driverToAssign) {
+                 toast({ variant: 'destructive', title: 'Error', description: 'El colaborador seleccionado no fue encontrado.' });
+                 setIsMassAssigning(false);
+                 return;
+            }
+
             const servicesRef = collection(firestore, 'services');
             const q = query(servicesRef, where('status', '==', 'POR ASIGNAR'));
     
             const querySnapshot = await getDocs(q);
             
             if (querySnapshot.empty) {
-                toast({ title: 'Sin cambios', description: 'No se encontraron servicios "POR ASIGNAR" para finalizar.' });
-                setIsFinalizingUnassigned(false);
+                toast({ title: 'Sin cambios', description: 'No se encontraron servicios "POR ASIGNAR" para reasignar.' });
+                setIsMassAssigning(false);
                 return;
             }
             
             const batch = writeBatch(firestore);
+            const driverFullName = `${driverToAssign.name || ''} ${driverToAssign.lastName1 || ''}`.trim();
+
             querySnapshot.forEach(doc => {
-                batch.update(doc.ref, { status: 'FINALIZADO' });
+                batch.update(doc.ref, { 
+                    status: 'ASIGNADO',
+                    driverId: massAssignDriverId,
+                    driverName: driverFullName,
+                });
             });
     
             await batch.commit();
     
-            toast({ title: 'Éxito', description: `Se han finalizado ${querySnapshot.size} servicios que estaban por asignar.` });
+            toast({ title: 'Éxito', description: `Se han asignado ${querySnapshot.size} servicios a ${driverFullName}.` });
     
         } catch (error: any) {
-            console.error("Error finalizing unassigned services:", error);
-            toast({ variant: 'destructive', title: 'Error de Actualización', description: error.message || 'No se pudo actualizar el estado de los servicios.' });
+            console.error("Error mass assigning driver:", error);
+            toast({ variant: 'destructive', title: 'Error de Actualización', description: error.message || 'No se pudo reasignar los servicios.' });
         } finally {
-            setIsFinalizingUnassigned(false);
+            setIsMassAssigning(false);
         }
     };
 
@@ -552,12 +571,24 @@ export default function MasterDataPage() {
                     </div>
                     <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border rounded-lg bg-card-foreground/5 mt-4">
                         <div className="flex-1">
-                           <p className="font-medium">Finalizar Servicios "Por Asignar"</p>
-                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios que actualmente se encuentran "POR ASIGNAR". Esta acción es útil para limpiar datos de prueba.</p>
+                           <p className="font-medium">Asignar Colaborador a Servicios "Por Asignar"</p>
+                           <p className="text-sm text-muted-foreground">Asigna masivamente un colaborador a todos los servicios que se encuentran "POR ASIGNAR" y cambia su estado a "ASIGNADO".</p>
                         </div>
                         <div className="flex items-center gap-4">
-                            <Button onClick={handleFinalizeUnassignedServices} disabled={isFinalizingUnassigned} variant="destructive">
-                                {isFinalizingUnassigned ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Finalizar Servicios Por Asignar'}
+                            <Select value={massAssignDriverId} onValueChange={setMassAssignDriverId}>
+                                <SelectTrigger className="w-[240px]">
+                                    <SelectValue placeholder="Seleccionar colaborador..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                        drivers?.map(driver => (
+                                            <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem>
+                                        ))
+                                    }
+                                </SelectContent>
+                            </Select>
+                            <Button onClick={handleMassAssignDriver} disabled={isMassAssigning || !massAssignDriverId} variant="destructive">
+                                {isMassAssigning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Asignar Colaborador'}
                             </Button>
                         </div>
                     </div>
