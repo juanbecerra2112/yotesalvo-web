@@ -7,9 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, Car, AlertTriangle, User, Shield } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
-import { format, startOfDay, isBefore } from 'date-fns';
-import { es } from 'date-fns/locale';
-import { useParams } from 'next/navigation';
+import { format, startOfDay, isBefore } => 'date-fns';
+import { es } => 'date-fns/locale';
+import { useParams } => 'next/navigation';
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useDoc, useUser } from '@/firebase';
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
@@ -91,18 +91,22 @@ export default function WasherDashboard() {
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        if (isLoadingRole) return null; // Wait for role check
-        
-        if (isAdmin) {
-            return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc'));
+        if (!firestore || isLoadingRole || !user) return null; // Wait for deps
+
+        // A non-admin can only view their own washer page
+        if (!isAdmin && user.uid !== washerId) {
+            console.warn("Access denied to washer page.");
+            return null;
         }
+
+        // An admin viewing this page, or a washer viewing their own, should see services for this washer.
+        // We only query for services assigned to the washerId in the URL.
         return query(
             collection(firestore, 'services'),
             where('driverId', '==', washerId),
             orderBy('scheduledStartTime', 'asc')
         );
-    }, [firestore, washerId, isAdmin, isLoadingRole]);
+    }, [firestore, washerId, user, isAdmin, isLoadingRole]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
 
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
@@ -199,20 +203,15 @@ export default function WasherDashboard() {
             return isAgenda || isPastAlert;
         });
 
-        const sortedServices = allWashServices.sort((a, b) => {
+        // The query is already filtered by washerId, so no need for extra filtering here.
+        return allWashServices.sort((a, b) => {
             if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
             const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
             const dateB = safeGetDate(b.scheduledStartTime) || new Date(0);
-            return dateA.getTime() - dateB.getTime();
+            return dateB.getTime() - dateA.getTime();
         });
     
-        if (isAdmin) {
-            return sortedServices;
-        }
-        
-        return sortedServices.filter(s => s.driverId === washerId);
-    
-    }, [processedServices, washServiceTypeId, isAdmin, washerId]);
+    }, [processedServices, washServiceTypeId]);
 
 
     if (isLoading) {

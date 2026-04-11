@@ -115,17 +115,19 @@ export default function DriverDashboard() {
 
     // Fetch all data for client-side join
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        if (isLoadingRole) return null;
+        if (!firestore || isLoadingRole || !user) return null;
 
-        // If user is admin, they can view any driver's portal and see all services.
-        // This query will be filtered client-side.
-        // A non-admin can only query for their own services.
-        if (isAdmin) {
-            return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'asc'));
+        // A non-admin user can only view their own page.
+        if (!isAdmin && user.uid !== driverId) {
+            console.warn("Access denied: A non-admin user is attempting to view another driver's page.");
+            return null;
         }
+
+        // Both admins and the correct driver can query for this driverId's services.
+        // The security rules will handle whether this is allowed by the user.
         return query(collection(firestore, 'services'), where('driverId', '==', driverId), orderBy('scheduledStartTime', 'asc'));
-    }, [firestore, driverId, isAdmin, isLoadingRole]);
+
+    }, [firestore, driverId, user, isAdmin, isLoadingRole]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     
     const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
@@ -192,12 +194,8 @@ export default function DriverDashboard() {
     
     const pendingServices = useMemo(() => {
         if (!processedServices || washServiceTypeId === null) return [];
-    
-        const driverServices = isAdmin 
-            ? processedServices.filter(s => s.driverId === driverId) 
-            : processedServices;
-    
-        const pending = driverServices.filter(service => {
+        
+        const pending = processedServices.filter(service => {
             if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
             return !terminalStatuses.includes(service.status);
         });
@@ -225,16 +223,12 @@ export default function DriverDashboard() {
             return dateA.getTime() - dateB.getTime();
         });
     
-    }, [processedServices, washServiceTypeId, isAdmin, driverId]);
+    }, [processedServices, washServiceTypeId]);
     
     const completedServices = useMemo(() => {
         if (!processedServices || washServiceTypeId === null) return [];
     
-        const driverServices = isAdmin 
-            ? processedServices.filter(s => s.driverId === driverId)
-            : processedServices;
-    
-        const completed = driverServices.filter(service => {
+        const completed = processedServices.filter(service => {
             if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
             return terminalStatuses.includes(service.status);
         });
@@ -245,7 +239,7 @@ export default function DriverDashboard() {
             const dateB = safeGetDate(b.actualEndTime) || safeGetDate(b.scheduledStartTime) || new Date(0);
             return dateB.getTime() - dateA.getTime();
         });
-    }, [processedServices, washServiceTypeId, isAdmin, driverId]);
+    }, [processedServices, washServiceTypeId]);
 
      const handleLocationSharingChange = (checked: boolean) => {
         if (checked) {
