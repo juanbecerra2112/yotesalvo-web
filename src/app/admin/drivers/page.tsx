@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Driver } from '@/lib/types';
 import { format, isBefore, addDays } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
@@ -11,18 +11,29 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { MoreHorizontal, PlusCircle } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Loader2 } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
   } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
   
 export default function DriversPage() {
   const firestore = useFirestore();
@@ -30,6 +41,10 @@ export default function DriversPage() {
   const { toast } = useToast();
   const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
   const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [driverToDelete, setDriverToDelete] = useState<Driver | null>(null);
 
   const isLoading = isUserLoading || isLoadingDrivers;
 
@@ -54,6 +69,41 @@ export default function DriversPage() {
         });
     }
   };
+
+  const handleDeleteDriver = async () => {
+    if (!firestore || !driverToDelete) return;
+
+    setIsDeleting(true);
+    try {
+        const batch = writeBatch(firestore);
+
+        // Delete main driver doc
+        batch.delete(doc(firestore, 'drivers', driverToDelete.id));
+        
+        // Delete roles associated
+        batch.delete(doc(firestore, 'roles_driver', driverToDelete.id));
+        batch.delete(doc(firestore, 'roles_admin', driverToDelete.id));
+
+        await batch.commit();
+
+        toast({
+            title: "Colaborador Eliminado",
+            description: `El colaborador ${driverToDelete.name} ${driverToDelete.lastName1 || ''} ha sido eliminado.`,
+        });
+    } catch (error) {
+        console.error("Error deleting driver:", error);
+        toast({
+            variant: "destructive",
+            title: "Error al eliminar",
+            description: "No se pudo eliminar el colaborador.",
+        });
+    } finally {
+        setIsDeleting(false);
+        setIsDeleteDialogOpen(false);
+        setDriverToDelete(null);
+    }
+  };
+
 
   const getLicenseDateInfo = (dateString?: string) => {
     if (!dateString) {
@@ -133,6 +183,17 @@ export default function DriversPage() {
                         <DropdownMenuItem onClick={() => handleToggleActive(driver.id, driver.isActive ?? true)}>
                           {isInactiveTab ? 'Reactivar' : 'Dar de Baja'}
                         </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                            className="text-destructive"
+                            onSelect={() => {
+                                setDriverToDelete(driver);
+                                setIsDeleteDialogOpen(true);
+                            }}
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Eliminar
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -154,42 +215,61 @@ export default function DriversPage() {
 
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex items-center justify-between">
-        <div>
-            <h1 className="text-3xl font-bold tracking-tight">Colaboradores</h1>
-            <p className="text-muted-foreground">
-                Gestiona la información de tus conductores.
-            </p>
-        </div>
-        <Button asChild>
-          <Link href="/admin/drivers/form">
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Añadir Colaborador
-          </Link>
-        </Button>
-      </header>
-      
-      <Tabs defaultValue="activos">
-        <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="activos">Activos</TabsTrigger>
-            <TabsTrigger value="inactivos">Dados de Baja</TabsTrigger>
-        </TabsList>
-        <TabsContent value="activos">
-            <Card>
-                <CardContent className="pt-6">
-                    {renderTable(activeDrivers, false)}
-                </CardContent>
-            </Card>
-        </TabsContent>
-        <TabsContent value="inactivos">
-             <Card>
-                <CardContent className="pt-6">
-                    {renderTable(inactiveDrivers, true)}
-                </CardContent>
-            </Card>
-        </TabsContent>
-      </Tabs>
-    </div>
+    <>
+      <div className="flex flex-col gap-6">
+        <header className="flex items-center justify-between">
+          <div>
+              <h1 className="text-3xl font-bold tracking-tight">Colaboradores</h1>
+              <p className="text-muted-foreground">
+                  Gestiona la información de tus conductores.
+              </p>
+          </div>
+          <Button asChild>
+            <Link href="/admin/drivers/form">
+              <PlusCircle className="mr-2 h-4 w-4" />
+              Añadir Colaborador
+            </Link>
+          </Button>
+        </header>
+        
+        <Tabs defaultValue="activos">
+          <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="activos">Activos</TabsTrigger>
+              <TabsTrigger value="inactivos">Dados de Baja</TabsTrigger>
+          </TabsList>
+          <TabsContent value="activos">
+              <Card>
+                  <CardContent className="pt-6">
+                      {renderTable(activeDrivers, false)}
+                  </CardContent>
+              </Card>
+          </TabsContent>
+          <TabsContent value="inactivos">
+              <Card>
+                  <CardContent className="pt-6">
+                      {renderTable(inactiveDrivers, true)}
+                  </CardContent>
+              </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+          <AlertDialogContent>
+              <AlertDialogHeader>
+                  <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                      Esta acción es permanente y no se puede deshacer. Se eliminará el colaborador <strong className="font-medium">{driverToDelete?.name} {driverToDelete?.lastName1}</strong> y todos sus roles asociados.
+                  </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleDeleteDriver} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
+                      {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Eliminar
+                  </AlertDialogAction>
+              </AlertDialogFooter>
+          </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
