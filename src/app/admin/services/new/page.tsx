@@ -610,7 +610,17 @@ export default function NewServicePage() {
                                                 name={`prestaciones.${index}.serviceTypeId`}
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                    <Select
+                                                        onValueChange={(value) => {
+                                                            field.onChange(value);
+                                                            const selectedServiceType = serviceTypes?.find(st => st.id === value);
+                                                            if (selectedServiceType) {
+                                                                setValue(`prestaciones.${index}.valor`, String(selectedServiceType.basePrice ?? ''));
+                                                                setValue(`prestaciones.${index}.valorColaborador`, String(selectedServiceType.defaultCollaboratorCost ?? ''));
+                                                            }
+                                                        }}
+                                                        value={field.value}
+                                                    >
                                                         <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                                         <SelectContent>
                                                             {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
@@ -627,7 +637,7 @@ export default function NewServicePage() {
                                                 name={`prestaciones.${index}.status`}
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                    <Select onValueChange={field.onChange} value={field.value}>
                                                         <SelectTrigger><SelectValue/></SelectTrigger>
                                                         <SelectContent>
                                                             {serviceStatuses.map(status => ( <SelectItem key={status} value={status}>{status}</SelectItem> ))}
@@ -642,7 +652,7 @@ export default function NewServicePage() {
                                                 name={`prestaciones.${index}.driverId`}
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                    <Select onValueChange={field.onChange} value={field.value}>
                                                         <SelectTrigger><SelectValue placeholder="-- Asignar --" /></SelectTrigger>
                                                         <SelectContent>
                                                             {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
