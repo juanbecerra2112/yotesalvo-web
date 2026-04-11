@@ -50,7 +50,7 @@ const sendReportFlow = ai.defineFlow(
         }
         
         const serviceData = serviceSnap.data();
-        const { reportUrl, clientId } = serviceData;
+        const { reportUrl, clientId, serviceTypeName } = serviceData;
 
         if (!reportUrl) {
             return { success: false, message: 'No se encontró una URL de reporte para este servicio. El conductor debe finalizarlo primero.' };
@@ -70,15 +70,25 @@ const sendReportFlow = ai.defineFlow(
             return { success: false, message: 'El cliente no tiene un correo electrónico registrado.' };
         }
 
-        // 1. Prepare email content with a link to the report
+        const emailSubject = 'Notificación de servicio finalizado - yotesalvo.cl';
         const emailHtml = `
-            <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-                <img src="cid:logo_empresa" alt="Logo Ruta Segura" style="width: 200px; height: auto; margin-bottom: 20px;" />
-                <h1>Reporte de Servicio</h1>
-                <p>Hola ${clientName},</p>
-                <p>Tu reporte para el servicio (ID: ${serviceId}) está listo. Puedes verlo o descargarlo haciendo clic en el siguiente botón:</p>
-                <a href="${reportUrl}" target="_blank" style="display: inline-block; background-color: #1a237e; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 5px; font-weight: bold;">Ver Reporte de Servicio</a>
-                <p style="margin-top: 20px;">Gracias por confiar en Ruta Segura.</p>
+            <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                <div style="text-align: center; margin-bottom: 20px;">
+                     <img src="cid:logo_empresa" alt="Logo yotesalvo.cl" style="width: 200px; height: auto;" />
+                </div>
+                <p>Estimado/a ${clientName},</p>
+                <p>Le informamos que su servicio de <strong>${serviceTypeName || 'N/A'}</strong> se encuentra finalizado.</p>
+                <p>Puede ver o descargar el Registro de Prestación de Servicio en formato PDF, el cual incluye el respaldo fotográfico y los detalles de su vehículo, haciendo clic en el siguiente botón:</p>
+                <div style="text-align: center; margin: 25px 0;">
+                    <a href="${reportUrl}" target="_blank" style="background-color: #1a237e; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 5px; font-weight: bold;">Ver Reporte de Servicio</a>
+                </div>
+                <p>Agradecemos su confianza en nuestros servicios. Quedamos a su entera disposición ante cualquier consulta.</p>
+                <br/>
+                <p>Atentamente,</p>
+                <p>
+                    <strong>El equipo de yotesalvo.cl</strong><br/>
+                    <a href="https://www.yotesalvo.cl" style="color: #1a237e;">www.yotesalvo.cl</a>
+                </p>
             </div>
         `;
 
@@ -93,7 +103,7 @@ const sendReportFlow = ai.defineFlow(
         console.log(`[sendReportFlow] Sending email to ${clientEmail}...`);
         await sendEmail({
             to: clientEmail,
-            subject: `Reporte de Servicio - ID: ${serviceId}`,
+            subject: emailSubject,
             html: emailHtml,
             attachments,
         });
