@@ -490,7 +490,7 @@ function EmailMissingDialog({
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleSubmit = async () => {
-        if (!service || !email) return;
+        if (!service || !email || !firestore) return;
         setIsSubmitting(true);
         try {
             const clientRef = doc(firestore, 'clients', service.clientId);
@@ -1105,11 +1105,8 @@ export default function MonitorPage() {
                                     <div className="flex gap-1">
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación" onClick={() => { setSelectedService(service); setIsEditDialogOpen(true); }}><FileText className="h-4 w-4" /></Button>
                                         <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"><Link href={`/admin/services/${service.id}#log`}><History className="h-4 w-4" /></Link></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800"><MapPin className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.assignmentNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800" title="Asignar Colaborador" onClick={() => { setSelectedService(service); setIsAssignDriverDialogOpen(true); }}><UserCheck className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800"><MessageSquare className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"><User className="h-4 w-4" /></Button>
                                     </div>
                                     </TableCell>
                                 </TableRow>
