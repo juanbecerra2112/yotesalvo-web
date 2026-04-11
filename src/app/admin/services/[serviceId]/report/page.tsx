@@ -385,7 +385,7 @@ export default function ServiceReportPage() {
                         </div>
                     ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías.</p>}
 
-                     <div style={{ marginTop: 'auto', pageBreakBefore: 'always' }}>
+                     <div style={{ marginTop: 'auto' }}>
                          <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
                          <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
                              <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}>
@@ -402,6 +402,10 @@ export default function ServiceReportPage() {
                              </div>
                          </div>
                     </div>
+                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                        <p style={{ margin: 0 }}>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
+                        <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
+                    </footer>
                  </div>
             </div>
         </div>
