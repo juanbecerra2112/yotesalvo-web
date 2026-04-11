@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo, useState, useEffect, useRef } from 'react';
@@ -68,10 +69,16 @@ export default function ServiceReportPage() {
 
     const [isGenerating, setIsGenerating] = useState(isFinalizing);
     const [generationMessage, setGenerationMessage] = useState('Finalizando y generando reporte PDF...');
+    
     const [logoDataUri, setLogoDataUri] = useState<string | null>(null);
     const [photoDataUris, setPhotoDataUris] = useState<(string | null)[]>([]);
     const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
+    
     const [isProxyingImages, setIsProxyingImages] = useState(true);
+    const [totalImages, setTotalImages] = useState(0);
+    const [loadedImages, setLoadedImages] = useState(0);
+    const allImagesLoaded = totalImages > 0 && loadedImages >= totalImages;
+
 
     // Fetch the single service document
     const serviceRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -141,12 +148,17 @@ export default function ServiceReportPage() {
         }
     }, [isFinalizing, fullServiceData]);
 
+    const handleImageLoad = () => {
+        setLoadedImages(prev => prev + 1);
+    };
+
     // Effect for image proxying
     useEffect(() => {
         if (!fullServiceData) return;
 
         const proxyImages = async () => {
             setIsProxyingImages(true);
+            setLoadedImages(0);
             try {
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
                 const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
@@ -158,6 +170,8 @@ export default function ServiceReportPage() {
                 
                 const signatureUri = fullServiceData.formEntry?.signatureUri;
                 const signaturePromise = signatureUri ? Promise.resolve({dataUri: signatureUri}) : Promise.resolve(null);
+                
+                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0));
                 
                 const [logoResult, signatureResult, ...photoResults] = await Promise.all([logoPromise, signaturePromise, ...photoPromises]);
                 
@@ -178,7 +192,7 @@ export default function ServiceReportPage() {
 
     // Effect for finalization and upload
      useEffect(() => {
-        if (!isFinalizing || !fullServiceData || isProxyingImages || fullServiceData.reportUrl) {
+        if (!isFinalizing || !fullServiceData || !allImagesLoaded || fullServiceData.reportUrl) {
             return;
         }
 
@@ -193,7 +207,7 @@ export default function ServiceReportPage() {
                     scale: 2, 
                     useCORS: true, 
                     allowTaint: true, 
-                    logging: true,
+                    logging: false, // Set to true for debugging
                     windowWidth: reportContainer.scrollWidth,
                     windowHeight: reportContainer.scrollHeight,
                 });
@@ -202,7 +216,7 @@ export default function ServiceReportPage() {
                 const imgWidth = canvas.width;
                 const imgHeight = canvas.height;
 
-                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdf = new jsPDF('l', 'mm', 'a4'); // 'l' for landscape
                 const pdfWidth = pdf.internal.pageSize.getWidth();
                 const pdfHeight = pdf.internal.pageSize.getHeight();
                 
@@ -216,7 +230,7 @@ export default function ServiceReportPage() {
                 heightLeft -= pdfHeight;
 
                 while (heightLeft > 0) {
-                    position = heightLeft - imgHeightInPdf; // negative offset
+                    position = - (imgHeightInPdf - heightLeft); // Recalculate position as negative offset
                     pdf.addPage();
                     pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeightInPdf);
                     heightLeft -= pdfHeight;
@@ -245,12 +259,11 @@ export default function ServiceReportPage() {
             }
         };
 
-        // Delay generation slightly to ensure images are rendered
-        setTimeout(generateAndUpload, 1000);
+        generateAndUpload();
 
-    }, [isFinalizing, fullServiceData, isProxyingImages, redirectPath, firebaseApp, firestore, serviceId, router, toast]);
+    }, [isFinalizing, fullServiceData, allImagesLoaded, redirectPath, firebaseApp, firestore, serviceId, router, toast]);
 
-    if (isLoadingCoreData) {
+    if (isLoadingCoreData || isProxyingImages) {
        return (
          <div className="bg-white min-h-screen p-8 flex items-center justify-center">
              <div className="flex flex-col items-center gap-4">
@@ -317,6 +330,7 @@ export default function ServiceReportPage() {
                                 width={200}
                                 height={53}
                                 priority
+                                onLoad={handleImageLoad}
                                 crossOrigin="anonymous"
                             />
                         ) : <Skeleton className="h-[53px] w-[200px]" />}
@@ -376,7 +390,7 @@ export default function ServiceReportPage() {
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                             {photoDataUris.map((url, index) => (
                                 <div key={index} className="border p-1">
-                                    {url ? <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized crossOrigin="anonymous" /> : <Skeleton className="w-full aspect-[4/3]" />}
+                                    {url ? <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized onLoad={handleImageLoad} crossOrigin="anonymous" /> : <Skeleton className="w-full aspect-[4/3]" />}
                                 </div>
                             ))}
                         </div>
@@ -388,7 +402,7 @@ export default function ServiceReportPage() {
                     <div className="flex justify-center items-center">
                         {signatureDataUri ? (
                             <div className="border p-2 bg-gray-50">
-                                <Image src={signatureDataUri} alt="Firma del cliente" width={300} height={150} crossOrigin="anonymous" />
+                                <Image src={signatureDataUri} alt="Firma del cliente" width={300} height={150} onLoad={handleImageLoad} crossOrigin="anonymous" />
                             </div>
                         ) : <p className="text-center text-gray-500">No se registró firma.</p>}
                     </div>
@@ -404,3 +418,4 @@ export default function ServiceReportPage() {
         </div>
     );
 }
+
