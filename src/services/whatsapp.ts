@@ -10,10 +10,14 @@ interface WhatsAppOptions {
 }
 
 export async function sendWhatsAppMessage({ to, body, contentSid, contentVariables }: WhatsAppOptions) {
-    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER } = process.env;
+    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, TWILIO_ASSIGNMENT_TEMPLATE_SID } = process.env;
 
-    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_PHONE_NUMBER) {
-        console.error("Twilio environment variables are not set.");
+    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_PHONE_NUMBER || !TWILIO_ASSIGNMENT_TEMPLATE_SID) {
+        console.error("Twilio environment variables check failed:");
+        console.error(`- TWILIO_ACCOUNT_SID found: ${!!TWILIO_ACCOUNT_SID}`);
+        console.error(`- TWILIO_AUTH_TOKEN found: ${!!TWILIO_AUTH_TOKEN}`);
+        console.error(`- TWILIO_PHONE_NUMBER found: ${!!TWILIO_PHONE_NUMBER}`);
+        console.error(`- TWILIO_ASSIGNMENT_TEMPLATE_SID found: ${!!TWILIO_ASSIGNMENT_TEMPLATE_SID}`);
         throw new Error("WhatsApp service is not configured.");
     }
 
