@@ -80,7 +80,7 @@ export default function NewServicePage() {
         }
     });
 
-    const { fields, append, remove } = useFieldArray({
+    const { fields, append, remove, replace } = useFieldArray({
         control,
         name: "prestaciones"
     });
@@ -201,34 +201,58 @@ export default function NewServicePage() {
     };
 
     const populateFormWithAI = (data: ExtractServiceOutput) => {
-        // Simple fields
-        if (data.clientName) setValue('clientName', data.clientName.split(' ')[0] || '');
-        if (data.clientName) setValue('clientLastName1', data.clientName.split(' ')[1] || '');
+        // Populate client, vehicle, and general info
+        if (data.clientName) {
+            const nameParts = data.clientName.split(' ');
+            setValue('clientName', nameParts.shift() || '');
+            const lastNameParts = nameParts.join(' ').split(' ');
+            setValue('clientLastName1', lastNameParts.shift() || '');
+            setValue('clientLastName2', lastNameParts.join(' '));
+        }
         if (data.clientEmail) setValue('clientEmail', data.clientEmail);
         if (data.clientPhone) setValue('clientPhone', data.clientPhone);
         if (data.vehiclePlate) setValue('vehiclePlate', data.vehiclePlate);
-        if (data.notes) setValue('observations', data.notes);
-        
-        // Prestacion fields
-        if (data.origin) setValue('prestaciones.0.origin', data.origin);
-        if (data.destination) setValue('prestaciones.0.destination', data.destination);
-        if (data.scheduledTime) setValue('prestaciones.0.scheduledTime', data.scheduledTime);
-        if (data.scheduledDate) {
-            try {
-                setValue('prestaciones.0.scheduledDate', parseISO(data.scheduledDate));
-            } catch (e) { console.error("Invalid date from AI", data.scheduledDate); }
-        }
+        if (data.generalNotes) setValue('observations', data.generalNotes);
 
         // Match company
         if (data.companyName && companies) {
             const foundCompany = companies.find(c => c.name.toLowerCase() === data.companyName?.toLowerCase());
             if (foundCompany) setValue('companyId', foundCompany.id);
         }
+        
+        // Handle multiple prestaciones
+        if (data.prestaciones && data.prestaciones.length > 0) {
+            const newPrestaciones = data.prestaciones.map(p => {
+                const foundServiceType = serviceTypes?.find(st => st.name.toLowerCase() === p.serviceTypeName?.toLowerCase());
+                let scheduledDate: Date | undefined = undefined;
+                try {
+                    // AI might return date in YYYY-MM-DD. parseISO handles this.
+                    if (p.scheduledDate) {
+                        scheduledDate = parseISO(p.scheduledDate);
+                    }
+                } catch (e) {
+                    console.error("Invalid date from AI", p.scheduledDate);
+                }
 
-        // Match service type
-        if (data.serviceTypeName && serviceTypes) {
-            const foundServiceType = serviceTypes.find(st => st.name.toLowerCase() === data.serviceTypeName?.toLowerCase());
-            if (foundServiceType) setValue('prestaciones.0.serviceTypeId', foundServiceType.id);
+                return {
+                    ...defaultPrestacion,
+                    prestacionIdentifier: '', // AI doesn't provide this, leave it empty
+                    serviceTypeId: foundServiceType?.id || '',
+                    scheduledDate: scheduledDate,
+                    scheduledTime: p.scheduledTime || '',
+                    origin: p.origin || '',
+                    destination: p.destination || '',
+                    notes: p.notes || '',
+                    // We don't get these from AI, so they will be default empty
+                    valor: '', 
+                    valorColaborador: '',
+                    driverId: '',
+                };
+            });
+            replace(newPrestaciones);
+        } else {
+            // If AI returns no prestaciones, just keep one empty one
+            replace([defaultPrestacion]);
         }
     };
 

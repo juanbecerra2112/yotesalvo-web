@@ -25,12 +25,15 @@ const ExtractServiceOutputSchema = z.object({
   clientEmail: z.string().email().optional().describe("The contact email of the requester."),
   clientPhone: z.string().optional().describe("The contact phone of the requester."),
   vehiclePlate: z.string().optional().describe("The vehicle's license plate (patente)."),
-  serviceTypeName: z.string().optional().describe("The name of the requested service. Should match one from the provided list."),
-  scheduledDate: z.string().optional().describe("The requested date in YYYY-MM-DD format. Infer from context if relative (e.g., 'mañana')."),
-  scheduledTime: z.string().optional().describe("The requested time in 24-hour HH:MM format."),
-  origin: z.string().optional().describe("The full starting address."),
-  destination: z.string().optional().describe("The full destination address."),
-  notes: z.string().optional().describe("Any other relevant observations or notes from the email."),
+  generalNotes: z.string().optional().describe("Any general observations or notes from the email that apply to all services listed."),
+  prestaciones: z.array(z.object({
+      serviceTypeName: z.string().optional().describe("The name of the requested service. Should match one from the provided list."),
+      scheduledDate: z.string().optional().describe("The requested date in YYYY-MM-DD format. Infer from context if relative (e.g., 'mañana')."),
+      scheduledTime: z.string().optional().describe("The requested time in 24-hour HH:MM format."),
+      origin: z.string().optional().describe("The full starting address for this specific service."),
+      destination: z.string().optional().describe("The full destination address for this specific service."),
+      notes: z.string().optional().describe("Any specific notes for this particular service, different from the general notes."),
+  })).describe("An array of all services (prestaciones) requested in the email. It's common to have multiple services for the same client and vehicle, for example, a transfer and then a car wash."),
 });
 export type ExtractServiceOutput = z.infer<typeof ExtractServiceOutputSchema>;
 
@@ -43,10 +46,14 @@ const extractServicePrompt = ai.definePrompt({
   name: 'extractServicePrompt',
   input: { schema: ExtractServiceInputSchema },
   output: { schema: ExtractServiceOutputSchema },
-  prompt: `Eres un asistente experto para la empresa de servicios "Ruta Segura". Tu tarea es analizar la captura de pantalla de un correo electrónico y extraer los detalles clave para crear una nueva prestación de servicio.
+  prompt: `Eres un asistente experto para la empresa de servicios "Ruta Segura". Tu tarea es analizar la captura de pantalla de un correo electrónico y extraer los detalles clave para crear una o más prestaciones de servicio.
 
 Contexto:
 - Hoy es {{currentDate}}. Usa esta fecha para resolver fechas relativas como "hoy" o "mañana".
+- Un mismo correo puede solicitar varios servicios (prestaciones) para el mismo cliente y vehículo. Por ejemplo, un servicio de traslado y luego un servicio de lavado. Debes identificar todos los servicios solicitados y devolverlos en el array 'prestaciones'.
+- Los datos del cliente y del vehículo son compartidos para todas las prestaciones.
+- Los detalles como fecha, hora, origen, destino y notas específicas pueden variar para cada prestación. Si son iguales para todas, repítelos en cada objeto del array.
+- Si hay notas generales que aplican a todo el requerimiento, ponlas en el campo 'generalNotes'. Las notas específicas de una prestación van dentro de cada objeto en el array 'prestaciones'.
 - Debes rellenar la mayor cantidad de campos posible en el formato JSON de salida.
 - Si un campo no aparece en el correo, omítelo.
 - Presta especial atención a las direcciones, fechas, horas y nombres.
