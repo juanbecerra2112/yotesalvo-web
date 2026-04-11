@@ -5,7 +5,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import { getFirestore, doc, getDoc, collection, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, collection, query, where, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
 import { format } from 'date-fns';
