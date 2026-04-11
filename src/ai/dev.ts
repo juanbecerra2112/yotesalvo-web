@@ -10,3 +10,4 @@ import '@/ai/flows/image-proxy-flow.ts';
 import '@/ai/flows/send-assignment-email-flow.ts';
 import '@/ai/flows/send-assignment-whatsapp-flow.ts';
 import '@/ai/flows/send-start-service-whatsapp-flow.ts';
+import '@/ai/flows/send-report-whatsapp-flow.ts';

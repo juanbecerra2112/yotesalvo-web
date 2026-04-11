@@ -15,6 +15,8 @@ import html2canvas from 'html2canvas';
 import { Loader2 } from 'lucide-react';
 import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow';
 import { useToast } from '@/hooks/use-toast';
+import { sendReportWhatsApp } from '@/ai/flows/send-report-whatsapp-flow';
+
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
 
@@ -228,6 +230,16 @@ export default function ServiceReportPage() {
                 await updateDoc(serviceDocRef, { reportUrl: downloadUrl });
 
                 toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
+
+                // Send WhatsApp notification
+                sendReportWhatsApp({ serviceId }).then(result => {
+                    if (result.success) {
+                        toast({ title: 'WhatsApp Enviado', description: 'Se ha notificado al cliente con el reporte.' });
+                    } else {
+                        toast({ variant: 'destructive', title: 'Error de WhatsApp', description: result.message });
+                    }
+                });
+
                 if (redirectPath) {
                     router.push(redirectPath);
                 }
