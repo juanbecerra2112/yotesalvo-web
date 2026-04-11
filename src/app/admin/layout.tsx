@@ -156,19 +156,39 @@ export default function AdminLayout({
   const pathname = usePathname();
   const router = useRouter();
   const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+
+  const adminRoleRef = useMemoFirebase(
+    () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
+    [firestore, user]
+  );
+  const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+  const isAdmin = !!adminRole;
 
   useEffect(() => {
-    if (!isUserLoading && (!user || user.isAnonymous)) {
-      router.push('/login');
+    if (isUserLoading || isLoadingRole) {
+      return; // Wait for auth and role checks to complete
     }
-  }, [user, isUserLoading, router]);
+
+    if (!user || user.isAnonymous) {
+      router.push('/login');
+      return;
+    }
+
+    // If auth/role checks are done and user is not an admin, redirect.
+    if (!isAdmin) {
+      router.push('/');
+      return;
+    }
+  }, [user, isUserLoading, isAdmin, isLoadingRole, router]);
 
   // If the path is for a report, render a clean layout.
   if (pathname.includes('/report')) {
     return <main className="flex-1 bg-white">{children}</main>;
   }
 
-  if (isUserLoading || !user || user.isAnonymous) {
+  // Show loader while we verify access, or if the user is not an admin (before redirect)
+  if (isUserLoading || isLoadingRole || !isAdmin) {
     return <FullPageLoader />;
   }
 
