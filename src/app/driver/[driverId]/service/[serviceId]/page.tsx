@@ -8,7 +8,7 @@ import { doc, collection } from 'firebase/firestore';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign } from 'lucide-react';
+import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
 import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -128,15 +128,19 @@ export default function ServiceDetailPage() {
         return null; // Or a minimal loader
     }
     
-    const { vehicle, client, serviceType, scheduledStartTime, origin, destination, clientName, serviceTypeName, vehicleManufacturerName, vehicleModelName } = fullServiceData;
+    const { vehicle, client, serviceType, scheduledStartTime, origin, destination, clientName, serviceTypeName, vehicleManufacturerName, vehicleModelName, prestacionIdentifier, companyName, contract } = fullServiceData;
 
     const infoItems = [
         { icon: Clock, label: 'Hora', value: scheduledStartTime ? format(new Date(scheduledStartTime), 'HH:mm', { locale: es }) : 'N/A' },
+        { icon: FileText, label: 'ID Prestación', value: prestacionIdentifier || 'N/A' },
         { icon: User, label: 'Cliente', value: client?.name || clientName || 'N/A' },
+        { icon: Briefcase, label: 'Empresa', value: companyName || client?.company || 'N/A' },
+        { icon: Briefcase, label: 'Contrato', value: contract || 'N/A' },
         { icon: Phone, label: 'Teléfono Cliente', value: client?.phone, href: `tel:${client?.phone}`},
         { icon: MapPin, label: 'Origen', value: origin },
         { icon: MapPin, label: 'Destino', value: destination },
         { icon: Car, label: 'Vehículo', value: (vehicle?.model?.manufacturer?.name && vehicle?.model?.name) ? `${vehicle.model.manufacturer.name} ${vehicle.model.name}` : `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() || 'N/A' },
+        { icon: FileText, label: 'Patente', value: vehicle?.plateNumber || 'N/A' },
         { icon: Wrench, label: 'Servicio', value: serviceType?.name || serviceTypeName || 'N/A' },
     ];
 
