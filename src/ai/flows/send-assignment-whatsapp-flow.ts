@@ -112,15 +112,15 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
         }
 
         const contentVariables = {
-            '1': clientName,
-            '2': prestacionIdentifier || 'N/A',
-            '3': serviceTypeName || 'N/A',
+            '1': clientName || '',
+            '2': prestacionIdentifier || '',
+            '3': serviceTypeName || '',
             '4': `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim(),
-            '5': vehiclePlateNumber || 'N/A',
+            '5': vehiclePlateNumber || '',
             '6': format(new Date(scheduledStartTime), "HH:mm 'hrs'", { locale: es }),
-            '7': origin || 'N/A',
-            '8': `${driverData.name} ${driverData.lastName1 || ''}`.trim(),
-            '9': driverData.rut || 'N/A'
+            '7': origin || '',
+            '8': `${driverData.name || ''} ${driverData.lastName1 || ''}`.trim(),
+            '9': driverData.rut || ''
         };
 
 
