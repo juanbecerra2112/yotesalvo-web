@@ -65,13 +65,15 @@ export default function NewServicePage() {
             status: 'POR ASIGNAR' as ServiceStatus,
             companyId: '',
             contract: '',
+            clientInternalId: '',
             observations: '',
             clientRut: '',
             clientName: '',
             clientLastName1: '',
             clientLastName2: '',
             clientEmail: '',
-            clientPhone: '',
+            clientPhoneCode: '+56',
+            clientPhoneNumber: '',
             vehiclePlate: '',
             vehicleColor: '',
             vehicleManufacturerId: '',
@@ -210,7 +212,7 @@ export default function NewServicePage() {
             setValue('clientLastName2', lastNameParts.join(' '));
         }
         if (data.clientEmail) setValue('clientEmail', data.clientEmail);
-        if (data.clientPhone) setValue('clientPhone', data.clientPhone);
+        if (data.clientPhone) setValue('clientPhoneNumber', data.clientPhone);
         if (data.vehiclePlate) setValue('vehiclePlate', data.vehiclePlate);
         if (data.generalNotes) setValue('observations', data.generalNotes);
 
@@ -281,7 +283,7 @@ export default function NewServicePage() {
                     batch.update(clientDocRef, {
                         name: clientName,
                         email: data.clientEmail,
-                        phone: data.clientPhone,
+                        phone: `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim(),
                         company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
                     });
                 }
@@ -295,7 +297,7 @@ export default function NewServicePage() {
                     name: clientName,
                     rut: data.clientRut.toUpperCase(),
                     email: data.clientEmail,
-                    phone: data.clientPhone,
+                    phone: `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim(),
                     company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
                 });
             }
@@ -351,6 +353,7 @@ export default function NewServicePage() {
                 const serviceData = {
                     id: newServiceRef.id,
                     expedienteId: serviceId,
+                    clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
                     clientId: clientId,
                     driverId: prestacion.driverId || '',
@@ -491,6 +494,11 @@ export default function NewServicePage() {
                                     <Label htmlFor="contract">Contrato</Label>
                                     <Input id="contract" {...register('contract')} />
                                 </div>
+                                
+                                <div className="space-y-2">
+                                    <Label htmlFor="clientInternalId">ID Interno Cliente</Label>
+                                    <Input id="clientInternalId" {...register('clientInternalId')} />
+                                </div>
 
                                 <div className="space-y-2 col-span-full">
                                     <Label htmlFor="observations">Observaciones Generales</Label>
@@ -512,7 +520,13 @@ export default function NewServicePage() {
                                 <div className="space-y-2"><Label>Primer Apellido</Label><Input {...register('clientLastName1')} /></div>
                                 <div className="space-y-2"><Label>Segundo Apellido</Label><Input {...register('clientLastName2')} /></div>
                                 <div className="space-y-2"><Label>Email</Label><Input type="email" {...register('clientEmail')} /></div>
-                                <div className="space-y-2"><Label>Teléfono</Label><Input type="tel" {...register('clientPhone')} /></div>
+                                <div className="space-y-2 lg:col-span-2">
+                                    <Label>Teléfono</Label>
+                                    <div className="flex gap-2">
+                                        <Input {...register('clientPhoneCode')} className="w-20" />
+                                        <Input type="tel" {...register('clientPhoneNumber')} className="flex-1" />
+                                    </div>
+                                </div>
                             </div>
                         </CardContent>
                     </Card>
