@@ -111,16 +111,28 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
             return { success: false, message: `El número de teléfono '${clientPhone}' no tiene un formato válido para WhatsApp.` };
         }
 
+        let formattedTime = '-';
+        try {
+            if (scheduledStartTime) {
+                const date = new Date(scheduledStartTime);
+                if (!isNaN(date.getTime())) {
+                    formattedTime = format(date, "HH:mm 'hrs'", { locale: es });
+                }
+            }
+        } catch (e) {
+            console.error('[sendAssignmentWhatsAppFlow] Error formatting date, using fallback.', e);
+        }
+
         const contentVariables = {
-            '1': clientName || 'Cliente',
-            '2': prestacionIdentifier || 'N/A',
-            '3': serviceTypeName || 'N/A',
-            '4': (`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`).trim() || 'N/A',
-            '5': vehiclePlateNumber || 'N/A',
-            '6': scheduledStartTime ? format(new Date(scheduledStartTime), "HH:mm 'hrs'", { locale: es }) : 'N/A',
-            '7': origin || 'N/A',
-            '8': (`${driverData.name || ''} ${driverData.lastName1 || ''}`).trim() || 'N/A',
-            '9': driverData.rut || ' ' // Use a space for potentially empty but required fields
+            '1': clientName || '-',
+            '2': prestacionIdentifier || '-',
+            '3': serviceTypeName || '-',
+            '4': (`${vehicleManufacturerName || ''} ${vehicleModelName || ''}`).trim() || '-',
+            '5': vehiclePlateNumber || '-',
+            '6': formattedTime,
+            '7': origin || '-',
+            '8': (`${driverData.name || ''} ${driverData.lastName1 || ''}`).trim() || '-',
+            '9': driverData.rut || '-'
         };
 
 
