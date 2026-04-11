@@ -467,7 +467,7 @@ export default function MasterDataPage() {
 
             querySnapshot.forEach(doc => {
                 batch.update(doc.ref, { 
-                    status: 'ASIGNADO',
+                    status: 'FINALIZADO',
                     driverId: massAssignDriverId,
                     driverName: driverFullName,
                 });
@@ -475,7 +475,7 @@ export default function MasterDataPage() {
     
             await batch.commit();
     
-            toast({ title: 'Éxito', description: `Se han asignado ${querySnapshot.size} servicios a ${driverFullName}.` });
+            toast({ title: 'Éxito', description: `Se han asignado y finalizado ${querySnapshot.size} servicios a ${driverFullName}.` });
     
         } catch (error: any) {
             console.error("Error mass assigning driver:", error);
@@ -571,8 +571,8 @@ export default function MasterDataPage() {
                     </div>
                     <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border rounded-lg bg-card-foreground/5 mt-4">
                         <div className="flex-1">
-                           <p className="font-medium">Asignar Colaborador a Servicios "Por Asignar"</p>
-                           <p className="text-sm text-muted-foreground">Asigna masivamente un colaborador a todos los servicios que se encuentran "POR ASIGNAR" y cambia su estado a "ASIGNADO".</p>
+                           <p className="font-medium">Asignar Colaborador y Finalizar Servicios</p>
+                           <p className="text-sm text-muted-foreground">Asigna un colaborador y cambia el estado a "FINALIZADO" a todos los servicios que se encuentran actualmente "POR ASIGNAR".</p>
                         </div>
                         <div className="flex items-center gap-4">
                             <Select value={massAssignDriverId} onValueChange={setMassAssignDriverId}>
@@ -588,7 +588,7 @@ export default function MasterDataPage() {
                                 </SelectContent>
                             </Select>
                             <Button onClick={handleMassAssignDriver} disabled={isMassAssigning || !massAssignDriverId} variant="destructive">
-                                {isMassAssigning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Asignar Colaborador'}
+                                {isMassAssigning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Asignar y Finalizar'}
                             </Button>
                         </div>
                     </div>
