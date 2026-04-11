@@ -324,7 +324,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         
         const serviceRef = doc(firestore, 'services', service.id);
         batch.update(serviceRef, {
-            status: 'PENDIENTE REVISION',
+            status: 'FINALIZADO',
             serviceFormEntryId: formEntryRef.id,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
