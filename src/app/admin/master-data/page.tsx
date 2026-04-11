@@ -38,6 +38,7 @@ export default function MasterDataPage() {
     const [serviceFile, setServiceFile] = useState<File | null>(null);
     const [isImportingServices, setIsImportingServices] = useState(false);
     const [isUpdatingStatuses, setIsUpdatingStatuses] = useState(false);
+    const [isFinalizingUnassigned, setIsFinalizingUnassigned] = useState(false);
     const [cleanupCutoffDate, setCleanupCutoffDate] = useState<Date | undefined>();
     const [isClient, setIsClient] = useState(false);
 
@@ -429,6 +430,41 @@ export default function MasterDataPage() {
             setIsUpdatingStatuses(false);
         }
     };
+    
+    const handleFinalizeUnassignedServices = async () => {
+        if (!firestore) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Firestore no está disponible.' });
+            return;
+        }
+        setIsFinalizingUnassigned(true);
+        try {
+            const servicesRef = collection(firestore, 'services');
+            const q = query(servicesRef, where('status', '==', 'POR ASIGNAR'));
+    
+            const querySnapshot = await getDocs(q);
+            
+            if (querySnapshot.empty) {
+                toast({ title: 'Sin cambios', description: 'No se encontraron servicios "POR ASIGNAR" para finalizar.' });
+                setIsFinalizingUnassigned(false);
+                return;
+            }
+            
+            const batch = writeBatch(firestore);
+            querySnapshot.forEach(doc => {
+                batch.update(doc.ref, { status: 'FINALIZADO' });
+            });
+    
+            await batch.commit();
+    
+            toast({ title: 'Éxito', description: `Se han finalizado ${querySnapshot.size} servicios que estaban por asignar.` });
+    
+        } catch (error: any) {
+            console.error("Error finalizing unassigned services:", error);
+            toast({ variant: 'destructive', title: 'Error de Actualización', description: error.message || 'No se pudo actualizar el estado de los servicios.' });
+        } finally {
+            setIsFinalizingUnassigned(false);
+        }
+    };
 
 
     return (
@@ -511,6 +547,17 @@ export default function MasterDataPage() {
                            {isClient && <DatePicker date={cleanupCutoffDate} setDate={setCleanupCutoffDate} />}
                             <Button onClick={handleFinalizeOldServices} disabled={isUpdatingStatuses || !isClient} variant="destructive">
                                 {isUpdatingStatuses ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Ejecutar Limpieza'}
+                            </Button>
+                        </div>
+                    </div>
+                    <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border rounded-lg bg-card-foreground/5 mt-4">
+                        <div className="flex-1">
+                           <p className="font-medium">Finalizar Servicios "Por Asignar"</p>
+                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios que actualmente se encuentran "POR ASIGNAR". Esta acción es útil para limpiar datos de prueba.</p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <Button onClick={handleFinalizeUnassignedServices} disabled={isFinalizingUnassigned} variant="destructive">
+                                {isFinalizingUnassigned ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Finalizar Servicios Por Asignar'}
                             </Button>
                         </div>
                     </div>
