@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils';
 import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 
 // Define the raw types as they are in Firestore
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; serviceFormEntryId?: string; reportUrl?: string; };
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 type RawServiceLog = Omit<ServiceLog, 'timestamp'> & { timestamp: Timestamp };
@@ -522,7 +522,9 @@ const expedienteSchema = z.object({
   clientRut: z.string().optional(),
   clientCompany: z.string().optional(),
   clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
-  clientPhone: z.string().optional(),
+  clientPhoneCode: z.string().optional(),
+  clientPhoneNumber: z.string().optional(),
+  clientInternalId: z.string().optional(),
   contract: z.string().optional(),
   plateNumber: z.string().min(1, "La patente es requerida."),
   color: z.string().optional(),
@@ -638,12 +640,33 @@ export default function ServiceDetailsPage() {
      useEffect(() => {
         if (initialServiceData && models) {
             const { client, vehicle, contract } = initialServiceData;
+            const serviceData = service;
             
             setValue('clientName', client?.name || '');
             setValue('clientRut', client?.rut || '');
             setValue('clientCompany', client?.company || '');
             setValue('clientEmail', client?.email || '');
-            setValue('clientPhone', client?.phone || '');
+
+            const phone = client?.phone || '';
+            let phoneCode = '+56';
+            let phoneNumber = phone;
+            if (phone.startsWith('+')) {
+                const parts = phone.split(' ');
+                if (parts.length > 1) {
+                    phoneCode = parts[0];
+                    phoneNumber = parts.slice(1).join(' ');
+                } else {
+                    const codeMatch = phone.match(/^\+\d+/);
+                    if (codeMatch) {
+                        phoneCode = codeMatch[0];
+                        phoneNumber = phone.substring(codeMatch[0].length);
+                    }
+                }
+            }
+            setValue('clientPhoneCode', phoneCode);
+            setValue('clientPhoneNumber', phoneNumber.trim());
+            
+            setValue('clientInternalId', serviceData?.clientInternalId || '');
             setValue('contract', contract || '');
             setValue('plateNumber', vehicle?.plateNumber || '');
             setValue('color', vehicle?.color || '');
@@ -656,7 +679,7 @@ export default function ServiceDetailsPage() {
                 }
             }
         }
-    }, [initialServiceData, models, setValue]);
+    }, [initialServiceData, models, setValue, service]);
 
     const handleSendReport = async (prestacion: any) => {
         const client = clientMap.get(prestacion.clientId);
@@ -732,13 +755,14 @@ export default function ServiceDetailsPage() {
             const batch = writeBatch(firestore);
 
             // 1. Update Client document
+            const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             const clientRef = doc(firestore, 'clients', initialServiceData.client.id);
             batch.update(clientRef, {
                 name: data.clientName.toUpperCase(),
                 rut: data.clientRut?.toUpperCase() || '',
                 company: data.clientCompany?.toUpperCase() || '',
                 email: data.clientEmail || '',
-                phone: data.clientPhone || '',
+                phone: fullPhoneNumber,
             });
 
             // 2. Update Vehicle document
@@ -757,6 +781,7 @@ export default function ServiceDetailsPage() {
                 const serviceDocRef = doc(firestore, 'services', s.id);
                 batch.update(serviceDocRef, {
                     contract: data.contract?.toUpperCase() || '',
+                    clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     clientName: data.clientName.toUpperCase(),
                     companyName: data.clientCompany?.toUpperCase() || '',
                     vehiclePlateNumber: data.plateNumber.toUpperCase(),
@@ -839,11 +864,14 @@ export default function ServiceDetailsPage() {
                             <Label>RUT</Label>
                             <Input {...register('clientRut')} />
                         </div>
-                        <div className="space-y-2">
+                         <div className="space-y-2 lg:col-span-2">
                             <Label>Teléfono</Label>
-                            <Input {...register('clientPhone')} />
+                            <div className="flex gap-2">
+                                <Input {...register('clientPhoneCode')} className="w-20" />
+                                <Input {...register('clientPhoneNumber')} className="flex-1" />
+                            </div>
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-2 lg:col-span-2">
                             <Label>Correo Electrónico</Label>
                             <Input type="email" {...register('clientEmail')} className="normal-case"/>
                             {errors.clientEmail && <p className="text-sm font-medium text-destructive">{errors.clientEmail.message}</p>}
@@ -851,6 +879,10 @@ export default function ServiceDetailsPage() {
                         <div className="space-y-2">
                             <Label>Empresa</Label>
                             <Input {...register('clientCompany')} />
+                        </div>
+                        <div className="space-y-2">
+                             <Label>ID Interno Cliente</Label>
+                             <Input {...register('clientInternalId')} />
                         </div>
                         <div className="space-y-2">
                             <Label>Contrato</Label>

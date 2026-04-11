@@ -365,6 +365,10 @@
             "type": "string",
             "description": "Identifier to group multiple services (prestaciones) that belong to the same parent job or expediente."
         },
+        "clientInternalId": {
+            "type": "string",
+            "description": "An internal identifier for the service provided by the client."
+        },
         "prestacionIdentifier": {
             "type": "string",
             "description": "User-defined identifier for the specific service task (prestación)."

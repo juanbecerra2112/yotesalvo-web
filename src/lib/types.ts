@@ -77,6 +77,7 @@ export interface ServiceType {
 export interface Service {
   id: string;
   expedienteId?: string;
+  clientInternalId?: string;
   prestacionIdentifier?: string;
   
   // IDs
