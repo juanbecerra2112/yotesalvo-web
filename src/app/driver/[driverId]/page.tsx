@@ -368,19 +368,19 @@ export default function DriverDashboard() {
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-9 w-9"
+                                                    className="h-10 w-10"
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
                                                         window.location.href = `tel:${service.client.phone}`;
                                                     }}
                                                 >
-                                                    <Phone className="h-5 w-5 text-blue-500" />
+                                                    <Phone className="h-6 w-6 text-blue-500" />
                                                 </Button>
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-9 w-9"
+                                                    className="h-10 w-10"
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
@@ -388,7 +388,7 @@ export default function DriverDashboard() {
                                                     }}
                                                 >
                                                      <svg
-                                                        className="h-5 w-5 text-green-500"
+                                                        className="h-6 w-6 text-green-500"
                                                         fill="currentColor"
                                                         viewBox="0 0 24 24"
                                                         xmlns="http://www.w3.org/2000/svg"
