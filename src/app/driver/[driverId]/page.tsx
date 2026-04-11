@@ -35,6 +35,26 @@ const statusColors: Record<ServiceStatus, string> = {
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
+const safeGetDate = (timestamp: any): Date | null => {
+    if (!timestamp) return null;
+    // Check if it's a Firestore Timestamp
+    if (typeof timestamp.toDate === 'function') {
+        return timestamp.toDate();
+    }
+    // Check if it's already a Date object
+    if (timestamp instanceof Date) {
+        return timestamp;
+    }
+    // Try to parse from string or number
+    const d = new Date(timestamp);
+    // Check if the created date is valid
+    if (!isNaN(d.getTime())) {
+        return d;
+    }
+    return null;
+};
+
+
 // Full types for client-side join
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
     id: string;
@@ -195,8 +215,8 @@ export default function DriverDashboard() {
         });
     
         return myCompletedServices.sort((a, b) => {
-            const dateA = a.actualEndTime ? new Date(a.actualEndTime) : new Date(a.scheduledStartTime);
-            const dateB = b.actualEndTime ? new Date(b.actualEndTime) : new Date(b.scheduledStartTime);
+            const dateA = safeGetDate(a.actualEndTime) || safeGetDate(a.scheduledStartTime) || new Date(0);
+            const dateB = safeGetDate(b.actualEndTime) || safeGetDate(b.scheduledStartTime) || new Date(0);
             return dateB.getTime() - dateA.getTime();
         });
     }, [processedServices, washServiceTypeId, isAdmin, driverId]);
@@ -292,7 +312,12 @@ export default function DriverDashboard() {
         }
         return (
             <div className="space-y-4">
-            {services.map(service => (
+            {services.map(service => {
+                const dateToFormat = isPending
+                    ? safeGetDate(service.scheduledStartTime)
+                    : (safeGetDate(service.actualEndTime) || safeGetDate(service.scheduledStartTime));
+
+                return (
                 <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
                     <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary hover:shadow-lg", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
                         <CardHeader>
@@ -361,7 +386,7 @@ export default function DriverDashboard() {
                                 <Clock className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
                                 <div>
                                     <p className="text-muted-foreground">{isPending ? "Hora" : "Finalizado"}</p>
-                                    <p className="font-semibold">{isClient ? format(isPending ? new Date(service.scheduledStartTime) : new Date(service.actualEndTime || service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
+                                    <p className="font-semibold">{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
                                 </div>
                             </div>
                         </CardContent>
@@ -370,7 +395,7 @@ export default function DriverDashboard() {
                          </CardFooter>
                     </Card>
                 </Link>
-            ))}
+            )})}
             </div>
         );
     }
