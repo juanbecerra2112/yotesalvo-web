@@ -323,6 +323,7 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
+                const { status, serviceTypeName } = service; // Destructure to ensure correct scope
                 const dateToFormat = isPending
                     ? safeGetDate(service.scheduledStartTime)
                     : (safeGetDate(service.actualEndTime) || safeGetDate(service.scheduledStartTime));
@@ -332,10 +333,10 @@ export default function DriverDashboard() {
                     <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary hover:shadow-lg", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
                         <CardHeader>
                             <div className="flex justify-between items-start gap-2">
-                                <CardTitle className="text-lg">{service.serviceTypeName}</CardTitle>
-                                <Badge variant={terminalStatuses.includes(service.status) ? 'default' : 'secondary'}>
-                                    <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
-                                    {service.status}
+                                <CardTitle className="text-lg">{serviceTypeName}</CardTitle>
+                                <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
+                                    <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[status]}`}></span>
+                                    {status}
                                 </Badge>
                             </div>
                             {service.isAlert && (
