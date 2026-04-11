@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -323,7 +323,7 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
-                const { status, serviceTypeName } = service; // Destructure to ensure correct scope
+                const { status, serviceTypeName, prestacionIdentifier } = service;
                 const dateToFormat = isPending
                     ? safeGetDate(service.scheduledStartTime)
                     : (safeGetDate(service.actualEndTime) || safeGetDate(service.scheduledStartTime));
@@ -347,41 +347,66 @@ export default function DriverDashboard() {
                             )}
                         </CardHeader>
                         <CardContent className="space-y-4 text-sm">
+                             {prestacionIdentifier && (
+                                <div className="flex items-start gap-4">
+                                    <FileText className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                    <div>
+                                        <p className="text-muted-foreground">ID Prestación</p>
+                                        <p className="font-semibold">{prestacionIdentifier}</p>
+                                    </div>
+                                </div>
+                            )}
                             <div className="flex items-start gap-4">
                                 <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
                                 <div className="flex-grow">
+                                    <p className="text-muted-foreground">Cliente</p>
                                     <p className="font-semibold">{service.client.name}</p>
                                     {isPending && service.client.phone && (
                                         <div className="flex items-center justify-between text-muted-foreground">
                                             <span>{service.client.phone}</span>
-                                            <div className="flex items-center">
+                                            <div className="flex items-center gap-2">
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-8 w-8"
+                                                    className="h-9 w-9"
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
                                                         window.location.href = `tel:${service.client.phone}`;
                                                     }}
                                                 >
-                                                    <Phone className="h-4 w-4" />
+                                                    <Phone className="h-5 w-5 text-blue-500" />
                                                 </Button>
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-8 w-8"
+                                                    className="h-9 w-9"
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
                                                         window.open(`https://wa.me/${service.client.phone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
                                                     }}
                                                 >
-                                                    <MessageSquare className="h-4 w-4" />
+                                                     <svg
+                                                        className="h-5 w-5 text-green-500"
+                                                        fill="currentColor"
+                                                        viewBox="0 0 24 24"
+                                                        xmlns="http://www.w3.org/2000/svg"
+                                                    >
+                                                        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.048-.67.15-.197.198-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.099-.198.05-.371-.025-.52l-.968-2.323c-.222-.511-.445-.588-.644-.588-.197 0-.42.025-.618.025-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871-.118.571-.355 1.758-2.16 2.006-2.864.248-.704.248-1.289.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.89 9.89 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c0-5.455 4.436-9.891 9.891-9.891 2.72 0 5.291 1.056 7.243 2.996s2.996 4.522 2.996 7.243-1.056 5.291-2.996 7.243a9.87 9.87 0 0 1-7.243 2.996zm0-18c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8z"/>
+                                                    </svg>
                                                 </Button>
                                             </div>
                                         </div>
                                     )}
+                                </div>
+                            </div>
+                            
+                            <div className="flex items-start gap-4">
+                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-muted-foreground">Conductor</p>
+                                    <p className="font-semibold">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</p>
                                 </div>
                             </div>
 
