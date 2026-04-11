@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useFirebaseApp } from '@/firebase';
 import { doc, collection, query, where, updateDoc } from 'firebase/firestore';
@@ -9,11 +9,8 @@ import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage'
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Image from 'next/image';
-import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 
-import { Skeleton } from '@/components/ui/skeleton';
-import { Separator } from '@/components/ui/separator';
 import { Loader2 } from 'lucide-react';
 import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow';
 import { useToast } from '@/hooks/use-toast';
@@ -31,6 +28,8 @@ interface ServiceFormEntry {
     clientRutAtService?: string;
     signatureUri?: string;
     submissionDateTime?: any;
+    conformityAccepted?: boolean;
+    nonConformityReason?: string;
 }
 
 // Raw types for client-side join
@@ -40,18 +39,6 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string
 
 type FullServiceWithEntry = Service & { formEntry?: ServiceFormEntry };
 
-const ReportField = ({ label, value }: { label: string, value: React.ReactNode }) => (
-    <div className="bg-white flex flex-col px-2 py-0.5">
-        <span className="text-xs font-bold text-gray-800">{label}</span>
-        <span className="text-xs uppercase font-medium">{value || '---'}</span>
-    </div>
-);
-
-const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-    <div className="bg-primary text-primary-foreground text-center py-0.5 text-xs font-bold tracking-wider">
-        {children}
-    </div>
-);
 
 export default function ServiceReportPage() {
     const params = useParams();
@@ -168,12 +155,13 @@ export default function ServiceReportPage() {
                     getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; })
                 );
                 
-                const signatureUri = fullServiceData.formEntry?.signatureUri;
-                const signaturePromise = signatureUri ? Promise.resolve({dataUri: signatureUri}) : Promise.resolve(null);
+                const signatureDataUri = fullServiceData.formEntry?.signatureUri;
+                const signaturePromise = signatureDataUri ? Promise.resolve({ dataUri: signatureDataUri }) : Promise.resolve(null);
                 
-                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0));
+                setTotalImages(1 + photoUrls.length + (signatureDataUri ? 1 : 0));
                 
-                const [logoResult, signatureResult, ...photoResults] = await Promise.all([logoPromise, signaturePromise, ...photoPromises]);
+                const [logoResult, ...photoResults] = await Promise.all([logoPromise, ...photoPromises]);
+                const signatureResult = await signaturePromise;
                 
                 if (logoResult) setLogoDataUri(logoResult.dataUri);
                 if (signatureResult) setSignatureDataUri(signatureResult.dataUri);
@@ -197,12 +185,13 @@ export default function ServiceReportPage() {
         }
 
         const generateAndUpload = async () => {
-            const reportContainer = document.getElementById('report-container');
+            const reportContainer = document.getElementById('report-container-for-pdf');
             if (!reportContainer) return;
+            
             setGenerationMessage('Generando PDF del reporte...');
             
             try {
-                const pdf = new jsPDF('l', 'mm', 'a4');
+                const pdf = new jsPDF('p', 'mm', 'a4');
                 await pdf.html(reportContainer, {
                     callback: async (pdfDocument) => {
                         try {
@@ -228,10 +217,8 @@ export default function ServiceReportPage() {
                             setIsGenerating(false);
                         }
                     },
-                    margin: [5, 5, 5, 5],
+                    margin: [10, 10, 10, 10],
                     autoPaging: 'text',
-                    width: 287, // A4 landscape width in mm is 297, minus margins
-                    windowWidth: 1122,
                     html2canvas: {
                         scale: 2, 
                         useCORS: true, 
@@ -246,11 +233,15 @@ export default function ServiceReportPage() {
             }
         };
 
-        generateAndUpload();
+        // Delay generation slightly to ensure all images are rendered
+        const timer = setTimeout(generateAndUpload, 500);
+        return () => clearTimeout(timer);
 
     }, [isFinalizing, fullServiceData, allImagesLoaded, redirectPath, firebaseApp, firestore, serviceId, router, toast]);
 
-    if (isLoadingCoreData || isProxyingImages) {
+    const isLoading = isLoadingCoreData || isProxyingImages;
+
+    if (isLoading) {
        return (
          <div className="bg-white min-h-screen p-8 flex items-center justify-center">
              <div className="flex flex-col items-center gap-4">
@@ -285,20 +276,32 @@ export default function ServiceReportPage() {
     }
 
     const { vehicle, client, serviceType, scheduledStartTime, actualStartTime, actualEndTime, origin, destination, contract, prestacionIdentifier, driver } = fullServiceData;
-    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos } = fullServiceData.formEntry || {};
+    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos, conformityAccepted, nonConformityReason } = fullServiceData.formEntry || {};
 
     const totalKms = (odometerEnd && odometerStart) ? odometerEnd - odometerStart : 'N/A';
-    const hasDamage = driverNotes && driverNotes.length > 0;
-
+    
     const safeFormat = (date: any, formatString: string) => {
-        if (!date) return '...';
+        if (!date) return '---';
         const dateObj = date.toDate ? date.toDate() : new Date(date);
-        if (isNaN(dateObj.getTime())) return '...';
+        if (isNaN(dateObj.getTime())) return '---';
         return format(dateObj, formatString, { locale: es });
     };
 
+    const ReportField = ({ label, value, colSpan = 1 }: { label: string, value: React.ReactNode, colSpan?: number }) => (
+        <div style={{ gridColumn: `span ${colSpan}` }}>
+            <p style={{ fontSize: '9px', color: '#666', margin: '0 0 2px 0', textTransform: 'uppercase' }}>{label}</p>
+            <p style={{ fontSize: '12px', fontWeight: '500', margin: 0, borderBottom: '1px solid #eee', paddingBottom: '4px' }}>{value || '---'}</p>
+        </div>
+    );
+    
+    const SectionTitle = ({ children }: { children: React.ReactNode }) => (
+        <h2 style={{ fontSize: '14px', fontWeight: 'bold', color: 'hsl(var(--primary))', borderBottom: '2px solid hsl(var(--primary))', paddingBottom: '4px', marginTop: '20px', marginBottom: '10px' }}>
+            {children}
+        </h2>
+    );
+
     return (
-        <div className="bg-white min-h-screen text-gray-900 font-sans">
+        <div className="bg-white text-gray-900 font-sans">
              {isGenerating && (
                 <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center">
                     <div className="flex flex-col items-center gap-4">
@@ -307,104 +310,97 @@ export default function ServiceReportPage() {
                     </div>
                 </div>
             )}
-            <div id="report-container" className="max-w-4xl mx-auto p-2 space-y-2">
-                <header className="flex justify-between items-center mb-2">
-                    <div className="w-48">
-                        {logoDataUri ? (
-                            <Image
-                                src={logoDataUri}
-                                alt="YOTESALVO.CL Logo"
-                                width={200}
-                                height={53}
-                                priority
-                                onLoad={handleImageLoad}
-                                crossOrigin="anonymous"
-                            />
-                        ) : <Skeleton className="h-[53px] w-[200px]" />}
-                    </div>
-                    <div className="border-2 border-dashed border-gray-600 px-4 py-2">
-                        <h1 className="text-base font-bold tracking-wider">REGISTRO PRESTACIÓN DE SERVICIO</h1>
-                    </div>
-                </header>
-
-                <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Fecha" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} />
-                    <ReportField label="Nº Prestación" value={prestacionIdentifier || serviceId} />
-                    <ReportField label="Contrato" value={contract} />
-                    <ReportField label="Tipo de Prestación" value={serviceType?.name} />
-                </div>
-                
-                <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
-                <div className="grid grid-cols-3 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Nombre" value={clientNameAtService || client.name} />
-                    <ReportField label="RUT" value={clientRutAtService || client.rut} />
-                    <ReportField label="Teléfono" value={client.phone} />
-                </div>
-
-                <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
-                <div className="grid grid-cols-3 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Patente" value={vehicle?.plateNumber} />
-                    <ReportField label="Marca" value={vehicle?.model.manufacturer.name} />
-                    <ReportField label="Modelo" value={vehicle?.model.name} />
-                    <ReportField label="Color" value={vehicle?.color} />
-                    <ReportField label="Kilometraje" value={odometerStart?.toLocaleString('es-CL')} />
-                    <ReportField label="Nivel Combustible" value={fuelLevel} />
-                </div>
-
-                <SectionTitle>INFORMACIÓN DEL SERVICIO</SectionTitle>
-                <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'dd-MM-yyyy HH:mm')} />
-                    <ReportField label="Hora de Término" value={safeFormat(actualEndTime, 'dd-MM-yyyy HH:mm')} />
-                    <ReportField label="KM de Término" value={odometerEnd?.toLocaleString('es-CL')} />
-                    <ReportField label="KM Recorridos" value={totalKms} />
-                    <ReportField label="Dirección Origen" value={origin} />
-                    <ReportField label="Referencia Origen" value={''} />
-                    <ReportField label="Dirección Destino" value={destination} />
-                    <ReportField label="Referencia Destino" value={''} />
-                </div>
-                
-                <SectionTitle>ESTADO DEL VEHÍCULO AL INICIO DEL SERVICIO</SectionTitle>
-                <div className="grid grid-cols-4 gap-px bg-gray-600 border border-gray-600">
-                    <ReportField label="¿Tiene Daños?" value={hasDamage ? 'SI' : 'NO'} />
-                    <div className="col-span-3 bg-white px-2 py-1">
-                        <p className="text-xs uppercase font-medium h-20 overflow-y-auto whitespace-pre-wrap">{driverNotes || 'Sin observaciones.'}</p>
-                    </div>
-                </div>
-
-                <div className="pt-2">
-                    <h3 className="font-bold text-center mb-2 text-sm">SET FOTOGRÁFICO</h3>
-                    {(photoDataUris && photoDataUris.length > 0) ? (
-                        <div className="grid grid-cols-3 gap-2">
-                            {photoDataUris.map((url, index) => (
-                                <div key={index} className="border p-1">
-                                    {url ? <Image src={url} alt={`Foto del servicio ${index + 1}`} width={400} height={300} className="object-cover w-full" unoptimized onLoad={handleImageLoad} crossOrigin="anonymous" /> : <Skeleton className="w-full aspect-[4/3]" />}
-                                </div>
-                            ))}
+            <div style={{ position: 'absolute', left: '-9999px', top: 0, fontFamily: 'sans-serif' }}>
+                 <div id="report-container-for-pdf" style={{ width: '210mm', minHeight: '297mm', padding: '15mm', backgroundColor: 'white', color: 'black', fontSize: '12px' }}>
+                    
+                    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '10px', marginBottom: '20px' }}>
+                        <div style={{ width: '150px' }}>
+                            {logoDataUri ? <Image src={logoDataUri} alt="Logo" width={150} height={40} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
                         </div>
-                    ) : <p className="text-center text-xs text-gray-500">No se adjuntaron fotografías.</p>}
-                </div>
-                
-                <div className="pt-2">
-                    <h3 className="font-bold text-center mb-2 text-sm">FIRMA DEL CLIENTE</h3>
-                    <div className="flex justify-center items-center">
-                        {signatureDataUri ? (
-                            <div className="border p-2 bg-gray-50">
-                                <Image src={signatureDataUri} alt="Firma del cliente" width={300} height={150} onLoad={handleImageLoad} crossOrigin="anonymous" />
-                            </div>
-                        ) : <p className="text-center text-xs text-gray-500">No se registró firma.</p>}
+                        <div style={{ textAlign: 'right' }}>
+                            <h1 style={{ fontSize: '18px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
+                            <p style={{ margin: '0' }}><strong>ID Servicio:</strong> {prestacionIdentifier || serviceId}</p>
+                        </div>
+                    </header>
+
+                    <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px 15px' }}>
+                        <ReportField label="Fecha Servicio" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} />
+                        <ReportField label="Hora" value={safeFormat(scheduledStartTime, 'HH:mm')} />
+                        <ReportField label="Contrato" value={contract} />
+                        <ReportField label="Tipo Prestación" value={serviceType?.name} />
                     </div>
-                </div>
 
-                <Separator className="my-2" />
+                    <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
+                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px 15px' }}>
+                        <ReportField label="Nombre" value={clientNameAtService || client.name} colSpan={2}/>
+                        <ReportField label="RUT" value={clientRutAtService || client.rut} />
+                    </div>
 
-                <div className="text-center text-xs text-gray-500">
-                    <p>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
-                    <p>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
+                    <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px 15px' }}>
+                        <ReportField label="Patente" value={vehicle?.plateNumber} />
+                        <ReportField label="Marca" value={vehicle?.model.manufacturer.name} />
+                        <ReportField label="Modelo" value={vehicle?.model.name} />
+                        <ReportField label="Color" value={vehicle?.color} />
+                        <ReportField label="KM Inicio" value={odometerStart?.toLocaleString('es-CL')} />
+                        <ReportField label="Nivel Combustible" value={fuelLevel} />
+                    </div>
+
+                    <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px 15px' }}>
+                        <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'HH:mm')} />
+                        <ReportField label="Hora Término" value={safeFormat(actualEndTime, 'HH:mm')} />
+                        <ReportField label="KM Término" value={odometerEnd?.toLocaleString('es-CL')} />
+                        <ReportField label="KM Recorridos" value={totalKms} />
+                        <ReportField label="Origen" value={origin} colSpan={2}/>
+                        <ReportField label="Destino" value={destination} colSpan={2}/>
+                    </div>
+
+                    <SectionTitle>ESTADO DEL VEHÍCULO</SectionTitle>
+                     <div style={{ border: '1px solid #eee', padding: '10px', borderRadius: '5px' }}>
+                        <h3 style={{ fontSize: '12px', fontWeight: 'bold', margin: '0 0 5px 0' }}>Observaciones y Daños</h3>
+                        <p style={{ minHeight: '50px', whiteSpace: 'pre-wrap', fontSize: '11px' }}>{driverNotes || 'Sin observaciones.'}</p>
+                    </div>
+
+                    <div style={{ pageBreakInside: 'avoid', marginTop: '20px' }}>
+                        <SectionTitle>SET FOTOGRÁFICO</SectionTitle>
+                        {(photoDataUris && photoDataUris.length > 0) ? (
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+                                {photoDataUris.map((url, index) => (
+                                    <div key={index} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
+                                        {url ? <Image src={url} alt={`Foto ${index + 1}`} width={250} height={180} style={{ objectFit: 'cover', width: '100%' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
+                                    </div>
+                                ))}
+                            </div>
+                        ) : <p style={{ fontSize: '11px', color: '#666' }}>No se adjuntaron fotografías.</p>}
+                    </div>
+
+                    <div style={{ pageBreakInside: 'avoid', marginTop: '20px' }}>
+                         <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
+                         <div style={{ border: '1px solid #eee', padding: '10px', borderRadius: '5px' }}>
+                             <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '10px', color: '#333' }}>
+                                "He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."
+                             </p>
+                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '10px', borderTop: '1px solid #eee' }}>
+                                 <div>
+                                     <p style={{ fontSize: '12px', margin: 0 }}><strong>Estado Conformidad:</strong> {conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : 'NO REGISTRADO'}</p>
+                                     {conformityAccepted === false && <p style={{ fontSize: '11px', margin: '4px 0 0 0' }}><strong>Motivo:</strong> {nonConformityReason}</p>}
+                                 </div>
+                                <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    {signatureDataUri ? <Image src={signatureDataUri} alt="Firma" width={200} height={100} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '11px', color: '#999'}}>Sin firma</p>}
+                                </div>
+                             </div>
+                         </div>
+                    </div>
+                    
+                    <footer style={{ borderTop: '2px solid #333', paddingTop: '10px', marginTop: '30px', fontSize: '10px', color: '#666', textAlign: 'center' }}>
+                        <p style={{ margin: 0 }}>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
+                        <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
+                    </footer>
                 </div>
             </div>
         </div>
     );
 }
-
-
 
