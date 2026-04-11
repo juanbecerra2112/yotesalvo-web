@@ -2,8 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc, where } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -79,38 +79,19 @@ const expedienteStatusVariant: Record<ExpedienteStatus, 'default' | 'secondary' 
 export default function ServicesPage() {
     const router = useRouter();
     const firestore = useFirestore();
-    const { user, isUserLoading } = useUser();
     const [searchTerm, setSearchTerm] = useState('');
-
-    const adminRoleRef = useMemoFirebase(
-      () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
-      [firestore, user]
-    );
-    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-    const isAdmin = !!adminRole;
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
-      if (!firestore || !user || isLoadingRole) {
-        return null;
-      }
-  
-      if (isAdmin) {
-        return query(collection(firestore, 'services'), orderBy('createdAt', 'desc'));
-      }
-  
-      // Fallback for non-admins to prevent crash
-      return query(
-        collection(firestore, 'services'),
-        where('driverId', '==', user.uid),
-        orderBy('createdAt', 'desc')
-      );
-    }, [firestore, user, isLoadingRole, isAdmin]);
-    const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
-    const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
-    const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
-    const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
-    const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
+      if (!firestore) return null;
+      return query(collection(firestore, 'services'), orderBy('createdAt', 'desc'));
+    }, [firestore]);
+
+    const clientsQuery = useMemoFirebase(() => (firestore) ? collection(firestore, 'clients') : null, [firestore]);
+    const driversQuery = useMemoFirebase(() => (firestore) ? collection(firestore, 'drivers') : null, [firestore]);
+    const vehiclesQuery = useMemoFirebase(() => (firestore) ? collection(firestore, 'vehicles') : null, [firestore]);
+    const modelsQuery = useMemoFirebase(() => (firestore) ? collection(firestore, 'vehicleModels') : null, [firestore]);
+    const manufacturersQuery = useMemoFirebase(() => (firestore) ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
 
     const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
@@ -119,7 +100,7 @@ export default function ServicesPage() {
     const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
 
-    const isLoading = isUserLoading || isLoadingRole || isLoadingServices || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
+    const isLoading = isLoadingServices || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
 
     // Data processing
     const expedientes = useMemo(() => {

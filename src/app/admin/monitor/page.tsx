@@ -718,30 +718,12 @@ export default function MonitorPage() {
     setDateTo(undefined);
   }, []);
 
-  const adminRoleRef = useMemoFirebase(
-    () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
-    [firestore, user]
-  );
-  const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-  const isAdmin = !!adminRole;
-  
   // Data fetching from Firestore
   const servicesQuery = useMemoFirebase(() => {
-    if (!firestore || !user || isLoadingRole) {
-      return null;
-    }
-    
-    if (isAdmin) {
-      return query(collection(firestore, 'services'), orderBy('scheduledStartTime'));
-    }
-
-    // Fallback for non-admins to prevent crash
-    return query(
-      collection(firestore, 'services'),
-      where('driverId', '==', user.uid),
-      orderBy('scheduledStartTime')
-    );
-  }, [firestore, user, isLoadingRole, isAdmin]);
+    if (!firestore) return null;
+    return query(collection(firestore, 'services'), orderBy('scheduledStartTime'));
+  }, [firestore]);
+  
   const notificationsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'notifications') : null, [firestore, user]);
   const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
   const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
@@ -763,7 +745,6 @@ export default function MonitorPage() {
 
   const isLoading =
     isAuthLoading ||
-    isLoadingRole ||
     isLoadingServices ||
     isLoadingNotifications ||
     isLoadingClients ||

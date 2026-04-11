@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser, useDoc } from '@/firebase';
-import { collection, writeBatch, doc, query, where } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser } from '@/firebase';
+import { collection, writeBatch, doc, query } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { startOfMonth, endOfMonth, format, startOfDay, endOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -84,29 +84,11 @@ export default function PreInvoicesPage() {
         setEndDate(endOfMonth(now));
     }, []);
 
-    const adminRoleRef = useMemoFirebase(
-      () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
-      [firestore, user]
-    );
-    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-    const isAdmin = !!adminRole;
-
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
-      if (!firestore || !user || isLoadingRole) {
-        return null;
-      }
-  
-      // Pre-invoices should probably always be an admin-only feature,
-      // but to prevent a crash, we apply the same pattern.
-      // An admin will see all services, a non-admin will see their own.
-      if (isAdmin) {
+        if (!firestore) return null;
         return collection(firestore, 'services');
-      }
-  
-      return query(collection(firestore, 'services'), where('driverId', '==', user.uid));
-  
-    }, [firestore, user, isLoadingRole, isAdmin]);
+    }, [firestore]);
     const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
     const companiesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'companies') : null, [firestore, user]);
     const serviceTypesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'serviceTypes') : null, [firestore, user]);
@@ -123,7 +105,7 @@ export default function PreInvoicesPage() {
     const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
 
-    const isLoading = isUserLoading || isLoadingRole || isLoadingServices || isLoadingClients || isLoadingCompanies || isLoadingServiceTypes || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
+    const isLoading = isUserLoading || isLoadingServices || isLoadingClients || isLoadingCompanies || isLoadingServiceTypes || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
 
     // Data processing and filtering
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
@@ -358,7 +340,7 @@ export default function PreInvoicesPage() {
                                 <ChevronDown className="h-4 w-4 opacity-50" />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                        <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
                              {companies?.map(company => (
                                 <DropdownMenuCheckboxItem
                                     key={company.id}
@@ -380,7 +362,7 @@ export default function PreInvoicesPage() {
                                 <ChevronDown className="h-4 w-4 opacity-50" />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+                        <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
                              {serviceTypes?.map(st => (
                                 <DropdownMenuCheckboxItem
                                     key={st.id}
