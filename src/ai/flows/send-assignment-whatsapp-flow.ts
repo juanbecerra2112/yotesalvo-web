@@ -58,10 +58,15 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
   async ({ serviceId }) => {
     console.log(`[sendAssignmentWhatsAppFlow] Starting for service ID: ${serviceId}`);
     const { firestore } = initializeFirebase();
+    const contentSid = process.env.TWILIO_ASSIGNMENT_TEMPLATE_SID;
 
     if (!firestore) {
       console.error("[sendAssignmentWhatsAppFlow] Error: Firestore is not initialized.");
       throw new Error("Firestore is not initialized.");
+    }
+
+    if (!contentSid) {
+        return { success: false, message: 'El SID de la plantilla de WhatsApp no está configurado en las variables de entorno (TWILIO_ASSIGNMENT_TEMPLATE_SID).' };
     }
     
     try {
@@ -106,34 +111,24 @@ const sendAssignmentWhatsAppFlow = ai.defineFlow(
             return { success: false, message: `El número de teléfono '${clientPhone}' no tiene un formato válido para WhatsApp.` };
         }
 
-        const messageBody = `
-Estimado/a ${clientName},
-
-Te escribimos para confirmarte que hemos asignado exitosamente a uno de nuestros conductores para realizar tu servicio.
-
-A continuación, te compartimos el resumen de tu servicio programado:
-
-*ID Prestación Cliente:* ${prestacionIdentifier || 'N/A'}
-*Tipo de servicio:* ${serviceTypeName || 'N/A'}
-*Vehículo:* ${vehicleManufacturerName || ''} ${vehicleModelName || ''}
-*Patente:* ${vehiclePlateNumber || 'N/A'}
-*Horario programado:* ${format(new Date(scheduledStartTime), "HH:mm 'hrs'", { locale: es })}
-*Dirección de origen:* ${origin || 'N/A'}
-
-*Conductor asignado:* ${driverData.name} ${driverData.lastName1 || ''}
-*RUT del conductor:* ${driverData.rut || 'N/A'}
-
-*Importante:* Nuestro conductor se pondrá en contacto contigo telefónicamente 1 hora antes del horario programado para realizar cualquier coordinación final y asegurar que el servicio se realice sin contratiempos.
-
-Si necesitas modificar algún dato de tu solicitud, por favor contáctanos directamente a nuestro WhatsApp +569 95997808 y uno de nuestros ejecutivos atenderá tu solicitud a la brevedad.
-
-Atentamente,
-El equipo de YoTeSalvo.cl
-www.yotesalvo.cl
-        `.trim().replace(/^\s+/gm, '');
+        const contentVariables = {
+            '1': clientName,
+            '2': prestacionIdentifier || 'N/A',
+            '3': serviceTypeName || 'N/A',
+            '4': `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim(),
+            '5': vehiclePlateNumber || 'N/A',
+            '6': format(new Date(scheduledStartTime), "HH:mm 'hrs'", { locale: es }),
+            '7': origin || 'N/A',
+            '8': `${driverData.name} ${driverData.lastName1 || ''}`.trim(),
+            '9': driverData.rut || 'N/A'
+        };
 
 
-        await sendWhatsAppMessage({ to: formattedPhone, body: messageBody });
+        await sendWhatsAppMessage({ 
+            to: formattedPhone, 
+            contentSid: contentSid,
+            contentVariables: contentVariables
+        });
         
         const notificationRef = await addDoc(collection(firestore, 'notifications'), {
             serviceId,
