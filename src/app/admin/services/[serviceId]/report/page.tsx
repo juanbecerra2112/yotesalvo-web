@@ -188,12 +188,40 @@ export default function ServiceReportPage() {
 
             try {
                 setGenerationMessage('Generando PDF del reporte...');
-                const canvas = await html2canvas(reportContainer, { scale: 2, useCORS: true, allowTaint: true, logging: true });
+                
+                const canvas = await html2canvas(reportContainer, { 
+                    scale: 2, 
+                    useCORS: true, 
+                    allowTaint: true, 
+                    logging: true,
+                    windowWidth: reportContainer.scrollWidth,
+                    windowHeight: reportContainer.scrollHeight,
+                });
+                
+                const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                const imgWidth = canvas.width;
+                const imgHeight = canvas.height;
+
                 const pdf = new jsPDF('p', 'mm', 'a4');
-                const imgData = canvas.toDataURL('image/jpeg', 0.9);
                 const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                
+                const ratio = imgWidth / pdfWidth;
+                const imgHeightInPdf = imgHeight / ratio;
+
+                let heightLeft = imgHeightInPdf;
+                let position = 0;
+
+                pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeightInPdf);
+                heightLeft -= pdfHeight;
+
+                while (heightLeft > 0) {
+                    position = heightLeft - imgHeightInPdf; // negative offset
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeightInPdf);
+                    heightLeft -= pdfHeight;
+                }
+
                 const pdfDataUri = pdf.output('datauristring');
                 
                 setGenerationMessage('Guardando reporte en la nube...');
