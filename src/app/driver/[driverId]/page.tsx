@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -158,29 +159,18 @@ export default function DriverDashboard() {
             .filter((s): s is FullService => s !== null);
     }, [allServices, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
     
-    const driverServices = useMemo(() => {
+    const pendingServices = useMemo(() => {
         if (!processedServices || washServiceTypeId === null) return [];
 
         const today = startOfDay(new Date());
 
         const allDriverServices = processedServices.filter(service => {
-            // Rule 1: Must NOT be a wash service
-            if (service.serviceTypeId === washServiceTypeId) {
-                return false;
-            }
-
+            if (service.serviceTypeId === washServiceTypeId) return false;
             const serviceDate = new Date(service.scheduledStartTime);
             const isTerminal = terminalStatuses.includes(service.status);
-
-            // Rule 2: Show if it's today or in the future, and not finished.
             const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
-
-            // Rule 3: Show as an alert if it's in the past, not finished, AND unassigned.
             const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driver;
-            if (isPastAlert) {
-                service.isAlert = true;
-            }
-
+            if (isPastAlert) service.isAlert = true;
             return isAgenda || isPastAlert;
         });
 
@@ -189,13 +179,26 @@ export default function DriverDashboard() {
             return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
         });
 
-        if (isAdmin) {
-            return sortedServices;
-        }
+        if (isAdmin) return sortedServices;
         
-        // Regular driver only sees their own assigned services
         return sortedServices.filter(s => s.driverId === driverId);
 
+    }, [processedServices, washServiceTypeId, isAdmin, driverId]);
+
+    const completedServices = useMemo(() => {
+        if (!processedServices || washServiceTypeId === null) return [];
+    
+        const myCompletedServices = processedServices.filter(service => {
+            if (service.serviceTypeId === washServiceTypeId) return false;
+            if (!isAdmin && service.driverId !== driverId) return false;
+            return terminalStatuses.includes(service.status);
+        });
+    
+        return myCompletedServices.sort((a, b) => {
+            const dateA = a.actualEndTime ? new Date(a.actualEndTime) : new Date(a.scheduledStartTime);
+            const dateB = b.actualEndTime ? new Date(b.actualEndTime) : new Date(b.scheduledStartTime);
+            return dateB.getTime() - dateA.getTime();
+        });
     }, [processedServices, washServiceTypeId, isAdmin, driverId]);
 
      const handleLocationSharingChange = (checked: boolean) => {
@@ -277,7 +280,100 @@ export default function DriverDashboard() {
 
     const loggedInUser = adminProfiles?.[0] || driver;
     const displayName = loggedInUser?.name || `Conductor`;
-    const portalTitle = isAdmin ? 'Agenda de Conductores (Vista Admin)' : 'Mis Servicios Asignados';
+    const portalTitle = isAdmin ? 'Agenda de Conductores (Vista Admin)' : 'Mis Servicios';
+
+    const renderServiceList = (services: FullService[], isPending: boolean) => {
+        if (services.length === 0) {
+            return (
+                <Card className="text-center p-8">
+                    <p className="text-muted-foreground">No se encontraron servicios en esta categoría.</p>
+                </Card>
+            );
+        }
+        return (
+            <div className="space-y-4">
+            {services.map(service => (
+                <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
+                    <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary hover:shadow-lg", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
+                        <CardHeader>
+                            <div className="flex justify-between items-start gap-2">
+                                <CardTitle className="text-lg">{service.serviceTypeName}</CardTitle>
+                                <Badge variant={terminalStatuses.includes(service.status) ? 'default' : 'secondary'}>
+                                    <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
+                                    {service.status}
+                                </Badge>
+                            </div>
+                            {service.isAlert && (
+                                <div className="flex items-center gap-2 text-destructive font-medium pt-2">
+                                    <AlertTriangle className="h-4 w-4" />
+                                    <span className="text-xs">Servicio atrasado y sin asignar</span>
+                                </div>
+                            )}
+                        </CardHeader>
+                        <CardContent className="space-y-4 text-sm">
+                            <div className="flex items-start gap-4">
+                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div className="flex-grow">
+                                    <p className="font-semibold">{service.client.name}</p>
+                                    {isPending && service.client.phone && (
+                                        <div className="flex items-center justify-between text-muted-foreground">
+                                            <span>{service.client.phone}</span>
+                                            <div className="flex items-center">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8"
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        e.stopPropagation();
+                                                        window.location.href = `tel:${service.client.phone}`;
+                                                    }}
+                                                >
+                                                    <Phone className="h-4 w-4" />
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8"
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        e.stopPropagation();
+                                                        window.open(`https://wa.me/${service.client.phone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
+                                                    }}
+                                                >
+                                                    <MessageSquare className="h-4 w-4" />
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <MapPin className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-muted-foreground">Desde</p>
+                                    <p className="font-semibold">{service.origin}</p>
+                                </div>
+                            </div>
+                            
+                            <div className="flex items-start gap-4">
+                                <Clock className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-muted-foreground">{isPending ? "Hora" : "Finalizado"}</p>
+                                    <p className="font-semibold">{isClient ? format(isPending ? new Date(service.scheduledStartTime) : new Date(service.actualEndTime || service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                         <CardFooter className="text-sm text-primary font-semibold flex justify-end items-center">
+                            {isPending ? 'Ir al servicio' : 'Ver Detalle'} <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
+                         </CardFooter>
+                    </Card>
+                </Link>
+            ))}
+            </div>
+        );
+    }
 
     return (
         <main className="p-4 flex flex-col gap-6 pb-20">
@@ -360,93 +456,18 @@ export default function DriverDashboard() {
 
             <section>
                 <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
-                {driverServices && driverServices.length > 0 ? (
-                    <div className="space-y-4">
-                    {driverServices.map(service => (
-                        <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
-                            <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary hover:shadow-lg", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
-                                <CardHeader>
-                                    <div className="flex justify-between items-start gap-2">
-                                        <CardTitle className="text-lg">{service.serviceTypeName}</CardTitle>
-                                        <Badge variant={service.status === 'EN CURSO' ? 'secondary' : 'outline'}>
-                                            <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
-                                            {service.status}
-                                        </Badge>
-                                    </div>
-                                    {service.isAlert && (
-                                        <div className="flex items-center gap-2 text-destructive font-medium pt-2">
-                                            <AlertTriangle className="h-4 w-4" />
-                                            <span className="text-xs">Servicio atrasado y sin asignar</span>
-                                        </div>
-                                    )}
-                                </CardHeader>
-                                <CardContent className="space-y-4 text-sm">
-                                    <div className="flex items-start gap-4">
-                                        <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                        <div className="flex-grow">
-                                            <p className="font-semibold">{service.client.name}</p>
-                                            {service.client.phone && (
-                                                <div className="flex items-center justify-between text-muted-foreground">
-                                                    <span>{service.client.phone}</span>
-                                                    <div className="flex items-center">
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8"
-                                                            onClick={(e) => {
-                                                                e.preventDefault();
-                                                                e.stopPropagation();
-                                                                window.location.href = `tel:${service.client.phone}`;
-                                                            }}
-                                                        >
-                                                            <Phone className="h-4 w-4" />
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-8 w-8"
-                                                            onClick={(e) => {
-                                                                e.preventDefault();
-                                                                e.stopPropagation();
-                                                                window.open(`https://wa.me/${service.client.phone.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
-                                                            }}
-                                                        >
-                                                            <MessageSquare className="h-4 w-4" />
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-start gap-4">
-                                        <MapPin className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                        <div>
-                                            <p className="text-muted-foreground">Desde</p>
-                                            <p className="font-semibold">{service.origin}</p>
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="flex items-start gap-4">
-                                        <Clock className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                        <div>
-                                            <p className="text-muted-foreground">Hora</p>
-                                            <p className="font-semibold">{isClient && service.scheduledStartTime ? format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
-                                        </div>
-                                    </div>
-                                </CardContent>
-                                 <CardFooter className="text-sm text-primary font-semibold flex justify-end items-center">
-                                    Ir al servicio <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
-                                 </CardFooter>
-                            </Card>
-                        </Link>
-                    ))}
-                    </div>
-                ) : (
-                    <Card className="text-center p-8">
-                        <p className="text-muted-foreground">No se encontraron servicios asignados.</p>
-                    </Card>
-                )}
+                <Tabs defaultValue="pendientes" className="w-full">
+                    <TabsList className="grid w-full grid-cols-2">
+                        <TabsTrigger value="pendientes">Servicios Pendientes</TabsTrigger>
+                        <TabsTrigger value="finalizados">Servicios Finalizados</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="pendientes" className="pt-4">
+                        {renderServiceList(pendingServices, true)}
+                    </TabsContent>
+                    <TabsContent value="finalizados" className="pt-4">
+                        {renderServiceList(completedServices, false)}
+                    </TabsContent>
+                </Tabs>
             </section>
         </main>
     );
