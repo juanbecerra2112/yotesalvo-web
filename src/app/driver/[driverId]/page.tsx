@@ -302,12 +302,11 @@ export default function DriverDashboard() {
         )
     }
 
-    if (!isAdmin && !driver && !isLoading) {
+    if (!driver && !isLoading && !isAdmin) {
         return <div className="p-4 text-center">Conductor no encontrado o no tienes permiso para ver esta página.</div>
     }
 
-    const loggedInUser = adminProfiles?.[0] || driver;
-    const displayName = loggedInUser?.name || `Conductor`;
+    const displayName = driver?.name || `Conductor`;
     const portalTitle = isAdmin ? 'Agenda de Conductores (Vista Admin)' : 'Mis Servicios';
 
     const renderServiceList = (services: FullService[], isPending: boolean) => {
@@ -429,12 +428,12 @@ export default function DriverDashboard() {
             )}
             <header className="flex items-center gap-4">
                 <Avatar className="h-16 w-16 border-2 border-primary">
-                    <AvatarImage src={loggedInUser?.profilePictureUrl} alt={displayName} />
-                    <AvatarFallback>{displayName?.substring(0,2) || 'C'}</AvatarFallback>
+                    <AvatarImage src={driver?.profilePictureUrl} alt={displayName} />
+                    <AvatarFallback>{displayName.substring(0,2)}</AvatarFallback>
                 </Avatar>
                 <div>
                     <p className="text-muted-foreground">Bienvenido,</p>
-                    <h1 className="text-2xl font-bold">{displayName} {loggedInUser?.lastName1}</h1>
+                    <h1 className="text-2xl font-bold">{displayName} {driver?.lastName1}</h1>
                 </div>
             </header>
 
