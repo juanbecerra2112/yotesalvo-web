@@ -142,12 +142,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   }, [photoPreviews, failurePhotoPreviews]);
 
   const handleStartService = async () => {
-    if (!firestore || !service || !user) {
-        setError("Error de autenticación o de conexión. Intente de nuevo.");
-        return;
-    }
     setIsSubmitting(true);
     setError(null);
+    if (!firestore || !service || !user) {
+        setError("Error de autenticación o de conexión. Intente de nuevo.");
+        setIsSubmitting(false);
+        return;
+    }
 
     console.log("🚀 INICIANDO SECUENCIA DE 3 PASOS...");
     let position: GeolocationPosition;
@@ -184,17 +185,23 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         console.error("❌ EL BLOQUEO ES LA UBICACIÓN:", error);
         setError("No se pudo obtener o guardar la ubicación. Revisa los permisos del navegador.");
         setIsSubmitting(false);
-        return; // Detenemos todo para no confundirnos
+        return;
     }
 
     // --- PASO 2: EL SERVICIO ---
     try {
         console.log("Paso 2: Intentando cambiar servicio a EN CURSO...");
+        
+        // 👇 AGREGA ESTA LÍNEA PARA VER LA VERDAD 👇
+        console.log("🔍 Mi UID es:", user?.uid);
+        console.log("🔍 El driverId del servicio es:", service.driverId);
+        
         const serviceRef = doc(firestore, 'services', service.id);
         await updateDoc(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
+        
         console.log("✅ Paso 2: Servicio OK");
     } catch (error) {
         console.error("❌ EL BLOQUEO ES EL SERVICIO:", error);
