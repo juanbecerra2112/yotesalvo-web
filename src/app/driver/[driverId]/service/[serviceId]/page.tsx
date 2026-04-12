@@ -13,7 +13,7 @@ import ServiceCompletionForm from '@/app/driver/components/service-completion-fo
 import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
 
-import type { Service, Client } from '@/lib/types';
+import type { Service } from '@/lib/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import ExpenseFormDialog from '@/app/driver/components/expense-form';
@@ -36,16 +36,10 @@ export default function ServiceDetailPage() {
     const serviceRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
     const { data: serviceData, isLoading: isLoadingService } = useDoc<Service>(serviceRef);
     
-    const clientRef = useMemoFirebase(() => (firestore && serviceData?.clientId) ? doc(firestore, 'clients', serviceData.clientId) : null, [firestore, serviceData?.clientId]);
-    const { data: clientData, isLoading: isLoadingClient } = useDoc<Client>(clientRef);
+    // The service data from useDoc is now the source of truth, relying on denormalized fields.
+    const fullServiceData = serviceData;
+    const isLoading = isLoadingService;
 
-    const fullServiceData = useMemo(() => {
-        if (!serviceData || !clientData) return null;
-        return { ...serviceData, client: clientData };
-    }, [serviceData, clientData]);
-
-
-    const isLoading = isLoadingService || isLoadingClient;
 
     if (isLoading && isClient) {
        return (
@@ -82,15 +76,15 @@ export default function ServiceDetailPage() {
         return null;
     }
     
-    const { scheduledStartTime, origin, destination, serviceTypeName, vehicleManufacturerName, vehicleModelName, prestacionIdentifier, companyName, contract, vehiclePlateNumber, client } = fullServiceData;
+    const { scheduledStartTime, origin, destination, serviceTypeName, vehicleManufacturerName, vehicleModelName, prestacionIdentifier, companyName, contract, vehiclePlateNumber, clientName, clientPhone } = fullServiceData;
 
     const infoItems = [
         { icon: Clock, label: 'Hora', value: scheduledStartTime ? format(new Date(scheduledStartTime), 'HH:mm', { locale: es }) : 'N/A' },
         { icon: FileText, label: 'ID Prestación', value: prestacionIdentifier || 'N/A' },
-        { icon: User, label: 'Cliente', value: client.name || 'N/A' },
+        { icon: User, label: 'Cliente', value: clientName || 'N/A' },
         { icon: Briefcase, label: 'Empresa', value: companyName || 'N/A' },
         { icon: Briefcase, label: 'Contrato', value: contract || 'N/A' },
-        { icon: Phone, label: 'Teléfono Cliente', value: client.phone, href: `tel:${client.phone}`},
+        { icon: Phone, label: 'Teléfono Cliente', value: clientPhone, href: `tel:${clientPhone}`},
         { icon: MapPin, label: 'Origen', value: origin },
         { icon: MapPin, label: 'Destino', value: destination },
         { icon: Car, label: 'Vehículo', value: `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() || 'N/A' },
