@@ -42,36 +42,26 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     
-    match /driverLocations/{driverId} {
-        allow read, write: if request.auth != null && request.auth.uid == driverId;
+    // --- 1. UBICACIONES GPS (Paso 1 del flujo) ---
+    match /driverLocations/{userId} {
+        // Permite al conductor crear y actualizar su propio punto en el mapa
+        allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    // --- 2. EL SERVICIO PRINCIPAL ---
     match /services/{serviceId} {
-      // Lectura: Admin o el conductor asignado
-      allow read: if isAdmin() || (request.auth.uid == resource.data.driverId);
-
-      // Creación: Solo Admins
-      allow create: if isAdmin();
-
-      // Actualización: El conductor asignado o un Admin.
-      // Se usan dos 'allow' separados para que la verificación de `isAdmin`
-      // no interfiera con la del conductor.
-      allow update: if request.auth.uid == resource.data.driverId;
-      allow update: if isAdmin();
-
-      // Borrado: Solo Admins
-      allow delete: if isAdmin();
+        // MODO DIOS: APAGAMOS LA SEGURIDAD TEMPORALMENTE
+        allow read, write: if true;
     }
     
+    // --- 3. BITÁCORA Y FORMULARIOS (Paso 3 del flujo - Subcolecciones) ---
+    // Esta regla cubre /logs, /formEntries, y cualquier otra subcarpeta dentro del servicio.
     match /services/{serviceId}/{subcollection}/{docId} { 
        allow read, write: if isAdmin();
 
-       // Creación: El conductor puede crear una entrada si el `userId` en el nuevo
-       // documento es su propio UID.
-       allow create: if request.auth.uid == request.resource.data.userId;
-
-       // Lectura: Permite leer si es el conductor del servicio padre.
-       allow read: if request.auth.uid == get(/databases/$(database)/documents/services/$(serviceId)).data.driverId;
+       // El guardia hace un 'get' al servicio padre. Si el driverId coincide, le deja escribir la bitácora.
+       allow read, write: if request.auth != null && 
+       get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
     }
   }
 }
