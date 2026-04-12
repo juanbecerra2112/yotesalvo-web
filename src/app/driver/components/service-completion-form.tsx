@@ -95,7 +95,7 @@ function ServiceLogViewer({ serviceId }: { serviceId: string }) {
     );
 }
 
-export default function ServiceCompletionForm({ service }: { service: Service }) {
+export default function ServiceCompletionForm({ service, driverId }: { service: Service; driverId: string }) {
   const router = useRouter();
   const firestore = useFirestore();
   const storage = useStorage();
@@ -207,7 +207,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             service.vehiclePlateNumber
         ].filter(Boolean).join(' - ');
 
-        const notificationResult = await sendStartServiceWhatsApp({
+        const result = await sendStartServiceWhatsApp({
             clientName: service.clientName || 'Cliente',
             clientPhone: service.clientPhone || '',
             driverName: service.driverName || 'nuestro conductor',
@@ -216,7 +216,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             vehicleInfo: vehicleInfo,
         });
         
-         if (notificationResult.success) {
+         if (result.success) {
             const notificationLogRef = doc(collection(firestore, 'notifications'));
             await setDoc(notificationLogRef, {
                 serviceId: service.id,
@@ -232,7 +232,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             toast({
                 variant: 'destructive',
                 title: 'Error de Notificación',
-                description: `No se pudo enviar el WhatsApp: ${notificationResult.message}`
+                description: `No se pudo enviar el WhatsApp: ${result.message}`
             });
         }
         
@@ -350,7 +350,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             updatedAt: serverTimestamp(),
         });
         
-        router.push(`/driver/${service.driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`);
+        router.push(`/driver/${driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${driverId}`);
 
     } catch (e: any) {
         console.error(e);
@@ -552,7 +552,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                                 Ver Bitácora
                             </Button>
                             <Button
-                                onClick={() => router.push(`/driver/${service.driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`)}
+                                onClick={() => router.push(`/driver/${driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${driverId}`)}
                                 className="w-full"
                             >
                                 <FileText className="mr-2 h-4 w-4" />
@@ -590,7 +590,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                     </div>
                     
                     <Button
-                        onClick={() => router.push(`/driver/${service.driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`)}
+                        onClick={() => router.push(`/driver/${driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${driverId}`)}
                         className="w-full"
                         variant="outline"
                     >

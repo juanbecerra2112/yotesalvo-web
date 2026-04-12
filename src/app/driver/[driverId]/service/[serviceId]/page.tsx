@@ -130,7 +130,7 @@ export default function ServiceDetailPage() {
 
                     <Separator />
                     
-                    <ServiceCompletionForm service={fullServiceData} />
+                    <ServiceCompletionForm service={fullServiceData} driverId={driverId} />
 
                     <Card>
                         <CardHeader>
