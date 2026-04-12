@@ -32,7 +32,7 @@ interface ServiceFormEntry {
     clientRutAtService?: string;
     signatureUri?: string;
     submissionDateTime?: any;
-    conformityAccepted?: boolean;
+    conformityAccepted?: boolean | null;
     nonConformityReason?: string;
 }
 
@@ -306,7 +306,7 @@ export default function ServiceReportPage() {
     }
 
     const { vehicle, client, serviceType, scheduledStartTime, actualStartTime, actualEndTime, origin, destination, contract, prestacionIdentifier, driver } = fullServiceData;
-    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos, conformityAccepted, nonConformityReason } = fullServiceData.formEntry || {};
+    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos, conformityAccepted, nonConformityReason, signatureUri } = fullServiceData.formEntry || {};
 
     const totalKms = (odometerEnd && odometerStart) ? odometerEnd - odometerStart : 'N/A';
     
@@ -329,6 +329,15 @@ export default function ServiceReportPage() {
             {children}
         </h2>
     );
+    
+    const conformityText = conformityAccepted === null
+        ? `"Declaro que entrego mi vehículo a yotesalvo.cl para la prestación del servicio acordado, en las condiciones descritas en el presente registro."`
+        : `"He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."`;
+
+    const conformityDisplay = {
+        text: conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : conformityAccepted === null ? 'RECEPCIÓN DE VEHÍCULO' : 'NO REGISTRADO',
+        color: conformityAccepted === true ? 'green' : conformityAccepted === false ? 'red' : 'hsl(var(--primary))'
+    };
 
     return (
         <div className="bg-white text-gray-900 font-sans">
@@ -413,11 +422,11 @@ export default function ServiceReportPage() {
                          <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
                          <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
                              <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}>
-                                "He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."
+                                 {conformityText}
                              </p>
                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: '8px', borderTop: '1px solid #eee' }}>
                                  <div>
-                                     <p style={{ fontSize: '12px', margin: 0 }}><strong>Estado Conformidad:</strong> <span style={{ fontWeight: 'bold', color: conformityAccepted ? 'green' : 'red' }}>{conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : 'NO REGISTRADO'}</span></p>
+                                     <p style={{ fontSize: '12px', margin: 0 }}><strong>Estado Conformidad:</strong> <span style={{ fontWeight: 'bold', color: conformityDisplay.color }}>{conformityDisplay.text}</span></p>
                                      {conformityAccepted === false && <div style={{marginTop: '8px'}}><p style={{fontSize: '11px', margin: 0, fontWeight: 'bold'}}>Motivo Disconformidad:</p><p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{nonConformityReason}</p></div>}
                                  </div>
                                 <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

@@ -128,7 +128,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   const signatureRef = useRef<SignaturePadRef>(null);
 
   // New state for conformity clause
-  const [conformityStatus, setConformityStatus] = useState<'accepted' | 'rejected' | null>(null);
+  const [conformityStatus, setConformityStatus] = useState<'accepted' | 'rejected' | 'reception' | null>(null);
   const [nonConformityReason, setNonConformityReason] = useState('');
 
   // Failed Service form state
@@ -291,7 +291,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
     try {
         if (!conformityStatus) {
-            throw new Error('Debe seleccionar si acepta o no la conformidad del servicio.');
+            throw new Error('Debe seleccionar el estado de conformidad del servicio.');
         }
 
         if (conformityStatus === 'rejected' && !nonConformityReason.trim()) {
@@ -320,7 +320,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             odometerEnd: Number(odometerEnd) || 0,
             clientNameAtService: clientName,
             clientRutAtService: clientRut,
-            conformityAccepted: conformityStatus === 'accepted',
+            conformityAccepted: conformityStatus === 'accepted' ? true : conformityStatus === 'rejected' ? false : null,
             nonConformityReason: conformityStatus === 'rejected' ? nonConformityReason.trim() : '',
             signatureUri: signatureDataUrl,
             isCompleted: true,
@@ -802,16 +802,17 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     <div className="space-y-4 p-4 border rounded-md">
                         <h4 className="font-medium flex items-center gap-2">
                             <ShieldCheck className="h-4 w-4 text-primary" />
-                            Conformidad del Servicio
+                            Declaración del Cliente
                         </h4>
-                        <p className="text-sm text-muted-foreground bg-muted/50 p-3 rounded-md">
-                            "He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."
-                        </p>
                         <RadioGroup
                             value={conformityStatus || ''}
-                            onValueChange={(value: 'accepted' | 'rejected') => setConformityStatus(value)}
-                            className="flex gap-6 pt-2"
+                            onValueChange={(value) => setConformityStatus(value as 'accepted' | 'rejected' | 'reception')}
+                            className="flex flex-col sm:flex-row gap-4 sm:gap-6 pt-2"
                         >
+                            <div className="flex items-center space-x-2">
+                                <RadioGroupItem value="reception" id="conformity-reception" />
+                                <Label htmlFor="conformity-reception" className="font-normal text-base">Recepción de Vehículo</Label>
+                            </div>
                             <div className="flex items-center space-x-2">
                                 <RadioGroupItem value="accepted" id="conformity-accepted" />
                                 <Label htmlFor="conformity-accepted" className="font-normal text-base">Acepto Conforme</Label>
