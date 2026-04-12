@@ -145,8 +145,8 @@ export default function AdminLayout({
       <Sidebar collapsible="icon">
         <SidebarHeader className="p-4 border-b">
           <div className="flex flex-col group-data-[state=collapsed]:hidden">
-            <span className="text-sm font-semibold uppercase">{user.displayName || user.email}</span>
-            <span className="text-xs text-muted-foreground lowercase">{user.email}</span>
+            <span className="text-sm font-semibold uppercase">{user?.displayName || user?.email}</span>
+            <span className="text-xs text-muted-foreground lowercase">{user?.email}</span>
           </div>
         </SidebarHeader>
         <SidebarContent>
