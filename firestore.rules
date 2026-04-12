@@ -28,10 +28,6 @@ service cloud.firestore {
     match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
     match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }
     match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
-    match /serviceTypes/{serviceTypeId}/{**} { 
-      allow read: if isDriver() || isAdmin();
-      allow write: if isAdmin(); 
-    }
     match /notifications/{notificationId} { allow read, write: if isAdmin(); }
 
 
@@ -68,6 +64,11 @@ service cloud.firestore {
     match /expenses/{expenseId} {
         allow read, write: if isAdmin();
         allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
+    }
+    
+    match /serviceTypes/{serviceTypeId}/{**} {
+      allow get, list: if isDriver() || isAdmin();
+      allow write: if isAdmin(); 
     }
   }
 }
