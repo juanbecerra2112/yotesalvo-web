@@ -736,7 +736,7 @@ export default function NewServicePage() {
                                         <Textarea rows={2} {...register(`prestaciones.${index}.notes`)} />
                                     </div>
                                 </div>
-                            )}})}
+                            )})}
                         </CardContent>
                     </Card>
 
