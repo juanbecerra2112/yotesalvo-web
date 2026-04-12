@@ -350,7 +350,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             updatedAt: serverTimestamp(),
         });
         
-        router.push(`/driver/${driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${driverId}`);
+        router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${driverId}`);
 
     } catch (e: any) {
         console.error(e);
@@ -552,7 +552,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                 Ver Bitácora
                             </Button>
                             <Button
-                                onClick={() => router.push(`/driver/${driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${driverId}`)}
+                                onClick={() => router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${driverId}`)}
                                 className="w-full"
                             >
                                 <FileText className="mr-2 h-4 w-4" />
@@ -590,7 +590,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     </div>
                     
                     <Button
-                        onClick={() => router.push(`/driver/${driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${driverId}`)}
+                        onClick={() => router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${driverId}`)}
                         className="w-full"
                         variant="outline"
                     >
