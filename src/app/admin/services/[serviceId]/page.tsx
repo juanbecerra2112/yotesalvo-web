@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useMemo, useState, useEffect } from 'react';
@@ -20,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
-import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail, FilePenLine, MapPin } from 'lucide-react';
+import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail, FilePenLine, MapPin, Plane } from 'lucide-react';
 import Image from 'next/image';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus } from '@/lib/types';
@@ -251,7 +252,10 @@ const editServiceSchema = z.object({
   prestacionIdentifier: z.string().optional(),
   clientId: z.string().min(1, 'El cliente es requerido.'),
   clientRut: z.string().optional(),
+  clientPhone: z.string().optional(),
+  clientEmail: z.string().email('Email no válido').optional().or(z.literal('')),
   driverId: z.string().optional(),
+  flightNumber: z.string().optional(),
   origin: z.string().optional(),
   destination: z.string().optional(),
   scheduledDate: z.date(),
@@ -260,6 +264,7 @@ const editServiceSchema = z.object({
   valorColaborador: z.coerce.number().optional(),
   notes: z.string().optional(),
 });
+
 type EditServiceFormData = z.infer<typeof editServiceSchema>;
 
 function EditServiceDialog({
@@ -294,6 +299,10 @@ function EditServiceDialog({
         return clients.find(c => c.id === watchedClientId);
     }, [watchedClientId, clients]);
 
+    const watchedServiceTypeId = watch('serviceTypeId');
+    const serviceTypeName = useMemo(() => serviceTypes?.find(st => st.id === watchedServiceTypeId)?.name || '', [watchedServiceTypeId, serviceTypes]);
+    const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
+
     useEffect(() => {
         if (service) {
             const serviceDate = parseISO(service.scheduledStartTime);
@@ -303,7 +312,10 @@ function EditServiceDialog({
                 prestacionIdentifier: service.prestacionIdentifier || '',
                 clientId: service.clientId,
                 clientRut: service.client.rut || '',
+                clientPhone: service.client.phone || '',
+                clientEmail: service.client.email || '',
                 driverId: service.driverId || '',
+                flightNumber: service.flightNumber || '',
                 origin: service.origin,
                 destination: service.destination || '',
                 scheduledDate: serviceDate,
@@ -319,37 +331,55 @@ function EditServiceDialog({
         if (!service || !firestore) return;
 
         try {
+            const batch = writeBatch(firestore);
+    
             const serviceRef = doc(firestore, 'services', service.id);
-
-            const { scheduledDate, scheduledTime, clientRut, ...restOfData } = data;
+    
+            const { scheduledDate, scheduledTime, clientRut, clientPhone, clientEmail, ...restOfData } = data;
             const finalDate = new Date(scheduledDate);
             const [hours, minutes] = scheduledTime.split(':');
             finalDate.setHours(parseInt(hours, 10));
             finalDate.setMinutes(parseInt(minutes, 10));
             const scheduledStartTimeISO = finalDate.toISOString();
-
+    
             const newClient = clients.find(c => c.id === data.clientId);
             const newDriver = drivers.find(d => d.id === data.driverId);
             const newServiceType = serviceTypes.find(st => st.id === data.serviceTypeId);
-
-            const dataToUpdate = {
+    
+            const serviceTypeName = newServiceType?.name || '';
+            
+            const dataToUpdate: any = {
                 ...restOfData,
                 driverId: data.driverId || null,
                 scheduledStartTime: scheduledStartTimeISO,
                 clientName: newClient?.name.toUpperCase() || '',
                 companyName: newClient?.company || '',
                 driverName: newDriver ? `${newDriver.name} ${newDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-                serviceTypeName: newServiceType?.name || '',
+                serviceTypeName: serviceTypeName,
+                clientPhone: clientPhone || '',
                 updatedAt: new Date().toISOString(),
             };
-
-            await updateDoc(serviceRef, dataToUpdate);
-
-            const originalClient = clients.find(c => c.id === data.clientId);
-            if (originalClient && !originalClient.rut && clientRut) {
-                const clientRef = doc(firestore, 'clients', data.clientId);
-                await updateDoc(clientRef, { rut: clientRut.toUpperCase() });
+    
+            if (isAirportService) {
+                dataToUpdate.flightNumber = data.flightNumber || null;
             }
+    
+            batch.update(serviceRef, dataToUpdate);
+            
+            const originalClient = clients.find(c => c.id === data.clientId);
+            if (originalClient) {
+                 const clientUpdates: {[key: string]: any} = {};
+                 if (clientRut && originalClient.rut !== clientRut.toUpperCase()) clientUpdates.rut = clientRut.toUpperCase();
+                 if (clientPhone && originalClient.phone !== clientPhone) clientUpdates.phone = clientPhone;
+                 if (clientEmail !== undefined && originalClient.email !== clientEmail) clientUpdates.email = clientEmail;
+    
+                 if(Object.keys(clientUpdates).length > 0) {
+                    const clientRef = doc(firestore, 'clients', data.clientId);
+                    batch.update(clientRef, clientUpdates);
+                 }
+            }
+    
+            await batch.commit();
 
             toast({ title: "Servicio Actualizado", description: "Los cambios han sido guardados con éxito." });
             setIsOpen(false);
@@ -404,6 +434,12 @@ function EditServiceDialog({
                                     <Input {...register('prestacionIdentifier')} />
                                 </div>
                             </div>
+                            {isAirportService && (
+                                <div className="space-y-2">
+                                    <Label>Número de Vuelo</Label>
+                                    <Input {...register('flightNumber')} />
+                                </div>
+                            )}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label>Cliente</Label>
@@ -433,6 +469,15 @@ function EditServiceDialog({
                                         className={cn(!!selectedClient?.rut && "bg-muted/50")}
                                         placeholder={selectedClient && !selectedClient.rut ? "Ingresar RUT manual" : ""}
                                     />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Teléfono Cliente</Label>
+                                    <Input {...register('clientPhone')} />
+                                </div>
+                                <div className="space-y-2 md:col-span-2">
+                                    <Label>Email Cliente</Label>
+                                    <Input type="email" {...register('clientEmail')} className="normal-case"/>
+                                    {errors.clientEmail && <p className="text-sm font-medium text-destructive">{errors.clientEmail.message}</p>}
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Colaborador</Label>
