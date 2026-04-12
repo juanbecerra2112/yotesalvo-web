@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, writeBatch, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc } from 'firebase/firestore';
+import { doc, collection, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
@@ -149,7 +149,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setIsSubmitting(true);
     setError(null);
     try {
-        // New check: Try to get current location right now.
         const getCurrentLocation = (): Promise<GeolocationPosition> => {
             return new Promise((resolve, reject) => {
                 if (!navigator.geolocation) {
@@ -167,7 +166,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         const { latitude, longitude } = position.coords;
         const locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
         
-        // Also update the driver's location in Firestore as we have it
         const locationRef = doc(firestore, 'driverLocations', service.driverId);
         await setDoc(locationRef, {
             id: service.driverId,
@@ -176,19 +174,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             isActive: true,
         }, { merge: true });
 
-        // If we got here, permission is granted and location is active.
-        // Proceed with starting the service.
-
-        const batch = writeBatch(firestore);
-
         const serviceRef = doc(firestore, 'services', service.id);
-        batch.update(serviceRef, {
+        await updateDoc(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
         
-        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
-        batch.set(logRef, {
+        const logData = {
             serviceId: service.id,
             userId: user.uid,
             userName: user.displayName || user.email || 'Usuario del sistema',
@@ -197,17 +189,14 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             eventType: 'STATUS_CHANGE',
             description: `Servicio iniciado. Estado cambiado a EN CURSO.`,
             location: locationUrl,
-        });
+        };
+        await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
 
-        await batch.commit();
-
-        // Send WhatsApp notification, but don't block the UI
         sendStartServiceWhatsApp({ serviceId: service.id }).then(result => {
             if (result.success) {
                 toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
             } else {
                 console.error("Failed to send start service notification:", result.message);
-                // Silently fail or show a non-intrusive error
                 toast({
                     variant: 'destructive',
                     title: 'Error de Notificación',
@@ -220,8 +209,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     } catch (e: any) {
         console.error(e);
         let errorMessage = "No se pudo iniciar el servicio: " + e.message;
-        if (e.code === 1) { // PERMISSION_DENIED
+        if (e.code === 1) { // PERMISSION_DENIED for geolocation
              errorMessage = "No se pudo iniciar el servicio: Debe activar y permitir la compartición de ubicación para poder iniciar un servicio.";
+        } else if (e.name === 'FirebaseError') { // Firestore permission error
+            errorMessage = "Permiso denegado por Firestore. Contacte a un administrador.";
         }
         setError(errorMessage);
     } finally {
@@ -292,12 +283,9 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             photoUrls.push(url);
         }
 
-        const batch = writeBatch(firestore);
-
-        const formEntryRef = doc(collection(firestore, 'services', service.id, 'formEntries'));
-        batch.set(formEntryRef, {
+        const formEntryData = {
             serviceId: service.id,
-            driverNotes: damages.join('\n'),
+            driverNotes: damages.join('\\n'),
             photos: photoUrls,
             odometerStart: Number(odometerStart) || 0,
             fuelLevel: fuelLevel,
@@ -309,10 +297,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             signatureUri: signatureDataUrl,
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
-        });
+        };
+        const formEntryRef = await addDoc(collection(firestore, 'services', service.id, 'formEntries'), formEntryData);
         
-        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
-        batch.set(logRef, {
+        const logData = {
              serviceId: service.id,
             userId: user.uid,
             userName: user.displayName || user.email || 'Usuario del sistema',
@@ -320,21 +308,18 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             eventType: 'SERVICIO_COMPLETADO',
             description: `Informe de conductor completado.`,
             attachments: photoUrls.map(url => ({ url, name: 'foto_servicio', type: 'image/jpeg' }))
-        });
+        };
+        await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
         
         const serviceRef = doc(firestore, 'services', service.id);
-        batch.update(serviceRef, {
+        await updateDoc(serviceRef, {
             status: 'FINALIZADO',
             serviceFormEntryId: formEntryRef.id,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
-
-        await batch.commit();
         
-        // Redirect to the report page to trigger PDF generation and upload
         router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`);
-
 
     } catch (e: any) {
         console.error(e);
@@ -362,19 +347,16 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             photoUrls.push({ url, name: photo.name, type: photo.type });
         }
 
-        const batch = writeBatch(firestore);
-
         const serviceRef = doc(firestore, 'services', service.id);
         const newNotes = `[SERVICIO FALLIDO] ${failureReason}. ${service.notes || ''}`.trim();
-        batch.update(serviceRef, {
+        await updateDoc(serviceRef, {
             status: 'FALLIDO',
             notes: newNotes,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
 
-        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
-        batch.set(logRef, {
+        const logData = {
             serviceId: service.id,
             userId: user.uid,
             userName: user.displayName || user.email || 'Usuario del sistema',
@@ -383,9 +365,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             eventType: 'SERVICIO_FALLIDO',
             description: failureReason,
             attachments: photoUrls,
-        });
-
-        await batch.commit();
+        };
+        await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
 
         setIsFailedServiceDialogOpen(false);
         setFailureReason('');
