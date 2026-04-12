@@ -12,45 +12,51 @@ service cloud.firestore {
     }
 
     // --- Global Admin Access ---
-    // Admins can read and write anything.
-    match /{document=**} {
+    // Admins can read and write any document in the database.
+    match /{path=**} {
       allow read, write: if isAdmin();
+    }
+    
+    // --- Role-Checking Rules ---
+    // Any authenticated user can check for their own existence in the role collections.
+    // This is necessary for the app to determine the user's role on login.
+    match /roles_admin/{userId} {
+      allow get: if request.auth.uid == userId;
+    }
+    match /roles_driver/{userId} {
+      allow get: if request.auth.uid == userId;
     }
 
     // --- Driver-Specific Rules ---
 
-    // Allow drivers to read their own profile document
+    // Drivers can read their own profile document.
     match /drivers/{driverId} {
       allow get: if isDriver() && request.auth.uid == driverId;
     }
 
-    // Rules for the 'services' collection
+    // Drivers can get or update a service if they are assigned, and can only list
+    // services by querying for their own driverId.
     match /services/{serviceId} {
-      // A driver can read or update a specific service document if they are assigned.
       allow get, update: if isDriver() && resource.data.driverId == request.auth.uid;
-
-      // A driver can LIST services, but ONLY if the query is filtered by their own driverId.
-      // This prevents a driver from listing all services.
       allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
     }
     
-    // Allow drivers to read service types, needed for displaying service names in their portal.
+    // Drivers can read the list of service types.
     match /serviceTypes/{typeId} {
         allow get, list: if isDriver();
     }
 
-    // Allow drivers to create log entries and form entries for services they are assigned to.
+    // Drivers can create log entries and form entries for services they are assigned to.
     match /services/{serviceId}/{subcollection}/{docId} {
-       // Using get() here is acceptable as it's for a specific document write operation.
        allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
     }
     
-    // Allow drivers to manage their own location.
+    // Drivers can update their own location.
     match /driverLocations/{driverId} {
-        allow write: if request.auth.uid == driverId;
+        allow write: if isDriver() && request.auth.uid == driverId;
     }
     
-    // Allow drivers to create expense claims for themselves.
+    // Drivers can create expense claims for themselves.
     match /expenses/{expenseId} {
         allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
     }
