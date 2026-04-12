@@ -42,6 +42,8 @@ service cloud.firestore {
        allow read, write: if request.auth != null;
     }
 
+    // --- 5. NOTIFICACIONES (Trigger de WhatsApp) ---
+    // Si tu código usa otra colección (ej. 'messages'), cambia el nombre aquí
     match /notifications/{notificationId} {
         allow read, write: if request.auth != null;
     }
