@@ -724,9 +724,9 @@ export default function MonitorPage() {
 
   // Data fetching from Firestore
   const servicesQuery = useMemoFirebase(() => {
-    if (!firestore || !isAdmin) return null; // Guard query
+    if (!firestore || isAuthLoading || !isAdmin) return null;
     return query(collection(firestore, 'services'), orderBy('scheduledStartTime'));
-  }, [firestore, isAdmin]);
+  }, [firestore, isAdmin, isAuthLoading]);
   
   const notificationsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'notifications') : null, [firestore, isAdmin]);
   const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
@@ -1148,7 +1148,7 @@ export default function MonitorPage() {
                       <ChevronDown className="h-4 w-4 opacity-50" />
                   </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+              <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
                   <DropdownMenuCheckboxItem
                       checked={selectedDrivers.includes('unassigned')}
                       onCheckedChange={(checked) => handleMultiSelectChange(setSelectedDrivers)('unassigned', !!checked)}

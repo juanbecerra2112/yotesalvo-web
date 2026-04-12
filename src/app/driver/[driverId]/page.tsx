@@ -94,7 +94,7 @@ export default function DriverDashboard() {
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore || !user?.uid) return null;
         return query(collection(firestore, 'services'), where('driverId', '==', user.uid), orderBy('scheduledStartTime', 'asc'));
-    }, [firestore, user]);
+    }, [firestore, user?.uid]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
     
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);

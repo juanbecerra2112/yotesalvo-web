@@ -88,9 +88,9 @@ export default function ServicesPage() {
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
-      if (!firestore || !isAdmin) return null;
+      if (!firestore || isAuthLoading || !isAdmin) return null;
       return query(collection(firestore, 'services'), orderBy('createdAt', 'desc'));
-    }, [firestore, isAdmin]);
+    }, [firestore, isAdmin, isAuthLoading]);
 
     const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
     const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);

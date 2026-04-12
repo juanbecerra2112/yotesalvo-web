@@ -80,7 +80,7 @@ export default function WasherDashboard() {
             where('driverId', '==', user.uid),
             orderBy('scheduledStartTime', 'asc')
         );
-    }, [firestore, user]);
+    }, [firestore, user?.uid]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
