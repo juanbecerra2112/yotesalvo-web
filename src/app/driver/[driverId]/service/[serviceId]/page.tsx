@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useMemoFirebase, useUser } from '@/firebase';
 import { doc } from 'firebase/firestore';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
