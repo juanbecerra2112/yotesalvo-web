@@ -381,7 +381,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         
         const serviceRef = doc(firestore, 'services', service.id);
         await updateDoc(serviceRef, {
-            status: 'PENDIENTE REVISION',
+            status: 'FINALIZADO',
             serviceFormEntryId: formEntryRef.id,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
