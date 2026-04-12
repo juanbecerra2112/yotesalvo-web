@@ -33,21 +33,27 @@ export async function getFlightInfo(input: GetFlightInfoInput): Promise<GetFligh
   return getFlightInfoFlow(input);
 }
 
-const getFlightInfoPrompt = ai.definePrompt({
-  name: 'getFlightInfoPrompt',
-  input: { schema: GetFlightInfoInputSchema },
-  output: { schema: GetFlightInfoOutputSchema },
-  config: {
-    // Enable Google Search for grounding the model's response
-    googleSearchRetrieval: true,
-  },
-  prompt: `Eres un asistente experto en seguimiento de vuelos. Tu única tarea es encontrar el estado en tiempo real del vuelo proporcionado.
-Usa la búsqueda de Google para obtener la información más actualizada para el vuelo: {{{flightNumber}}}.
-Enfócate en el vuelo más próximo a la fecha y hora actual.
-Extrae y estructura la información en el formato JSON de salida solicitado.
-Si un dato no está disponible (ej. puerta o terminal), omite el campo.
-Las horas deben estar en formato HH:mm.
-El estado debe ser claro y conciso (Ej: 'En Horario', 'Aterrizó a las 14:35', 'Retrasado', 'Cancelado').`,
+
+// NEW PROMPT 1: Just search for the raw text information
+const flightSearchPrompt = ai.definePrompt({
+    name: 'flightSearchPrompt',
+    input: { schema: GetFlightInfoInputSchema },
+    config: {
+        googleSearchRetrieval: true,
+    },
+    prompt: `Busca el estado del vuelo {{{flightNumber}}} y proporciona todos los detalles que encuentres, como aerolínea, horarios programados, estimados y reales, terminal y puerta. Enfócate en el vuelo más próximo a la fecha y hora actual.`
+});
+
+// NEW PROMPT 2: Structure the text from the search into the desired JSON output
+const flightStructurePrompt = ai.definePrompt({
+    name: 'flightStructurePrompt',
+    input: { schema: z.object({ flightInfoText: z.string() }) },
+    output: { schema: GetFlightInfoOutputSchema },
+    prompt: `A partir del siguiente texto con información de un vuelo, extrae y estructura los datos en el formato JSON solicitado. Si un dato no está disponible (ej. puerta o terminal), omite el campo. Las horas deben estar en formato HH:mm. El estado debe ser claro y conciso (Ej: 'En Horario', 'Aterrizó a las 14:35', 'Retrasado', 'Cancelado').
+
+Información del vuelo:
+{{{flightInfoText}}}
+`
 });
 
 const getFlightInfoFlow = ai.defineFlow(
@@ -57,7 +63,13 @@ const getFlightInfoFlow = ai.defineFlow(
     outputSchema: GetFlightInfoOutputSchema,
   },
   async (input) => {
-    const { output } = await getFlightInfoPrompt(input);
-    return output!;
+    // Step 1: Search for flight info as text using Google Search
+    const searchResponse = await flightSearchPrompt(input);
+    const flightInfoText = searchResponse.text;
+
+    // Step 2: Use another LLM call to structure the text into JSON
+    const structureResponse = await flightStructurePrompt({ flightInfoText });
+    
+    return structureResponse.output!;
   }
 );
