@@ -6,7 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription }
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car } from 'lucide-react';
-import type { ServiceStatus, Driver, Service, ServiceType, Client } from '@/lib/types';
+import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
@@ -52,7 +52,6 @@ const safeGetDate = (timestamp: any): Date | null => {
 
 type FullService = Service & {
     isAlert: boolean;
-    client: Client;
 };
 
 export default function DriverDashboard() {
@@ -102,33 +101,17 @@ export default function DriverDashboard() {
     }, [firestore, user?.uid]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
     
-    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
-    const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
-    
-    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
-    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
-
-    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole || isLoadingServiceTypes || isLoadingClients;
-
-    const washServiceTypeId = useMemo(() => {
-        if (!serviceTypes) return null;
-        return serviceTypes.find(st => st.name && st.name.trim().toUpperCase() === 'LAVADO')?.id || null;
-    }, [serviceTypes]);
-
-    const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
+    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole;
 
     const pendingServices = useMemo(() => {
-        if (!allServices || washServiceTypeId === null || !clientMap.size) return [];
+        if (!allServices) return [];
         
         const pending: FullService[] = allServices
             .filter(service => {
-                if (service.serviceTypeId === washServiceTypeId) return false;
+                if (service.serviceTypeName?.toUpperCase() === 'LAVADO') return false;
                 return !terminalStatuses.includes(service.status);
             })
             .map(service => {
-                const client = clientMap.get(service.clientId);
-                if (!client) return null;
-
                 const serviceDate = safeGetDate(service.scheduledStartTime);
                 let isAlert = false;
                 if (!serviceDate) {
@@ -140,9 +123,8 @@ export default function DriverDashboard() {
                         isAlert = true;
                     }
                 }
-                return { ...service, client, isAlert } as FullService;
+                return { ...service, isAlert } as FullService;
             })
-            .filter((s): s is FullService => s !== null)
             .sort((a, b) => {
                 if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
                 const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
@@ -152,29 +134,26 @@ export default function DriverDashboard() {
     
         return pending;
     
-    }, [allServices, washServiceTypeId, clientMap]);
+    }, [allServices]);
     
     const completedServices = useMemo(() => {
-        if (!allServices || washServiceTypeId === null || !clientMap.size) return [];
+        if (!allServices) return [];
     
         const completed: FullService[] = allServices
             .filter(service => {
-                if (service.serviceTypeId === washServiceTypeId) return false;
+                if (service.serviceTypeName?.toUpperCase() === 'LAVADO') return false;
                 return terminalStatuses.includes(service.status);
             })
              .map(service => {
-                const client = clientMap.get(service.clientId);
-                if (!client) return null;
-                return { ...service, client, isAlert: false } as FullService;
-             })
-            .filter((s): s is FullService => s !== null);
+                return { ...service, isAlert: false } as FullService;
+             });
     
         return completed.sort((a, b) => {
             const dateA = safeGetDate(a.actualEndTime) || safeGetDate(a.scheduledStartTime) || new Date(0);
             const dateB = safeGetDate(b.actualEndTime) || safeGetDate(b.scheduledStartTime) || new Date(0);
             return dateB.getTime() - dateA.getTime();
         });
-    }, [allServices, washServiceTypeId, clientMap]);
+    }, [allServices]);
 
      const handleLocationSharingChange = (checked: boolean) => {
         if (checked) {
@@ -307,20 +286,20 @@ export default function DriverDashboard() {
                                 <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
                                 <div className="flex-grow">
                                     <p className="text-muted-foreground">Cliente</p>
-                                    <p className="font-semibold">{service.client.name}</p>
+                                    <p className="font-semibold">{service.clientName}</p>
                                     {isPending && (
                                         <div className="flex items-center justify-between text-muted-foreground mt-2">
-                                            <span>{service.client.phone || 'Sin teléfono'}</span>
+                                            <span>{service.clientPhone || 'Sin teléfono'}</span>
                                             <div className="flex items-center gap-1">
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
                                                     className="h-9 w-9 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400"
-                                                    disabled={!service.client.phone}
+                                                    disabled={!service.clientPhone}
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
-                                                        window.location.href = `tel:${service.client.phone}`;
+                                                        window.location.href = `tel:${service.clientPhone}`;
                                                     }}
                                                 >
                                                     <Phone className="h-5 w-5" />
@@ -329,11 +308,11 @@ export default function DriverDashboard() {
                                                     variant="ghost"
                                                     size="icon"
                                                     className="h-9 w-9 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400"
-                                                    disabled={!service.client.phone}
+                                                    disabled={!service.clientPhone}
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
-                                                        window.open(`https://wa.me/${service.client.phone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
+                                                        window.open(`https://wa.me/${service.clientPhone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
                                                     }}
                                                 >
                                                         <svg
