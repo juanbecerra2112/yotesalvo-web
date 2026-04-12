@@ -40,21 +40,26 @@ service cloud.firestore {
       // NOTE: list is intentionally omitted to prevent drivers from listing other drivers.
     }
 
-    // Drivers can get or update a service if they are assigned, and can only list
-    // services by querying for their own driverId. Admins have full access.
+    // Service rules, corrected based on user feedback
     match /services/{serviceId} {
-      allow get: if isAdmin() || (resource.data.driverId == request.auth.uid);
-      allow list: if isAdmin() || (isDriver() && request.query.where.driverId == request.auth.uid);
-      allow create: if isAdmin();
-      // A driver can update if they are the owner. The isAdmin check is removed to avoid read-during-write transaction errors.
-      allow update: if resource.data.driverId == request.auth.uid;
+      // Admin has full access.
+      allow read, write: if isAdmin();
+      
+      // A driver can get and update their assigned services.
+      allow get, update: if request.auth.uid == resource.data.driverId;
+      
+      // A driver can list only the services assigned to them.
+      allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
     }
     
-    // Drivers can create log entries for services they are assigned to.
-    match /services/{serviceId}/{subcollection}/{docId} {
-       // A driver can create a log entry if the userId on the new log matches their own uid.
-       allow create: if request.resource.data.userId == request.auth.uid || isAdmin();
-       allow read: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
+    // Subcollection rules (logs, form entries, etc.)
+    match /services/{serviceId}/{subcollection}/{docId} { 
+       // Admin can do anything.
+       // A driver can read/write to subcollections only if they are the driver on the parent service document.
+       allow read, write: if request.auth != null && (
+         isAdmin() || 
+         get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid
+       );
     }
     
     // Drivers can update their own location.
