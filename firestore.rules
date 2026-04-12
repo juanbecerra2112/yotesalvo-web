@@ -6,12 +6,10 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
-    // 1. CATÁLOGOS PÚBLICOS (Esto arregla el error de la Imagen 2 inmediatamente)
+    // --- Catálogos y Roles ---
     match /serviceTypes/{document=**} { allow read: if request.auth != null; }
     match /vehicleManufacturers/{document=**} { allow read: if request.auth != null; }
     match /vehicleModels/{document=**} { allow read: if request.auth != null; }
-
-    // 2. PERMISOS DE LECTURA DE ROLES ABIERTOS PARA LOGUEO
     match /roles_admin/{userId} { allow read: if request.auth != null; }
     match /roles_driver/{userId} { allow read: if request.auth != null; }
     match /drivers/{driverId} { 
@@ -19,31 +17,41 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 3. LA REGLA DE SERVICIOS SIMPLIFICADA (Arregla Imagen 1 y 3)
-    match /services/{serviceId} {
-      // Admin ve todo
-      allow read, write: if isAdmin();
-      
-      // Conductor ve lo suyo (Quitamos la validación extra de isDriver temporalmente 
-      // para asegurar que el filtro 'driverId' funciona)
-      allow read: if request.auth != null && resource.data.driverId == request.auth.uid;
-    }
-    
-    // 4. SUBCOLECCIONES DE SERVICIOS (Y GASTOS)
-    match /services/{serviceId}/{subcollection}/{docId} { 
-       allow read, write: if request.auth != null; // Abierto temporalmente para descartar errores
-    }
-     match /expenses/{expenseId} {
-        allow read, write: if request.auth != null;
-    }
-    
-    match /driverLocations/{driverId} {
-        allow write: if request.auth != null;
-    }
-
+    // --- Colecciones solo para Admin ---
     match /companies/{companyId} { allow read, write: if isAdmin(); }
     match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
     match /clients/{clientId} { allow read, write: if isAdmin(); }
-    match /notifications/{notificationId} { allow read, write: if isAdmin(); }
+    
+    // --- Colecciones con Lógica de Conductor ---
+    match /expenses/{expenseId} {
+        allow read, write: if isAdmin();
+        allow create: if request.resource.data.driverId == request.auth.uid;
+    }
+    
+    match /driverLocations/{driverId} {
+        allow read, write: if request.auth != null && request.auth.uid == driverId;
+    }
+
+    // --- El Corazón: Servicios y Notificaciones ---
+    match /services/{serviceId} {
+      allow read, write: if isAdmin();
+      
+      // Conductor puede leer y escribir (update/set) en un servicio si es el asignado
+      allow read, write: if request.auth != null && resource.data.driverId == request.auth.uid;
+    }
+    
+    match /services/{serviceId}/{subcollection}/{docId} { 
+       allow read, write: if isAdmin();
+       // Conductor puede escribir en bitácora/formularios si es el dueño del servicio padre
+       allow read, write: if request.auth != null && 
+         get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+        allow read, write: if isAdmin();
+        // Conductor puede crear una notificación si está asignado al servicio referenciado
+        allow create: if request.auth != null &&
+          get(/databases/$(database)/documents/services/$(request.resource.data.serviceId)).data.driverId == request.auth.uid;
+    }
   }
 }

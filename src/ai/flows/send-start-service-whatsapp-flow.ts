@@ -8,7 +8,7 @@ import { z } from 'genkit';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendWhatsAppMessage } from '@/services/whatsapp';
 import { initializeFirebase } from '@/firebase/config';
-import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
+import type { Service, Client, Driver } from '@/lib/types';
 
 // Helper function to format phone numbers for Twilio
 function formatPhoneNumberForWhatsApp(phone: string): string | null {
@@ -73,32 +73,20 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
         }
         
         const serviceData = serviceSnap.data() as Service;
-        const { clientId, driverId, prestacionIdentifier, serviceTypeName, vehiclePlateNumber, vehicleManufacturerName, vehicleModelName } = serviceData;
+        const { clientId, driverId, clientName, clientPhone, prestacionIdentifier, serviceTypeName, vehiclePlateNumber, vehicleManufacturerName, vehicleModelName } = serviceData;
 
         if (!driverId) {
              return { success: false, message: 'El servicio no tiene un conductor asignado.' };
         }
 
-        const [clientSnap, driverSnap] = await Promise.all([
-            getDoc(doc(firestore, 'clients', clientId)),
-            getDoc(doc(firestore, 'drivers', driverId)),
-        ]);
-        
-        if (!clientSnap.exists()) {
-            return { success: false, message: `Cliente con ID ${clientId} no encontrado.` };
-        }
-        
+        const driverSnap = await getDoc(doc(firestore, 'drivers', driverId));
         if (!driverSnap.exists()) {
             return { success: false, message: `Conductor con ID ${driverId} no encontrado.` };
         }
-
-        const clientData = clientSnap.data() as Client;
         const driverData = driverSnap.data() as Driver;
         
-        const { phone: clientPhone, name: clientName } = clientData;
-
         if (!clientPhone) {
-            return { success: false, message: 'El cliente no tiene un teléfono registrado.' };
+            return { success: false, message: 'El cliente no tiene un teléfono registrado en este servicio.' };
         }
         
         const formattedPhone = formatPhoneNumberForWhatsApp(clientPhone);
@@ -109,9 +97,9 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
         const safeString = (value: any, fallback: string = '-') => String(value || fallback).replace(/[\r\n]+/g, ' ');
 
         const vehicleInfo = [
-            vehiclePlateNumber,
             vehicleManufacturerName,
-            vehicleModelName
+            vehicleModelName,
+            vehiclePlateNumber
         ].filter(Boolean).join(' - ');
 
         const contentVariables = {
