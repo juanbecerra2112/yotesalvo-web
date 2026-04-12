@@ -57,15 +57,30 @@ export default function MasterDataPage() {
     }, [cleanupCutoffDate]);
 
 
-    const manufacturersQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, isAdmin]);
-    const modelsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleModels') : null, [firestore, isAdmin]);
-    const serviceTypesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'serviceTypes') : null, [firestore, isAdmin]);
+    const manufacturersQuery = useMemoFirebase(() => {
+        if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'vehicleManufacturers');
+    }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
+    const modelsQuery = useMemoFirebase(() => {
+        if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'vehicleModels');
+    }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
+    const serviceTypesQuery = useMemoFirebase(() => {
+        if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'serviceTypes');
+    }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
         return collection(firestore, 'services');
     }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
-    const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
-    const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
+    const clientsQuery = useMemoFirebase(() => {
+        if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'clients');
+    }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
+    const driversQuery = useMemoFirebase(() => {
+        if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'drivers');
+    }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
     
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<Omit<VehicleManufacturer, 'id'>>(manufacturersQuery);
     const { data: models, isLoading: isLoadingModels } = useCollection<Omit<VehicleModel, 'id'|'manufacturer'> & { manufacturerId: string }>(modelsQuery);

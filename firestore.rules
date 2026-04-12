@@ -3,54 +3,62 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // --- Helper Functions ---
     function isAdmin() {
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
+    function isDriver() {
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
 
     // --- Global Admin Access ---
-    // An admin can do anything. This is the broadest rule and is checked last.
+    // Admins can read and write any document in the database.
     match /{path=**} {
       allow read, write: if isAdmin();
     }
-
-    // --- Role & Profile Checks ---
-    // Any authenticated user can read their OWN role and profile document.
-    // This is required for the app's initial role-based routing to work.
+    
+    // --- Role-Checking Rules ---
+    // Any authenticated user can check for their own existence in the role collections.
+    // This is necessary for the app to determine the user's role on login.
     match /roles_admin/{userId} {
       allow get: if request.auth.uid == userId;
     }
     match /roles_driver/{userId} {
       allow get: if request.auth.uid == userId;
     }
-    match /drivers/{driverId} {
-      allow get: if request.auth.uid == driverId;
-    }
 
     // --- Driver-Specific Rules ---
-    match /services/{serviceId} {
-      // A driver can LIST services if and only if they filter by their own UID.
-      allow list: if request.query.where.driverId == request.auth.uid;
-      
-      // A driver can GET or UPDATE a service they are assigned to.
-      allow get, update: if resource.data.driverId == request.auth.uid;
+
+    // Drivers can read their own profile document.
+    match /drivers/{driverId} {
+      allow get: if isDriver() && request.auth.uid == driverId;
     }
 
-    // Drivers can create log/form entries for services they are assigned to.
+    // Drivers can get or update a service if they are assigned, and can only list
+    // services by querying for their own driverId.
+    match /services/{serviceId} {
+      allow get, update: if isDriver() && resource.data.driverId == request.auth.uid;
+      allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
+    }
+    
+    // Drivers can read the list of service types.
+    match /serviceTypes/{typeId} {
+        allow get, list: if isDriver();
+    }
+
+    // Drivers can create log entries and form entries for services they are assigned to.
     match /services/{serviceId}/{subcollection}/{docId} {
-       allow create: if get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+       allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
     }
     
-    // Drivers need to read all service types for their forms.
-     match /serviceTypes/{typeId} {
-        allow list, get: if exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
-    }
-    
-    // Drivers can write their own location and create their own expenses.
+    // Drivers can update their own location.
     match /driverLocations/{driverId} {
-        allow write: if request.auth.uid == driverId;
+        allow write: if isDriver() && request.auth.uid == driverId;
     }
+    
+    // Drivers can create expense claims for themselves.
     match /expenses/{expenseId} {
-        allow create: if request.resource.data.driverId == request.auth.uid;
+        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
     }
   }
 }

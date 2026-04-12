@@ -32,10 +32,16 @@ export default function ExpensesPage() {
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
     const isAdmin = !!adminRole;
 
-    const expensesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'expenses') : null, [firestore, isAdmin]);
+    const expensesQuery = useMemoFirebase(() => {
+        if (!firestore || isUserLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'expenses');
+    }, [firestore, isAdmin, isUserLoading, isLoadingRole]);
     const { data: expenses, isLoading: isLoadingExpenses } = useCollection<Expense>(expensesQuery);
     
-    const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
+    const driversQuery = useMemoFirebase(() => {
+        if (!firestore || isUserLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'drivers');
+    }, [firestore, isAdmin, isUserLoading, isLoadingRole]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
     const isLoading = isUserLoading || isLoadingRole || isLoadingExpenses || isLoadingDrivers;
