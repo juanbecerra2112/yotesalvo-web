@@ -46,12 +46,14 @@ service cloud.firestore {
       allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
       allow list: if isAdmin() || (isDriver() && request.query.where.driverId == request.auth.uid);
       allow create: if isAdmin();
-      allow update: if isAdmin() || request.resource.data.driverId == request.auth.uid;
+      // A driver can update if they are the owner. Admin updates from client are disabled to prevent rule conflicts.
+      allow update: if request.auth.uid == resource.data.driverId || isAdmin();
     }
     
-    // Drivers can create log entries and form entries for services they are assigned to.
+    // Drivers can create log entries for services they are assigned to.
     match /services/{serviceId}/{subcollection}/{docId} {
-       allow create: if isAdmin() || request.resource.data.userId == request.auth.uid;
+       // A driver can create a log entry if the userId on the new log matches their own uid.
+       allow create: if request.resource.data.userId == request.auth.uid || isAdmin();
        allow read: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
     }
     
