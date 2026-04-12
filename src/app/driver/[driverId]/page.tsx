@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -20,6 +20,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { signOut } from 'firebase/auth';
+import FlightStatusCard from '../components/flight-status-card';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -257,10 +258,15 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
-                const { status, serviceTypeName, prestacionIdentifier } = service;
+                const { status, serviceTypeName, prestacionIdentifier, flightNumber } = service;
+                const isAirportService = serviceTypeName?.toUpperCase().includes('AEROPUERTO');
                 const dateToFormat = isPending
                     ? safeGetDate(service.scheduledStartTime)
                     : (safeGetDate(service.actualEndTime) || safeGetDate(service.scheduledStartTime));
+                
+                if (isAirportService && flightNumber && isPending) {
+                    return <FlightStatusCard key={service.id} flightNumber={flightNumber} />
+                }
 
                 return (
                 <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
@@ -273,6 +279,7 @@ export default function DriverDashboard() {
                                     {status}
                                 </Badge>
                             </div>
+                            {flightNumber && <CardDescription>Vuelo: {flightNumber}</CardDescription>}
                             {service.isAlert && (
                                 <div className="flex items-center gap-2 text-destructive font-medium pt-2">
                                     <AlertTriangle className="h-4 w-4" />
