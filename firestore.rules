@@ -12,8 +12,6 @@ service cloud.firestore {
     }
 
     // --- Role-Checking Rules ---
-    // Any authenticated user can check for their own existence in the role collections.
-    // This is necessary for the app to determine the user's role on login.
     match /roles_admin/{userId} {
       allow get: if request.auth.uid == userId || isAdmin();
     }
@@ -22,20 +20,9 @@ service cloud.firestore {
     }
     
     // --- Publicly Readable Collections ---
-    // Any authenticated user needs to read these for forms and display names.
-    match /serviceTypes/{typeId} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
-    }
-    match /vehicleManufacturers/{any} {
-        allow read: if request.auth != null;
-        allow write: if isAdmin();
-    }
-    match /vehicleModels/{any} {
-        allow read: if request.auth != null;
-        allow write: if isAdmin();
-    }
-
+    match /serviceTypes/{document=**} { allow read: if request.auth != null; }
+    match /vehicleManufacturers/{document=**} { allow read: if request.auth != null; }
+    match /vehicleModels/{document=**} { allow read: if request.auth != null; }
 
     // --- Admin-Only Collections ---
     match /clients/{clientId} { allow read, write: if isAdmin(); }
@@ -43,8 +30,6 @@ service cloud.firestore {
     match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
 
     // --- Driver-Specific Rules ---
-
-    // Drivers can read their own profile document. Admins can manage all profiles.
     match /drivers/{driverId} {
       allow get: if request.auth.uid == driverId || isAdmin();
       allow write: if isAdmin();
@@ -54,25 +39,22 @@ service cloud.firestore {
     match /services/{serviceId} {
       // Admin has full access
       allow read, write: if isAdmin();
-
-      // Driver can GET their own service document or LIST services
-      // as long as the document's driverId matches their UID.
+      
+      // Conductor can read (get, list) a service if and only if
+      // the document's driverId field matches their own UID.
       allow read: if isDriver() && resource.data.driverId == request.auth.uid;
     }
     
-    match /services/{serviceId}/{subcollection}/{docId} {
-       // Driver can create/read log/form entries for services they are assigned to
+    match /services/{serviceId}/{subcollection}/{docId} { 
        allow create, read: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
        allow write: if isAdmin();
     }
     
-    // Drivers can update their own location.
     match /driverLocations/{driverId} {
         allow write: if isDriver() && request.auth.uid == driverId;
         allow read: if isAdmin();
     }
     
-    // Drivers can create expense claims for themselves. Admins can manage all.
     match /expenses/{expenseId} {
         allow read, write: if isAdmin();
         allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
