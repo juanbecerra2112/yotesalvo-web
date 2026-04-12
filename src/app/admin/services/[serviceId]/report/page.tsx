@@ -8,7 +8,6 @@ import { doc, collection, query, where, updateDoc } from 'firebase/firestore';
 import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import Image from 'next/image';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -42,6 +41,12 @@ type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string, 
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
 type FullServiceWithEntry = Service & { formEntry?: ServiceFormEntry };
+
+const CONFORMITY_TEXTS = {
+    reception: `"Declaro que entrego mi vehículo a yotesalvo.cl para la prestación del servicio acordado, en las condiciones descritas en el presente registro."`,
+    accepted: `"He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."`,
+    rejected: `"He revisado mi vehículo y NO acepto la entrega conforme debido a los motivos detallados en este formulario."`
+};
 
 
 export default function ServiceReportPage() {
@@ -152,23 +157,20 @@ export default function ServiceReportPage() {
             setLoadedImages(0);
             try {
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
-                const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
-
                 const photoUrls = fullServiceData.formEntry?.photos || [];
+                const signatureUri = fullServiceData.formEntry?.signatureUri;
+
+                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0));
+                
+                const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
                 const photoPromises = photoUrls.map(url =>
                     getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; })
                 );
-                
-                const signatureUri = fullServiceData.formEntry?.signatureUri;
-                const signaturePromise = signatureUri ? Promise.resolve({ dataUri: signatureUri }) : Promise.resolve(null);
-                
-                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0));
-                
+
                 const [logoResult, ...photoResults] = await Promise.all([logoPromise, ...photoPromises]);
-                const signatureResult = await signaturePromise;
                 
                 if (logoResult) setLogoDataUri(logoResult.dataUri);
-                if (signatureResult) setSignatureDataUri(signatureResult.dataUri);
+                if (signatureUri) setSignatureDataUri(signatureUri);
                 setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
 
             } catch (error: any) {
@@ -330,9 +332,10 @@ export default function ServiceReportPage() {
         </h2>
     );
     
-    const conformityText = conformityAccepted === null
-        ? `"Declaro que entrego mi vehículo a yotesalvo.cl para la prestación del servicio acordado, en las condiciones descritas en el presente registro."`
-        : `"He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."`;
+    const conformityText = conformityAccepted === true ? CONFORMITY_TEXTS.accepted
+        : conformityAccepted === false ? CONFORMITY_TEXTS.rejected
+        : conformityAccepted === null ? CONFORMITY_TEXTS.reception
+        : '';
 
     const conformityDisplay = {
         text: conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : conformityAccepted === null ? 'RECEPCIÓN DE VEHÍCULO' : 'NO REGISTRADO',
@@ -353,7 +356,7 @@ export default function ServiceReportPage() {
                  <div id="pdf-page-1" style={{ width: "794px", height: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
                     <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
                         <div style={{ width: '150px' }}>
-                            {logoDataUri ? <Image src={logoDataUri} alt="Logo" width={150} height={40} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
+                            {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px', height: 'auto'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
                         </div>
                         <div style={{ textAlign: 'right' }}>
                             <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
@@ -412,7 +415,7 @@ export default function ServiceReportPage() {
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                             {photoDataUris.map((url, index) => (
                                 <div key={index} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
-                                    {url ? <Image src={url} alt={`Foto ${index + 1}`} width={250} height={180} style={{ objectFit: 'cover', width: '100%' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
+                                    {url ? <img src={url} alt={`Foto ${index + 1}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
                                 </div>
                             ))}
                         </div>
@@ -430,7 +433,7 @@ export default function ServiceReportPage() {
                                      {conformityAccepted === false && <div style={{marginTop: '8px'}}><p style={{fontSize: '11px', margin: 0, fontWeight: 'bold'}}>Motivo Disconformidad:</p><p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{nonConformityReason}</p></div>}
                                  </div>
                                 <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    {signatureDataUri ? <Image src={signatureDataUri} alt="Firma" width={200} height={100} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
+                                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma" style={{maxWidth: '200px', maxHeight: '100px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
                                 </div>
                              </div>
                          </div>

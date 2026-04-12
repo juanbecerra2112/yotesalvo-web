@@ -30,6 +30,14 @@ import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
 
+const CONFORMITY_TEXTS = {
+    reception: `"Declaro que entrego mi vehículo a yotesalvo.cl para la prestación del servicio acordado, en las condiciones descritas en el presente registro."`,
+    accepted: `"He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."`,
+    rejected: `"He revisado mi vehículo y NO acepto la entrega conforme debido a los motivos detallados en este formulario."`
+};
+
+const FUEL_LEVELS = ['Vacío', '1/4', '1/2', '3/4', 'Lleno'];
+
 
 function ServiceLogViewer({ serviceId }: { serviceId: string }) {
     const firestore = useFirestore();
@@ -769,7 +777,23 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="fuelLevel" className="flex items-center gap-2"><Droplet className="h-4 w-4" />Combustible</Label>
-                            <Input id="fuelLevel" value={fuelLevel} onChange={(e) => setFuelLevel(e.target.value)} placeholder="Ej: 1/4, 1/2, Lleno" />
+                            <RadioGroup
+                                value={fuelLevel}
+                                onValueChange={setFuelLevel}
+                                className="grid grid-cols-5 gap-2 pt-2"
+                            >
+                                {FUEL_LEVELS.map(level => (
+                                    <div key={level} className="flex flex-col items-center space-y-1">
+                                        <RadioGroupItem value={level} id={`fuel-${level}`} className="peer sr-only" />
+                                        <Label
+                                            htmlFor={`fuel-${level}`}
+                                            className="w-full text-center cursor-pointer rounded-md border-2 border-muted bg-popover p-2 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary"
+                                        >
+                                            {level}
+                                        </Label>
+                                    </div>
+                                ))}
+                            </RadioGroup>
                         </div>
                     </div>
                 </CardContent>
@@ -799,7 +823,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                         </div>
                     </div>
                     
-                    <div className="space-y-4 p-4 border rounded-md">
+                     <div className="space-y-4 p-4 border rounded-md">
                         <h4 className="font-medium flex items-center gap-2">
                             <ShieldCheck className="h-4 w-4 text-primary" />
                             Declaración del Cliente
@@ -822,6 +846,14 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                 <Label htmlFor="conformity-rejected" className="font-normal text-base">No Acepto Conforme</Label>
                             </div>
                         </RadioGroup>
+
+                        {conformityStatus && (
+                             <div className="p-3 bg-muted/50 rounded-md text-sm text-muted-foreground italic animate-in fade-in-50">
+                                {conformityStatus === 'reception' && CONFORMITY_TEXTS.reception}
+                                {conformityStatus === 'accepted' && CONFORMITY_TEXTS.accepted}
+                                {conformityStatus === 'rejected' && CONFORMITY_TEXTS.rejected}
+                            </div>
+                        )}
 
                         {conformityStatus === 'rejected' && (
                             <div className="space-y-2 pt-2 animate-in fade-in-50">
