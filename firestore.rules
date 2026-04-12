@@ -17,10 +17,10 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // --- Colecciones solo para Admin ---
+    // --- Colecciones solo para Admin (con lectura para usuarios logueados) ---
     match /companies/{companyId} { allow read, write: if isAdmin(); }
-    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
-    match /clients/{clientId} { allow read, write: if isAdmin(); }
+    match /vehicles/{vehicleId} { allow read: if request.auth != null; allow write: if isAdmin(); }
+    match /clients/{clientId} { allow read: if request.auth != null; allow write: if isAdmin(); }
     
     // --- Colecciones con Lógica de Conductor ---
     match /expenses/{expenseId} {
@@ -33,7 +33,6 @@ service cloud.firestore {
     }
 
     // --- Colecciones Abiertas para Usuarios Autenticados ---
-    // La lógica de la app y del servidor controla quién puede hacer qué.
     match /services/{serviceId} {
       allow read, write: if request.auth != null;
     }
@@ -43,7 +42,6 @@ service cloud.firestore {
     }
 
     // --- 5. NOTIFICACIONES (Trigger de WhatsApp) ---
-    // Si tu código usa otra colección (ej. 'messages'), cambia el nombre aquí
     match /notifications/{notificationId} {
         allow read, write: if request.auth != null;
     }
