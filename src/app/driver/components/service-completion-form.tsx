@@ -148,24 +148,28 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     }
     setIsSubmitting(true);
     setError(null);
-    try {
-        // STEP 1: GET LOCATION (TEMPORARILY COMMENTED OUT)
-        /*
-        const getCurrentLocation = (): Promise<GeolocationPosition> => {
-            return new Promise((resolve, reject) => {
-                if (!navigator.geolocation) {
-                    return reject(new Error("Geolocalización no es soportada por este navegador."));
-                }
-                navigator.geolocation.getCurrentPosition(resolve, reject, {
-                    enableHighAccuracy: true,
-                    timeout: 10000,
-                    maximumAge: 0,
-                });
+
+    console.log("🚀 INICIANDO SECUENCIA DE 3 PASOS...");
+    let position: GeolocationPosition;
+
+    const getCurrentLocation = (): Promise<GeolocationPosition> => {
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) {
+                return reject(new Error("Geolocalización no es soportada por este navegador."));
+            }
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0,
             });
-        };
-        const position = await getCurrentLocation();
+        });
+    };
+
+    // --- PASO 1: LA UBICACIÓN ---
+    try {
+        console.log("Paso 1: Intentando guardar GPS en driverLocations...");
+        position = await getCurrentLocation();
         const { latitude, longitude } = position.coords;
-        const locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
         
         const locationRef = doc(firestore, 'driverLocations', service.driverId);
         await setDoc(locationRef, {
@@ -174,17 +178,37 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             timestamp: serverTimestamp(),
             isActive: true,
         }, { merge: true });
-        */
-        
-        // STEP 2: UPDATE SERVICE STATUS (ACTIVE FOR DEBUGGING)
+
+        console.log("✅ Paso 1: Ubicación OK");
+    } catch (error) {
+        console.error("❌ EL BLOQUEO ES LA UBICACIÓN:", error);
+        setError("No se pudo obtener o guardar la ubicación. Revisa los permisos del navegador.");
+        setIsSubmitting(false);
+        return; // Detenemos todo para no confundirnos
+    }
+
+    // --- PASO 2: EL SERVICIO ---
+    try {
+        console.log("Paso 2: Intentando cambiar servicio a EN CURSO...");
         const serviceRef = doc(firestore, 'services', service.id);
         await updateDoc(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
-        
-        // STEP 3: ADD LOG ENTRY (TEMPORARILY COMMENTED OUT)
-        /*
+        console.log("✅ Paso 2: Servicio OK");
+    } catch (error) {
+        console.error("❌ EL BLOQUEO ES EL SERVICIO:", error);
+        setError("No se pudo actualizar el estado del servicio.");
+        setIsSubmitting(false);
+        return;
+    }
+
+    // --- PASO 3: LA BITÁCORA ---
+    try {
+        console.log("Paso 3: Intentando escribir en la Bitácora (logs)...");
+        const { latitude, longitude } = position.coords;
+        const locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+
         const logData = {
             serviceId: service.id,
             userId: user.uid,
@@ -196,10 +220,17 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             location: locationUrl, 
         };
         await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
-        */
-
-        // STEP 4: SEND WHATSAPP (TEMPORARILY COMMENTED OUT)
-        /*
+        console.log("✅ Paso 3: Bitácora OK");
+    } catch (error) {
+        console.error("❌ EL BLOQUEO ES LA BITÁCORA:", error);
+        setError("No se pudo escribir en la bitácora.");
+        setIsSubmitting(false);
+        return;
+    }
+    
+    // --- PASO 4: WHATSAPP ---
+    try {
+        console.log("Paso 4: Intentando enviar WhatsApp...");
         sendStartServiceWhatsApp({ serviceId: service.id }).then(result => {
             if (result.success) {
                 toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
@@ -212,21 +243,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 });
             }
         });
-        */
-
-        router.refresh();
-    } catch (e: any) {
-        console.error(e);
-        let errorMessage = "No se pudo iniciar el servicio: " + e.message;
-        if (e.code === 1) { // PERMISSION_DENIED for geolocation
-             errorMessage = "No se pudo iniciar el servicio: Debe activar y permitir la compartición de ubicación para poder iniciar un servicio.";
-        } else if (e.name === 'FirebaseError') { // Firestore permission error
-            errorMessage = "Permiso denegado por Firestore. Contacte a un administrador.";
-        }
-        setError(errorMessage);
-    } finally {
-        setIsSubmitting(false);
+        console.log("✅ Paso 4: Petición de WhatsApp enviada (no bloqueante).");
+    } catch (error) {
+        console.error("❌ ERROR AL DISPARAR WHATSAPP:", error);
     }
+
+    setIsSubmitting(false);
+    router.refresh();
   };
 
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
