@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc } from 'firebase/firestore';
+import { collection, query, orderBy, doc, limit } from 'firebase/firestore';
 import type { Service } from '@/lib/types';
 
 import { StatsCards } from './components/stats-cards';
@@ -29,18 +29,19 @@ export default function DashboardPage() {
   const firestore = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
 
-  const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
+  const adminRoleRef = useMemoFirebase(() => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
   const isAdmin = !!adminRole;
   
-  // --- TEMPORARY FIX: Disable the query to prevent global access errors ---
-  // This query was being called on page load for all users, causing a permission error
-  // for non-admins before they could be redirected. We disable it to fix the login flow.
   const servicesQuery = useMemoFirebase(() => {
-      if (!isAdmin) return null; // Still guard for admins
-      // For now, return null even for admins to isolate the problem.
-      return null;
-  }, [isAdmin]);
+      // This query is now safe. It will not run until `isAdmin` is true.
+      // If the user is not an admin, `isAdmin` will be false, and the query will be null.
+      if (!isAdmin) {
+        return null;
+      }
+      // Only execute the query if the user is a confirmed admin.
+      return query(collection(firestore, 'services'), orderBy('createdAt', 'desc'), limit(5));
+  }, [firestore, isAdmin]); // Depends on firestore and the isAdmin flag.
   
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
@@ -86,8 +87,7 @@ export default function DashboardPage() {
         enCurso={stats.enCurso}
         pendientes={stats.pendientes}
       />
-      {/* Pass isLoading as true to show the skeleton while the query is disabled */}
-      <RecentServices services={services} isLoading={true} />
+      <RecentServices services={services} isLoading={isLoading} />
     </div>
   );
 }
