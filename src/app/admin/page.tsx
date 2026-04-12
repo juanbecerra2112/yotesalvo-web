@@ -34,18 +34,13 @@ export default function DashboardPage() {
   const isAdmin = !!adminRole;
   
   // --- TEMPORARY FIX: Disable the query to prevent global access errors ---
-  // The original query was causing permission errors for non-admin users before
-  // the layout's guard could redirect them. By setting this to null, we prevent the query.
+  // This query was being called on page load for all users, causing a permission error
+  // for non-admins before they could be redirected. We disable it to fix the login flow.
   const servicesQuery = useMemoFirebase(() => {
-      // This query will only run if isAdmin is true, but for now, we disable it completely
-      // to solve the persistent permission issue.
-      if (!isAdmin) return null;
-
+      if (!isAdmin) return null; // Still guard for admins
       // For now, return null even for admins to isolate the problem.
-      // We will restore this once the root error is confirmed to be solved.
-      // return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'));
       return null;
-  }, [firestore, isAdmin]);
+  }, [isAdmin]);
   
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
@@ -71,9 +66,8 @@ export default function DashboardPage() {
     return <DashboardLoader />;
   }
 
+  // This guard is here as a fallback, but the main guard is in the AdminLayout.
   if (!isAdmin) {
-    // This guard is here as a fallback, but the main guard is in the AdminLayout.
-    // Non-admins should have already been redirected.
     return <DashboardLoader />;
   }
 
