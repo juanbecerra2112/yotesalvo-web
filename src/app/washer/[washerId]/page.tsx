@@ -73,7 +73,6 @@ export default function WasherDashboard() {
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
     const servicesQuery = useMemoFirebase(() => {
-        // This is the critical change: Use the logged-in user's UID for the query.
         if (!firestore || !user?.uid) return null;
         
         return query(

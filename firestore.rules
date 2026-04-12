@@ -5,68 +5,73 @@ service cloud.firestore {
 
     // --- Helper Functions ---
     function isAdmin() {
+      // Check for the user's UID in the admin roles collection.
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
     function isDriver() {
+       // Check for the user's UID in the driver roles collection.
       return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
     }
 
-    // --- Role Collections ---
-    // Allow any authenticated user to check for their OWN role.
-    // This is essential for the login flow to determine user permissions.
+    // --- Role-Checking Rules ---
+    // Allow any authenticated user to read THEIR OWN role document.
+    // This is crucial for the app to determine the user's role upon login without getting a permission error.
     match /roles_admin/{userId} {
-      allow get: if request.auth != null && request.auth.uid == userId;
-      allow read, write: if isAdmin(); // Admins can manage all roles
+      allow get: if request.auth.uid == userId;
     }
     match /roles_driver/{userId} {
-      allow get: if request.auth != null && request.auth.uid == userId;
-      allow read, write: if isAdmin(); // Admins can manage all roles
+      allow get: if request.auth.uid == userId;
     }
 
-    // --- Drivers Collection ---
-    // A driver can read their own profile. Admins can manage all profiles.
-    match /drivers/{driverId} {
-      allow get: if request.auth != null && request.auth.uid == driverId;
-      allow read, write: if isAdmin();
+    // --- Driver-Specific Read Rules ---
+    // Allow a driver to read their own profile from the 'drivers' collection.
+    match /drivers/{userId} {
+      allow get: if request.auth.uid == userId;
+    }
+    
+    // Drivers can read the list of service types to populate dropdowns in their forms.
+     match /serviceTypes/{typeId} {
+        allow get, list: if isDriver();
     }
 
-    // --- Services Collection ---
+    // --- Service Document Rules ---
     match /services/{serviceId} {
-      // Admin can do anything
+      // Admins can do anything with services.
       allow read, write: if isAdmin();
-      
-      // Driver can get/update an assigned service, and list their own services
+
+      // Drivers can get/update an assigned service.
       allow get, update: if isDriver() && resource.data.driverId == request.auth.uid;
+      
+      // CRITICAL: Drivers can ONLY list services if they provide a query
+      // that filters by their own user ID. This prevents the "list all" error.
       allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
     }
 
-    // --- Service Subcollections (Logs, Form Entries) ---
+    // --- Service Subcollection Rules ---
+    // Drivers can create log entries (comments, photos) and form entries for services they are assigned to.
     match /services/{serviceId}/{subcollection}/{docId} {
-        // Admin can do anything
-        allow read, write: if isAdmin();
-        // A driver can create entries for a service they are assigned to
-        allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+       allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+       // Admins can read/write subcollections.
+       allow read, write: if isAdmin();
     }
-
-    // --- Other Collections (Admin-only or specific driver rules) ---
+    
+    // --- Other Driver-Specific Write Rules ---
     match /driverLocations/{driverId} {
+        // A driver can only update their own location.
         allow write: if isDriver() && request.auth.uid == driverId;
-        allow read: if isAdmin();
+        allow read: if isAdmin(); // Only admins can read all locations.
     }
-
+    
     match /expenses/{expenseId} {
+        // A driver can only create expenses for themselves.
         allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
-        allow read, write: if isAdmin();
     }
 
-    // Default to admin-only for the rest of the master data, with specific exceptions
+    // --- Default Admin-Only Access ---
+    // For all other master data collections, only admins have access.
     match /clients/{clientId} { allow read, write: if isAdmin(); }
     match /companies/{companyId} { allow read, write: if isAdmin(); }
     match /notifications/{notificationId} { allow read, write: if isAdmin(); }
-    match /serviceTypes/{typeId} {
-        allow read, write: if isAdmin();
-        allow get, list: if isDriver(); // Drivers need to read service types
-    }
     match /serviceTypes/{serviceTypeId}/comunaRates/{rateId} { allow read, write: if isAdmin(); }
     match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
     match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }

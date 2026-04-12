@@ -6,7 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription }
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText } from 'lucide-react';
-import type { ServiceStatus, Driver, Service } from '@/lib/types';
+import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
@@ -92,7 +92,6 @@ export default function DriverDashboard() {
     const isAdmin = useMemo(() => !!adminRole, [adminRole]);
 
     const servicesQuery = useMemoFirebase(() => {
-        // This is the critical change: Use the logged-in user's UID for the query.
         if (!firestore || !user?.uid) return null;
         return query(collection(firestore, 'services'), where('driverId', '==', user.uid), orderBy('scheduledStartTime', 'asc'));
     }, [firestore, user]);
