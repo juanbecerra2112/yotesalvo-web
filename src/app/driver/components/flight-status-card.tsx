@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 
 interface FlightStatusCardProps {
   flightNumber: string;
+  scheduledDate: string;
 }
 
 const statusIcons: Record<string, React.ReactNode> = {
@@ -29,7 +30,7 @@ const getStatusIcon = (status: string) => {
 };
 
 
-export default function FlightStatusCard({ flightNumber }: FlightStatusCardProps) {
+export default function FlightStatusCard({ flightNumber, scheduledDate }: FlightStatusCardProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [flightInfo, setFlightInfo] = useState<GetFlightInfoOutput | null>(null);
@@ -42,7 +43,7 @@ export default function FlightStatusCard({ flightNumber }: FlightStatusCardProps
         setIsLoading(true);
         setError(null);
         try {
-            const result = await getFlightInfo({ flightNumber });
+            const result = await getFlightInfo({ flightNumber, scheduledDate });
             setFlightInfo(result);
         } catch (err: any) {
             console.error("Error fetching flight info:", err);
@@ -56,8 +57,9 @@ export default function FlightStatusCard({ flightNumber }: FlightStatusCardProps
             setIsLoading(false);
         }
     };
-
-    const arrivalTime = flightInfo?.actualTime || flightInfo?.estimatedTime;
+    
+    const hasTimeConflict = flightInfo?.scheduledTime && (flightInfo?.estimatedTime || flightInfo?.actualTime) && flightInfo.scheduledTime !== (flightInfo?.estimatedTime || flightInfo?.actualTime);
+    const arrivalTime = flightInfo?.actualTime || flightInfo?.estimatedTime || flightInfo?.scheduledTime;
 
     return (
         <div className="space-y-3">
@@ -78,14 +80,22 @@ export default function FlightStatusCard({ flightNumber }: FlightStatusCardProps
                            {getStatusIcon(flightInfo.status)}
                            {flightInfo.status}
                         </span>
-                        {arrivalTime && (
-                            <span className="font-bold text-base">{arrivalTime}</span>
+                        {flightInfo.scheduledTime && hasTimeConflict ? (
+                            <div className="flex flex-col items-end">
+                                <span className="text-xs text-muted-foreground line-through">{flightInfo.scheduledTime}</span>
+                                <span className="font-bold text-base text-destructive">{arrivalTime}</span>
+                            </div>
+                        ) : (
+                             <span className="font-bold text-base">{arrivalTime}</span>
                         )}
                     </div>
                      {flightInfo.originCity && flightInfo.destinationCity && (
                         <div className="text-xs text-muted-foreground flex items-center justify-between">
                             <span>{flightInfo.originCity} &rarr; {flightInfo.destinationCity}</span>
-                            {flightInfo.gate && <span>Puerta: {flightInfo.gate}</span>}
+                             <div>
+                                {flightInfo.terminal && <span className="mr-2">Terminal: {flightInfo.terminal}</span>}
+                                {flightInfo.gate && <span>Puerta: {flightInfo.gate}</span>}
+                            </div>
                         </div>
                     )}
                 </div>

@@ -12,7 +12,8 @@ import { z } from 'genkit';
 
 // Input: The flight number and the scheduled date to disambiguate.
 const GetFlightInfoInputSchema = z.object({
-  flightNumber: z.string().describe("The flight number to track, e.g., 'LA583'.")
+  flightNumber: z.string().describe("The flight number to track, e.g., 'LA583'."),
+  scheduledDate: z.string().describe("The scheduled date of the flight in ISO 8601 format, to help disambiguate from flights on other days.")
 });
 export type GetFlightInfoInput = z.infer<typeof GetFlightInfoInputSchema>;
 
@@ -41,7 +42,7 @@ const flightSearchPrompt = ai.definePrompt({
     config: {
         googleSearchRetrieval: true,
     },
-    prompt: `Busca el estado del vuelo {{{flightNumber}}} y proporciona todos los detalles que encuentres, como aerolínea, horarios programados, estimados y reales, terminal y puerta. Enfócate en el vuelo más próximo a la fecha y hora actual.`
+    prompt: `Busca el estado del vuelo {{{flightNumber}}} programado para la fecha {{{scheduledDate}}}. Proporciona todos los detalles que encuentres, como aerolínea, ciudad de origen y destino, horarios programados, estimados y reales de llegada, estado actual (ej: En Horario, Aterrizó, Retrasado, Cancelado), terminal y puerta.`
 });
 
 // NEW PROMPT 2: Structure the text from the search into the desired JSON output

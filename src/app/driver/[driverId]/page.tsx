@@ -376,7 +376,7 @@ export default function DriverDashboard() {
                             {isAirportService && flightNumber && isPending && (
                                 <>
                                     <Separator />
-                                    <FlightStatusCard flightNumber={flightNumber} />
+                                    <FlightStatusCard flightNumber={flightNumber} scheduledDate={service.scheduledStartTime} />
                                 </>
                             )}
                         </CardContent>
