@@ -229,7 +229,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             });
             toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
         } else {
-            toast({
+             toast({
                 variant: 'destructive',
                 title: 'Error de Notificación',
                 description: `No se pudo enviar el WhatsApp: ${result.message}`
@@ -294,16 +294,13 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             throw new Error('Debe seleccionar si acepta o no la conformidad del servicio.');
         }
 
-        let signatureDataUrl: string | null = null;
-        if (conformityStatus === 'accepted') {
-            signatureDataUrl = signatureRef.current?.getSignature();
-            if (!signatureDataUrl) {
-                throw new Error('La firma del cliente es requerida si acepta la conformidad.');
-            }
-        }
-
         if (conformityStatus === 'rejected' && !nonConformityReason.trim()) {
             throw new Error('Debe especificar el motivo de la disconformidad.');
+        }
+        
+        const signatureDataUrl = signatureRef.current?.getSignature();
+        if (!signatureDataUrl) {
+            throw new Error('La firma del cliente es requerida.');
         }
 
         const photoUrls: string[] = [];
@@ -839,7 +836,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                         )}
                     </div>
                     
-                    {conformityStatus === 'accepted' && (
+                    {conformityStatus !== null && (
                         <div className="space-y-2 animate-in fade-in-50">
                             <Label htmlFor="signature" className="flex items-center gap-2"><Fingerprint className="h-4 w-4" />Firma del Cliente</Label>
                             <SignaturePad ref={signatureRef} />

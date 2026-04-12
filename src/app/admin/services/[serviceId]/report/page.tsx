@@ -159,10 +159,10 @@ export default function ServiceReportPage() {
                     getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; })
                 );
                 
-                const signatureDataUri = fullServiceData.formEntry?.signatureUri;
-                const signaturePromise = signatureDataUri ? Promise.resolve({ dataUri: signatureDataUri }) : Promise.resolve(null);
+                const signatureUri = fullServiceData.formEntry?.signatureUri;
+                const signaturePromise = signatureUri ? Promise.resolve({ dataUri: signatureUri }) : Promise.resolve(null);
                 
-                setTotalImages(1 + photoUrls.length + (signatureDataUri ? 1 : 0));
+                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0));
                 
                 const [logoResult, ...photoResults] = await Promise.all([logoPromise, ...photoPromises]);
                 const signatureResult = await signaturePromise;
@@ -415,10 +415,10 @@ export default function ServiceReportPage() {
                              <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}>
                                 "He revisado mi vehículo y acepto la entrega conforme. Certifico que el servicio fue realizado sin inconvenientes y que el auto se entrega en perfecto estado, con todos sus componentes y pertenencias completas."
                              </p>
-                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid #eee' }}>
+                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: '8px', borderTop: '1px solid #eee' }}>
                                  <div>
-                                     <p style={{ fontSize: '12px', margin: 0 }}><strong>Estado Conformidad:</strong> {conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : 'NO REGISTRADO'}</p>
-                                     {conformityAccepted === false && <p style={{ fontSize: '10px', margin: '4px 0 0 0' }}><strong>Motivo:</strong> {nonConformityReason}</p>}
+                                     <p style={{ fontSize: '12px', margin: 0 }}><strong>Estado Conformidad:</strong> <span style={{ fontWeight: 'bold', color: conformityAccepted ? 'green' : 'red' }}>{conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : 'NO REGISTRADO'}</span></p>
+                                     {conformityAccepted === false && <div style={{marginTop: '8px'}}><p style={{fontSize: '11px', margin: 0, fontWeight: 'bold'}}>Motivo Disconformidad:</p><p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{nonConformityReason}</p></div>}
                                  </div>
                                 <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     {signatureDataUri ? <Image src={signatureDataUri} alt="Firma" width={200} height={100} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
