@@ -8,10 +8,11 @@ import { doc } from 'firebase/firestore';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText, Pencil } from 'lucide-react';
+import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText, Pencil, Mail } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
 import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 import type { Service } from '@/lib/types';
 import { format } from 'date-fns';
@@ -78,15 +79,23 @@ export default function ServiceDetailPage() {
         return null;
     }
     
-    const { scheduledStartTime, origin, destination, serviceTypeName, vehicleManufacturerName, vehicleModelName, prestacionIdentifier, companyName, contract, vehiclePlateNumber, clientName, clientPhone } = fullServiceData;
+    const { scheduledStartTime, origin, destination, serviceTypeName, vehicleManufacturerName, vehicleModelName, prestacionIdentifier, companyName, contract, vehiclePlateNumber, clientName, clientPhone, clientEmail } = fullServiceData;
 
-    const infoItems = [
+    const infoItems: {
+        icon: React.ElementType;
+        label: string;
+        value: string | undefined | null;
+        href?: string;
+        editable?: boolean;
+        isEmail?: boolean;
+    }[] = [
         { icon: Clock, label: 'Hora', value: scheduledStartTime ? format(new Date(scheduledStartTime), 'HH:mm', { locale: es }) : 'N/A' },
         { icon: FileText, label: 'ID Prestación', value: prestacionIdentifier || 'N/A' },
         { icon: User, label: 'Cliente', value: clientName || 'N/A', editable: true },
         { icon: Briefcase, label: 'Empresa', value: companyName || 'N/A' },
         { icon: Briefcase, label: 'Contrato', value: contract || 'N/A' },
         { icon: Phone, label: 'Teléfono Cliente', value: clientPhone, href: `tel:${clientPhone}`, editable: true },
+        { icon: Mail, label: 'Email Cliente', value: clientEmail, href: `mailto:${clientEmail}`, editable: true, isEmail: true },
         { icon: MapPin, label: 'Origen', value: origin },
         { icon: MapPin, label: 'Destino', value: destination },
         { icon: Car, label: 'Vehículo', value: `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() || 'N/A' },
@@ -117,9 +126,9 @@ export default function ServiceDetailPage() {
                                         <div className="flex flex-col">
                                             <span className="text-muted-foreground">{item.label}</span>
                                             {item.href && item.value ? (
-                                                <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
+                                                <a href={item.href} className={cn("font-medium text-primary hover:underline", item.isEmail && "lowercase")}>{item.value}</a>
                                             ) : (
-                                                <span className="font-medium">{item.value || 'N/A'}</span>
+                                                <span className={cn("font-medium", item.isEmail && "lowercase")}>{item.value || 'N/A'}</span>
                                             )}
                                         </div>
                                     </div>

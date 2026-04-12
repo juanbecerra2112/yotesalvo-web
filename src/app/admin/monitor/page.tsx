@@ -315,6 +315,7 @@ function EditServiceDialog({
                 driverName: newDriver ? `${newDriver.name} ${newDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
                 serviceTypeName: serviceTypeName,
                 clientPhone: clientPhone || '',
+                clientEmail: data.clientEmail.toLowerCase() || '',
                 updatedAt: new Date().toISOString(),
             };
     

@@ -285,7 +285,7 @@ export default function NewServicePage() {
                     const clientDocRef = doc(firestore, 'clients', clientId);
                     batch.update(clientDocRef, {
                         name: clientName,
-                        email: data.clientEmail,
+                        email: data.clientEmail.toLowerCase(),
                         phone: fullPhoneNumber,
                         company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
                     });
@@ -299,7 +299,7 @@ export default function NewServicePage() {
                     id: clientId,
                     name: clientName,
                     rut: data.clientRut.toUpperCase(),
-                    email: data.clientEmail,
+                    email: data.clientEmail.toLowerCase(),
                     phone: fullPhoneNumber,
                     company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
                 });
@@ -376,6 +376,7 @@ export default function NewServicePage() {
                     // Denormalized fields
                     clientName: clientName,
                     clientPhone: fullPhoneNumber,
+                    clientEmail: data.clientEmail.toLowerCase(),
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
                     serviceTypeName: serviceType?.name || '',

@@ -35,7 +35,7 @@ export default function EditContactDialog({ isOpen, setIsOpen, service }: EditCo
           setEmail(clientData.email || '');
         } else {
             setPhone(service.clientPhone || '');
-            setEmail('');
+            setEmail(service.clientEmail || '');
         }
       };
       fetchClientData();
@@ -67,9 +67,12 @@ export default function EditContactDialog({ isOpen, setIsOpen, service }: EditCo
       if (Object.keys(clientUpdates).length > 0) {
         await updateDoc(clientRef, clientUpdates);
         
-        const serviceUpdates: { clientPhone?: string } = {};
+        const serviceUpdates: { clientPhone?: string; clientEmail?: string; } = {};
         if(clientUpdates.phone) {
             serviceUpdates.clientPhone = clientUpdates.phone;
+        }
+        if(clientUpdates.email) {
+            serviceUpdates.clientEmail = clientUpdates.email;
         }
         if(Object.keys(serviceUpdates).length > 0) {
              await updateDoc(serviceRef, serviceUpdates);
