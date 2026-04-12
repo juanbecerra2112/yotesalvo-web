@@ -149,6 +149,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setIsSubmitting(true);
     setError(null);
     try {
+        // STEP 1: GET LOCATION (TEMPORARILY COMMENTED OUT)
+        /*
         const getCurrentLocation = (): Promise<GeolocationPosition> => {
             return new Promise((resolve, reject) => {
                 if (!navigator.geolocation) {
@@ -161,7 +163,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 });
             });
         };
-
         const position = await getCurrentLocation();
         const { latitude, longitude } = position.coords;
         const locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
@@ -173,13 +174,17 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             timestamp: serverTimestamp(),
             isActive: true,
         }, { merge: true });
-
+        */
+        
+        // STEP 2: UPDATE SERVICE STATUS (ACTIVE FOR DEBUGGING)
         const serviceRef = doc(firestore, 'services', service.id);
         await updateDoc(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
         
+        // STEP 3: ADD LOG ENTRY (TEMPORARILY COMMENTED OUT)
+        /*
         const logData = {
             serviceId: service.id,
             userId: user.uid,
@@ -188,10 +193,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             timestamp: serverTimestamp(),
             eventType: 'STATUS_CHANGE',
             description: `Servicio iniciado. Estado cambiado a EN CURSO.`,
-            location: locationUrl,
+            location: locationUrl, 
         };
         await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
+        */
 
+        // STEP 4: SEND WHATSAPP (TEMPORARILY COMMENTED OUT)
+        /*
         sendStartServiceWhatsApp({ serviceId: service.id }).then(result => {
             if (result.success) {
                 toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
@@ -204,6 +212,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                 });
             }
         });
+        */
 
         router.refresh();
     } catch (e: any) {
