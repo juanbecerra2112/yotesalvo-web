@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -94,7 +94,6 @@ export default function DriverDashboard() {
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore || !user?.uid) return null;
         
-        // QUITAMOS EL orderBy PARA DESCARTAR ERRORES DE ÍNDICE
         return query(
             collection(firestore, 'services'), 
             where('driverId', '==', user.uid)
@@ -293,34 +292,36 @@ export default function DriverDashboard() {
                                 <div className="flex-grow">
                                     <p className="text-muted-foreground">Cliente</p>
                                     <p className="font-semibold">{service.clientName}</p>
-                                    {isPending && service.clientPhone && (
-                                        <div className="flex items-center justify-between text-muted-foreground">
-                                            <span>{service.clientPhone}</span>
-                                            <div className="flex items-center gap-2">
+                                    {isPending && (
+                                        <div className="flex items-center justify-between text-muted-foreground mt-2">
+                                            <span>{service.clientPhone || 'Sin teléfono'}</span>
+                                            <div className="flex items-center gap-1">
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-10 w-10"
+                                                    className="h-8 w-8 text-blue-500 disabled:text-muted-foreground"
+                                                    disabled={!service.clientPhone}
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
                                                         window.location.href = `tel:${service.clientPhone}`;
                                                     }}
                                                 >
-                                                    <Phone className="h-6 w-6 text-blue-500" />
+                                                    <Phone className="h-5 w-5" />
                                                 </Button>
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-10 w-10"
+                                                    className="h-8 w-8 text-green-500 disabled:text-muted-foreground"
+                                                    disabled={!service.clientPhone}
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
                                                         window.open(`https://wa.me/${service.clientPhone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
                                                     }}
                                                 >
-                                                     <svg
-                                                        className="h-6 w-6 text-green-500"
+                                                        <svg
+                                                        className="h-5 w-5"
                                                         fill="currentColor"
                                                         viewBox="0 0 24 24"
                                                         xmlns="http://www.w3.org/2000/svg"
@@ -334,6 +335,14 @@ export default function DriverDashboard() {
                                 </div>
                             </div>
                             
+                             <div className="flex items-start gap-4">
+                                <Car className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-muted-foreground">Vehículo</p>
+                                    <p className="font-semibold">{service.vehiclePlateNumber} - {service.vehicleManufacturerName} {service.vehicleModelName}</p>
+                                </div>
+                            </div>
+
                             <div className="flex items-start gap-4">
                                 <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
                                 <div>
