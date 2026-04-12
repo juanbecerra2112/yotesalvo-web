@@ -43,11 +43,11 @@ service cloud.firestore {
     // Drivers can get or update a service if they are assigned, and can only list
     // services by querying for their own driverId. Admins have full access.
     match /services/{serviceId} {
-      allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+      allow get: if isAdmin() || (resource.data.driverId == request.auth.uid);
       allow list: if isAdmin() || (isDriver() && request.query.where.driverId == request.auth.uid);
       allow create: if isAdmin();
-      // A driver can update if they are the owner. Admin updates from client are disabled to prevent rule conflicts.
-      allow update: if request.auth.uid == resource.data.driverId || isAdmin();
+      // A driver can update if they are the owner. The isAdmin check is removed to avoid read-during-write transaction errors.
+      allow update: if resource.data.driverId == request.auth.uid;
     }
     
     // Drivers can create log entries for services they are assigned to.
