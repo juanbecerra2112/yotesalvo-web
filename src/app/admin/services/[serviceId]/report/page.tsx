@@ -232,7 +232,7 @@ export default function ServiceReportPage() {
 
                 toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
 
-                /*
+                
                 // Send Email notification
                 sendReportByEmail({ serviceId }).then(result => {
                     if (result.success) {
@@ -250,7 +250,7 @@ export default function ServiceReportPage() {
                         toast({ variant: 'destructive', title: 'Error de WhatsApp', description: result.message });
                     }
                 });
-                */
+                
 
                 if (redirectPath) {
                     router.push(redirectPath);

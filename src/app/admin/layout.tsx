@@ -102,6 +102,13 @@ export default function AdminLayout({
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
 
+  // Special case for report URLs which shouldn't have the admin layout or guards.
+  // Any authenticated user should be able to see the report generation page.
+  if (pathname.includes('/report')) {
+    return <main className="flex-1 bg-white">{children}</main>;
+  }
+
+  // If not a report page, proceed with admin role verification.
   const adminRoleRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
     [firestore, user]
@@ -132,11 +139,6 @@ export default function AdminLayout({
   // This is the render guard. It will ONLY render the loader until ALL checks are passed.
   if (isUserLoading || isLoadingRole || !adminRole) {
     return <FullPageLoader />;
-  }
-  
-  // Special case for report URLs which shouldn't have the admin layout
-  if (pathname.includes('/report')) {
-    return <main className="flex-1 bg-white">{children}</main>;
   }
 
   // If all checks pass, we can safely render the admin layout and its children.
