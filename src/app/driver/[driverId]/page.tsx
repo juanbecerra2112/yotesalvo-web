@@ -92,9 +92,10 @@ export default function DriverDashboard() {
     const isAdmin = useMemo(() => !!adminRole, [adminRole]);
 
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || !driverId) return null;
-        return query(collection(firestore, 'services'), where('driverId', '==', driverId), orderBy('scheduledStartTime', 'asc'));
-    }, [firestore, driverId]);
+        // This is the critical change: Use the logged-in user's UID for the query.
+        if (!firestore || !user?.uid) return null;
+        return query(collection(firestore, 'services'), where('driverId', '==', user.uid), orderBy('scheduledStartTime', 'asc'));
+    }, [firestore, user]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
     
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
