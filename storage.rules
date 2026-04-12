@@ -6,6 +6,7 @@ service firebase.storage {
     // This allows the frontend to directly upload files (like the generated PDF)
     // and for html2canvas to read images for PDF generation.
     // This permissive rule is for development ONLY and should be secured for production.
+    // Re-triggering deployment to apply CORS configuration.
     match /{allPaths=**} {
       allow read, write: if true;
     }
