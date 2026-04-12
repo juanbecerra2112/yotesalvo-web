@@ -5,9 +5,8 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import { getFirestore, doc, addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { sendWhatsAppMessage } from '@/services/whatsapp';
-import { initializeFirebase } from '@/firebase/config';
+
 
 // Helper function to format phone numbers for Twilio
 function formatPhoneNumberForWhatsApp(phone: string): string | null {
@@ -30,8 +29,6 @@ function formatPhoneNumberForWhatsApp(phone: string): string | null {
 
 // New, richer input schema
 const SendStartServiceWhatsAppInputSchema = z.object({
-  serviceId: z.string().describe("The ID of the service to log the notification against."),
-  clientId: z.string().describe("The ID of the client to log the notification against."),
   clientName: z.string().describe("The client's name."),
   clientPhone: z.string().describe("The client's phone number."),
   driverName: z.string().describe("The driver's full name."),
@@ -44,7 +41,6 @@ export type SendStartServiceWhatsAppInput = z.infer<typeof SendStartServiceWhats
 const SendStartServiceWhatsAppOutputSchema = z.object({
   success: z.boolean(),
   message: z.string(),
-  notificationId: z.string().optional(),
 });
 export type SendStartServiceWhatsAppOutput = z.infer<typeof SendStartServiceWhatsAppOutputSchema>;
 
@@ -59,8 +55,6 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
     outputSchema: SendStartServiceWhatsAppOutputSchema,
   },
   async ({ 
-      serviceId, 
-      clientId, 
       clientName, 
       clientPhone, 
       driverName,
@@ -68,18 +62,15 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
       prestacionIdentifier,
       vehicleInfo,
     }) => {
-    const { firestore } = initializeFirebase();
+    
     const contentSid = process.env.TWILIO_START_SERVICE_TEMPLATE_SID;
 
-    if (!firestore) {
-        return { success: false, message: "Firestore is not initialized." };
-    }
     if (!contentSid) {
         return { success: false, message: 'El SID de la plantilla de WhatsApp para inicio de servicio no está configurado (TWILIO_START_SERVICE_TEMPLATE_SID).' };
     }
     
     if (!clientPhone) {
-        return { success: false, message: 'El cliente no tiene un teléfono registrado en este servicio.' };
+        return { success: false, message: 'El cliente no tiene un teléfono registrado para notificar.' };
     }
     
     const formattedPhone = formatPhoneNumberForWhatsApp(clientPhone);
@@ -103,30 +94,16 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
             contentSid: contentSid,
             contentVariables: contentVariables
         });
-    } catch (error: any) {
-        console.error("[sendStartServiceWhatsAppFlow] Twilio Error:", error);
-        return { success: false, message: `Error al enviar el mensaje de Twilio: ${error.message}` };
-    }
-    
-    try {
-        const notificationRef = await addDoc(collection(firestore, 'notifications'), {
-            serviceId,
-            clientId,
-            type: 'ServiceStartedWhatsApp',
-            message: `Notificación de inicio de servicio enviada por WhatsApp a ${formattedPhone}.`,
-            sentDateTime: serverTimestamp(),
-            isSent: true,
-            recipientPhone: formattedPhone,
-        });
-
+        
+        // Return success, the client will handle logging the notification.
         return {
             success: true,
             message: `Notificación de inicio de servicio enviada exitosamente a ${formattedPhone}.`,
-            notificationId: notificationRef.id,
         };
+        
     } catch (error: any) {
-        console.error("[sendStartServiceWhatsAppFlow] Firestore Log Error:", error);
-        return { success: false, message: `Error al registrar la notificación: ${error.message}` };
+        console.error("[sendStartServiceWhatsAppFlow] Twilio Error:", error);
+        return { success: false, message: `Error al enviar el mensaje de Twilio: ${error.message}` };
     }
   }
 );

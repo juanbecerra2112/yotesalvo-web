@@ -200,8 +200,6 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         ].filter(Boolean).join(' - ');
 
         const notificationResult = await sendStartServiceWhatsApp({
-            serviceId: service.id,
-            clientId: service.clientId,
             clientName: service.clientName || 'Cliente',
             clientPhone: service.clientPhone || '',
             driverName: service.driverName || 'nuestro conductor',
@@ -211,6 +209,15 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         });
 
         if (notificationResult.success) {
+            await addDoc(collection(firestore, 'notifications'), {
+              serviceId: service.id,
+              clientId: service.clientId,
+              type: 'ServiceStartedWhatsApp',
+              message: `Notificación de inicio de servicio enviada por WhatsApp.`,
+              sentDateTime: serverTimestamp(),
+              isSent: true,
+              recipientPhone: service.clientPhone || '',
+            });
             toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
         } else {
             // Log the error but don't block the user, as the service has started successfully.
