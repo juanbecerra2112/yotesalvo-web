@@ -271,6 +271,7 @@ export default function NewServicePage() {
             // --- 1. Get or Create Client ---
             let clientId = '';
             const clientName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
+            const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             
             if (data.clientRut) {
                 const clientsRef = collection(firestore, 'clients');
@@ -283,7 +284,7 @@ export default function NewServicePage() {
                     batch.update(clientDocRef, {
                         name: clientName,
                         email: data.clientEmail,
-                        phone: `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim(),
+                        phone: fullPhoneNumber,
                         company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
                     });
                 }
@@ -297,7 +298,7 @@ export default function NewServicePage() {
                     name: clientName,
                     rut: data.clientRut.toUpperCase(),
                     email: data.clientEmail,
-                    phone: `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim(),
+                    phone: fullPhoneNumber,
                     company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
                 });
             }
@@ -371,7 +372,7 @@ export default function NewServicePage() {
                     updatedAt: new Date().toISOString(),
                     // Denormalized fields
                     clientName: clientName,
-                    clientPhone: `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim(),
+                    clientPhone: fullPhoneNumber,
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
                     serviceTypeName: serviceType?.name || '',

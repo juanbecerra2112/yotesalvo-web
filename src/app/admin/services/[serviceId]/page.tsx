@@ -754,9 +754,9 @@ export default function ServiceDetailsPage() {
 
         try {
             const batch = writeBatch(firestore);
+            const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
 
             // 1. Update Client document
-            const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             const clientRef = doc(firestore, 'clients', initialServiceData.client.id);
             batch.update(clientRef, {
                 name: data.clientName.toUpperCase(),
@@ -784,11 +784,11 @@ export default function ServiceDetailsPage() {
                     contract: data.contract?.toUpperCase() || '',
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     clientName: data.clientName.toUpperCase(),
+                    clientPhone: fullPhoneNumber,
                     companyName: data.clientCompany?.toUpperCase() || '',
                     vehiclePlateNumber: data.plateNumber.toUpperCase(),
                     vehicleManufacturerName: manufacturerName,
                     vehicleModelName: modelName,
-                    // Note: We don't update individual service notes here, only the main ones.
                 });
             });
 
