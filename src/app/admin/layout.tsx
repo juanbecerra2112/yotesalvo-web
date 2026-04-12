@@ -122,35 +122,24 @@ export default function AdminLayout({
   const isAdmin = !!adminRole;
 
   useEffect(() => {
-    // Don't do anything until both user and role loading are complete.
     if (isUserLoading || isLoadingRole) {
-        return;
+      return; // Wait until loading is complete
     }
 
-    // Once loading is done, if there's no user, redirect to login.
     if (!user) {
-        router.push('/login');
-        return;
-    }
-
-    // If there IS a user, but they are NOT an admin, redirect to the home page.
-    if (!isAdmin) {
-        router.push('/');
-        return;
+      router.push('/login');
+    } else if (!isAdmin) {
+      router.push('/');
     }
   }, [isUserLoading, isLoadingRole, user, isAdmin, router]);
 
-  // While any check is running, or if we've determined the user is not an admin
-  // (and are waiting for the redirect effect), show the loader. This prevents the flicker.
-  if (isUserLoading || isLoadingRole || (user && !isAdmin && !isLoadingRole)) {
-      return <FullPageLoader />;
+  // This is the guard. It shows a loader until we are absolutely certain the user is an admin.
+  // This prevents child components (the admin pages with broad queries) from rendering for non-admins.
+  if (isUserLoading || isLoadingRole || !isAdmin) {
+    return <FullPageLoader />;
   }
   
-  // Also show loader if not authenticated (waiting for redirect)
-  if (!user) {
-      return <FullPageLoader />;
-  }
-
+  // If we reach here, the user is authenticated and confirmed to be an admin.
 
   // If the path is for a report, render a clean layout.
   if (pathname.includes('/report')) {
