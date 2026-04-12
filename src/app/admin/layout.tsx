@@ -29,19 +29,12 @@ import {
   UserRound,
   Tv,
   Map,
-  Bookmark,
   Briefcase,
   FileText,
-  Send,
-  Calendar,
   DollarSign,
-  UserCircle,
   Building,
-  Truck,
   Database,
-  User,
   LogOut,
-  Terminal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -113,23 +106,23 @@ export default function AdminLayout({
     [firestore, user]
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+  const isAdmin = !!adminRole;
 
   useEffect(() => {
     if (isUserLoading || isLoadingRole) {
-      return; // Still loading, do nothing.
+      return; // Wait until loading is complete
     }
-    if (!user) {
-      router.replace('/login');
-    } else if (!adminRole) {
-      router.replace('/');
-    }
-  }, [user, adminRole, isUserLoading, isLoadingRole, router]);
 
-  // This is the most important part of the fix.
-  // We show a loader UNTIL we are certain the user is an admin.
-  // This prevents the child components (like the Dashboard with its broad queries)
-  // from ever rendering for a non-admin user.
-  if (isUserLoading || isLoadingRole || !adminRole) {
+    if (!user) {
+      router.push('/login');
+    } else if (!isAdmin) {
+      router.push('/');
+    }
+  }, [isUserLoading, isLoadingRole, user, isAdmin, router]);
+
+  // This is the guard. It shows a loader until we are absolutely certain the user is an admin.
+  // This prevents child components (the admin pages with broad queries) from rendering for non-admins.
+  if (isUserLoading || isLoadingRole || !isAdmin) {
     return <FullPageLoader />;
   }
   

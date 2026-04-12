@@ -724,9 +724,9 @@ export default function MonitorPage() {
 
   // Data fetching from Firestore
   const servicesQuery = useMemoFirebase(() => {
-    if (!firestore || isAuthLoading || !isAdmin) return null;
+    if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
     return query(collection(firestore, 'services'), orderBy('scheduledStartTime'));
-  }, [firestore, isAdmin, isAuthLoading]);
+  }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
   
   const notificationsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'notifications') : null, [firestore, isAdmin]);
   const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);

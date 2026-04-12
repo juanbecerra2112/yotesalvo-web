@@ -60,7 +60,10 @@ export default function MasterDataPage() {
     const manufacturersQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, isAdmin]);
     const modelsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleModels') : null, [firestore, isAdmin]);
     const serviceTypesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'serviceTypes') : null, [firestore, isAdmin]);
-    const servicesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'services') : null, [firestore, isAdmin]);
+    const servicesQuery = useMemoFirebase(() => {
+        if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
+        return collection(firestore, 'services');
+    }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
     const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
     const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
     

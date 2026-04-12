@@ -89,9 +89,9 @@ export default function PreInvoicesPage() {
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || isUserLoading || !isAdmin) return null;
+        if (!firestore || isUserLoading || isLoadingRole || !isAdmin) return null;
         return collection(firestore, 'services');
-    }, [firestore, isAdmin, isUserLoading]);
+    }, [firestore, isAdmin, isUserLoading, isLoadingRole]);
     const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
     const companiesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'companies') : null, [firestore, isAdmin]);
     const serviceTypesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'serviceTypes') : null, [firestore, isAdmin]);

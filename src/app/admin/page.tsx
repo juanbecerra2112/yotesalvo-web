@@ -17,9 +17,10 @@ export default function DashboardPage() {
   const isAdmin = !!adminRole;
 
   const servicesQuery = useMemoFirebase(() => {
-      if (!firestore || isAuthLoading || !isAdmin) return null; // Guard the query
+      // This is the safety guard. It will not run if the user is not a confirmed admin.
+      if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
       return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'));
-  }, [firestore, isAdmin, isAuthLoading]); // Depend on isAdmin
+  }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
   
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
