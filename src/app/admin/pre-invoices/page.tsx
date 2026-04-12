@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser, useDoc } from '@/firebase';
 import { collection, writeBatch, doc, query } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { startOfMonth, endOfMonth, format, startOfDay, endOfDay } from 'date-fns';
@@ -31,7 +31,6 @@ type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'servic
     clientId: string;
     driverId: string;
     vehicleId: string;
-    serviceTypeId: string;
     preInvoiceNumber?: string;
     invoiceNumber?: string;
     invoiceUrl?: string;
@@ -61,6 +60,10 @@ export default function PreInvoicesPage() {
     const { toast } = useToast();
     const [isClient, setIsClient] = useState(false);
 
+    const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = !!adminRole;
+
     // Filters
     const [startDate, setStartDate] = useState<Date | undefined>();
     const [endDate, setEndDate] = useState<Date | undefined>();
@@ -86,15 +89,15 @@ export default function PreInvoicesPage() {
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !isAdmin) return null;
         return collection(firestore, 'services');
-    }, [firestore]);
-    const clientsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'clients') : null, [firestore, user]);
-    const companiesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'companies') : null, [firestore, user]);
-    const serviceTypesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'serviceTypes') : null, [firestore, user]);
-    const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
-    const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
-    const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
+    }, [firestore, isAdmin]);
+    const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
+    const companiesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'companies') : null, [firestore, isAdmin]);
+    const serviceTypesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'serviceTypes') : null, [firestore, isAdmin]);
+    const vehiclesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicles') : null, [firestore, isAdmin]);
+    const modelsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleModels') : null, [firestore, isAdmin]);
+    const manufacturersQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, isAdmin]);
 
 
     const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
@@ -105,7 +108,7 @@ export default function PreInvoicesPage() {
     const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
 
-    const isLoading = isUserLoading || isLoadingServices || isLoadingClients || isLoadingCompanies || isLoadingServiceTypes || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
+    const isLoading = isUserLoading || isLoadingRole || isLoadingServices || isLoadingClients || isLoadingCompanies || isLoadingServiceTypes || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
 
     // Data processing and filtering
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);

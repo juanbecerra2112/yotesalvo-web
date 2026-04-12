@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { collection, query, orderBy, doc } from 'firebase/firestore';
 import type { Service } from '@/lib/types';
 
 import { StatsCards } from './components/stats-cards';
@@ -10,15 +10,20 @@ import { RecentServices } from './components/recent-services';
 
 export default function DashboardPage() {
   const firestore = useFirestore();
+  const { user, isUserLoading: isAuthLoading } = useUser();
+
+  const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
+  const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+  const isAdmin = !!adminRole;
 
   const servicesQuery = useMemoFirebase(() => {
-      if (!firestore) return null;
+      if (!firestore || !isAdmin) return null; // Guard the query
       return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'));
-  }, [firestore]);
+  }, [firestore, isAdmin]); // Depend on isAdmin
   
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-  const isLoading = isLoadingServices;
+  const isLoading = isLoadingServices || isAuthLoading || isLoadingRole;
 
   const stats = useMemo(() => {
     if (!services) return { total: 0, finalizados: 0, enCurso: 0, pendientes: 0 };
