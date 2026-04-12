@@ -33,6 +33,7 @@ interface ServiceFormEntry {
     submissionDateTime?: any;
     conformityAccepted?: boolean | null;
     nonConformityReason?: string;
+    nonConformityPhotos?: string[];
 }
 
 // Raw types for client-side join
@@ -69,6 +70,7 @@ export default function ServiceReportPage() {
     const [logoDataUri, setLogoDataUri] = useState<string | null>(null);
     const [photoDataUris, setPhotoDataUris] = useState<(string | null)[]>([]);
     const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
+    const [nonConformityDataUris, setNonConformityDataUris] = useState<(string | null)[]>([]);
     
     const [isProxyingImages, setIsProxyingImages] = useState(true);
     const [totalImages, setTotalImages] = useState(0);
@@ -159,19 +161,24 @@ export default function ServiceReportPage() {
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
                 const photoUrls = fullServiceData.formEntry?.photos || [];
                 const signatureUri = fullServiceData.formEntry?.signatureUri;
+                const nonConformityPhotoUrls = fullServiceData.formEntry?.nonConformityPhotos || [];
 
-                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0));
+                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0) + nonConformityPhotoUrls.length);
                 
                 const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
-                const photoPromises = photoUrls.map(url =>
-                    getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; })
-                );
+                const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; }));
+                const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy non-conformity image: ${url}`, e); return null; }));
 
-                const [logoResult, ...photoResults] = await Promise.all([logoPromise, ...photoPromises]);
+                const [logoResult, photoResults, nonConformityResults] = await Promise.all([
+                    logoPromise,
+                    Promise.all(photoPromises),
+                    Promise.all(nonConformityPromises)
+                ]);
                 
                 if (logoResult) setLogoDataUri(logoResult.dataUri);
                 if (signatureUri) setSignatureDataUri(signatureUri);
                 setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
+                setNonConformityDataUris(nonConformityResults.map(p => p ? p.dataUri : null));
 
             } catch (error: any) {
                 console.error("Error proxying images:", error);
@@ -308,7 +315,7 @@ export default function ServiceReportPage() {
     }
 
     const { vehicle, client, serviceType, scheduledStartTime, actualStartTime, actualEndTime, origin, destination, contract, prestacionIdentifier, driver } = fullServiceData;
-    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos, conformityAccepted, nonConformityReason, signatureUri } = fullServiceData.formEntry || {};
+    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos, conformityAccepted, nonConformityReason, signatureUri, nonConformityPhotos } = fullServiceData.formEntry || {};
 
     const totalKms = (odometerEnd && odometerStart) ? odometerEnd - odometerStart : 'N/A';
     
@@ -420,6 +427,19 @@ export default function ServiceReportPage() {
                             ))}
                         </div>
                     ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías.</p>}
+                    
+                    {nonConformityDataUris && nonConformityDataUris.length > 0 && (
+                        <>
+                            <SectionTitle>FOTOGRAFÍAS DE NO CONFORMIDAD</SectionTitle>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                                {nonConformityDataUris.map((url, index) => (
+                                    <div key={`nc-${index}`} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
+                                        {url ? <img src={url} alt={`Foto No Conformidad ${index + 1}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
+                                    </div>
+                                ))}
+                            </div>
+                        </>
+                    )}
 
                      <div style={{ marginTop: 'auto' }}>
                          <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>

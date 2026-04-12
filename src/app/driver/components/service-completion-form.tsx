@@ -138,6 +138,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   // New state for conformity clause
   const [conformityStatus, setConformityStatus] = useState<'accepted' | 'rejected' | 'reception' | null>(null);
   const [nonConformityReason, setNonConformityReason] = useState('');
+  const [nonConformityPhotos, setNonConformityPhotos] = useState<File[]>([]);
+  const [nonConformityPhotoPreviews, setNonConformityPhotoPreviews] = useState<string[]>([]);
 
   // Failed Service form state
   const [failureReason, setFailureReason] = useState('');
@@ -150,8 +152,9 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     return () => {
       photoPreviews.forEach(url => URL.revokeObjectURL(url));
       failurePhotoPreviews.forEach(url => URL.revokeObjectURL(url));
+      nonConformityPhotoPreviews.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [photoPreviews, failurePhotoPreviews]);
+  }, [photoPreviews, failurePhotoPreviews, nonConformityPhotoPreviews]);
 
   const handleStartService = async () => {
     if (!user || !firestore) {
@@ -277,6 +280,24 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     setPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
   };
   
+    const handleNonConformityPhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
+        if (event.target.files) {
+            const files = Array.from(event.target.files);
+            const resizedFiles = await Promise.all(files.map(file => resizeImage(file)));
+            const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
+
+            setNonConformityPhotos(prev => [...prev, ...resizedFiles]);
+            setNonConformityPhotoPreviews(previews => [...previews, ...newPreviews]);
+            event.target.value = '';
+        }
+    };
+
+    const removeNonConformityPhoto = (indexToRemove: number) => {
+        URL.revokeObjectURL(nonConformityPhotoPreviews[indexToRemove]);
+        setNonConformityPhotos(prev => prev.filter((_, index) => index !== indexToRemove));
+        setNonConformityPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
+    };
+
   const addDamage = () => {
     if (currentDamage.trim()) {
       setDamages(prev => [...prev, currentDamage.trim()]);
@@ -319,6 +340,16 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             photoUrls.push(url);
         }
 
+        let nonConformityPhotoUrls: string[] = [];
+        if (conformityStatus === 'rejected') {
+            for (const photo of nonConformityPhotos) {
+                const photoRef = ref(storage, `services/${service.id}/non-conformity/${Date.now()}_${photo.name}`);
+                await uploadBytes(photoRef, photo);
+                const url = await getDownloadURL(photoRef);
+                nonConformityPhotoUrls.push(url);
+            }
+        }
+
         const formEntryData = {
             serviceId: service.id,
             driverNotes: damages.join('\\n'),
@@ -330,6 +361,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             clientRutAtService: clientRut,
             conformityAccepted: conformityStatus === 'accepted' ? true : conformityStatus === 'rejected' ? false : null,
             nonConformityReason: conformityStatus === 'rejected' ? nonConformityReason.trim() : '',
+            nonConformityPhotos: nonConformityPhotoUrls,
             signatureUri: signatureDataUrl,
             isCompleted: true,
             submissionDateTime: serverTimestamp(),
@@ -787,7 +819,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                         <RadioGroupItem value={level} id={`fuel-${level}`} className="peer sr-only" />
                                         <Label
                                             htmlFor={`fuel-${level}`}
-                                            className="w-full text-center cursor-pointer rounded-md border-2 border-muted bg-popover p-2 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary"
+                                            className="w-full text-center cursor-pointer rounded-md border-2 border-muted bg-popover p-2 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-destructive peer-data-[state=checked]:bg-destructive peer-data-[state=checked]:text-destructive-foreground [&:has([data-state=checked])]:border-destructive"
                                         >
                                             {level}
                                         </Label>
@@ -865,6 +897,25 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                     placeholder="Por favor, detalle el motivo..."
                                     required
                                 />
+                                <div className="space-y-2 pt-4">
+                                    <Label htmlFor="non-conformity-photos" className="flex items-center gap-2 font-medium"><Camera className="h-4 w-4" />Fotos de No Conformidad</Label>
+                                    {nonConformityPhotoPreviews.length > 0 && (
+                                        <div className="grid grid-cols-3 gap-2">
+                                            {nonConformityPhotoPreviews.map((src, index) => (
+                                                <div key={index} className="relative group">
+                                                    <Image src={src} alt={`Preview ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square w-full" />
+                                                    <Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100" onClick={() => removeNonConformityPhoto(index)}>
+                                                        <X className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <Button type="button" variant="outline" asChild className="w-full">
+                                        <label htmlFor="non-conformity-photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label>
+                                    </Button>
+                                    <Input id="non-conformity-photos" type="file" multiple accept="image/*" className="hidden" onChange={handleNonConformityPhotoChange} />
+                                </div>
                             </div>
                         )}
                     </div>
