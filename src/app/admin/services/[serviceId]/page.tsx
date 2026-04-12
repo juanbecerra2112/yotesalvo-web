@@ -334,8 +334,9 @@ function EditServiceDialog({
 
             const dataToUpdate = {
                 ...restOfData,
+                driverId: data.driverId || null,
                 scheduledStartTime: scheduledStartTimeISO,
-                clientName: newClient?.name || '',
+                clientName: newClient?.name.toUpperCase() || '',
                 companyName: newClient?.company || '',
                 driverName: newDriver ? `${newDriver.name} ${newDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
                 serviceTypeName: newServiceType?.name || '',

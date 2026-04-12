@@ -356,7 +356,7 @@ export default function NewServicePage() {
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
                     clientId: clientId,
-                    driverId: prestacion.driverId || '',
+                    driverId: prestacion.driverId || null,
                     vehicleId: vehicleId,
                     serviceTypeId: prestacion.serviceTypeId,
                     status: prestacion.status,
