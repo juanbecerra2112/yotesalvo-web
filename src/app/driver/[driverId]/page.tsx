@@ -299,7 +299,7 @@ export default function DriverDashboard() {
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-8 w-8 text-blue-500 disabled:text-muted-foreground"
+                                                    className="h-9 w-9 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400"
                                                     disabled={!service.clientPhone}
                                                     onClick={(e) => {
                                                         e.preventDefault();
@@ -312,7 +312,7 @@ export default function DriverDashboard() {
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-8 w-8 text-green-500 disabled:text-muted-foreground"
+                                                    className="h-9 w-9 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400"
                                                     disabled={!service.clientPhone}
                                                     onClick={(e) => {
                                                         e.preventDefault();
