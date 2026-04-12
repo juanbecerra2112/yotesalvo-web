@@ -15,6 +15,7 @@ import html2canvas from 'html2canvas';
 import { Loader2 } from 'lucide-react';
 import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow';
 import { useToast } from '@/hooks/use-toast';
+import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 import { sendReportWhatsApp } from '@/ai/flows/send-report-whatsapp-flow';
 
 
@@ -230,6 +231,15 @@ export default function ServiceReportPage() {
                 await updateDoc(serviceDocRef, { reportUrl: downloadUrl });
 
                 toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
+
+                // Send Email notification
+                sendReportByEmail({ serviceId }).then(result => {
+                    if (result.success) {
+                        toast({ title: 'Email Enviado', description: 'Se ha notificado al cliente con el reporte por correo.' });
+                    } else {
+                         toast({ variant: 'destructive', title: 'Error de Email', description: result.message });
+                    }
+                });
 
                 // Send WhatsApp notification
                 sendReportWhatsApp({ serviceId }).then(result => {
