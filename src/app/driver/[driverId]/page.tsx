@@ -5,12 +5,12 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useParams } from 'next/navigation';
-import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { useParams, useRouter } from 'next/navigation';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useAuth } from '@/firebase';
 import { collection, query, where, orderBy, doc, setDoc, serverTimestamp, GeoPoint } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState, useMemo, useRef } from 'react';
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { signOut } from 'firebase/auth';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -58,6 +59,8 @@ export default function DriverDashboard() {
     const params = useParams();
     const driverId = params.driverId as string;
     const firestore = useFirestore();
+    const auth = useAuth();
+    const router = useRouter();
     const { user, isUserLoading: isUserLoadingAuth } = useUser();
     const [isClient, setIsClient] = useState(false);
 
@@ -204,6 +207,11 @@ export default function DriverDashboard() {
             }
             setIsSharingLocation(false);
         }
+    };
+
+    const handleLogout = async () => {
+        await signOut(auth);
+        router.push('/login');
     };
     
     if (isLoading && isClient) {
@@ -391,15 +399,20 @@ export default function DriverDashboard() {
                     </Link>
                 </Button>
             )}
-            <header className="flex items-center gap-4">
-                <Avatar className="h-16 w-16 border-2 border-primary">
-                    <AvatarImage src={displayAvatar} alt={displayName} />
-                    <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'Co'}</AvatarFallback>
-                </Avatar>
-                <div>
-                    <p className="text-muted-foreground">Bienvenido,</p>
-                    <h1 className="text-2xl font-bold">{displayName} {loggedInUserForHeader?.lastName1}</h1>
+            <header className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                    <Avatar className="h-16 w-16 border-2 border-primary">
+                        <AvatarImage src={displayAvatar} alt={displayName} />
+                        <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'Co'}</AvatarFallback>
+                    </Avatar>
+                    <div>
+                        <p className="text-muted-foreground">Bienvenido,</p>
+                        <h1 className="text-2xl font-bold">{displayName} {loggedInUserForHeader?.lastName1}</h1>
+                    </div>
                 </div>
+                <Button variant="outline" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
+                    <LogOut className="h-5 w-5" />
+                </Button>
             </header>
 
             <Card>
