@@ -2,11 +2,50 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // TEMPORARY DEVELOPMENT RULE: Allow any user (authenticated or not) to read/write all data.
-    // This is to unblock server-side flows (like Genkit) that run without a user auth context.
-    // WARNING: THIS IS NOT SECURE FOR PRODUCTION.
+
+    // --- Helper functions to check roles ---
+    function isAdmin() {
+      // An admin has a document in the 'roles_admin' collection with their UID.
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    function isDriver() {
+      // A driver has a document in the 'roles_driver' collection with their UID.
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
+    
+    // --- Admin access: Admins can do anything ---
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if isAdmin();
+    }
+
+    // --- Driver access to their own data ---
+    match /drivers/{driverId} {
+      // Drivers can read their own profile.
+      allow get: if request.auth.uid == driverId;
+    }
+
+    // --- Driver access to services ---
+    match /services/{serviceId} {
+      // Drivers can read and update services assigned to them.
+      allow get, update: if isDriver() && resource.data.driverId == request.auth.uid;
+      
+      // Drivers can list services, but the query MUST be filtered by their driverId on the client-side.
+      // Without this rule, the client query will fail even with the filter.
+      allow list: if isDriver();
+    }
+
+    // --- Driver can create logs and forms for their assigned services ---
+    match /services/{serviceId}/{subcollection}/{docId} {
+       allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+    }
+    
+    // --- Driver can manage their own location and expenses ---
+    match /driverLocations/{driverId} {
+        allow write: if request.auth.uid == driverId;
+    }
+    match /expenses/{expenseId} {
+        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
     }
   }
 }

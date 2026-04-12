@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, doc, updateDoc } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -28,13 +28,17 @@ export default function ExpensesPage() {
     const { user, isUserLoading } = useUser();
     const { toast } = useToast();
 
-    const expensesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'expenses') : null, [firestore, user]);
+    const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
+    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+    const isAdmin = !!adminRole;
+
+    const expensesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'expenses') : null, [firestore, isAdmin]);
     const { data: expenses, isLoading: isLoadingExpenses } = useCollection<Expense>(expensesQuery);
     
-    const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
+    const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
-    const isLoading = isUserLoading || isLoadingExpenses || isLoadingDrivers;
+    const isLoading = isUserLoading || isLoadingRole || isLoadingExpenses || isLoadingDrivers;
 
     const driverMap = useMemo(() => new Map(drivers?.map(d => [d.id, d])), [drivers]);
     
