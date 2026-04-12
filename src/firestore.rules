@@ -28,7 +28,10 @@ service cloud.firestore {
     match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
     match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }
     match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
-    match /serviceTypes/{serviceTypeId}/{**} { allow read, write: if isAdmin(); }
+    match /serviceTypes/{serviceTypeId}/{**} { 
+      allow read: if isDriver() || isAdmin();
+      allow write: if isAdmin(); 
+    }
     match /notifications/{notificationId} { allow read, write: if isAdmin(); }
 
 
@@ -38,6 +41,7 @@ service cloud.firestore {
     match /drivers/{driverId} {
       allow get: if request.auth.uid == driverId || isAdmin();
       allow write: if isAdmin();
+      // NOTE: list is intentionally omitted to prevent drivers from listing other drivers.
     }
 
     // Drivers can get or update a service if they are assigned, and can only list

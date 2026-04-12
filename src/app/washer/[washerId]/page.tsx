@@ -92,7 +92,12 @@ export default function WasherDashboard() {
     }, [firestore, user?.uid, washServiceTypeId]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
     
-    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
+    const driversQuery = useMemoFirebase(() => {
+        if (firestore && isAdmin) {
+            return collection(firestore, 'drivers');
+        }
+        return null;
+    }, [firestore, isAdmin]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
     const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole || isLoadingServiceTypes || isLoadingDrivers;
