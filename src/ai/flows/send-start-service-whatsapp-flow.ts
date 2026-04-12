@@ -64,15 +64,12 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
     
     let serviceSnap;
     try {
-        console.log(`[WhatsApp Flow] Step 1: Reading service doc 'services/${serviceId}'`);
         const serviceRef = doc(firestore, 'services', serviceId);
         serviceSnap = await getDoc(serviceRef);
         if (!serviceSnap.exists()) {
             return { success: false, message: `Servicio con ID ${serviceId} no encontrado.` };
         }
-        console.log(`[WhatsApp Flow] Step 1 SUCCESS`);
     } catch (error: any) {
-        console.error("[WhatsApp Flow] ERROR at Step 1 (Reading Service):", error.message);
         return { success: false, message: `Error al leer el servicio: ${error.message}` };
     }
     
@@ -85,14 +82,11 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
 
     let driverSnap;
     try {
-        console.log(`[WhatsApp Flow] Step 2: Reading driver doc 'drivers/${driverId}'`);
         driverSnap = await getDoc(doc(firestore, 'drivers', driverId));
         if (!driverSnap.exists()) {
             return { success: false, message: `Conductor con ID ${driverId} no encontrado.` };
         }
-        console.log(`[WhatsApp Flow] Step 2 SUCCESS`);
     } catch (error: any) {
-        console.error("[WhatsApp Flow] ERROR at Step 2 (Reading Driver):", error.message);
         return { success: false, message: `Error al leer datos del conductor: ${error.message}` };
     }
 
@@ -124,20 +118,16 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
     };
 
     try {
-        console.log(`[WhatsApp Flow] Step 3: Sending WhatsApp message via Twilio`);
         await sendWhatsAppMessage({ 
             to: formattedPhone, 
             contentSid: contentSid,
             contentVariables: contentVariables
         });
-        console.log(`[WhatsApp Flow] Step 3 SUCCESS`);
     } catch (error: any) {
-        console.error("[WhatsApp Flow] ERROR at Step 3 (Sending WhatsApp):", error.message);
         return { success: false, message: `Error al enviar el mensaje de Twilio: ${error.message}` };
     }
     
     try {
-        console.log(`[WhatsApp Flow] Step 4: Writing to 'notifications' collection`);
         const notificationRef = await addDoc(collection(firestore, 'notifications'), {
             serviceId,
             clientId,
@@ -147,7 +137,6 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
             isSent: true,
             recipientPhone: formattedPhone,
         });
-        console.log(`[WhatsApp Flow] Step 4 SUCCESS. Notification ID: ${notificationRef.id}`);
 
         return {
             success: true,
@@ -155,7 +144,6 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
             notificationId: notificationRef.id,
         };
     } catch (error: any) {
-        console.error("[WhatsApp Flow] ERROR at Step 4 (Writing Notification):", error.message);
         return { success: false, message: `Error al registrar la notificación: ${error.message}` };
     }
   }
