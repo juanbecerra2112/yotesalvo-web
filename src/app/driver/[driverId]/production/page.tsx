@@ -4,19 +4,17 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowLeft, Calendar, DollarSign, Wrench } from 'lucide-react';
 import type { Service, ServiceStatus } from '@/lib/types';
 
-// Simplified type for this page
-type CompletedService = Pick<Service, 'id' | 'serviceTypeName' | 'clientName' | 'scheduledStartTime' | 'valorColaborador' | 'status'>;
 
 const ProductionPage = () => {
     const params = useParams();
@@ -54,7 +52,7 @@ const ProductionPage = () => {
             : null,
         [firestore, driverId]
     );
-    const { data: services, isLoading: isLoadingServices } = useCollection<CompletedService>(servicesQuery);
+    const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
     // Filter services based on the selected month
     const filteredServices = useMemo(() => {
@@ -160,18 +158,21 @@ const ProductionPage = () => {
                         {filteredServices.map(service => (
                             <Card key={service.id}>
                                 <CardHeader>
-                                    <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
-                                    <CardDescription>{service.clientName}</CardDescription>
+                                    <div className="flex justify-between items-start">
+                                        <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
+                                        <div className="text-lg font-bold text-primary">
+                                            {(service.valorColaborador || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                        </div>
+                                    </div>
+                                    <CardDescription>ID: {service.prestacionIdentifier || service.id.substring(0,7)}</CardDescription>
                                 </CardHeader>
-                                <CardContent className="flex justify-between items-center">
-                                    <div className="text-sm text-muted-foreground flex items-center gap-2">
-                                        <Calendar className="h-4 w-4" />
-                                        {format(parseISO(service.scheduledStartTime), "dd 'de' MMMM, yyyy", { locale: es })}
-                                    </div>
-                                    <div className="text-lg font-bold text-primary">
-                                        {(service.valorColaborador || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
-                                    </div>
+                                <CardContent className="space-y-1 text-sm">
+                                    <p className="font-medium">{service.clientName}</p>
+                                    <p className="text-muted-foreground">{service.vehiclePlateNumber} - {service.vehicleManufacturerName} {service.vehicleModelName}</p>
                                 </CardContent>
+                                <CardFooter className="text-xs text-muted-foreground pt-4">
+                                    {format(parseISO(service.scheduledStartTime), "dd 'de' MMMM, yyyy", { locale: es })}
+                                </CardFooter>
                             </Card>
                         ))}
                     </div>
