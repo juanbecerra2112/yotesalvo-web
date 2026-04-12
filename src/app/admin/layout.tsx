@@ -26,6 +26,7 @@ import {
   Car,
   Wrench,
   Cog,
+  User,
   UserRound,
   Tv,
   Map,
