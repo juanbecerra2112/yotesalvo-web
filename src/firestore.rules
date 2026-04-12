@@ -28,7 +28,7 @@ service cloud.firestore {
     match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
     match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }
     match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
-    match /notifications/{notificationId} { allow read, write: if isAdmin(); }
+    match /notifications/{notificationId} { allow get, list, write: if isAdmin(); }
 
 
     // --- Driver-Specific Rules ---
