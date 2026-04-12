@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
 import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
@@ -53,7 +52,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 
 const navItems = [
@@ -119,28 +117,22 @@ export default function AdminLayout({
     [firestore, user]
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-  const isAdmin = !!adminRole;
 
-  useEffect(() => {
-    if (isUserLoading || isLoadingRole) {
-      return; // Wait until loading is complete
-    }
+  if (isUserLoading || isLoadingRole) {
+    return <FullPageLoader />;
+  }
 
-    if (!user) {
-      router.push('/login');
-    } else if (!isAdmin) {
-      router.push('/');
-    }
-  }, [isUserLoading, isLoadingRole, user, isAdmin, router]);
+  if (!user) {
+    router.push('/login');
+    return <FullPageLoader />;
+  }
 
-  // This is the guard. It shows a loader until we are absolutely certain the user is an admin.
-  // This prevents child components (the admin pages with broad queries) from rendering for non-admins.
-  if (isUserLoading || isLoadingRole || !isAdmin) {
+  if (!adminRole) {
+    router.push('/');
     return <FullPageLoader />;
   }
   
   // If we reach here, the user is authenticated and confirmed to be an admin.
-
   // If the path is for a report, render a clean layout.
   if (pathname.includes('/report')) {
     return <main className="flex-1 bg-white">{children}</main>;
