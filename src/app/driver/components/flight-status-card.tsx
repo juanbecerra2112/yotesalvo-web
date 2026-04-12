@@ -35,7 +35,10 @@ export default function FlightStatusCard({ flightNumber }: FlightStatusCardProps
     const [flightInfo, setFlightInfo] = useState<GetFlightInfoOutput | null>(null);
     const { toast } = useToast();
 
-    const handleFetchFlightInfo = async () => {
+    const handleFetchFlightInfo = async (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+        
         setIsLoading(true);
         setError(null);
         try {
