@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
 import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
@@ -59,18 +60,13 @@ const navItems = [
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
-    { href: '#', icon: Bookmark, label: 'Servicios Reservados' },
     { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
     { href: '/admin/pre-invoices', icon: FileText, label: 'PreFacturas' },
-    { href: '#', icon: Send, label: 'Servicios Publicados' },
-    { href: '#', icon: Calendar, label: 'Agendamiento' },
     { href: '/admin/expenses', icon: DollarSign, label: 'Rendición de Gastos' },
     { href: '/admin/clients', icon: Users, label: 'Clientes' },
     { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
-    { href: '#', icon: UserCircle, label: 'Usuarios' },
     { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
     { href: '/admin/companies', icon: Building, label: 'Empresa' },
-    { href: '#', icon: Truck, label: 'Proveedores' },
     { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
 ];
 
@@ -118,17 +114,22 @@ export default function AdminLayout({
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
 
-  if (isUserLoading || isLoadingRole) {
-    return <FullPageLoader />;
-  }
+  useEffect(() => {
+    if (isUserLoading || isLoadingRole) {
+      return; // Still loading, do nothing.
+    }
+    if (!user) {
+      router.replace('/login');
+    } else if (!adminRole) {
+      router.replace('/');
+    }
+  }, [user, adminRole, isUserLoading, isLoadingRole, router]);
 
-  if (!user) {
-    router.push('/login');
-    return <FullPageLoader />;
-  }
-
-  if (!adminRole) {
-    router.push('/');
+  // This is the most important part of the fix.
+  // We show a loader UNTIL we are certain the user is an admin.
+  // This prevents the child components (like the Dashboard with its broad queries)
+  // from ever rendering for a non-admin user.
+  if (isUserLoading || isLoadingRole || !adminRole) {
     return <FullPageLoader />;
   }
   
