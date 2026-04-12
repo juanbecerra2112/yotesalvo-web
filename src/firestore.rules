@@ -46,7 +46,7 @@ service cloud.firestore {
       allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
       allow list: if isAdmin() || (isDriver() && request.query.where.driverId == request.auth.uid);
       allow create: if isAdmin();
-      allow update: if isAdmin() || resource.data.driverId == request.auth.uid;
+      allow update: if isAdmin() || request.resource.data.driverId == request.auth.uid;
     }
     
     // Drivers can create log entries and form entries for services they are assigned to.
