@@ -11,13 +11,13 @@ import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 
 // Input: The flight number and the scheduled date to disambiguate.
-export const GetFlightInfoInputSchema = z.object({
+const GetFlightInfoInputSchema = z.object({
   flightNumber: z.string().describe("The flight number to track, e.g., 'LA583'.")
 });
 export type GetFlightInfoInput = z.infer<typeof GetFlightInfoInputSchema>;
 
 // Output: Structured data about the flight's status.
-export const GetFlightInfoOutputSchema = z.object({
+const GetFlightInfoOutputSchema = z.object({
   status: z.string().describe("The current status of the flight (e.g., 'En Horario', 'Aterrizó', 'Retrasado', 'Cancelado')."),
   originCity: z.string().optional().describe("The city where the flight originates."),
   destinationCity: z.string().optional().describe("The city where the flight is arriving."),
