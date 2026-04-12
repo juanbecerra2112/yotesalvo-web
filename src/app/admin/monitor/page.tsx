@@ -700,9 +700,8 @@ export default function MonitorPage() {
   const { user, isUserLoading: isAuthLoading } = useUser();
   const { toast } = useToast();
 
-  const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
-  const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-  const isAdmin = !!adminRole;
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isLoadingRole, setIsLoadingRole] = useState(true);
 
   // Filters State
   const [dateFrom, setDateFrom] = useState<Date | undefined>();
@@ -735,6 +734,18 @@ export default function MonitorPage() {
     setDateFrom(new Date());
     setDateTo(undefined);
   }, []);
+  
+  useEffect(() => {
+    const checkAdmin = async () => {
+        if (user && firestore) {
+            const adminRoleRef = doc(firestore, 'roles_admin', user.uid);
+            const adminDoc = await getDoc(adminRoleRef);
+            setIsAdmin(adminDoc.exists());
+        }
+        setIsLoadingRole(false);
+    };
+    checkAdmin();
+  }, [user, firestore]);
 
   // Data fetching from Firestore
   const servicesQuery = useMemoFirebase(() => {
@@ -1029,25 +1040,19 @@ export default function MonitorPage() {
             path: 'https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31',
             cid: 'logo_empresa',
         }];
+        
+        await addDoc(notificationsRef, {
+            serviceId: service.id,
+            clientId: service.clientId,
+            type: 'DriverAssigned',
+            message: `Notificación de asignación enviada por email a ${service.client.email}.`,
+            sentDateTime: serverTimestamp(),
+            isSent: true,
+            recipientEmail: service.client.email,
+        });
 
         const result = await sendAssignmentEmail({ to: service.client.email, subject: emailSubject, html: emailHtml, attachments });
 
-        if (result.success) {
-            toast({ title: 'Éxito', description: result.message });
-            if (existingNotifSnap.empty) {
-                await addDoc(notificationsRef, {
-                    serviceId: service.id,
-                    clientId: service.clientId,
-                    type: 'DriverAssigned',
-                    message: `Notificación de asignación enviada por email a ${service.client.email}.`,
-                    sentDateTime: serverTimestamp(),
-                    isSent: true,
-                    recipientEmail: service.client.email,
-                });
-            }
-        } else {
-            toast({ variant: 'destructive', title: 'Error de Envío', description: result.message });
-        }
     } catch (e: any) {
         toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
     }
@@ -1087,25 +1092,22 @@ export default function MonitorPage() {
             "9": safeString(service.driver.rut, "N/A"),
         };
 
+        
+        await addDoc(collection(firestore, 'notifications'), {
+            serviceId: service.id,
+            clientId: service.clientId,
+            type: 'DriverAssignedWhatsApp',
+            message: `Notificación de asignación enviada por WhatsApp a ${formattedPhone}.`,
+            sentDateTime: serverTimestamp(),
+            isSent: true,
+            recipientPhone: formattedPhone,
+        });
+        
         const result = await sendAssignmentWhatsApp({ 
             to: formattedPhone, 
             contentVariables: contentVariables
         });
 
-        if (result.success) {
-            toast({ title: 'Éxito', description: result.message });
-            await addDoc(collection(firestore, 'notifications'), {
-                serviceId: service.id,
-                clientId: service.clientId,
-                type: 'DriverAssignedWhatsApp',
-                message: `Notificación de asignación enviada por WhatsApp a ${formattedPhone}.`,
-                sentDateTime: serverTimestamp(),
-                isSent: true,
-                recipientPhone: formattedPhone,
-            });
-        } else {
-            toast({ variant: 'destructive', title: 'Error de Envío', description: result.message });
-        }
     } catch (e: any) {
         toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
     }
@@ -1468,8 +1470,8 @@ export default function MonitorPage() {
                                         <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"><Link href={`/admin/services/${service.id}#log`}><History className="h-4 w-4" /></Link></Button>
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
-                                        <Button as="a" href={`tel:${service.client.phone}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} variant="ghost" size="icon" className="h-7 w-7 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400" title="Llamar al Cliente" disabled={!service.client.phone}><Phone className="h-4 w-4" /></Button>
-                                        <Button as="a" href={`https://wa.me/${service.client.phone?.replace(/\D/g, '')}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} target="_blank" rel="noopener noreferrer" variant="ghost" size="icon" className="h-7 w-7 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400" title="Chatear con Cliente por WhatsApp" disabled={!service.client.phone}>
+                                        <Button as="a" href={`tel:${service.clientPhone}`} onClick={(e) => {if (!service.clientPhone) e.preventDefault();}} variant="ghost" size="icon" className="h-7 w-7 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400" title="Llamar al Cliente" disabled={!service.clientPhone}><Phone className="h-4 w-4" /></Button>
+                                        <Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} onClick={(e) => {if (!service.clientPhone) e.preventDefault();}} target="_blank" rel="noopener noreferrer" variant="ghost" size="icon" className="h-7 w-7 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400" title="Chatear con Cliente por WhatsApp" disabled={!service.clientPhone}>
                                             <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.048-.67.15-.197.198-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.099-.198.05-.371-.025-.52l-.968-2.323c-.222-.511-.445-.588-.644-.588-.197 0-.42.025-.618.025-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871-.118.571-.355 1.758-2.16 2.006-2.864.248-.704.248-1.289.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.89 9.89 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c0-5.455 4.436-9.891 9.891-9.891 2.72 0 5.291 1.056 7.243 2.996s2.996 4.522 2.996 7.243-1.056 5.291-2.996 7.243a9.87 9.87 0 0 1-7.243 2.996zm0-18c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8z"/></svg>
                                         </Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800" title="Asignar Colaborador" onClick={() => { setSelectedService(service); setIsAssignDriverDialogOpen(true); }}><UserCheck className="h-4 w-4" /></Button>
