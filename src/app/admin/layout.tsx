@@ -106,33 +106,39 @@ export default function AdminLayout({
     [firestore, user]
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-  const isAdmin = !!adminRole;
 
-  // Stricter Guard:
-  // 1. If we are loading user or role, show a loader and render nothing else.
-  if (isUserLoading || isLoadingRole) {
-    return <FullPageLoader />;
-  }
+  // This effect handles redirection after all loading is complete.
+  useEffect(() => {
+    // Don't do anything while vital info is loading.
+    if (isUserLoading || isLoadingRole) {
+      return;
+    }
 
-  // 2. If loading is done, check for auth and role.
-  // If user is not authenticated OR is not an admin, redirect them.
-  // Crucially, we return the loader again to prevent `children` from rendering
-  // during the redirect process.
-  if (!user) {
-    router.push('/login');
+    // If loading is done, and there's no user, redirect to login.
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+
+    // If loading is done, user exists, but they are NOT an admin, redirect to home.
+    if (!adminRole) {
+      router.push('/');
+      return;
+    }
+  }, [user, adminRole, isUserLoading, isLoadingRole, router]);
+
+
+  // This is the render guard. It will ONLY render the loader until ALL checks are passed.
+  if (isUserLoading || isLoadingRole || !adminRole) {
     return <FullPageLoader />;
   }
   
-  if (!isAdmin) {
-    router.push('/');
-    return <FullPageLoader />;
-  }
-  
-  // 3. If all checks pass, we can safely render the admin layout and its children.
+  // Special case for report URLs which shouldn't have the admin layout
   if (pathname.includes('/report')) {
     return <main className="flex-1 bg-white">{children}</main>;
   }
 
+  // If all checks pass, we can safely render the admin layout and its children.
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
