@@ -477,6 +477,10 @@
           "type": "string",
           "description": "Internal administrative notes about the service."
         },
+        "flightNumber": {
+          "type": "string",
+          "description": "The flight number for airport-related services (e.g., 'JA5838')."
+        },
         "createdAt": {
           "type": "string",
           "description": "Timestamp when the service record was created.",

@@ -116,6 +116,7 @@ export interface Service {
   valorColaborador?: number;
   contract?: string;
   notes?: string;
+  flightNumber?: string;
   photos?: string[]; // URLs of uploaded photos
   clientSignature?: string; // URL or data URI of signature
   aiSummary?: string;

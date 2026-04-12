@@ -32,6 +32,7 @@ const defaultPrestacion = {
     serviceTypeId: '',
     status: 'POR ASIGNAR' as ServiceStatus,
     driverId: '',
+    flightNumber: '',
     scheduledDate: undefined as Date | undefined,
     scheduledTime: '',
     valor: '',
@@ -249,6 +250,7 @@ export default function NewServicePage() {
                     valor: '', 
                     valorColaborador: '',
                     driverId: '',
+                    flightNumber: '',
                 };
             });
             replace(newPrestaciones);
@@ -366,6 +368,7 @@ export default function NewServicePage() {
                     destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
                     totalPrice: parseFloat(prestacion.valor || '0'),
                     valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
+                    flightNumber: prestacion.flightNumber || null,
                     contract: data.contract.toUpperCase(),
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     createdAt: new Date().toISOString(),
@@ -592,7 +595,12 @@ export default function NewServicePage() {
                             </Button>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                            {fields.map((field, index) => (
+                            {fields.map((field, index) => {
+                                const serviceTypeId = watch(`prestaciones.${index}.serviceTypeId`);
+                                const serviceTypeName = serviceTypes?.find(st => st.id === serviceTypeId)?.name || '';
+                                const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
+                                
+                                return (
                                 <div key={field.id} className="p-4 border rounded-lg space-y-4 relative">
                                     {index > 0 && (
                                         <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 text-destructive hover:bg-destructive/10" onClick={() => remove(index)}>
@@ -633,6 +641,12 @@ export default function NewServicePage() {
                                                 )}
                                             />
                                         </div>
+                                        {isAirportService && (
+                                            <div className="space-y-2">
+                                                <Label>Número de Vuelo</Label>
+                                                <Input {...register(`prestaciones.${index}.flightNumber`)} placeholder="Ej: LA530" />
+                                            </div>
+                                        )}
                                         <div className="space-y-2">
                                             <Label>Estado Prestación</Label>
                                             <Controller
@@ -722,7 +736,7 @@ export default function NewServicePage() {
                                         <Textarea rows={2} {...register(`prestaciones.${index}.notes`)} />
                                     </div>
                                 </div>
-                            ))}
+                            )}})}
                         </CardContent>
                     </Card>
 
