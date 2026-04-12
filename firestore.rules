@@ -3,47 +3,54 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- Helper functions to check roles ---
+    // --- Helper Functions ---
     function isAdmin() {
-      // An admin has a document in the 'roles_admin' collection with their UID.
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
-
     function isDriver() {
-      // A driver has a document in the 'roles_driver' collection with their UID.
       return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
     }
-    
-    // --- Admin access: Admins can do anything ---
+
+    // --- Global Admin Access ---
+    // Admins can read and write anything.
     match /{document=**} {
       allow read, write: if isAdmin();
     }
 
-    // --- Driver access to their own data ---
+    // --- Driver-Specific Rules ---
+
+    // Allow drivers to read their own profile document
     match /drivers/{driverId} {
-      // Drivers can read their own profile.
-      allow get: if request.auth.uid == driverId;
+      allow get: if isDriver() && request.auth.uid == driverId;
     }
 
-    // --- Driver access to services ---
+    // Rules for the 'services' collection
     match /services/{serviceId} {
-      // Drivers can read and update services assigned to them.
+      // A driver can read or update a specific service document if they are assigned.
       allow get, update: if isDriver() && resource.data.driverId == request.auth.uid;
-      
-      // Drivers can list services, but the query MUST be filtered by their driverId on the client-side.
-      // Without this rule, the client query will fail even with the filter.
-      allow list: if isDriver();
+
+      // A driver can LIST services, but ONLY if the query is filtered by their own driverId.
+      // This prevents a driver from listing all services.
+      allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
+    }
+    
+    // Allow drivers to read service types, needed for displaying service names in their portal.
+    match /serviceTypes/{typeId} {
+        allow get, list: if isDriver();
     }
 
-    // --- Driver can create logs and forms for their assigned services ---
+    // Allow drivers to create log entries and form entries for services they are assigned to.
     match /services/{serviceId}/{subcollection}/{docId} {
+       // Using get() here is acceptable as it's for a specific document write operation.
        allow create: if isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
     }
     
-    // --- Driver can manage their own location and expenses ---
+    // Allow drivers to manage their own location.
     match /driverLocations/{driverId} {
         allow write: if request.auth.uid == driverId;
     }
+    
+    // Allow drivers to create expense claims for themselves.
     match /expenses/{expenseId} {
         allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
     }
