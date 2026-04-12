@@ -1,42 +1,81 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
+    // --- Helper Functions ---
     function isAdmin() {
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
+    function isDriver() {
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
 
-    // 1. CATÁLOGOS PÚBLICOS (Esto arregla el error de la Imagen 2 inmediatamente)
-    match /serviceTypes/{document=**} { allow read: if request.auth != null; }
-    match /vehicleManufacturers/{document=**} { allow read: if request.auth != null; }
-    match /vehicleModels/{document=**} { allow read: if request.auth != null; }
+    // --- Role-Checking Rules ---
+    // Any authenticated user can check for their own existence in the role collections.
+    // This is necessary for the app to determine the user's role on login.
+    match /roles_admin/{userId} {
+      allow get: if request.auth.uid == userId || isAdmin();
+    }
+    match /roles_driver/{userId} {
+      allow get: if request.auth.uid == userId || isAdmin();
+    }
+    
+    // --- Publicly Readable Collections ---
+    // Any authenticated user needs to read these for forms and display names.
+    match /serviceTypes/{typeId} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+    match /vehicleManufacturers/{any} {
+        allow read: if request.auth != null;
+        allow write: if isAdmin();
+    }
+    match /vehicleModels/{any} {
+        allow read: if request.auth != null;
+        allow write: if isAdmin();
+    }
 
-    // 2. PERMISOS DE LECTURA DE ROLES ABIERTOS PARA LOGUEO
-    match /roles_admin/{userId} { allow read: if request.auth != null; }
-    match /roles_driver/{userId} { allow read: if request.auth != null; }
-    match /drivers/{driverId} { allow read: if request.auth != null; }
 
-    // 3. LA REGLA DE SERVICIOS SIMPLIFICADA (Arregla Imagen 1 y 3)
+    // --- Admin-Only Collections ---
+    match /clients/{clientId} { allow read, write: if isAdmin(); }
+    match /companies/{companyId} { allow read, write: if isAdmin(); }
+    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
+
+    // --- Driver-Specific Rules ---
+
+    // Drivers can read their own profile document. Admins can manage all profiles.
+    match /drivers/{driverId} {
+      allow get: if request.auth.uid == driverId || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // --- Service Rules ---
     match /services/{serviceId} {
-      // Admin ve todo
+      // Admin has full access
       allow read, write: if isAdmin();
-      
-      // Conductor ve lo suyo (Quitamos la validación extra de isDriver temporalmente 
-      // para asegurar que el filtro 'driverId' funciona)
-      allow read: if request.auth != null && resource.data.driverId == request.auth.uid;
+
+      // Driver can GET their own service document or LIST services
+      // as long as the document's driverId matches their UID.
+      allow read: if isDriver() && resource.data.driverId == request.auth.uid;
     }
     
-    // 4. SUBCOLECCIONES DE SERVICIOS
-    match /services/{serviceId}/{subcollection}/{docId} { 
-       allow read, write: if request.auth != null; // Abierto temporalmente para descartar errores
+    match /services/{serviceId}/{subcollection}/{docId} {
+       // Driver can create/read log/form entries for services they are assigned to
+       allow create, read: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
+       allow write: if isAdmin();
     }
     
+    // Drivers can update their own location.
     match /driverLocations/{driverId} {
-        allow read, write: if request.auth != null;
+        allow write: if isDriver() && request.auth.uid == driverId;
+        allow read: if isAdmin();
     }
     
+    // Drivers can create expense claims for themselves. Admins can manage all.
     match /expenses/{expenseId} {
-      allow read, write: if request.auth != null;
+        allow read, write: if isAdmin();
+        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
     }
   }
 }
