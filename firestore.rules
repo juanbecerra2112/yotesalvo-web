@@ -57,14 +57,14 @@ service cloud.firestore {
     
     // Drivers can update their own location.
     match /driverLocations/{driverId} {
-        allow write: if isDriver() && request.auth.uid == driverId;
+        allow write: if request.auth.uid == driverId;
         allow read: if isAdmin();
     }
     
     // Drivers can create expense claims for themselves. Admins can manage all.
     match /expenses/{expenseId} {
         allow read, write: if isAdmin();
-        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
+        allow create: if request.resource.data.driverId == request.auth.uid;
     }
     
     match /serviceTypes/{serviceTypeId}/{**} {
