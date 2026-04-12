@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose, DialogFooter } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip } from 'lucide-react';
 import Image from 'next/image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -109,6 +109,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   const [isFailedServiceDialogOpen, setIsFailedServiceDialogOpen] = useState(false);
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
 
+  // State for adding to log
+  const [logMessage, setLogMessage] = useState('');
+  const [logFiles, setLogFiles] = useState<File[]>([]);
+  const [isSubmittingLog, setIsSubmittingLog] = useState(false);
 
   // Form fields state
   const [photos, setPhotos] = useState<File[]>([]);
@@ -212,20 +216,24 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             vehicleInfo: vehicleInfo,
         });
         
-        if (notificationResult.success) {
-             const notificationLogRef = doc(collection(firestore, 'notifications'));
-             await setDoc(notificationLogRef, {
-              serviceId: service.id,
-              clientId: service.clientId,
-              type: 'ServiceStartedWhatsApp',
-              message: `Notificación de inicio de servicio enviada por WhatsApp.`,
-              sentDateTime: serverTimestamp(),
-              isSent: true,
-              recipientPhone: service.clientPhone || '',
+         if (notificationResult.success) {
+            const notificationLogRef = doc(collection(firestore, 'notifications'));
+            await setDoc(notificationLogRef, {
+                serviceId: service.id,
+                clientId: service.clientId,
+                type: 'ServiceStartedWhatsApp',
+                message: `Notificación de inicio de servicio enviada por WhatsApp.`,
+                sentDateTime: serverTimestamp(),
+                isSent: true,
+                recipientPhone: service.clientPhone || '',
             });
             toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
         } else {
-            throw new Error(`Error al enviar la notificación por WhatsApp: ${notificationResult.message}`);
+            toast({
+                variant: 'destructive',
+                title: 'Error de Notificación',
+                description: `No se pudo enviar el WhatsApp: ${notificationResult.message}`
+            });
         }
         
         router.refresh();
@@ -336,13 +344,13 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         
         const serviceRef = doc(firestore, 'services', service.id);
         await updateDoc(serviceRef, {
-            status: 'FINALIZADO',
+            status: 'PENDIENTE REVISION',
             serviceFormEntryId: formEntryRef.id,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
         
-        router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`);
+        router.push(`/driver/${service.driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`);
 
     } catch (e: any) {
         console.error(e);
@@ -420,18 +428,107 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setFailurePhotos(prev => prev.filter((_, index) => index !== indexToRemove));
     setFailurePhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
   };
+  
+  const handleLogFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+        setLogFiles(prev => [...prev, ...Array.from(e.target.files!)]);
+    }
+  };
+
+  const handleLogSubmit = async () => {
+        if (!logMessage.trim() && logFiles.length === 0) return;
+        if (!user || !firestore || !storage) {
+            toast({ variant: 'destructive', title: 'Error', description: 'No estás autenticado.' });
+            return;
+        }
+
+        setIsSubmittingLog(true);
+        try {
+            const attachmentUrls: { url: string, name: string, type: string }[] = [];
+            for (const file of logFiles) {
+                const storageRef = ref(storage, `services/${service.id}/logs/${Date.now()}_${file.name}`);
+                await uploadBytes(storageRef, file);
+                const url = await getDownloadURL(storageRef);
+                attachmentUrls.push({ url, name: file.name, type: file.type });
+            }
+            
+            const logData = {
+                serviceId: service.id,
+                userId: user.uid,
+                userName: user.displayName || user.email || 'Anónimo',
+                userAvatar: user.photoURL,
+                timestamp: serverTimestamp(),
+                eventType: 'COMENTARIO',
+                description: logMessage,
+                attachments: attachmentUrls,
+            };
+
+            await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
+
+            setLogMessage('');
+            setLogFiles([]);
+            toast({ title: 'Éxito', description: 'Tu comentario ha sido añadido a la bitácora.' });
+
+        } catch (error) {
+            console.error("Error adding log:", error);
+            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo añadir el comentario.' });
+        } finally {
+            setIsSubmittingLog(false);
+        }
+    };
+
 
   const logDialog = (
     <Dialog open={isLogDialogOpen} onOpenChange={setIsLogDialogOpen}>
-      <DialogContent className="max-w-md w-full">
+      <DialogContent className="max-w-2xl w-full">
         <DialogHeader>
           <DialogTitle>Bitácora del Servicio</DialogTitle>
-          <DialogDescription>Historial de eventos y comentarios.</DialogDescription>
+          <DialogDescription>Historial de eventos y documentos. Puedes añadir nuevos comentarios o archivos.</DialogDescription>
         </DialogHeader>
-        <ServiceLogViewer serviceId={service.id} />
-        <DialogFooter>
-          <DialogClose asChild><Button>Cerrar</Button></DialogClose>
-        </DialogFooter>
+        <div className="py-4 space-y-6">
+            <ServiceLogViewer serviceId={service.id} />
+            <div className="flex items-start gap-3 sm:gap-4 pt-6 mt-6 border-t">
+                <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
+                    <AvatarImage src={user?.photoURL || undefined} />
+                    <AvatarFallback>{(user?.displayName || user?.email || 'U').charAt(0)}</AvatarFallback>
+                </Avatar>
+                <div className="w-full space-y-3">
+                    <Textarea
+                        value={logMessage}
+                        onChange={(e) => setLogMessage(e.target.value)}
+                        placeholder="Escribe un comentario o pega una imagen..."
+                        className="min-h-[100px]"
+                    />
+                    {logFiles.length > 0 && (
+                         <div className="space-y-2">
+                            {logFiles.map((file, index) => (
+                                <div key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
+                                    <span className="truncate">{file.name}</span>
+                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setLogFiles(prev => prev.filter((_, i) => i !== index))}>
+                                        <X className="h-4 w-4" />
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    <div className="flex justify-between items-center">
+                        <div>
+                            <Button type="button" variant="ghost" size="sm" asChild>
+                                <label htmlFor="log-file-upload" className="cursor-pointer flex items-center gap-2">
+                                    <Paperclip className="h-4 w-4" />
+                                    Adjuntar archivo
+                                </label>
+                            </Button>
+                            <Input id="log-file-upload" type="file" multiple onChange={handleLogFileChange} className="hidden" />
+                        </div>
+                        <Button onClick={handleLogSubmit} disabled={isSubmittingLog || (!logMessage.trim() && logFiles.length === 0)}>
+                            {isSubmittingLog ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                            Enviar
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -455,7 +552,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                                 Ver Bitácora
                             </Button>
                             <Button
-                                onClick={() => router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`)}
+                                onClick={() => router.push(`/driver/${service.driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`)}
                                 className="w-full"
                             >
                                 <FileText className="mr-2 h-4 w-4" />
@@ -480,7 +577,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <Button variant="outline" onClick={() => setIsLogDialogOpen(true)}>
                             <History className="mr-2 h-4 w-4" />
-                            Ver Bitácora
+                            Ver / Añadir a Bitácora
                         </Button>
                         {service.reportUrl && (
                             <Button asChild className="w-full" variant="secondary">
@@ -493,7 +590,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
                     </div>
                     
                     <Button
-                        onClick={() => router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`)}
+                        onClick={() => router.push(`/driver/${service.driverId}/service/${service.id}/report?finalize=true&redirect=/driver/${service.driverId}`)}
                         className="w-full"
                         variant="outline"
                     >
