@@ -43,14 +43,14 @@ const ProductionPage = () => {
 
     // Fetch services that are completed for this driver
     const servicesQuery = useMemoFirebase(() =>
-        (firestore && driverId)
+        (firestore && user && driverId) // Check for user to prevent query on logout
             ? query(
                 collection(firestore, 'services'),
                 where('driverId', '==', driverId),
                 where('status', 'in', ['FINALIZADO', 'CERRADO'])
               )
             : null,
-        [firestore, driverId]
+        [firestore, user, driverId]
     );
     const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
@@ -61,12 +61,12 @@ const ProductionPage = () => {
         const monthStart = selectedMonth;
         const monthEnd = endOfMonth(selectedMonth);
 
-        return services
-            .filter(service => {
+        const sortedServices = [...services].sort((a, b) => parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime());
+        
+        return sortedServices.filter(service => {
                 const serviceDate = parseISO(service.scheduledStartTime);
                 return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
-            })
-            .sort((a, b) => parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime());
+            });
     }, [services, selectedMonth]);
 
     // Calculate totals for the filtered services
