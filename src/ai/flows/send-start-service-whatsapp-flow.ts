@@ -7,26 +7,6 @@ import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { sendWhatsAppMessage } from '@/services/whatsapp';
 
-
-// Helper function to format phone numbers for Twilio
-function formatPhoneNumberForWhatsApp(phone: string): string | null {
-    // Remove all non-digit characters
-    let digits = phone.replace(/\D/g, '');
-
-    // Case 1: Already in international format for Chile (e.g., 569...)
-    if (digits.startsWith('569') && digits.length === 11) {
-        return `whatsapp:+${digits}`;
-    }
-    // Case 2: Standard Chilean mobile format (e.g., 9...)
-    if (digits.length === 9 && digits.startsWith('9')) {
-        return `whatsapp:+56${digits}`;
-    }
-    
-    // If it doesn't match known formats, we can't be sure.
-    console.warn(`[formatPhoneNumberForWhatsApp] Unrecognized phone number format: ${phone}`);
-    return `whatsapp:${phone}`; // Fallback to allow manual entry of other formats
-}
-
 // New, richer input schema
 const SendStartServiceWhatsAppInputSchema = z.object({
   clientName: z.string().describe("The client's name."),
@@ -43,6 +23,25 @@ const SendStartServiceWhatsAppOutputSchema = z.object({
   message: z.string(),
 });
 export type SendStartServiceWhatsAppOutput = z.infer<typeof SendStartServiceWhatsAppOutputSchema>;
+
+// Helper function to format phone numbers for Twilio
+function formatPhoneNumberForWhatsApp(phone: string): string | null {
+    // Remove all non-digit characters
+    let digits = phone.replace(/\D/g, '');
+
+    // Case 1: Already in international format for Chile (e.g., 569...)
+    if (digits.startsWith('569') && digits.length === 11) {
+        return `whatsapp:+${digits}`;
+    }
+    // Case 2: Standard Chilean mobile format (e.g., 9...)
+    if (digits.length === 9 && digits.startsWith('9')) {
+        return `whatsapp:+56${digits}`;
+    }
+    
+    console.warn(`[formatPhoneNumberForWhatsApp] Unrecognized phone number format: ${phone}`);
+    return `whatsapp:${phone}`; // Fallback to allow manual entry of other formats
+}
+
 
 export async function sendStartServiceWhatsApp(input: SendStartServiceWhatsAppInput): Promise<SendStartServiceWhatsAppOutput> {
   return sendStartServiceWhatsAppFlow(input);
@@ -95,7 +94,8 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
             contentVariables: contentVariables
         });
         
-        // Return success, the client will handle logging the notification.
+        // The server's only job is to send the message. It doesn't write to Firestore.
+        // It returns success, and the client will handle logging the notification.
         return {
             success: true,
             message: `Notificación de inicio de servicio enviada exitosamente a ${formattedPhone}.`,

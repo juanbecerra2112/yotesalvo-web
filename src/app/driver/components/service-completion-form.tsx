@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc } from 'firebase/firestore';
+import { doc, collection, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
@@ -151,6 +151,8 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     setError(null);
     
     try {
+        const batch = writeBatch(firestore);
+
         // --- 1. UBICACIÓN ---
         let locationUrl = '';
         try {
@@ -162,26 +164,26 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             const { latitude, longitude } = position.coords;
             locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
             const locationRef = doc(firestore, 'driverLocations', service.driverId);
-            await setDoc(locationRef, {
+            batch.set(locationRef, {
                 id: service.driverId,
                 location: new GeoPoint(latitude, longitude),
                 timestamp: serverTimestamp(),
                 isActive: true,
             }, { merge: true });
         } catch (locationError) {
-            // Non-fatal, we can continue but we log it.
             console.warn('Could not get or save location', locationError);
         }
 
         // --- 2. ACTUALIZAR SERVICIO ---
         const serviceRef = doc(firestore, 'services', service.id);
-        await updateDoc(serviceRef, {
+        batch.update(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
 
         // --- 3. REGISTRAR EN BITÁCORA ---
-        await addDoc(collection(firestore, 'services', service.id, 'logs'), {
+        const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
+        batch.set(logRef, {
             serviceId: service.id,
             userId: user.uid,
             userName: user.displayName || user.email || 'Usuario del sistema',
@@ -189,8 +191,10 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             timestamp: serverTimestamp(),
             eventType: 'STATUS_CHANGE',
             description: 'Servicio iniciado. Estado cambiado a EN CURSO.',
-            location: locationUrl, // Will be empty string if GPS failed
+            location: locationUrl,
         });
+
+        await batch.commit();
 
         // --- 4. ENVIAR NOTIFICACIÓN (si todo lo anterior funcionó) ---
         const vehicleInfo = [
@@ -207,7 +211,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             prestacionIdentifier: service.prestacionIdentifier,
             vehicleInfo: vehicleInfo,
         });
-
+        
         if (notificationResult.success) {
             await addDoc(collection(firestore, 'notifications'), {
               serviceId: service.id,
@@ -220,13 +224,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             });
             toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
         } else {
-            // Log the error but don't block the user, as the service has started successfully.
-            console.error("Failed to send start service notification:", notificationResult.message);
-            toast({
-                variant: 'destructive',
-                title: 'Error de Notificación',
-                description: `El servicio se inició, pero no se pudo enviar el WhatsApp: ${notificationResult.message}`,
-            });
+            throw new Error(`Error al enviar la notificación por WhatsApp: ${notificationResult.message}`);
         }
         
         router.refresh();
@@ -234,6 +232,11 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     } catch (err: any) {
         console.error('Error starting service:', err);
         setError(`Error al iniciar el servicio: ${err.message}`);
+        toast({
+            variant: 'destructive',
+            title: 'Error al Iniciar',
+            description: err.message || 'Ocurrió un problema inesperado.'
+        });
     } finally {
         setIsSubmitting(false);
     }
