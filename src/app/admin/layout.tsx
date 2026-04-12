@@ -104,50 +104,6 @@ function FullPageLoader() {
     );
 }
 
-function AdminDebugBanner() {
-    const { user, isUserLoading } = useUser();
-    const firestore = useFirestore();
-
-    const adminRoleRef = useMemoFirebase(
-        () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
-        [firestore, user]
-    );
-    const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
-    const isAdmin = !!adminRole;
-    
-    if (isUserLoading || isLoadingRole) {
-        return (
-            <Alert className="mb-4">
-                <Terminal className="h-4 w-4" />
-                <AlertTitle>Verificando permisos de administrador...</AlertTitle>
-                <AlertDescription>
-                    <Skeleton className="h-4 w-full" />
-                </AlertDescription>
-            </Alert>
-        )
-    }
-
-    if (!isAdmin) {
-        return (
-            <Alert variant="destructive" className="mb-4">
-                <Terminal className="h-4 w-4" />
-                <AlertTitle>¡Permisos de Administrador no detectados!</AlertTitle>
-                <AlertDescription>
-                    <p>Tu cuenta no tiene los permisos necesarios para acceder a todas las funciones de administrador.</p>
-                    <p className="mt-2 font-mono text-xs"><b>UID Actual:</b> {user?.uid || 'No autenticado'}</p>
-                     <p className="mt-1 font-mono text-xs"><b>Email:</b> {user?.email || 'No autenticado'}</p>
-                    <p className="mt-2 text-xs">
-                        Contacta al soporte si crees que esto es un error.
-                    </p>
-                </AlertDescription>
-            </Alert>
-        )
-    }
-
-    return null; // Don't show anything if everything is fine
-}
-
-
 export default function AdminLayout({
   children,
 }: {
@@ -166,30 +122,39 @@ export default function AdminLayout({
   const isAdmin = !!adminRole;
 
   useEffect(() => {
+    // Don't do anything until both user and role loading are complete.
     if (isUserLoading || isLoadingRole) {
-      return; // Wait for auth and role checks to complete
+        return;
     }
 
-    if (!user || user.isAnonymous) {
-      router.push('/login');
-      return;
+    // Once loading is done, if there's no user, redirect to login.
+    if (!user) {
+        router.push('/login');
+        return;
     }
 
-    // If auth/role checks are done and user is not an admin, redirect.
+    // If there IS a user, but they are NOT an admin, redirect to the home page.
     if (!isAdmin) {
-      router.push('/');
-      return;
+        router.push('/');
+        return;
     }
-  }, [user, isUserLoading, isAdmin, isLoadingRole, router]);
+  }, [isUserLoading, isLoadingRole, user, isAdmin, router]);
+
+  // While any check is running, or if we've determined the user is not an admin
+  // (and are waiting for the redirect effect), show the loader. This prevents the flicker.
+  if (isUserLoading || isLoadingRole || (user && !isAdmin && !isLoadingRole)) {
+      return <FullPageLoader />;
+  }
+  
+  // Also show loader if not authenticated (waiting for redirect)
+  if (!user) {
+      return <FullPageLoader />;
+  }
+
 
   // If the path is for a report, render a clean layout.
   if (pathname.includes('/report')) {
     return <main className="flex-1 bg-white">{children}</main>;
-  }
-
-  // Show loader while we verify access, or if the user is not an admin (before redirect)
-  if (isUserLoading || isLoadingRole || !isAdmin) {
-    return <FullPageLoader />;
   }
 
   return (
@@ -238,7 +203,6 @@ export default function AdminLayout({
           <UserMenu />
         </header>
         <main className="flex-1 p-4 sm:p-6">
-            <AdminDebugBanner />
             {children}
         </main>
       </SidebarInset>

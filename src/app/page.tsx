@@ -50,17 +50,16 @@ export default function HomePage() {
     if (isLoading) {
       return;
     }
-
     if (!user) {
       router.push('/login');
       return;
     }
 
+    // Redirect if a role is found
     if (adminRole) {
       router.push('/admin');
       return;
     }
-
     if (driverRole) {
       if (driverData?.collaboratorType === 'LAVADOR') {
         router.push(`/washer/${user.uid}`);
@@ -70,17 +69,18 @@ export default function HomePage() {
       return;
     }
 
-    // If user is authenticated but has no roles, the component will render the "Access Denied" message.
+    // If we get here, user is logged in but has no role. The useEffect ends,
+    // and the component will proceed to render the "Access Denied" message below.
     
   }, [user, isLoading, adminRole, driverRole, driverData, router]);
 
-  if (isLoading || (user && (adminRole || driverRole))) {
-    // Show loader while loading or while the redirect is imminent
+  if (isLoading) {
     return <FullPageLoader />;
   }
-
+  
+  // This part only renders if the useEffect completes without a redirect,
+  // which means the user is authenticated but has no assigned role.
   if (user && !adminRole && !driverRole) {
-    // If loading is finished, and user is logged in, but has no role
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-4">
         <Card className="w-full max-w-md text-center">
@@ -101,6 +101,6 @@ export default function HomePage() {
     );
   }
   
-  // This loader is shown while waiting for the initial user check to redirect to /login
+  // Render a loader as a fallback while initial checks and redirects are happening.
   return <FullPageLoader />;
 }
