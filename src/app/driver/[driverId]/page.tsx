@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { signOut } from 'firebase/auth';
 import FlightStatusCard from '../components/flight-status-card';
+import { Separator } from '@/components/ui/separator';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -264,10 +265,6 @@ export default function DriverDashboard() {
                     ? safeGetDate(service.scheduledStartTime)
                     : (safeGetDate(service.actualEndTime) || safeGetDate(service.scheduledStartTime));
                 
-                if (isAirportService && flightNumber && isPending) {
-                    return <FlightStatusCard key={service.id} flightNumber={flightNumber} />
-                }
-
                 return (
                 <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
                     <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary hover:shadow-lg", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
@@ -376,6 +373,12 @@ export default function DriverDashboard() {
                                     <p className="font-semibold">{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
                                 </div>
                             </div>
+                            {isAirportService && flightNumber && isPending && (
+                                <>
+                                    <Separator />
+                                    <FlightStatusCard flightNumber={flightNumber} />
+                                </>
+                            )}
                         </CardContent>
                          <CardFooter className="text-sm text-primary font-semibold flex justify-end items-center">
                             {isPending ? 'Ir al servicio' : 'Ver Detalle'} <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
