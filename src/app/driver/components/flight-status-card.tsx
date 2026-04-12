@@ -10,6 +10,8 @@ import { useToast } from '@/hooks/use-toast';
 interface FlightStatusCardProps {
   flightNumber: string;
   scheduledDate: string;
+  origin?: string;
+  destination?: string;
 }
 
 const statusIcons: Record<string, React.ReactNode> = {
@@ -30,7 +32,7 @@ const getStatusIcon = (status: string) => {
 };
 
 
-export default function FlightStatusCard({ flightNumber, scheduledDate }: FlightStatusCardProps) {
+export default function FlightStatusCard({ flightNumber, scheduledDate, origin, destination }: FlightStatusCardProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [flightInfo, setFlightInfo] = useState<GetFlightInfoOutput | null>(null);
@@ -43,7 +45,12 @@ export default function FlightStatusCard({ flightNumber, scheduledDate }: Flight
         setIsLoading(true);
         setError(null);
         try {
-            const result = await getFlightInfo({ flightNumber, scheduledDate });
+            const result = await getFlightInfo({ 
+                flightNumber, 
+                scheduledDate,
+                originCity: origin,
+                destinationCity: destination
+            });
             setFlightInfo(result);
         } catch (err: any) {
             console.error("Error fetching flight info:", err);

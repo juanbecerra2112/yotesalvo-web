@@ -259,7 +259,7 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
-                const { status, serviceTypeName, prestacionIdentifier, flightNumber } = service;
+                const { status, serviceTypeName, prestacionIdentifier, flightNumber, origin, destination } = service;
                 const isAirportService = serviceTypeName?.toUpperCase().includes('AEROPUERTO');
                 const dateToFormat = isPending
                     ? safeGetDate(service.scheduledStartTime)
@@ -276,7 +276,7 @@ export default function DriverDashboard() {
                                     {status}
                                 </Badge>
                             </div>
-                            {flightNumber && <CardDescription>Vuelo: {flightNumber}</CardDescription>}
+                            {isAirportService && flightNumber && <CardDescription>Vuelo: {flightNumber}</CardDescription>}
                             {service.isAlert && (
                                 <div className="flex items-center gap-2 text-destructive font-medium pt-2">
                                     <AlertTriangle className="h-4 w-4" />
@@ -376,7 +376,7 @@ export default function DriverDashboard() {
                             {isAirportService && flightNumber && isPending && (
                                 <>
                                     <Separator />
-                                    <FlightStatusCard flightNumber={flightNumber} scheduledDate={service.scheduledStartTime} />
+                                    <FlightStatusCard flightNumber={flightNumber} scheduledDate={service.scheduledStartTime} origin={origin} destination={destination} />
                                 </>
                             )}
                         </CardContent>
