@@ -166,6 +166,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
         const { latitude, longitude } = position.coords;
         const locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
         
+        // --- SEQUENTIAL WRITES ---
         const locationRef = doc(firestore, 'driverLocations', service.driverId);
         await setDoc(locationRef, {
             id: service.driverId,
@@ -191,6 +192,7 @@ export default function ServiceCompletionForm({ service }: { service: Service })
             location: locationUrl,
         };
         await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
+        // --- END SEQUENTIAL WRITES ---
 
         sendStartServiceWhatsApp({ serviceId: service.id }).then(result => {
             if (result.success) {
