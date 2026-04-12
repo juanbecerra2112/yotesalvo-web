@@ -20,7 +20,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { signOut } from 'firebase/auth';
-import FlightStatusCard from '../components/flight-status-card';
+import { BotonRastrearVuelo } from '../components/flight-status-card';
 import { Separator } from '@/components/ui/separator';
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -373,11 +373,8 @@ export default function DriverDashboard() {
                                     <p className="font-semibold">{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
                                 </div>
                             </div>
-                            {isAirportService && flightNumber && isPending && (
-                                <>
-                                    <Separator />
-                                    <FlightStatusCard flightNumber={flightNumber} scheduledDate={service.scheduledStartTime} origin={origin} destination={destination} />
-                                </>
+                             {isAirportService && flightNumber && isPending && (
+                                <BotonRastrearVuelo flightNumber={flightNumber} />
                             )}
                         </CardContent>
                          <CardFooter className="text-sm text-primary font-semibold flex justify-end items-center">
