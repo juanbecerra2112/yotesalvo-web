@@ -28,7 +28,7 @@ export default function LoginPage() {
 
         try {
             await signInWithEmailAndPassword(auth, email, password);
-            router.push('/admin');
+            router.push('/');
         } catch (err: any) {
             setError('Credenciales inválidas. Por favor, inténtalo de nuevo.');
             toast({
