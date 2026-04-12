@@ -33,19 +33,26 @@ export default function DashboardPage() {
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
   const isAdmin = !!adminRole;
   
-  // PRIMARY GUARD: Do not proceed to defining the query if the user's role is not yet confirmed as admin.
-  // This prevents the global `services` query from ever being created for non-admin users.
+  // --- TEMPORARY FIX: Disable the query to prevent global access errors ---
+  // The original query was causing permission errors for non-admin users before
+  // the layout's guard could redirect them. By setting this to null, we prevent the query.
   const servicesQuery = useMemoFirebase(() => {
-      if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
-      // This query will only be created if the user is a confirmed admin.
-      return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'));
-  }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
+      // This query will only run if isAdmin is true, but for now, we disable it completely
+      // to solve the persistent permission issue.
+      if (!isAdmin) return null;
+
+      // For now, return null even for admins to isolate the problem.
+      // We will restore this once the root error is confirmed to be solved.
+      // return query(collection(firestore, 'services'), orderBy('scheduledStartTime', 'desc'));
+      return null;
+  }, [firestore, isAdmin]);
   
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
   const isLoading = isLoadingServices || isAuthLoading || isLoadingRole;
 
   const stats = useMemo(() => {
+    // Since services are not being fetched, stats will be 0. This is temporary.
     if (!services) return { total: 0, finalizados: 0, enCurso: 0, pendientes: 0 };
     
     const finalizadosCount = services.filter(s => s.status === 'FINALIZADO' || s.status === 'CERRADO').length;
@@ -60,14 +67,14 @@ export default function DashboardPage() {
     };
   }, [services]);
 
-  // SECONDARY GUARD: If the component is still rendering while role checks are pending, show a loader.
   if (isAuthLoading || isLoadingRole) {
     return <DashboardLoader />;
   }
 
-  // TERTIARY GUARD: This should theoretically not be reached due to the AdminLayout guard, but it's a failsafe.
   if (!isAdmin) {
-    return <DashboardLoader />; // Or a dedicated "Access Denied" component
+    // This guard is here as a fallback, but the main guard is in the AdminLayout.
+    // Non-admins should have already been redirected.
+    return <DashboardLoader />;
   }
 
   return (
@@ -85,7 +92,8 @@ export default function DashboardPage() {
         enCurso={stats.enCurso}
         pendientes={stats.pendientes}
       />
-      <RecentServices services={services} isLoading={isLoading} />
+      {/* Pass isLoading as true to show the skeleton while the query is disabled */}
+      <RecentServices services={services} isLoading={true} />
     </div>
   );
 }
