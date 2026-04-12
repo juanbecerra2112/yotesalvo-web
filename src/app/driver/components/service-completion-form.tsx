@@ -142,116 +142,94 @@ export default function ServiceCompletionForm({ service }: { service: Service })
   }, [photoPreviews, failurePhotoPreviews]);
 
   const handleStartService = async () => {
-    console.log("🚀 INICIANDO SECUENCIA DE 3 PASOS...");
-
-    let latitude: number, longitude: number, locationUrl: string;
-    
-    // --- OBTENER UBICACIÓN (PRE-PASO) ---
-    try {
-        console.log("Pre-Paso: Intentando obtener coordenadas GPS...");
-        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-            if (!navigator.geolocation) {
-                return reject(new Error("Geolocalización no es soportada por este navegador."));
-            }
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-                enableHighAccuracy: true,
-                timeout: 10000,
-                maximumAge: 0,
-            });
-        });
-        latitude = position.coords.latitude;
-        longitude = position.coords.longitude;
-        locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-        console.log("✅ Pre-Paso: Coordenadas GPS OK");
-    } catch (error) {
-        console.error("❌ EL BLOQUEO ES LA OBTENCIÓN DE GPS:", error);
-        setError("No se pudo obtener tu ubicación. Revisa los permisos del navegador.");
-        setIsSubmitting(false);
+    if (!user || !firestore) {
+        setError('Error de autenticación o conexión. Intenta de nuevo.');
         return;
     }
 
-
-    // --- PASO 1: LA UBICACIÓN ---
+    setIsSubmitting(true);
+    setError(null);
+    
     try {
-        console.log("Paso 1: Intentando guardar GPS en driverLocations...");
-        const locationRef = doc(firestore, 'driverLocations', service.driverId);
-        await setDoc(locationRef, {
-            id: service.driverId,
-            location: new GeoPoint(latitude, longitude),
-            timestamp: serverTimestamp(),
-            isActive: true,
-        }, { merge: true });
-        console.log("✅ Paso 1: Ubicación OK");
-    } catch (error) {
-        console.error("❌ EL BLOQUEO ES LA UBICACIÓN:", error);
-        setError("Error al guardar la ubicación. Revisa las reglas de 'driverLocations'.");
-        setIsSubmitting(false); // Stop execution
-        return; // Detenemos todo para no confundirnos
-    }
+        // --- 1. UBICACIÓN ---
+        let locationUrl = '';
+        try {
+            const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                    enableHighAccuracy: true, timeout: 10000, maximumAge: 0
+                });
+            });
+            const { latitude, longitude } = position.coords;
+            locationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+            const locationRef = doc(firestore, 'driverLocations', service.driverId);
+            await setDoc(locationRef, {
+                id: service.driverId,
+                location: new GeoPoint(latitude, longitude),
+                timestamp: serverTimestamp(),
+                isActive: true,
+            }, { merge: true });
+        } catch (locationError) {
+            // Non-fatal, we can continue but we log it.
+            console.warn('Could not get or save location', locationError);
+        }
 
-    // --- PASO 2: EL SERVICIO ---
-    try {
-        console.log("Paso 2: Intentando cambiar servicio a EN CURSO...");
-        
-        // 👇 AGREGA ESTA LÍNEA PARA VER LA VERDAD 👇
-        console.log("🔍 Mi UID es:", user?.uid);
-        console.log("🔍 El driverId del servicio es:", service.driverId);
-        
+        // --- 2. ACTUALIZAR SERVICIO ---
         const serviceRef = doc(firestore, 'services', service.id);
         await updateDoc(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
         });
-        
-        console.log("✅ Paso 2: Servicio OK");
-    } catch (error) {
-        console.error("❌ EL BLOQUEO ES EL SERVICIO:", error);
-        setError("Error al actualizar el servicio. Revisa las reglas de 'services'.");
-        setIsSubmitting(false);
-        return;
-    }
 
-    // --- PASO 3: LA BITÁCORA ---
-    try {
-        console.log("Paso 3: Intentando escribir en la Bitácora (logs)...");
-        const logData = {
+        // --- 3. REGISTRAR EN BITÁCORA ---
+        await addDoc(collection(firestore, 'services', service.id, 'logs'), {
             serviceId: service.id,
             userId: user.uid,
             userName: user.displayName || user.email || 'Usuario del sistema',
             userAvatar: user.photoURL,
             timestamp: serverTimestamp(),
             eventType: 'STATUS_CHANGE',
-            description: `Servicio iniciado. Estado cambiado a EN CURSO.`,
-            location: locationUrl,
-        };
-        await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
-        console.log("✅ Paso 3: Bitácora OK");
-    } catch (error) {
-        console.error("❌ EL BLOQUEO ES LA BITÁCORA:", error);
-        setError("Error al escribir en la bitácora. Revisa las reglas de subcolecciones en 'services'.");
-        setIsSubmitting(false);
-        return;
-    }
-    
-    // Si todo fue OK...
-    console.log("🎉 ¡SECUENCIA COMPLETADA! Notificando al cliente...");
-    setIsSubmitting(false);
+            description: 'Servicio iniciado. Estado cambiado a EN CURSO.',
+            location: locationUrl, // Will be empty string if GPS failed
+        });
 
-    // --- PASO 4: Notificación (fuera del try/catch principal de la BD) ---
-    sendStartServiceWhatsApp({ serviceId: service.id }).then(result => {
-        if (result.success) {
+        // --- 4. ENVIAR NOTIFICACIÓN (si todo lo anterior funcionó) ---
+        const vehicleInfo = [
+            service.vehicleManufacturerName,
+            service.vehicleModelName,
+            service.vehiclePlateNumber
+        ].filter(Boolean).join(' - ');
+
+        const notificationResult = await sendStartServiceWhatsApp({
+            serviceId: service.id,
+            clientId: service.clientId,
+            clientName: service.clientName || 'Cliente',
+            clientPhone: service.clientPhone || '',
+            driverName: service.driverName || 'nuestro conductor',
+            serviceTypeName: service.serviceTypeName || 'Asistencia',
+            prestacionIdentifier: service.prestacionIdentifier,
+            vehicleInfo: vehicleInfo,
+        });
+
+        if (notificationResult.success) {
             toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
         } else {
-            console.error("Failed to send start service notification:", result.message);
+            // Log the error but don't block the user, as the service has started successfully.
+            console.error("Failed to send start service notification:", notificationResult.message);
             toast({
                 variant: 'destructive',
                 title: 'Error de Notificación',
-                description: `No se pudo enviar el WhatsApp: ${result.message}`,
+                description: `El servicio se inició, pero no se pudo enviar el WhatsApp: ${notificationResult.message}`,
             });
         }
-    });
+        
+        router.refresh();
 
-    router.refresh();
+    } catch (err: any) {
+        console.error('Error starting service:', err);
+        setError(`Error al iniciar el servicio: ${err.message}`);
+    } finally {
+        setIsSubmitting(false);
+    }
 };
 
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -762,5 +740,3 @@ export default function ServiceCompletionForm({ service }: { service: Service })
     </Card>
   )
 }
-
-    

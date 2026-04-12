@@ -5,10 +5,9 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getFirestore, doc, addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { sendWhatsAppMessage } from '@/services/whatsapp';
 import { initializeFirebase } from '@/firebase/config';
-import type { Service, Client, Driver } from '@/lib/types';
 
 // Helper function to format phone numbers for Twilio
 function formatPhoneNumberForWhatsApp(phone: string): string | null {
@@ -29,8 +28,16 @@ function formatPhoneNumberForWhatsApp(phone: string): string | null {
     return `whatsapp:${phone}`; // Fallback to allow manual entry of other formats
 }
 
+// New, richer input schema
 const SendStartServiceWhatsAppInputSchema = z.object({
-  serviceId: z.string().describe("The ID of the service to send a start notification for."),
+  serviceId: z.string().describe("The ID of the service to log the notification against."),
+  clientId: z.string().describe("The ID of the client to log the notification against."),
+  clientName: z.string().describe("The client's name."),
+  clientPhone: z.string().describe("The client's phone number."),
+  driverName: z.string().describe("The driver's full name."),
+  serviceTypeName: z.string().describe("The name of the service type."),
+  prestacionIdentifier: z.string().optional().describe("The client's internal ID for the service."),
+  vehicleInfo: z.string().describe("A combined string of the vehicle's make, model, and plate."),
 });
 export type SendStartServiceWhatsAppInput = z.infer<typeof SendStartServiceWhatsAppInputSchema>;
 
@@ -51,7 +58,16 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
     inputSchema: SendStartServiceWhatsAppInputSchema,
     outputSchema: SendStartServiceWhatsAppOutputSchema,
   },
-  async ({ serviceId }) => {
+  async ({ 
+      serviceId, 
+      clientId, 
+      clientName, 
+      clientPhone, 
+      driverName,
+      serviceTypeName,
+      prestacionIdentifier,
+      vehicleInfo,
+    }) => {
     const { firestore } = initializeFirebase();
     const contentSid = process.env.TWILIO_START_SERVICE_TEMPLATE_SID;
 
@@ -61,36 +77,6 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
     if (!contentSid) {
         return { success: false, message: 'El SID de la plantilla de WhatsApp para inicio de servicio no está configurado (TWILIO_START_SERVICE_TEMPLATE_SID).' };
     }
-    
-    let serviceSnap;
-    try {
-        const serviceRef = doc(firestore, 'services', serviceId);
-        serviceSnap = await getDoc(serviceRef);
-        if (!serviceSnap.exists()) {
-            return { success: false, message: `Servicio con ID ${serviceId} no encontrado.` };
-        }
-    } catch (error: any) {
-        return { success: false, message: `Error al leer el servicio: ${error.message}` };
-    }
-    
-    const serviceData = serviceSnap.data() as Service;
-    const { clientId, driverId, clientName, clientPhone, prestacionIdentifier, serviceTypeName, vehiclePlateNumber, vehicleManufacturerName, vehicleModelName } = serviceData;
-
-    if (!driverId) {
-         return { success: false, message: 'El servicio no tiene un conductor asignado.' };
-    }
-
-    let driverSnap;
-    try {
-        driverSnap = await getDoc(doc(firestore, 'drivers', driverId));
-        if (!driverSnap.exists()) {
-            return { success: false, message: `Conductor con ID ${driverId} no encontrado.` };
-        }
-    } catch (error: any) {
-        return { success: false, message: `Error al leer datos del conductor: ${error.message}` };
-    }
-
-    const driverData = driverSnap.data() as Driver;
     
     if (!clientPhone) {
         return { success: false, message: 'El cliente no tiene un teléfono registrado en este servicio.' };
@@ -103,15 +89,9 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
     
     const safeString = (value: any, fallback: string = '-') => String(value || fallback).replace(/[\r\n]+/g, ' ');
 
-    const vehicleInfo = [
-        vehicleManufacturerName,
-        vehicleModelName,
-        vehiclePlateNumber
-    ].filter(Boolean).join(' - ');
-
     const contentVariables = {
         "1": safeString(clientName, "Cliente"),
-        "2": safeString(driverData.name, "nuestro conductor"),
+        "2": safeString(driverName, "nuestro conductor"),
         "3": safeString(serviceTypeName, "Asistencia"),
         "4": safeString(prestacionIdentifier, "-"),
         "5": safeString(vehicleInfo, "-"),
@@ -124,6 +104,7 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
             contentVariables: contentVariables
         });
     } catch (error: any) {
+        console.error("[sendStartServiceWhatsAppFlow] Twilio Error:", error);
         return { success: false, message: `Error al enviar el mensaje de Twilio: ${error.message}` };
     }
     
@@ -131,7 +112,7 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
         const notificationRef = await addDoc(collection(firestore, 'notifications'), {
             serviceId,
             clientId,
-            type: 'ServiceStartedWhatsApp', // New notification type
+            type: 'ServiceStartedWhatsApp',
             message: `Notificación de inicio de servicio enviada por WhatsApp a ${formattedPhone}.`,
             sentDateTime: serverTimestamp(),
             isSent: true,
@@ -144,6 +125,7 @@ const sendStartServiceWhatsAppFlow = ai.defineFlow(
             notificationId: notificationRef.id,
         };
     } catch (error: any) {
+        console.error("[sendStartServiceWhatsAppFlow] Firestore Log Error:", error);
         return { success: false, message: `Error al registrar la notificación: ${error.message}` };
     }
   }
