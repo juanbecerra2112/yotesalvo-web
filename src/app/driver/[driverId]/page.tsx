@@ -272,8 +272,8 @@ export default function DriverDashboard() {
                             <div className="flex justify-between items-start gap-2">
                                 <CardTitle className="text-lg">{serviceTypeName}</CardTitle>
                                 <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
-                                    <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[status]}`}></span>
-                                    {status}
+                                    <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
+                                    {service.status}
                                 </Badge>
                             </div>
                             {isAirportService && flightNumber && <CardDescription>Vuelo: {flightNumber}</CardDescription>}
