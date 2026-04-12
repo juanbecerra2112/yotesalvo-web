@@ -49,8 +49,7 @@ const ProductionPage = () => {
             ? query(
                 collection(firestore, 'services'),
                 where('driverId', '==', driverId),
-                where('status', 'in', ['FINALIZADO', 'CERRADO']),
-                orderBy('scheduledStartTime', 'desc')
+                where('status', 'in', ['FINALIZADO', 'CERRADO'])
               )
             : null,
         [firestore, driverId]
@@ -64,10 +63,12 @@ const ProductionPage = () => {
         const monthStart = selectedMonth;
         const monthEnd = endOfMonth(selectedMonth);
 
-        return services.filter(service => {
-            const serviceDate = parseISO(service.scheduledStartTime);
-            return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
-        });
+        return services
+            .filter(service => {
+                const serviceDate = parseISO(service.scheduledStartTime);
+                return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
+            })
+            .sort((a, b) => parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime());
     }, [services, selectedMonth]);
 
     // Calculate totals for the filtered services
