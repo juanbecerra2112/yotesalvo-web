@@ -82,6 +82,12 @@ export default function FlightStatusCard({ flightNumber }: FlightStatusCardProps
                             <span className="font-bold text-base">{arrivalTime}</span>
                         )}
                     </div>
+                     {flightInfo.originCity && flightInfo.destinationCity && (
+                        <div className="text-xs text-muted-foreground flex items-center justify-between">
+                            <span>{flightInfo.originCity} &rarr; {flightInfo.destinationCity}</span>
+                            {flightInfo.gate && <span>Puerta: {flightInfo.gate}</span>}
+                        </div>
+                    )}
                 </div>
             ) : (
                  <Button onClick={handleFetchFlightInfo} disabled={isLoading} className="w-full">
