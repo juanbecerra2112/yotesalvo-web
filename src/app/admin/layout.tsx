@@ -108,26 +108,27 @@ export default function AdminLayout({
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
   const isAdmin = !!adminRole;
 
-  useEffect(() => {
-    if (isUserLoading || isLoadingRole) {
-      return; // Wait until loading is complete
-    }
+  // Stricter Guard:
+  // 1. If we are loading user or role, show a loader and render nothing else.
+  if (isUserLoading || isLoadingRole) {
+    return <FullPageLoader />;
+  }
 
-    if (!user) {
-      router.push('/login');
-    } else if (!isAdmin) {
-      router.push('/');
-    }
-  }, [isUserLoading, isLoadingRole, user, isAdmin, router]);
-
-  // This is the guard. It shows a loader until we are absolutely certain the user is an admin.
-  // This prevents child components (the admin pages with broad queries) from rendering for non-admins.
-  if (isUserLoading || isLoadingRole || !isAdmin) {
+  // 2. If loading is done, check for auth and role.
+  // If user is not authenticated OR is not an admin, redirect them.
+  // Crucially, we return the loader again to prevent `children` from rendering
+  // during the redirect process.
+  if (!user) {
+    router.push('/login');
     return <FullPageLoader />;
   }
   
-  // If we reach here, the user is authenticated and confirmed to be an admin.
-  // If the path is for a report, render a clean layout.
+  if (!isAdmin) {
+    router.push('/');
+    return <FullPageLoader />;
+  }
+  
+  // 3. If all checks pass, we can safely render the admin layout and its children.
   if (pathname.includes('/report')) {
     return <main className="flex-1 bg-white">{children}</main>;
   }
@@ -165,7 +166,7 @@ export default function AdminLayout({
           <SidebarTrigger />
            <Link href="/admin" className="hidden lg:block">
             <Image
-                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/LOGO%20YOTESALVO%20bLANCO.png?alt=media&token=e0779ece-4338-4159-802b-94e9e4a7334d"
+                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/LOGO%20YOTESALVO%20bLANCO.png?alt=media&token=e0779ece-4338-4159-802b-94e-e4a7334d"
                 alt="YOTESALVO.CL Logo"
                 width={150}
                 height={40}
