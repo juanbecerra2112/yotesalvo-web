@@ -45,6 +45,8 @@ export default function MasterDataPage() {
     const [isUpdatingStatuses, setIsUpdatingStatuses] = useState(false);
     const [cleanupCutoffDate, setCleanupCutoffDate] = useState<Date | undefined>();
     const [isClient, setIsClient] = useState(false);
+    const [assigneeDriverId, setAssigneeDriverId] = useState<string>('');
+
 
     useEffect(() => {
       // Set initial date on client to avoid hydration mismatch
@@ -381,51 +383,52 @@ export default function MasterDataPage() {
         }
     };
 
-    const handleFinalizeOldServices = async () => {
+    const handleAssignAndFinalize = async () => {
         if (!firestore) {
             toast({ variant: 'destructive', title: 'Error', description: 'Firestore no está disponible.' });
             return;
         }
-        if (!cleanupCutoffDate) {
-            toast({ variant: 'destructive', title: 'Fecha requerida', description: 'Por favor, selecciona una fecha límite.' });
+        if (!assigneeDriverId) {
+            toast({ variant: 'destructive', title: 'Colaborador requerido', description: 'Por favor, selecciona un colaborador para asignar.' });
             return;
         }
         setIsUpdatingStatuses(true);
         try {
             const servicesRef = collection(firestore, 'services');
-            const cutoffDateISO = endOfDay(cleanupCutoffDate).toISOString();
             
             const q = query(
                 servicesRef, 
-                where('scheduledStartTime', '<', cutoffDateISO)
+                where('status', '==', 'POR ASIGNAR')
             );
     
             const querySnapshot = await getDocs(q);
             
             const servicesToUpdate: DocumentReference[] = [];
             
-            const nonFinalizedStatuses: string[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'SOLICITADO', 'SOLICITADU', 'PENDIENTE REVISION'];
             querySnapshot.forEach(doc => {
-                const currentStatus = doc.data().status;
-                if (nonFinalizedStatuses.includes(currentStatus)) {
-                    servicesToUpdate.push(doc.ref);
-                }
+                servicesToUpdate.push(doc.ref);
             });
             
             if (servicesToUpdate.length === 0) {
-                toast({ title: 'Sin cambios', description: 'No se encontraron servicios para actualizar que coincidan con el criterio.' });
+                toast({ title: 'Sin cambios', description: 'No se encontraron servicios "POR ASIGNAR" para actualizar.' });
                 setIsUpdatingStatuses(false);
                 return;
             }
             
             const batch = writeBatch(firestore);
+            const driverData = drivers?.find(d => d.id === assigneeDriverId);
+
             servicesToUpdate.forEach(docRef => {
-                batch.update(docRef, { status: 'FINALIZADO' });
+                batch.update(docRef, { 
+                    status: 'FINALIZADO',
+                    driverId: assigneeDriverId,
+                    driverName: driverData ? `${driverData.name} ${driverData.lastName1 || ''}`.trim() : 'Asignado Masivamente'
+                });
             });
     
             await batch.commit();
     
-            toast({ title: 'Éxito', description: `Se han finalizado ${servicesToUpdate.length} servicios antiguos.` });
+            toast({ title: 'Éxito', description: `Se han asignado y finalizado ${servicesToUpdate.length} servicios.` });
     
         } catch (error: any) {
             console.error("Error finalizing old services:", error);
@@ -508,13 +511,22 @@ export default function MasterDataPage() {
                 <CardContent>
                      <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border rounded-lg bg-card-foreground/5">
                         <div className="flex-1">
-                           <p className="font-medium">Finalizar Servicios Antiguos</p>
-                           <p className="text-sm text-muted-foreground">Cambia el estado a "FINALIZADO" de todos los servicios con estado "POR ASIGNAR", "ASIGNADO", "EN CURSO", "SOLICITADO" o "PENDIENTE REVISION" anteriores a la fecha seleccionada.</p>
+                           <p className="font-medium">Asignar Colaborador y Finalizar Servicios "Por Asignar"</p>
+                           <p className="text-sm text-muted-foreground">Asigna un colaborador a todos los servicios con estado "POR ASIGNAR" y cambia su estado a "FINALIZADO".</p>
                         </div>
                         <div className="flex items-center gap-4">
-                           {isClient && <DatePicker date={cleanupCutoffDate} setDate={setCleanupCutoffDate} />}
-                            <Button onClick={handleFinalizeOldServices} disabled={isUpdatingStatuses || !isClient} variant="destructive">
-                                {isUpdatingStatuses ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Ejecutar Limpieza'}
+                            <Select value={assigneeDriverId} onValueChange={setAssigneeDriverId}>
+                                <SelectTrigger className="w-[250px]">
+                                    <SelectValue placeholder="Seleccionar colaborador..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {drivers?.filter(d => d.isActive).map(d => (
+                                        <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Button onClick={handleAssignAndFinalize} disabled={isUpdatingStatuses || !assigneeDriverId} variant="destructive">
+                                {isUpdatingStatuses ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Ejecutar Tarea'}
                             </Button>
                         </div>
                     </div>

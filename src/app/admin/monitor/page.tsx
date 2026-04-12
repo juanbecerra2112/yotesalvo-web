@@ -1174,7 +1174,7 @@ export default function MonitorPage() {
                       <ChevronDown className="h-4 w-4 opacity-50" />
                   </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
+              <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
                     {companies?.map(c => (
                       <DropdownMenuCheckboxItem
                           key={c.id}
