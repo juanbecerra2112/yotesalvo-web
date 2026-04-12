@@ -6,7 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, Car, AlertTriangle, User, Shield } from 'lucide-react';
-import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
+import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
@@ -16,7 +16,6 @@ import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -33,22 +32,7 @@ const statusColors: Record<ServiceStatus, string> = {
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
-// Define full types for client-side join
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
-    id: string;
-    clientId: string;
-    driverId: string;
-    vehicleId: string;
-    serviceTypeId: string;
-};
-type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string, modelId: string, plateNumber: string };
-type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
-type FullVehicle = Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer }};
-type FullService = RawService & {
-    client: Client;
-    driver: Driver | undefined;
-    vehicle: FullVehicle;
-    serviceType: ServiceType;
+type FullService = Service & {
     isAlert: boolean;
 };
 
@@ -78,7 +62,6 @@ export default function WasherDashboard() {
         setIsClient(true);
     }, []);
 
-    // Check for admin role
     const adminRoleRef = useMemoFirebase(() =>
         (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
         [firestore, user]
@@ -86,7 +69,6 @@ export default function WasherDashboard() {
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
     const isAdmin = useMemo(() => !!adminRole, [adminRole]);
 
-    // Data Fetching for all collections
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
@@ -99,103 +81,54 @@ export default function WasherDashboard() {
             orderBy('scheduledStartTime', 'asc')
         );
     }, [firestore, washerId]);
-    const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
+    const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
     
-    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
-    const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
-    
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
-    const vehiclesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicles') : null, [firestore]);
-    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<RawVehicle>(vehiclesQuery);
+    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole || isLoadingServiceTypes || isLoadingDrivers;
     
-    const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
-    
-    const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
-    const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
-
-    const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole || isLoadingServiceTypes || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
-    
-    // Memoized maps for joining
-    const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
-    const driverMap = useMemo(() => new Map(drivers?.map((d) => [d.id, d])), [drivers]);
-    const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
-    const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
-    const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-    
-    const resolvedVehiclesMap = useMemo(() => {
-        const map = new Map<string, FullVehicle>();
-        if (vehicles && modelMap.size > 0 && manufacturerMap.size > 0) {
-            vehicles.forEach((vehicle) => {
-                const model = modelMap.get(vehicle.modelId);
-                const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
-                if (model && manufacturer) {
-                    map.set(vehicle.id, { ...vehicle, model: { ...model, manufacturer } } as FullVehicle);
-                }
-            });
-        }
-        return map;
-    }, [vehicles, modelMap, manufacturerMap]);
-
     const washServiceTypeId = useMemo(() => {
         if (!serviceTypes) return null;
         return serviceTypes.find(st => st.name && st.name.trim().toUpperCase() === 'LAVADO')?.id || null;
     }, [serviceTypes]);
     
-    const processedServices = useMemo(() => {
-        if (!allServices) return [];
-
-        return allServices.map(service => {
-            const client = clientMap.get(service.clientId);
-            const driver = driverMap.get(service.driverId);
-            const vehicle = resolvedVehiclesMap.get(service.vehicleId);
-            const serviceType = serviceTypeMap.get(service.serviceTypeId);
-            
-            if (!client || !vehicle || !serviceType) return null;
-            
-            return { ...service, client, driver, vehicle, serviceType, isAlert: false };
-        }).filter((s): s is FullService => s !== null);
-
-    }, [allServices, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
-
     const washServices = useMemo(() => {
-        if (!processedServices || washServiceTypeId === null) return [];
+        if (!allServices || washServiceTypeId === null) return [];
     
         const today = startOfDay(new Date());
     
-        const allWashServices = processedServices.filter(service => {
-            if (service.serviceTypeId !== washServiceTypeId) {
-                return false;
-            }
-    
-            const serviceDate = safeGetDate(service.scheduledStartTime);
-            const isTerminal = terminalStatuses.includes(service.status);
-
-            // If date is invalid, it shouldn't be on the agenda, but might be an alert if it's unassigned.
-            if (!serviceDate) {
-                if (!isTerminal && !service.driver) {
-                    service.isAlert = true;
-                    return true;
+        const allWashServices: FullService[] = allServices
+            .filter(service => {
+                if (service.serviceTypeId !== washServiceTypeId) {
+                    return false;
                 }
-                return false;
-            }
-    
-            const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
-    
-            const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driver;
-            if (isPastAlert) {
-                service.isAlert = true;
-            }
-    
-            return isAgenda || isPastAlert;
-        });
+        
+                const serviceDate = safeGetDate(service.scheduledStartTime);
+                const isTerminal = terminalStatuses.includes(service.status);
 
-        // The query is already filtered by washerId, so no need for extra filtering here.
+                if (!serviceDate) {
+                    if (!isTerminal && !service.driverId) return true; // Alert
+                    return false;
+                }
+        
+                const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
+                const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driverId;
+        
+                return isAgenda || isPastAlert;
+            })
+            .map(service => {
+                 const serviceDate = safeGetDate(service.scheduledStartTime);
+                 const isPastAlert = serviceDate && isBefore(serviceDate, today) && !terminalStatuses.includes(service.status) && !service.driverId;
+                 return {
+                     ...service,
+                     isAlert: isPastAlert || !serviceDate
+                 }
+            });
+
         return allWashServices.sort((a, b) => {
             if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
             const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
@@ -203,7 +136,7 @@ export default function WasherDashboard() {
             return dateB.getTime() - dateA.getTime();
         });
     
-    }, [processedServices, washServiceTypeId]);
+    }, [allServices, washServiceTypeId]);
 
 
     if (isLoading) {
@@ -276,13 +209,13 @@ export default function WasherDashboard() {
                             )}>
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
-                                        <CardTitle className="text-lg">{service.vehicle.model.manufacturer.name} {service.vehicle.model.name}</CardTitle>
+                                        <CardTitle className="text-lg">{service.vehicleManufacturerName} {service.vehicleModelName}</CardTitle>
                                         <Badge variant={service.status === 'EN CURSO' ? 'secondary' : 'outline'}>
                                             <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
                                             {service.status}
                                         </Badge>
                                     </div>
-                                    <p className="text-sm text-muted-foreground">Patente: {service.vehicle.plateNumber}</p>
+                                    <p className="text-sm text-muted-foreground">Patente: {service.vehiclePlateNumber}</p>
                                 </CardHeader>
                                 <CardContent className="space-y-3 text-sm">
                                     {service.isAlert && (
@@ -297,12 +230,12 @@ export default function WasherDashboard() {
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <User className="h-4 w-4 text-muted-foreground" />
-                                        <span>Cliente: {service.client.name}</span>
+                                        <span>Cliente: {service.clientName}</span>
                                     </div>
                                     {isAdmin && service.driverId && (
                                         <div className="flex items-center gap-3">
                                             <User className="h-4 w-4 text-muted-foreground" />
-                                            <span>Asignado a: {service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</span>
+                                            <span>Asignado a: {service.driverName || 'POR ASIGNAR'}</span>
                                         </div>
                                     )}
                                 </CardContent>

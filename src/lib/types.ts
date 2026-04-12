@@ -88,6 +88,7 @@ export interface Service {
 
   // Denormalized fields
   clientName?: string;
+  clientPhone?: string;
   companyName?: string;
   driverName?: string;
   vehiclePlateNumber?: string;

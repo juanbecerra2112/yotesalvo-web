@@ -6,7 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription }
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText } from 'lucide-react';
-import type { ServiceStatus, Driver, Service, ServiceType, Client, Vehicle, VehicleModel, VehicleManufacturer } from '@/lib/types';
+import type { ServiceStatus, Driver, Service } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
@@ -37,40 +37,20 @@ const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', '
 
 const safeGetDate = (timestamp: any): Date | null => {
     if (!timestamp) return null;
-    // Check if it's a Firestore Timestamp
     if (typeof timestamp.toDate === 'function') {
         return timestamp.toDate();
     }
-    // Check if it's already a Date object
     if (timestamp instanceof Date) {
         return timestamp;
     }
-    // Try to parse from string or number
     const d = new Date(timestamp);
-    // Check if the created date is valid
     if (!isNaN(d.getTime())) {
         return d;
     }
     return null;
 };
 
-
-// Full types for client-side join
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
-    id: string;
-    clientId: string;
-    driverId: string;
-    vehicleId: string;
-    serviceTypeId: string;
-};
-type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string, modelId: string, plateNumber: string };
-type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
-type FullVehicle = Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer }};
-type FullService = RawService & {
-    client: Client;
-    driver: Driver | undefined;
-    vehicle: FullVehicle;
-    serviceType: ServiceType;
+type FullService = Service & {
     isAlert: boolean;
 };
 
@@ -87,7 +67,6 @@ export default function DriverDashboard() {
 
     useEffect(() => {
         setIsClient(true);
-        // Clean up location watch on unmount
         return () => {
             if (watchIdRef.current !== null) {
                 navigator.geolocation.clearWatch(watchIdRef.current);
@@ -105,7 +84,6 @@ export default function DriverDashboard() {
     );
     const { data: driver, isLoading: isLoadingDriver } = useDoc<Driver>(driverRef);
 
-    // Fetch user profile to check for admin role
     const adminRoleRef = useMemoFirebase(() =>
         (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
         [firestore, user]
@@ -113,101 +91,45 @@ export default function DriverDashboard() {
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
     const isAdmin = useMemo(() => !!adminRole, [adminRole]);
 
-    // Fetch all data for client-side join
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore || !driverId) return null;
-        
         return query(collection(firestore, 'services'), where('driverId', '==', driverId), orderBy('scheduledStartTime', 'asc'));
-
     }, [firestore, driverId]);
-    const { data: allServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
+    const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
     
-    const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
-    const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
-    
-    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
-    const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
-
-    const vehiclesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicles') : null, [firestore]);
-    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<RawVehicle>(vehiclesQuery);
-    
-    const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
-    
-    const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
-    const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
-
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
-
-    // Memoized maps for joining
-    const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
-    const driverMap = useMemo(() => new Map(drivers?.map((d) => [d.id, d])), [drivers]);
-    const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
-    const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
-    const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-    
-    const resolvedVehiclesMap = useMemo(() => {
-        const map = new Map<string, FullVehicle>();
-        if (vehicles && modelMap.size > 0 && manufacturerMap.size > 0) {
-            vehicles.forEach((vehicle) => {
-                const model = modelMap.get(vehicle.modelId);
-                const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
-                if (model && manufacturer) {
-                    map.set(vehicle.id, { ...vehicle, model: { ...model, manufacturer } } as FullVehicle);
-                }
-            });
-        }
-        return map;
-    }, [vehicles, modelMap, manufacturerMap]);
+    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole || isLoadingServiceTypes;
 
     const washServiceTypeId = useMemo(() => {
         if (!serviceTypes) return null;
         return serviceTypes.find(st => st.name && st.name.trim().toUpperCase() === 'LAVADO')?.id || null;
     }, [serviceTypes]);
 
-    const processedServices = useMemo(() => {
-        if (!allServices) return [];
-        return allServices
-            .map((service) => {
-                const client = clientMap.get(service.clientId);
-                const driver = driverMap.get(service.driverId);
-                const vehicle = resolvedVehiclesMap.get(service.vehicleId);
-                const serviceType = serviceTypeMap.get(service.serviceTypeId);
-                if (client && vehicle && serviceType) {
-                    return { ...service, client, driver, vehicle, serviceType, isAlert: false } as FullService;
-                }
-                return null;
-            })
-            .filter((s): s is FullService => s !== null);
-    }, [allServices, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
-    
     const pendingServices = useMemo(() => {
-        if (!processedServices || washServiceTypeId === null) return [];
+        if (!allServices || washServiceTypeId === null) return [];
         
-        const pending = processedServices.filter(service => {
-            if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
-            return !terminalStatuses.includes(service.status);
-        });
+        const pending: FullService[] = allServices
+            .filter(service => {
+                if (service.serviceTypeId === washServiceTypeId) return false;
+                return !terminalStatuses.includes(service.status);
+            })
+            .map(service => ({...service, isAlert: false }));
     
-        // Add alert logic
         const today = startOfDay(new Date());
         pending.forEach(service => {
             const serviceDate = safeGetDate(service.scheduledStartTime);
-            // Treat services with invalid dates as alerts
             if (!serviceDate) {
                 service.isAlert = true;
                 return;
             }
-            const isOverdueUnassigned = isBefore(serviceDate, today) && !service.driver;
+            const isOverdueUnassigned = isBefore(serviceDate, today) && !service.driverId;
             if (isOverdueUnassigned) {
                 service.isAlert = true;
             }
         });
     
-        // Sort: alerts first, then by scheduled time
         return pending.sort((a, b) => {
             if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
             const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
@@ -215,23 +137,24 @@ export default function DriverDashboard() {
             return dateA.getTime() - dateB.getTime();
         });
     
-    }, [processedServices, washServiceTypeId]);
+    }, [allServices, washServiceTypeId]);
     
     const completedServices = useMemo(() => {
-        if (!processedServices || washServiceTypeId === null) return [];
+        if (!allServices || washServiceTypeId === null) return [];
     
-        const completed = processedServices.filter(service => {
-            if (service.serviceTypeId === washServiceTypeId) return false; // Exclude wash services
-            return terminalStatuses.includes(service.status);
-        });
+        const completed: FullService[] = allServices
+            .filter(service => {
+                if (service.serviceTypeId === washServiceTypeId) return false;
+                return terminalStatuses.includes(service.status);
+            })
+             .map(service => ({...service, isAlert: false }));
     
-        // Sort by end time descending
         return completed.sort((a, b) => {
             const dateA = safeGetDate(a.actualEndTime) || safeGetDate(a.scheduledStartTime) || new Date(0);
             const dateB = safeGetDate(b.actualEndTime) || safeGetDate(b.scheduledStartTime) || new Date(0);
             return dateB.getTime() - dateA.getTime();
         });
-    }, [processedServices, washServiceTypeId]);
+    }, [allServices, washServiceTypeId]);
 
      const handleLocationSharingChange = (checked: boolean) => {
         if (checked) {
@@ -306,7 +229,7 @@ export default function DriverDashboard() {
         )
     }
 
-    const loggedInUserForHeader = driver; // This page is always for the driver in the URL
+    const loggedInUserForHeader = driver;
     const displayName = loggedInUserForHeader?.name || 'Conductor';
     const displayAvatar = loggedInUserForHeader?.profilePictureUrl;
     
@@ -364,10 +287,10 @@ export default function DriverDashboard() {
                                 <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
                                 <div className="flex-grow">
                                     <p className="text-muted-foreground">Cliente</p>
-                                    <p className="font-semibold">{service.client.name}</p>
-                                    {isPending && service.client.phone && (
+                                    <p className="font-semibold">{service.clientName}</p>
+                                    {isPending && service.clientPhone && (
                                         <div className="flex items-center justify-between text-muted-foreground">
-                                            <span>{service.client.phone}</span>
+                                            <span>{service.clientPhone}</span>
                                             <div className="flex items-center gap-2">
                                                 <Button
                                                     variant="ghost"
@@ -376,7 +299,7 @@ export default function DriverDashboard() {
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
-                                                        window.location.href = `tel:${service.client.phone}`;
+                                                        window.location.href = `tel:${service.clientPhone}`;
                                                     }}
                                                 >
                                                     <Phone className="h-6 w-6 text-blue-500" />
@@ -388,7 +311,7 @@ export default function DriverDashboard() {
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         e.stopPropagation();
-                                                        window.open(`https://wa.me/${service.client.phone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
+                                                        window.open(`https://wa.me/${service.clientPhone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
                                                     }}
                                                 >
                                                      <svg
@@ -410,7 +333,7 @@ export default function DriverDashboard() {
                                 <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
                                 <div>
                                     <p className="text-muted-foreground">Conductor</p>
-                                    <p className="font-semibold">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</p>
+                                    <p className="font-semibold">{service.driverName || 'POR ASIGNAR'}</p>
                                 </div>
                             </div>
 

@@ -371,6 +371,7 @@ export default function NewServicePage() {
                     updatedAt: new Date().toISOString(),
                     // Denormalized fields
                     clientName: clientName,
+                    clientPhone: `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim(),
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
                     serviceTypeName: serviceType?.name || '',
