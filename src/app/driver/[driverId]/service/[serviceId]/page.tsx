@@ -8,7 +8,7 @@ import { doc } from 'firebase/firestore';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText } from 'lucide-react';
+import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText, Pencil } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
 import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,6 +18,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import ExpenseFormDialog from '@/app/driver/components/expense-form';
 import { Button } from '@/components/ui/button';
+import EditContactDialog from '@/app/driver/components/EditContactDialog';
 
 export default function ServiceDetailPage() {
     const params = useParams();
@@ -27,6 +28,7 @@ export default function ServiceDetailPage() {
     const { user } = useUser();
     const [isClient, setIsClient] = useState(false);
     const [isExpenseDialogOpen, setIsExpenseDialogOpen] = useState(false);
+    const [isEditContactOpen, setIsEditContactOpen] = useState(false);
 
 
     useEffect(() => {
@@ -81,10 +83,10 @@ export default function ServiceDetailPage() {
     const infoItems = [
         { icon: Clock, label: 'Hora', value: scheduledStartTime ? format(new Date(scheduledStartTime), 'HH:mm', { locale: es }) : 'N/A' },
         { icon: FileText, label: 'ID Prestación', value: prestacionIdentifier || 'N/A' },
-        { icon: User, label: 'Cliente', value: clientName || 'N/A' },
+        { icon: User, label: 'Cliente', value: clientName || 'N/A', editable: true },
         { icon: Briefcase, label: 'Empresa', value: companyName || 'N/A' },
         { icon: Briefcase, label: 'Contrato', value: contract || 'N/A' },
-        { icon: Phone, label: 'Teléfono Cliente', value: clientPhone, href: `tel:${clientPhone}`},
+        { icon: Phone, label: 'Teléfono Cliente', value: clientPhone, href: `tel:${clientPhone}`, editable: true },
         { icon: MapPin, label: 'Origen', value: origin },
         { icon: MapPin, label: 'Destino', value: destination },
         { icon: Car, label: 'Vehículo', value: `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() || 'N/A' },
@@ -109,16 +111,23 @@ export default function ServiceDetailPage() {
                         </CardHeader>
                         <CardContent className="space-y-4">
                             {infoItems.map((item, index) => (
-                                <div key={index} className="flex items-start gap-4 text-sm">
-                                    <item.icon className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                                    <div className="flex flex-col">
-                                        <span className="text-muted-foreground">{item.label}</span>
-                                        {item.href && item.value ? (
-                                            <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
-                                        ) : (
-                                            <span className="font-medium">{item.value || 'N/A'}</span>
-                                        )}
+                                <div key={index} className="flex items-start justify-between gap-4 text-sm">
+                                    <div className="flex items-start gap-4">
+                                        <item.icon className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                                        <div className="flex flex-col">
+                                            <span className="text-muted-foreground">{item.label}</span>
+                                            {item.href && item.value ? (
+                                                <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
+                                            ) : (
+                                                <span className="font-medium">{item.value || 'N/A'}</span>
+                                            )}
+                                        </div>
                                     </div>
+                                    {item.editable && (
+                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => setIsEditContactOpen(true)}>
+                                            <Pencil className="h-4 w-4" />
+                                        </Button>
+                                    )}
                                 </div>
                             ))}
                         </CardContent>
@@ -149,6 +158,11 @@ export default function ServiceDetailPage() {
                 isOpen={isExpenseDialogOpen} 
                 setIsOpen={setIsExpenseDialogOpen} 
                 service={fullServiceData} 
+            />
+            <EditContactDialog
+                isOpen={isEditContactOpen}
+                setIsOpen={setIsEditContactOpen}
+                service={fullServiceData}
             />
         </>
     );
