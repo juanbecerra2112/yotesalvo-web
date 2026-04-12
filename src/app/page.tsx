@@ -3,11 +3,12 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Shield, User, Car } from 'lucide-react';
+import { Shield, User, Car, LogOut } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 function FullPageLoader() {
   return (
@@ -25,6 +26,7 @@ function FullPageLoader() {
 export default function HomePage() {
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
+  const auth = useAuth();
   const router = useRouter();
 
   // Fetch all potential roles in parallel to avoid sequential dependencies
@@ -60,11 +62,9 @@ export default function HomePage() {
       return;
     }
 
-    // Role-based redirection logic, executed only after loading is complete
-    // Priority: Admin > Driver/Washer > No Role
-    
+    // Role-based redirection logic
     if (adminRole) {
-      // User is an admin, do nothing. The component will render the admin portal selector.
+      // User is an admin, stay on this page to show portal selection.
       return;
     }
 
@@ -78,9 +78,9 @@ export default function HomePage() {
       return;
     }
 
-    // If we reach here, the user is authenticated but has no assigned role.
-    console.warn(`User ${user.uid} has no defined role. Redirecting to login.`);
-    router.push('/login');
+    // If we reach here, user is authenticated but has no roles.
+    // We don't redirect to prevent loops; the component will render an "Access Denied" message.
+    console.warn(`User ${user.uid} is authenticated but has no role.`);
     
   }, [user, isLoading, adminRole, driverRole, driverData, router]);
 
@@ -89,9 +89,7 @@ export default function HomePage() {
     return <FullPageLoader />;
   }
 
-  // If the user is an admin, show the portal selector.
-  // For all other cases (non-admins being redirected, users with no roles),
-  // show the loader to provide a smooth transition.
+  // Case 1: User is an admin
   if (adminRole) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-4 sm:p-6 md:p-8">
@@ -146,6 +144,28 @@ export default function HomePage() {
     );
   }
 
-  // Show a loader for non-admins while the redirection from useEffect takes place.
+  // Case 2: User is logged in but has no role.
+  if (user) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center p-4">
+        <Card className="w-full max-w-md text-center">
+            <CardHeader>
+                <CardTitle className="text-2xl text-destructive">Acceso Denegado</CardTitle>
+                <CardDescription>Tu cuenta no tiene un rol asignado.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <p>Tu usuario <span className="font-mono bg-muted p-1 rounded-sm">{user.email}</span> está autenticado correctamente, pero no tiene permisos para acceder a ningún portal.</p>
+                <p className="text-sm text-muted-foreground">Por favor, contacta a un administrador para que te asigne un rol (Administrador, Conductor o Lavador).</p>
+                <Button onClick={() => auth.signOut()}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Cerrar Sesión
+                </Button>
+            </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  // Case 3: User is not an admin, or is being redirected. Show loader.
   return <FullPageLoader />;
 }
