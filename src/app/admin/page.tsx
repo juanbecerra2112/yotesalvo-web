@@ -37,14 +37,6 @@ export default function DashboardPage() {
   
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-  // 2. AHORA SÍ, EL RETURN TEMPRANO PARA BLOQUEAR LA VISTA
-  if (isAuthLoading || isLoadingRole || !isAdmin) {
-    return <DashboardLoader />;
-  }
-
-  // --- De aquí para abajo solo llega el Admin ---
-  const isLoading = isLoadingServices;
-  
   const stats = useMemo(() => {
     if (!services) return { total: 0, finalizados: 0, enCurso: 0, pendientes: 0 };
     const finalizadosCount = services.filter(s => s.status === 'FINALIZADO' || s.status === 'CERRADO').length;
@@ -57,6 +49,15 @@ export default function DashboardPage() {
       pendientes: pendientesCount
     };
   }, [services]);
+
+  const isLoading = isLoadingServices;
+  
+  // 2. AHORA SÍ, EL RETURN TEMPRANO PARA BLOQUEAR LA VISTA
+  if (isAuthLoading || isLoadingRole || !isAdmin) {
+    return <DashboardLoader />;
+  }
+
+  // --- De aquí para abajo solo llega el Admin ---
 
   return (
     <div className="flex flex-col gap-6">
