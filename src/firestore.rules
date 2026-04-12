@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Helper Functions ---
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+    function isDriver() {
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
+
+    // --- Role-Checking Rules ---
+    // Any authenticated user can check for their own existence in the role collections.
+    // This is necessary for the app to determine the user's role on login.
+    match /roles_admin/{userId} {
+      allow get: if request.auth.uid == userId || isAdmin();
+    }
+    match /roles_driver/{userId} {
+      allow get: if request.auth.uid == userId || isAdmin();
+    }
+
+    // --- Admin-Only Collections ---
+    // Collections that only admins can read from or write to.
+    match /clients/{clientId} { allow read, write: if isAdmin(); }
+    match /companies/{companyId} { allow read, write: if isAdmin(); }
+    match /vehicleManufacturers/{manufacturerId} { allow read, write: if isAdmin(); }
+    match /vehicleModels/{modelId} { allow read, write: if isAdmin(); }
+    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
+    match /serviceTypes/{serviceTypeId}/{**} { allow read, write: if isAdmin(); }
+
+
+    // --- Driver-Specific Rules ---
+
+    // Drivers can read their own profile document. Admins can manage all profiles.
+    match /drivers/{driverId} {
+      allow get: if request.auth.uid == driverId || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Drivers can get or update a service if they are assigned, and can only list
+    // services by querying for their own driverId. Admins have full access.
+    match /services/{serviceId} {
+      allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+      allow list: if isAdmin() || (isDriver() && request.query.where.driverId == request.auth.uid);
+      allow write: if isAdmin() || (isDriver() && request.resource.data.driverId == request.auth.uid);
+    }
+    
+    // Drivers can create log entries and form entries for services they are assigned to.
+    match /services/{serviceId}/{subcollection}/{docId} {
+       allow create: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
+       allow read: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
+    }
+    
+    // Drivers can update their own location.
+    match /driverLocations/{driverId} {
+        allow write: if isDriver() && request.auth.uid == driverId;
+        allow read: if isAdmin();
+    }
+    
+    // Drivers can create expense claims for themselves. Admins can manage all.
+    match /expenses/{expenseId} {
+        allow read, write: if isAdmin();
+        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
+    }
+  }
+}
