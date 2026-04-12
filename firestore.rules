@@ -7,45 +7,71 @@ service cloud.firestore {
     function isAdmin() {
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
-
-    // Global admin access
-    match /{path=**} {
-      allow read, write: if isAdmin();
-    }
-    
-    // --- Role-Checking Rules ---
-    // Allow any authenticated user to check their own role.
-    match /roles_admin/{userId} {
-      allow get: if request.auth.uid == userId;
-    }
-    match /roles_driver/{userId} {
-      allow get: if request.auth.uid == userId;
+    function isDriver() {
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
     }
 
-    // --- Driver Data Rules ---
-    // A driver can read their own profile.
-    match /drivers/{driverId} {
-      allow get: if request.auth.uid == driverId;
-    }
+    // -- REGLAS DE ACCESO GENERAL --
 
-    // --- Service Type Rules ---
-    // Any authenticated user can read the list of service types.
+    // Cualquiera puede leer los tipos de servicio (necesario para los portales)
     match /serviceTypes/{typeId} {
       allow read: if request.auth != null;
     }
     
-    // --- Service Rules ---
-    match /services/{serviceId} {
-      // A driver can GET a service document if they are the assigned driver.
-      allow get: if request.auth.uid == resource.data.driverId;
-      
-      // A driver can LIST services ONLY if they are filtering by their own driverId.
-      allow list: if request.query.where.driverId == request.auth.uid;
+    // Cualquiera puede leer la lista de fabricantes y modelos (necesario para formularios)
+    match /vehicleManufacturers/{any} {
+        allow read: if request.auth != null;
+    }
+    match /vehicleModels/{any} {
+        allow read: if request.auth != null;
+    }
+
+
+    // -- REGLAS DE ROLES (PARA EL LOGIN/REDIRECT) --
+
+    // Cada usuario puede leer su propio documento de rol
+    match /roles_admin/{uid} {
+      allow get: if request.auth.uid == uid;
+    }
+    match /roles_driver/{uid} {
+      allow get: if request.auth.uid == uid;
+    }
+
+    // -- REGLAS DEL CONDUCTOR --
+
+    // Un conductor puede leer su propio perfil de 'drivers'
+    match /drivers/{driverId} {
+      allow get: if request.auth.uid == driverId;
     }
     
-    // A driver can create/read subcollection documents for their assigned services.
-    match /services/{serviceId}/{subcollection}/{docId} {
-       allow create, read: if get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+    // Un conductor puede actualizar su propia ubicación
+    match /driverLocations/{driverId} {
+        allow write: if request.auth.uid == driverId;
+    }
+    
+    // Un conductor puede crear gastos para sí mismo
+    match /expenses/{expenseId} {
+        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
+    }
+
+    // Un conductor puede listar servicios SÓLO si filtra por su ID
+    match /services/{serviceId} {
+      allow list: if request.query.where.driverId == request.auth.uid;
+      allow get: if resource.data.driverId == request.auth.uid;
+      // Permiso para actualizar su propio servicio (ej: cambiar estado)
+      allow update: if resource.data.driverId == request.auth.uid;
+
+      // Un conductor puede crear logs y formEntries en sus propios servicios
+      match /{subcollection}/{docId} {
+         allow create, read: if get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+      }
+    }
+
+    // -- REGLAS DE ADMINISTRADOR (ACCESO TOTAL) --
+
+    // El admin tiene acceso total a todo lo que no se haya definido antes.
+    match /{path=**} {
+      allow read, write: if isAdmin();
     }
   }
 }
