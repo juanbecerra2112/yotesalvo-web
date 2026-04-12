@@ -72,41 +72,38 @@ export default function WasherDashboard() {
     const washerRef = useMemoFirebase(() => firestore && washerId ? doc(firestore, 'drivers', washerId) : null, [firestore, washerId]);
     const { data: washer, isLoading: isLoadingWasher } = useDoc<Driver>(washerRef);
 
+    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+    
+    const washServiceTypeId = useMemo(() => {
+        if (!serviceTypes) return null;
+        return serviceTypes.find(st => st.name && st.name.trim().toUpperCase() === 'LAVADO')?.id || null;
+    }, [serviceTypes]);
+
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || !user?.uid) return null;
+        if (!firestore || !user?.uid || washServiceTypeId === null) return null;
         
         return query(
             collection(firestore, 'services'),
             where('driverId', '==', user.uid),
+            where('serviceTypeId', '==', washServiceTypeId),
             orderBy('scheduledStartTime', 'asc')
         );
-    }, [firestore, user?.uid]);
+    }, [firestore, user?.uid, washServiceTypeId]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
-
-    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
-    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
     
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
     const isLoading = isAuthLoading || isLoadingWasher || isLoadingServices || isLoadingRole || isLoadingServiceTypes || isLoadingDrivers;
     
-    const washServiceTypeId = useMemo(() => {
-        if (!serviceTypes) return null;
-        return serviceTypes.find(st => st.name && st.name.trim().toUpperCase() === 'LAVADO')?.id || null;
-    }, [serviceTypes]);
-    
     const washServices = useMemo(() => {
-        if (!allServices || washServiceTypeId === null) return [];
+        if (!allServices) return [];
     
         const today = startOfDay(new Date());
     
         const allWashServices: FullService[] = allServices
             .filter(service => {
-                if (service.serviceTypeId !== washServiceTypeId) {
-                    return false;
-                }
-        
                 const serviceDate = safeGetDate(service.scheduledStartTime);
                 const isTerminal = terminalStatuses.includes(service.status);
 
@@ -136,7 +133,7 @@ export default function WasherDashboard() {
             return dateB.getTime() - dateA.getTime();
         });
     
-    }, [allServices, washServiceTypeId]);
+    }, [allServices]);
 
 
     if (isLoading) {
