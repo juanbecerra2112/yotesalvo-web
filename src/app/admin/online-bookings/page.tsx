@@ -34,7 +34,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { createServiceFromBooking } from '@/ai/flows/create-service-from-booking-flow';
-import { FirestorePermissionError, errorEmitter } from '@/firebase';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 
 // Mock data structure based on WooCommerce API and image
@@ -256,11 +256,28 @@ export default function OnlineBookingsPage() {
         });
     } catch (error: any) {
         console.error("Error creating service from booking:", error);
-        toast({
-            variant: "destructive",
-            title: "Error al crear servicio",
-            description: error.message || "No se pudo crear el expediente desde la reserva.",
-        });
+        if (error.message && error.message.includes('insufficient permissions')) {
+            const permissionError = new FirestorePermissionError({
+                path: 'clients/{clientId} & services/{serviceId}',
+                operation: 'write',
+                requestResourceData: { 
+                  description: "Batch write to create client and services from WooCommerce order.",
+                  orderId: selectedOrder.id,
+                }
+            });
+            errorEmitter.emit('permission-error', permissionError);
+            toast({
+                variant: "destructive",
+                title: "Error de Permisos",
+                description: "No tienes permisos para crear clientes o servicios.",
+            });
+        } else {
+            toast({
+                variant: "destructive",
+                title: "Error al crear servicio",
+                description: error.message || "No se pudo crear el expediente desde la reserva.",
+            });
+        }
     } finally {
         setIsCreatingService(false);
     }
@@ -316,7 +333,7 @@ export default function OnlineBookingsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell>{order.billing.first_name} {order.billing.last_name}</TableCell>
-                      <TableCell className="text-right font-mono">${'Number(order.total).toLocaleString(\'es-CL\')'}</TableCell>
+                      <TableCell className="text-right font-mono">${Number(order.total).toLocaleString('es-CL')}</TableCell>
                       <TableCell className="text-center">
                         <Button variant="ghost" size="icon">
                           <Eye className="h-4 w-4" />
@@ -367,8 +384,8 @@ export default function OnlineBookingsPage() {
                                 <p>{selectedOrder.billing.first_name} {selectedOrder.billing.last_name}</p>
                                 <p>{selectedOrder.billing.address_1}, {selectedOrder.billing.address_2}</p>
                                 <p>{selectedOrder.billing.city}, {selectedOrder.billing.state}</p>
-                                <p><strong>Correo:</strong> <a href={`mailto:${'selectedOrder.billing.email'}`} className="text-primary">{selectedOrder.billing.email}</a></p>
-                                <p><strong>Teléfono:</strong> <a href={`tel:${'selectedOrder.billing.phone'}`} className="text-primary">{selectedOrder.billing.phone}</a></p>
+                                <p><strong>Correo:</strong> <a href={`mailto:${selectedOrder.billing.email}`} className="text-primary">{selectedOrder.billing.email}</a></p>
+                                <p><strong>Teléfono:</strong> <a href={`tel:${selectedOrder.billing.phone}`} className="text-primary">{selectedOrder.billing.phone}</a></p>
                              </div>
                         </div>
                          {/* Envío */}
@@ -401,18 +418,18 @@ export default function OnlineBookingsPage() {
                                                 ))}
                                             </div>
                                         </TableCell>
-                                        <TableCell className="text-right font-mono">${'Number(item.total).toLocaleString(\'es-CL\')'}</TableCell>
+                                        <TableCell className="text-right font-mono">${Number(item.total).toLocaleString('es-CL')}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
                             <tfoot className="border-t">
                                 <TableRow>
                                     <TableCell className="text-right font-medium">Subtotal de artículos:</TableCell>
-                                    <TableCell className="text-right font-mono">${'Number(selectedOrder.total).toLocaleString(\'es-CL\')'}</TableCell>
+                                    <TableCell className="text-right font-mono">${Number(selectedOrder.total).toLocaleString('es-CL')}</TableCell>
                                 </TableRow>
                                  <TableRow>
                                     <TableCell className="text-right font-medium">Total del pedido:</TableCell>
-                                    <TableCell className="text-right font-mono font-bold">${'Number(selectedOrder.total).toLocaleString(\'es-CL\')'}</TableCell>
+                                    <TableCell className="text-right font-mono font-bold">${Number(selectedOrder.total).toLocaleString('es-CL')}</TableCell>
                                 </TableRow>
                             </tfoot>
                         </Table>
@@ -421,7 +438,7 @@ export default function OnlineBookingsPage() {
                  <DialogFooter className="pt-4 pr-4">
                     {createdExpedientes[selectedOrder.id] ? (
                         <Button asChild>
-                            <Link href={`/admin/services/${'createdExpedientes[selectedOrder.id].mainServiceId'}`}>
+                            <Link href={`/admin/services/${createdExpedientes[selectedOrder.id].mainServiceId}`}>
                                 Ver Expediente Creado
                                 <ArrowRight className="ml-2 h-4 w-4" />
                             </Link>
