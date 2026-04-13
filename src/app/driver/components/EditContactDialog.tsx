@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore } from '@/firebase';
-import { doc, updateDoc, getDoc } from 'firebase/firestore';
+import { doc, updateDoc } from 'firebase/firestore';
 import type { Service } from '@/lib/types';
 
 interface EditContactDialogProps {
@@ -25,62 +25,39 @@ export default function EditContactDialog({ isOpen, setIsOpen, service }: EditCo
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (isOpen && service && firestore) {
-      const fetchClientData = async () => {
-        const clientRef = doc(firestore, 'clients', service.clientId);
-        const clientSnap = await getDoc(clientRef);
-        if (clientSnap.exists()) {
-          const clientData = clientSnap.data();
-          setPhone(clientData.phone || '');
-          setEmail(clientData.email || '');
-        } else {
-            setPhone(service.clientPhone || '');
-            setEmail(service.clientEmail || '');
-        }
-      };
-      fetchClientData();
+    // Populate state directly from the service prop, no need to fetch client doc
+    if (isOpen && service) {
+        setPhone(service.clientPhone || '');
+        setEmail(service.clientEmail || '');
     }
-  }, [isOpen, service, firestore]);
+  }, [isOpen, service]);
 
   const handleSave = async () => {
     if (!firestore || !service) return;
 
     setIsSubmitting(true);
     try {
-      const clientRef = doc(firestore, 'clients', service.clientId);
       const serviceRef = doc(firestore, 'services', service.id);
 
-      const clientUpdates: { phone?: string, email?: string } = {};
-      
-      const clientSnap = await getDoc(clientRef);
-      if(clientSnap.exists()) {
-          const currentClientData = clientSnap.data();
-           if (phone !== currentClientData.phone) {
-                clientUpdates.phone = phone;
-           }
-           if (email !== currentClientData.email) {
-                clientUpdates.email = email;
-           }
+      const serviceUpdates: { clientPhone?: string, clientEmail?: string } = {};
+
+      if (phone !== (service.clientPhone || '')) {
+          serviceUpdates.clientPhone = phone;
       }
-
-
-      if (Object.keys(clientUpdates).length > 0) {
-        await updateDoc(clientRef, clientUpdates);
-        
-        const serviceUpdates: { clientPhone?: string; clientEmail?: string; } = {};
-        if(clientUpdates.phone) {
-            serviceUpdates.clientPhone = clientUpdates.phone;
-        }
-        if(clientUpdates.email) {
-            serviceUpdates.clientEmail = clientUpdates.email;
-        }
-        if(Object.keys(serviceUpdates).length > 0) {
-             await updateDoc(serviceRef, serviceUpdates);
-        }
-
+      if (email !== (service.clientEmail || '')) {
+          serviceUpdates.clientEmail = email;
+      }
+      
+      if (Object.keys(serviceUpdates).length > 0) {
+        await updateDoc(serviceRef, serviceUpdates);
         toast({
           title: 'Contacto Actualizado',
-          description: 'La información del cliente ha sido actualizada.',
+          description: 'La información del contacto ha sido actualizada en este servicio.',
+        });
+      } else {
+        toast({
+          title: 'Sin cambios',
+          description: 'No se detectaron cambios en la información de contacto.'
         });
       }
 
@@ -104,7 +81,7 @@ export default function EditContactDialog({ isOpen, setIsOpen, service }: EditCo
         <DialogHeader>
           <DialogTitle>Editar Contacto del Cliente</DialogTitle>
           <DialogDescription>
-            Actualiza el teléfono y correo electrónico de {service.clientName}.
+            Actualiza el teléfono y correo electrónico de {service.clientName}. Los cambios se aplicarán solo a este servicio.
           </DialogDescription>
         </DialogHeader>
         <div className="py-4 space-y-4">
