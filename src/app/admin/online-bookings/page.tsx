@@ -33,7 +33,7 @@ import { es } from 'date-fns/locale';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
-import { createServiceFromBooking } from '@/ai/flows/create-service-from-booking-flow';
+import { createServiceFromBooking, type WCOrderInput } from '@/ai/flows/create-service-from-booking-flow';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { cn } from '@/lib/utils';
 
@@ -52,34 +52,52 @@ interface WCLineItem {
   meta_data: WCMetaData[];
 }
 
-interface WCOrder {
-  id: number;
+interface WCOrder extends WCOrderInput {
   date_created: string;
   status: string;
-  total: string;
-  billing: {
-    first_name: string;
-    last_name: string;
-    email: string;
-    phone: string;
-    address_1: string;
-    address_2: string;
-    city: string;
-    state: string;
-    company: string; // From another field in Woo
-    rut: string; // Custom field
-  };
+  payment_method_title: string;
+  customer_ip_address: string;
   shipping: {
     address_1: string;
     note: string; // customer_note
   };
-  line_items: WCLineItem[];
-  payment_method_title: string;
-  customer_ip_address: string;
+  line_items: (Omit<WCLineItem, 'id' | 'quantity' | 'total'> & {id?: number, quantity?: number, total?: string})[];
 }
 
 // Placeholder data reflecting the image provided
 const mockOrders: WCOrder[] = [
+    {
+    id: 908,
+    date_created: '2026-04-13T10:00:00',
+    status: 'completed',
+    total: '25000',
+    billing: {
+      first_name: 'Maria',
+      last_name: 'Rojas',
+      email: 'm.rojas@example.com',
+      phone: '+56944556677',
+      rut: '17.987.654-3',
+      company: '',
+    },
+    shipping: {
+        address_1: '',
+        note: '',
+    },
+    line_items: [
+      {
+        id: 5,
+        name: 'Servicio de Conductor',
+        quantity: 1,
+        total: '25000',
+        meta_data: [
+            { key: 'Servicio', value: 'Conductor por Horas' },
+            { key: 'Vehículo', value: 'Chevrolet Onix | XYZW98' },
+        ],
+      },
+    ],
+    payment_method_title: 'Flow',
+    customer_ip_address: '190.1.2.3',
+  },
   {
     id: 907,
     date_created: '2026-04-12T20:00:00', // "hace 10 horas"
@@ -90,12 +108,8 @@ const mockOrders: WCOrder[] = [
       last_name: 'Verdugo Oyarzún',
       email: 'j.verdugo@example.com',
       phone: '+56987654321',
-      address_1: 'Av. Ejemplo 456',
-      address_2: '',
-      city: 'SANTIAGO',
-      state: 'Metropolitana',
-      company: '',
       rut: '20.123.456-K',
+      company: '',
     },
     shipping: {
       address_1: 'Sin dirección de envío configurada.',
@@ -126,12 +140,8 @@ const mockOrders: WCOrder[] = [
       last_name: 'Cerda Bugueño',
       email: 'cerdab2000@gmail.com',
       phone: '+56944769525',
-      address_1: '1388',
-      address_2: 'Apt. 804',
-      city: 'QUILPUÉ',
-      state: 'Valparaiso',
-      company: 'RUT Persona o Empresa: 10.580.218-8', // This seems to be the company RUT from the image
       rut: '10.580.218-8',
+      company: 'RUT Persona o Empresa: 10.580.218-8', // This seems to be the company RUT from the image
     },
     shipping: {
       address_1: 'Sin dirección de envío configurada.',
@@ -162,19 +172,15 @@ const mockOrders: WCOrder[] = [
     {
     id: 905,
     date_created: '2026-04-11T14:30:00',
-    status: 'processing',
+    status: 'on-hold',
     total: '17990',
     billing: {
       first_name: 'Joaquin',
       last_name: 'Villegas Egaña',
       email: 'j.villegas@example.com',
       phone: '+56911223344',
-      address_1: 'Av. Ejemplo 123',
-      address_2: '',
-      city: 'SANTIAGO',
-      state: 'Metropolitana',
-      company: '',
       rut: '18.123.456-7',
+      company: '',
     },
     shipping: {
       address_1: 'Sin dirección de envío configurada.',
@@ -210,8 +216,7 @@ export default function OnlineBookingsPage() {
     setIsLoading(true);
     // TODO: Replace with a server action or API route to fetch from WooCommerce
     await new Promise(resolve => setTimeout(resolve, 1000));
-    const processingOrders = mockOrders.filter(order => order.status === 'processing');
-    setOrders(processingOrders);
+    setOrders(mockOrders);
     setIsLoading(false);
   }, []);
 
@@ -257,24 +262,12 @@ export default function OnlineBookingsPage() {
         });
     } catch (error: any) {
         console.error("Error creating service from booking:", error);
-        if (error.message && error.message.includes('insufficient permissions')) {
-            const permissionError = new FirestorePermissionError({
-                path: 'clients/{clientId} & services/{serviceId}',
-                operation: 'write',
-                requestResourceData: { 
-                    description: "Batch write to create client and services from WooCommerce order.",
-                    orderId: selectedOrder.id,
-                 },
-            });
-            // This will be caught by the global error handler
-            throw permissionError;
-        } else {
-             toast({
-                variant: "destructive",
-                title: "Error al crear servicio",
-                description: error.message || "No se pudo crear el expediente desde la reserva.",
-            });
-        }
+        
+        toast({
+            variant: "destructive",
+            title: "Error al crear servicio",
+            description: error.message || "No se pudo crear el expediente desde la reserva.",
+        });
     } finally {
         setIsCreatingService(false);
     }
@@ -315,7 +308,7 @@ export default function OnlineBookingsPage() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  Array.from({ length: 3 }).map((_, i) => (
+                  Array.from({ length: 4 }).map((_, i) => (
                     <TableRow key={i}>
                       <TableCell><Skeleton className="h-5 w-16" /></TableCell>
                       <TableCell><Skeleton className="h-5 w-32" /></TableCell>
@@ -385,8 +378,6 @@ export default function OnlineBookingsPage() {
                              <div className="text-sm space-y-1 text-muted-foreground">
                                 <p>{selectedOrder.billing.rut}</p>
                                 <p>{selectedOrder.billing.first_name} {selectedOrder.billing.last_name}</p>
-                                <p>{selectedOrder.billing.address_1}, {selectedOrder.billing.address_2}</p>
-                                <p>{selectedOrder.billing.city}, {selectedOrder.billing.state}</p>
                                 <p><strong>Correo:</strong> <a href={`mailto:${selectedOrder.billing.email}`} className="text-primary">{selectedOrder.billing.email}</a></p>
                                 <p><strong>Teléfono:</strong> <a href={`tel:${selectedOrder.billing.phone}`} className="text-primary">{selectedOrder.billing.phone}</a></p>
                              </div>
@@ -411,8 +402,8 @@ export default function OnlineBookingsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {selectedOrder.line_items.map(item => (
-                                    <TableRow key={item.id}>
+                                {selectedOrder.line_items.map((item, index) => (
+                                    <TableRow key={index}>
                                         <TableCell>
                                             <p className="font-medium">{item.name}</p>
                                             <div className="text-xs text-muted-foreground space-y-1 mt-2">
