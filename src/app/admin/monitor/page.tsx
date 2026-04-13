@@ -97,7 +97,6 @@ type RawService = Omit<
   clientId: string;
   driverId: string;
   vehicleId: string;
-  serviceTypeId: string;
   companyName?: string;
   destination?: string;
   totalPrice?: number;
@@ -906,32 +905,25 @@ export default function MonitorPage() {
     const filterStart = startOfDay(dateFrom);
     const filterEnd = dateTo ? endOfDay(dateTo) : undefined;
     
-    const alertServices = new Map<string, FullService>();
-    const regularServices = new Map<string, FullService>();
-    const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO'];
+    const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
-    for (const service of processedServices) {
+    // 1. Apply all filters from the UI first.
+    const filteredList = processedServices.filter(service => {
+        // Essential check for valid date string before parsing
+        if (!service.scheduledStartTime || typeof service.scheduledStartTime !== 'string') {
+            return false;
+        }
         const serviceDate = parseISO(service.scheduledStartTime);
-        const isOverdue = serviceDate < today && !terminalStatuses.includes(service.status);
-        const isUnassigned = !service.driver;
-
-        if (isOverdue || isUnassigned) {
-            alertServices.set(service.id, service);
+        if (isNaN(serviceDate.getTime())) { // Check for invalid date
+            return false;
         }
 
-        const isInDateFilter = serviceDate >= filterStart && (!filterEnd || serviceDate <= filterEnd);
-
-        if (isInDateFilter && !alertServices.has(service.id)) {
-            regularServices.set(service.id, service);
+        // Date range filter
+        if (!isWithinInterval(serviceDate, { start: filterStart, end: filterEnd || new Date(8640000000000000) })) {
+            return false;
         }
-    }
 
-    const sortedAlerts = [...alertServices.values()].sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
-    const sortedRegular = [...regularServices.values()].sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
-    
-    const combinedList = [...sortedAlerts, ...sortedRegular];
-    
-    const finalFilteredList = combinedList.filter(service => {
+        // Dropdown & Search filters
         if (selectedCompanies.length > 0) {
             const serviceCompanyName = (service.companyName || service.client.company || '').toUpperCase();
             if (!serviceCompanyName) return false;
@@ -967,12 +959,31 @@ export default function MonitorPage() {
                 service.driver ? service.driver.name : 'por asignar',
                 service.origin,
             ].filter(Boolean).join(' ').toLowerCase();
-            return searchableText.includes(lowerSearchTerm);
+            if(!searchableText.includes(lowerSearchTerm)) return false;
         }
         return true;
     });
 
-    return finalFilteredList;
+    // 2. Separate into overdue and regular services for sorting
+    const overdueServices: FullService[] = [];
+    const regularServices: FullService[] = [];
+
+    for (const service of filteredList) {
+        const serviceDate = parseISO(service.scheduledStartTime);
+        const isOverdue = serviceDate < today && !terminalStatuses.includes(service.status);
+        if (isOverdue) {
+            overdueServices.push(service);
+        } else {
+            regularServices.push(service);
+        }
+    }
+
+    // 3. Sort each group and combine
+    overdueServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+    regularServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+
+    return [...overdueServices, ...regularServices];
+
   }, [processedServices, dateFrom, dateTo, selectedCompanies, selectedServiceTypes, selectedDrivers, selectedStatuses, searchTerm, companyNameToIdMap]);
 
   const totalServices = filteredAndSortedServices.length;
