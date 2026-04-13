@@ -84,6 +84,7 @@ import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
 import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
 import { Checkbox } from '@/components/ui/checkbox';
+import { AddressMapTooltip } from './components/address-map-tooltip';
 
 
 type RawService = Omit<
@@ -1491,7 +1492,9 @@ export default function MonitorPage() {
                                     <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
                                     <TableCell className="whitespace-nowrap">{service.status}</TableCell>
                                     <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
-                                    <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
+                                    <TableCell className="max-w-xs">
+                                        <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                    </TableCell>
                                     <TableCell className="whitespace-nowrap">{service.vehicle.plateNumber}</TableCell>
                                     <TableCell className="whitespace-nowrap">{service.vehicle.model.manufacturer.name}</TableCell>
                                     <TableCell className="whitespace-nowrap">{service.vehicle.model.name}</TableCell>
