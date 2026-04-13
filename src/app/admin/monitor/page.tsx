@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -351,7 +352,7 @@ function EditServiceDialog({
     if (!service) return null;
 
     return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <Dialog open={isOpen} onOpenChange={setIsOpen} modal={false}>
             <DialogContent className="max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>Editar Servicio</DialogTitle>
