@@ -116,6 +116,78 @@ const mockOrders: WCOrder[] = [
     payment_method_title: 'Flow',
     customer_ip_address: '149.20.193.180',
   },
+    {
+    id: 905,
+    date_created: '2026-04-11T14:30:00',
+    status: 'processing',
+    total: '17990',
+    billing: {
+      first_name: 'Joaquin',
+      last_name: 'Villegas Egaña',
+      email: 'j.villegas@example.com',
+      phone: '+56911223344',
+      address_1: 'Av. Ejemplo 123',
+      address_2: '',
+      city: 'SANTIAGO',
+      state: 'Metropolitana',
+      company: '',
+      rut: '18.123.456-7',
+    },
+    shipping: {
+      address_1: 'Sin dirección de envío configurada.',
+      note: '',
+    },
+    line_items: [
+      {
+        id: 2,
+        name: 'Lavado Full',
+        quantity: 1,
+        total: '17990',
+        meta_data: [
+            { key: 'Lavado', value: 'Sí' },
+            { key: 'Vehículo', value: 'Kia Sportage | LMNP78' },
+        ],
+      },
+    ],
+    payment_method_title: 'Webpay',
+    customer_ip_address: '200.10.20.30',
+  },
+  {
+    id: 904,
+    date_created: '2026-04-10T10:00:00',
+    status: 'completed',
+    total: '35000',
+    billing: {
+      first_name: 'Maria',
+      last_name: 'Perez',
+      email: 'm.perez@example.com',
+      phone: '+56955667788',
+      address_1: 'Calle Falsa 123',
+      address_2: '',
+      city: 'SANTIAGO',
+      state: 'Metropolitana',
+      company: '',
+      rut: '12.345.678-9',
+    },
+    shipping: {
+      address_1: 'Sin dirección de envío configurada.',
+      note: '',
+    },
+    line_items: [
+      {
+        id: 3,
+        name: 'Conductor de reemplazo',
+        quantity: 1,
+        total: '35000',
+        meta_data: [
+            { key: 'Servicio', value: 'Conductor por horas' },
+            { key: 'Horas', value: '2' },
+        ],
+      },
+    ],
+    payment_method_title: 'Webpay',
+    customer_ip_address: '201.1.2.3',
+  }
 ];
 
 export default function OnlineBookingsPage() {
@@ -128,7 +200,8 @@ export default function OnlineBookingsPage() {
       setIsLoading(true);
       // TODO: Replace with a server action or API route to fetch from WooCommerce
       await new Promise(resolve => setTimeout(resolve, 1000));
-      setOrders(mockOrders);
+      const processingOrders = mockOrders.filter(order => order.status === 'processing');
+      setOrders(processingOrders);
       setIsLoading(false);
     };
 
