@@ -8,7 +8,7 @@ import { z } from 'genkit';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendWhatsAppMessage } from '@/services/whatsapp';
 import { initializeFirebase } from '@/firebase/config';
-import type { Service, Client } from '@/lib/types';
+import type { Service } from '@/lib/types';
 
 const SendReportWhatsAppInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to send a report for."),
@@ -66,22 +66,14 @@ const sendReportWhatsAppFlow = ai.defineFlow(
         }
         
         const serviceData = serviceSnap.data() as Service;
-        const { clientId, serviceTypeName, prestacionIdentifier, reportUrl } = serviceData;
+        const { clientId, serviceTypeName, prestacionIdentifier, reportUrl, clientPhone, clientName } = serviceData;
 
         if (!reportUrl) {
             return { success: false, message: 'El servicio no tiene un reporte generado para enviar.' };
         }
 
-        const clientSnap = await getDoc(doc(firestore, 'clients', clientId));
-        if (!clientSnap.exists()) {
-            return { success: false, message: `Cliente con ID ${clientId} no encontrado.` };
-        }
-
-        const clientData = clientSnap.data() as Client;
-        const { phone: clientPhone, name: clientName } = clientData;
-
         if (!clientPhone) {
-            return { success: false, message: 'El cliente no tiene un teléfono registrado.' };
+            return { success: false, message: 'El cliente no tiene un teléfono registrado en este servicio.' };
         }
         
         const formattedPhone = formatPhoneNumberForWhatsApp(clientPhone);

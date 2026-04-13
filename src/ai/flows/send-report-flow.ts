@@ -8,6 +8,8 @@ import { z } from 'genkit';
 import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
+import type { Service } from '@/lib/types';
+
 
 const SendReportInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to send a report for."),
@@ -49,25 +51,15 @@ const sendReportFlow = ai.defineFlow(
             return { success: false, message: `Servicio con ID ${serviceId} no encontrado.` };
         }
         
-        const serviceData = serviceSnap.data();
-        const { reportUrl, clientId, serviceTypeName } = serviceData;
+        const serviceData = serviceSnap.data() as Service;
+        const { reportUrl, clientId, serviceTypeName, clientEmail, clientName } = serviceData;
 
         if (!reportUrl) {
             return { success: false, message: 'No se encontró una URL de reporte para este servicio. El conductor debe finalizarlo primero.' };
         }
 
-        const clientRef = doc(firestore, 'clients', clientId);
-        const clientSnap = await getDoc(clientRef);
-
-        if (!clientSnap.exists()) {
-            return { success: false, message: `Cliente con ID ${clientId} no encontrado.` };
-        }
-
-        const clientData = clientSnap.data();
-        const { email: clientEmail, name: clientName } = clientData;
-
         if (!clientEmail) {
-            return { success: false, message: 'El cliente no tiene un correo electrónico registrado.' };
+            return { success: false, message: 'El cliente no tiene un correo electrónico registrado en este servicio.' };
         }
 
         const emailSubject = 'Notificación de servicio finalizado - yotesalvo.cl';
@@ -76,7 +68,7 @@ const sendReportFlow = ai.defineFlow(
                 <div style="text-align: center; margin-bottom: 20px;">
                      <img src="cid:logo_empresa" alt="Logo yotesalvo.cl" style="width: 200px; height: auto;" />
                 </div>
-                <p>Estimado/a ${clientName},</p>
+                <p>Estimado/a ${clientName || 'Cliente'},</p>
                 <p>Le informamos que su servicio de <strong>${serviceTypeName || 'N/A'}</strong> se encuentra finalizado.</p>
                 <p>Puede ver o descargar el Registro de Prestación de Servicio en formato PDF, el cual incluye el respaldo fotográfico y los detalles de su vehículo, haciendo clic en el siguiente botón:</p>
                 <div style="text-align: center; margin: 25px 0;">
