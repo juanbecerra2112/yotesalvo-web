@@ -243,22 +243,45 @@ export default function ServiceReportPage() {
 
                 
                 // Send Email notification
-                sendReportByEmail({ serviceId }).then(result => {
-                    if (result.success) {
-                        toast({ title: 'Email Enviado', description: 'Se ha notificado al cliente con el reporte por correo.' });
-                    } else {
-                         toast({ variant: 'destructive', title: 'Error de Email', description: result.message });
-                    }
-                });
+                if (fullServiceData.clientEmail) {
+                    sendReportByEmail({ 
+                        serviceId,
+                        reportUrl: downloadUrl,
+                        clientEmail: fullServiceData.clientEmail,
+                        clientName: fullServiceData.clientName || 'Cliente',
+                        serviceTypeName: fullServiceData.serviceTypeName || 'Servicio',
+                        clientId: fullServiceData.clientId,
+                    }).then(result => {
+                        if (result.success) {
+                            toast({ title: 'Email Enviado', description: 'Se ha notificado al cliente con el reporte por correo.' });
+                        } else {
+                             toast({ variant: 'destructive', title: 'Error de Email', description: result.message });
+                        }
+                    });
+                } else {
+                     toast({ variant: 'destructive', title: 'Error de Email', description: 'No se pudo enviar correo: Email no registrado.' });
+                }
 
                 // Send WhatsApp notification
-                sendReportWhatsApp({ serviceId }).then(result => {
-                    if (result.success) {
-                        toast({ title: 'WhatsApp Enviado', description: 'Se ha notificado al cliente con el reporte.' });
-                    } else {
-                        toast({ variant: 'destructive', title: 'Error de WhatsApp', description: result.message });
-                    }
-                });
+                if (fullServiceData.clientPhone) {
+                    sendReportWhatsApp({
+                        serviceId,
+                        reportUrl: downloadUrl,
+                        clientPhone: fullServiceData.clientPhone,
+                        clientName: fullServiceData.clientName || 'Cliente',
+                        serviceTypeName: fullServiceData.serviceTypeName || 'Servicio',
+                        prestacionIdentifier: fullServiceData.prestacionIdentifier,
+                        clientId: fullServiceData.clientId,
+                    }).then(result => {
+                        if (result.success) {
+                            toast({ title: 'WhatsApp Enviado', description: 'Se ha notificado al cliente con el reporte.' });
+                        } else {
+                            toast({ variant: 'destructive', title: 'Error de WhatsApp', description: result.message });
+                        }
+                    });
+                } else {
+                     toast({ variant: 'destructive', title: 'Error de WhatsApp', description: 'No se pudo enviar mensaje: Teléfono no registrado.' });
+                }
                 
 
                 if (redirectPath) {

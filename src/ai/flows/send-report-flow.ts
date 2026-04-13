@@ -5,14 +5,17 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendEmail } from '@/services/email';
 import { initializeFirebase } from '@/firebase/config';
-import type { Service } from '@/lib/types';
-
 
 const SendReportInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to send a report for."),
+  reportUrl: z.string().url().describe("The URL of the PDF report."),
+  clientEmail: z.string().email().describe("The recipient's email address."),
+  clientName: z.string().describe("The recipient's name."),
+  serviceTypeName: z.string().describe("The name of the service type."),
+  clientId: z.string().describe("The ID of the client for logging purposes."),
 });
 export type SendReportInput = z.infer<typeof SendReportInputSchema>;
 
@@ -33,7 +36,7 @@ const sendReportFlow = ai.defineFlow(
     inputSchema: SendReportInputSchema,
     outputSchema: SendReportOutputSchema,
   },
-  async ({ serviceId }) => {
+  async ({ serviceId, reportUrl, clientEmail, clientName, serviceTypeName, clientId }) => {
 
     console.log(`[sendReportFlow] Starting for service ID: ${serviceId}`);
     const { firestore } = initializeFirebase();
@@ -44,24 +47,6 @@ const sendReportFlow = ai.defineFlow(
     }
     
     try {
-        const serviceRef = doc(firestore, 'services', serviceId);
-        const serviceSnap = await getDoc(serviceRef);
-        
-        if (!serviceSnap.exists()) {
-            return { success: false, message: `Servicio con ID ${serviceId} no encontrado.` };
-        }
-        
-        const serviceData = serviceSnap.data() as Service;
-        const { reportUrl, clientId, serviceTypeName, clientEmail, clientName } = serviceData;
-
-        if (!reportUrl) {
-            return { success: false, message: 'No se encontró una URL de reporte para este servicio. El conductor debe finalizarlo primero.' };
-        }
-
-        if (!clientEmail) {
-            return { success: false, message: 'El cliente no tiene un correo electrónico registrado en este servicio.' };
-        }
-
         const emailSubject = 'Notificación de servicio finalizado - yotesalvo.cl';
         const emailHtml = `
             <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
@@ -101,7 +86,7 @@ const sendReportFlow = ai.defineFlow(
         });
         console.log("[sendReportFlow] Email sent successfully.");
 
-        // 2. Log notification in Firestore
+        // Log notification in Firestore
         console.log("[sendReportFlow] Logging notification to Firestore...");
         
         const notificationRef = await addDoc(collection(firestore, 'notifications'), {

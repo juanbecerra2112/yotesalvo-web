@@ -5,13 +5,18 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { sendWhatsAppMessage } from '@/services/whatsapp';
 import { initializeFirebase } from '@/firebase/config';
-import type { Service } from '@/lib/types';
 
 const SendReportWhatsAppInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to send a report for."),
+  reportUrl: z.string().url().describe("The URL of the PDF report."),
+  clientPhone: z.string().describe("The recipient's phone number."),
+  clientName: z.string().describe("The recipient's name."),
+  serviceTypeName: z.string().describe("The name of the service type."),
+  prestacionIdentifier: z.string().optional().describe("The client's internal ID for the service."),
+  clientId: z.string().describe("The ID of the client for logging purposes."),
 });
 export type SendReportWhatsAppInput = z.infer<typeof SendReportWhatsAppInputSchema>;
 
@@ -46,7 +51,7 @@ const sendReportWhatsAppFlow = ai.defineFlow(
     inputSchema: SendReportWhatsAppInputSchema,
     outputSchema: SendReportWhatsAppOutputSchema,
   },
-  async ({ serviceId }) => {
+  async ({ serviceId, reportUrl, clientPhone, clientName, serviceTypeName, prestacionIdentifier, clientId }) => {
     const { firestore } = initializeFirebase();
     const contentSid = process.env.TWILIO_FINISH_SERVICE_TEMPLATE_SID;
 
@@ -58,24 +63,6 @@ const sendReportWhatsAppFlow = ai.defineFlow(
     }
     
     try {
-        const serviceRef = doc(firestore, 'services', serviceId);
-        const serviceSnap = await getDoc(serviceRef);
-        
-        if (!serviceSnap.exists()) {
-            return { success: false, message: `Servicio con ID ${serviceId} no encontrado.` };
-        }
-        
-        const serviceData = serviceSnap.data() as Service;
-        const { clientId, serviceTypeName, prestacionIdentifier, reportUrl, clientPhone, clientName } = serviceData;
-
-        if (!reportUrl) {
-            return { success: false, message: 'El servicio no tiene un reporte generado para enviar.' };
-        }
-
-        if (!clientPhone) {
-            return { success: false, message: 'El cliente no tiene un teléfono registrado en este servicio.' };
-        }
-        
         const formattedPhone = formatPhoneNumberForWhatsApp(clientPhone);
         if (!formattedPhone) {
             return { success: false, message: `El número de teléfono '${clientPhone}' no tiene un formato válido para WhatsApp.` };
