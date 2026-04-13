@@ -13,7 +13,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MoreHorizontal, PlusCircle } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2 } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -24,6 +24,9 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
+
 
 // Raw types to match Firestore structure to avoid breaking changes in lib/types.ts
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
@@ -68,6 +71,7 @@ type Expediente = {
     prestacionesCount: number;
     latestDate: string;
     expedienteStatus: ExpedienteStatus;
+    isAnnulled: boolean;
 };
 
 const expedienteStatusVariant: Record<ExpedienteStatus, 'default' | 'secondary' | 'outline'> = {
@@ -81,6 +85,9 @@ export default function ServicesPage() {
     const firestore = useFirestore();
     const { user, isUserLoading: isAuthLoading } = useUser();
     const [searchTerm, setSearchTerm] = useState('');
+    
+    const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
+    const [expedienteToAnular, setExpedienteToAnular] = useState<Expediente | null>(null);
 
     const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
@@ -108,9 +115,9 @@ export default function ServicesPage() {
     const isLoading = isAuthLoading || isLoadingRole || isLoadingServices || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers;
 
     // Data processing
-    const expedientes = useMemo(() => {
+    const { activeExpedientes, annulledExpedientes } = useMemo(() => {
         if (!services || !clients || !drivers || !vehicles || !models || !manufacturers) {
-            return [];
+            return { activeExpedientes: [], annulledExpedientes: [] };
         }
 
         const clientMap = new Map(clients.map(c => [c.id, c]));
@@ -154,7 +161,8 @@ export default function ServicesPage() {
         }
 
         const allExpedientes = Array.from(expedientesMap.entries()).map(([id, services]) => {
-            const mainService = services[0]; // Already sorted by createdAt desc
+            const mainService = services[0];
+            const isAnnulled = services.some(s => s.status === 'ANULADO');
             
             const terminalPrestacionStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
             const totalPrestaciones = services.length;
@@ -176,22 +184,12 @@ export default function ServicesPage() {
                 prestacionesCount: services.length,
                 latestDate: mainService.createdAt ? format(new Date(mainService.createdAt), "dd-MM-yyyy HH:mm", { locale: es }) : 'N/A',
                 expedienteStatus,
+                isAnnulled
             } as Expediente;
         });
 
-        if (!searchTerm.trim()) {
-            return allExpedientes;
-        }
-    
-        const lowerCaseSearch = searchTerm.toLowerCase();
-    
-        return allExpedientes.filter(expediente => {
-            // Check main expediente ID first
-            if (expediente.id.toLowerCase().includes(lowerCaseSearch)) {
-                return true;
-            }
-    
-            // Check across all services within the expediente
+        const filteredExpedientes = !searchTerm.trim() ? allExpedientes : allExpedientes.filter(expediente => {
+            if (expediente.id.toLowerCase().includes(searchTerm.toLowerCase())) return true;
             return expediente.services.some(service => {
                 const checks = [
                     service.client?.name,
@@ -203,102 +201,150 @@ export default function ServicesPage() {
                     service.driver?.lastName1,
                     service.driver?.rut,
                 ];
-                return checks.some(field => field && field.toLowerCase().includes(lowerCaseSearch));
+                return checks.some(field => field && field.toLowerCase().includes(searchTerm.toLowerCase()));
             });
         });
 
+        const active = filteredExpedientes.filter(e => !e.isAnnulled);
+        const annulled = filteredExpedientes.filter(e => e.isAnnulled);
+
+        return { activeExpedientes: active, annulledExpedientes: annulled };
+
     }, [services, clients, drivers, vehicles, models, manufacturers, searchTerm]);
 
+    const renderTable = (expedientesToRender: Expediente[], isAnnulledTab: boolean) => (
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    <TableHead>ID Expediente</TableHead>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead>Patente</TableHead>
+                    <TableHead>Prestaciones</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead>Última Actualización</TableHead>
+                    <TableHead><span className="sr-only">Acciones</span></TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {isLoading ? (
+                    Array.from({ length: 10 }).map((_, i) => (
+                        <TableRow key={i}>
+                            <TableCell colSpan={7}><Skeleton className="h-5 w-full" /></TableCell>
+                        </TableRow>
+                    ))
+                ) : (
+                    expedientesToRender.map((expediente) => (
+                        <TableRow key={expediente.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${expediente.mainService.id}`)}>
+                            <TableCell className="font-mono text-xs">{expediente.id.substring(0, 7)}</TableCell>
+                            <TableCell>{expediente.mainService.client.name}</TableCell>
+                            <TableCell>{expediente.mainService.vehicle.plateNumber}</TableCell>
+                            <TableCell>{expediente.prestacionesCount}</TableCell>
+                            <TableCell>
+                                <Badge variant={isAnnulledTab ? 'destructive' : expedienteStatusVariant[expediente.expedienteStatus]}>
+                                    {isAnnulledTab ? 'ANULADO' : expediente.expedienteStatus}
+                                </Badge>
+                            </TableCell>
+                            <TableCell>{expediente.latestDate}</TableCell>
+                            <TableCell onClick={(e) => e.stopPropagation()}>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button aria-haspopup="true" size="icon" variant="ghost" className="float-right">
+                                            <MoreHorizontal className="h-4 w-4" />
+                                            <span className="sr-only">Toggle menu</span>
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuLabel>Acciones</DropdownMenuLabel>
+                                        <DropdownMenuItem onSelect={() => router.push(`/admin/services/${expediente.mainService.id}`)}>
+                                            Ver/Editar
+                                        </DropdownMenuItem>
+                                        {isAnnulledTab ? (
+                                            <DropdownMenuItem disabled>Reactivar</DropdownMenuItem>
+                                        ) : (
+                                            <DropdownMenuItem
+                                                className="text-destructive"
+                                                onSelect={(e) => {
+                                                    e.preventDefault();
+                                                    setExpedienteToAnular(expediente);
+                                                    setIsAnularDialogOpen(true);
+                                                }}
+                                            >
+                                                <Trash2 className="mr-2 h-4 w-4" />
+                                                Anular Expediente
+                                            </DropdownMenuItem>
+                                        )}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </TableCell>
+                        </TableRow>
+                    ))
+                )}
+                {!isLoading && expedientesToRender.length === 0 && (
+                    <TableRow>
+                        <TableCell colSpan={7} className="h-24 text-center">
+                            No se encontraron expedientes.
+                        </TableCell>
+                    </TableRow>
+                )}
+            </TableBody>
+        </Table>
+    );
+
     return (
-        <div className="flex flex-col gap-6">
-            <header className="flex items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Expedientes de Servicio</h1>
-                    <p className="text-muted-foreground">
-                        Gestiona todos los expedientes de la plataforma.
-                    </p>
-                </div>
-                <div className="flex items-center gap-4">
-                    <Input
-                        placeholder="Buscar por patente, RUT, cliente..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full max-w-xs"
-                    />
-                    <Button asChild>
-                        <Link href="/admin/services/new">
-                            <PlusCircle className="mr-2 h-4 w-4" />
-                            Añadir Expediente
-                        </Link>
-                    </Button>
-                </div>
-            </header>
-            
-            <Card>
-                <CardContent className="pt-6">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>ID Expediente</TableHead>
-                                <TableHead>Cliente</TableHead>
-                                <TableHead>Patente</TableHead>
-                                <TableHead>Prestaciones</TableHead>
-                                <TableHead>Estado</TableHead>
-                                <TableHead>Última Actualización</TableHead>
-                                <TableHead><span className="sr-only">Acciones</span></TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {isLoading ? (
-                                Array.from({ length: 10 }).map((_, i) => (
-                                    <TableRow key={i}>
-                                        <TableCell colSpan={7}><Skeleton className="h-5 w-full" /></TableCell>
-                                    </TableRow>
-                                ))
-                            ) : (
-                                expedientes.map((expediente) => (
-                                    <TableRow key={expediente.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${expediente.mainService.id}`)}>
-                                        <TableCell className="font-mono text-xs">{expediente.id.substring(0, 7)}</TableCell>
-                                        <TableCell>{expediente.mainService.client.name}</TableCell>
-                                        <TableCell>{expediente.mainService.vehicle.plateNumber}</TableCell>
-                                        <TableCell>{expediente.prestacionesCount}</TableCell>
-                                        <TableCell>
-                                            <Badge variant={expedienteStatusVariant[expediente.expedienteStatus]}>
-                                                {expediente.expedienteStatus}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>{expediente.latestDate}</TableCell>
-                                        <TableCell onClick={(e) => e.stopPropagation()}>
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button aria-haspopup="true" size="icon" variant="ghost" className="float-right">
-                                                        <MoreHorizontal className="h-4 w-4" />
-                                                        <span className="sr-only">Toggle menu</span>
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end">
-                                                    <DropdownMenuLabel>Acciones</DropdownMenuLabel>
-                                                    <DropdownMenuItem onSelect={() => router.push(`/admin/services/${expediente.mainService.id}`)}>
-                                                        Ver/Editar
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem disabled>Cancelar</DropdownMenuItem>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                            {!isLoading && expedientes.length === 0 && (
-                                <TableRow>
-                                    <TableCell colSpan={7} className="h-24 text-center">
-                                        No se encontraron expedientes.
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
-        </div>
+        <>
+            <div className="flex flex-col gap-6">
+                <header className="flex items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-3xl font-bold tracking-tight">Expedientes de Servicio</h1>
+                        <p className="text-muted-foreground">
+                            Gestiona todos los expedientes de la plataforma.
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                        <Input
+                            placeholder="Buscar por patente, RUT, cliente..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full max-w-xs"
+                        />
+                        <Button asChild>
+                            <Link href="/admin/services/new">
+                                <PlusCircle className="mr-2 h-4 w-4" />
+                                Añadir Expediente
+                            </Link>
+                        </Button>
+                    </div>
+                </header>
+                
+                <Tabs defaultValue="activos">
+                    <TabsList className="grid w-full grid-cols-2">
+                        <TabsTrigger value="activos">Activos</TabsTrigger>
+                        <TabsTrigger value="anulados">Anulados</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="activos">
+                        <Card>
+                            <CardContent className="pt-6">
+                                {renderTable(activeExpedientes, false)}
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+                    <TabsContent value="anulados">
+                        <Card>
+                            <CardContent className="pt-6">
+                                {renderTable(annulledExpedientes, true)}
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+                </Tabs>
+            </div>
+             <AnularServicioDialog
+                isOpen={isAnularDialogOpen}
+                setIsOpen={setIsAnularDialogOpen}
+                serviceIds={expedienteToAnular ? expedienteToAnular.services.map(s => s.id) : []}
+                onSuccess={() => {
+                    setExpedienteToAnular(null);
+                }}
+            />
+        </>
     );
 }
