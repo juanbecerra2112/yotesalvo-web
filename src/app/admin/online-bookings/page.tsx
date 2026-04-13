@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link'; // Import Link
 import {
   Card,
@@ -27,7 +27,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Eye, Loader2, Sparkles, ArrowRight } from 'lucide-react';
+import { Eye, Loader2, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -35,6 +35,7 @@ import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { createServiceFromBooking } from '@/ai/flows/create-service-from-booking-flow';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { cn } from '@/lib/utils';
 
 
 // Mock data structure based on WooCommerce API and image
@@ -205,18 +206,18 @@ export default function OnlineBookingsPage() {
   const [createdExpedientes, setCreatedExpedientes] = useState<Record<number, { expedienteId: string, mainServiceId: string }>>({});
 
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      setIsLoading(true);
-      // TODO: Replace with a server action or API route to fetch from WooCommerce
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      const processingOrders = mockOrders.filter(order => order.status === 'processing');
-      setOrders(processingOrders);
-      setIsLoading(false);
-    };
-
-    fetchOrders();
+  const fetchOrders = useCallback(async () => {
+    setIsLoading(true);
+    // TODO: Replace with a server action or API route to fetch from WooCommerce
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    const processingOrders = mockOrders.filter(order => order.status === 'processing');
+    setOrders(processingOrders);
+    setIsLoading(false);
   }, []);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   const getStatusVariant = (status: string) => {
     switch (status.toLowerCase()) {
@@ -256,28 +257,11 @@ export default function OnlineBookingsPage() {
         });
     } catch (error: any) {
         console.error("Error creating service from booking:", error);
-        if (error.message && error.message.includes('insufficient permissions')) {
-            const permissionError = new FirestorePermissionError({
-                path: 'clients/{clientId} & services/{serviceId}',
-                operation: 'write',
-                requestResourceData: { 
-                  description: "Batch write to create client and services from WooCommerce order.",
-                  orderId: selectedOrder.id,
-                }
-            });
-            errorEmitter.emit('permission-error', permissionError);
-            toast({
-                variant: "destructive",
-                title: "Error de Permisos",
-                description: "No tienes permisos para crear clientes o servicios.",
-            });
-        } else {
-            toast({
-                variant: "destructive",
-                title: "Error al crear servicio",
-                description: error.message || "No se pudo crear el expediente desde la reserva.",
-            });
-        }
+        toast({
+            variant: "destructive",
+            title: "Error al crear servicio",
+            description: error.message || "No se pudo crear el expediente desde la reserva.",
+        });
     } finally {
         setIsCreatingService(false);
     }
@@ -287,11 +271,17 @@ export default function OnlineBookingsPage() {
   return (
     <>
       <div className="flex flex-col gap-6">
-        <header>
-          <h1 className="text-3xl font-bold tracking-tight">Reservas Online</h1>
-          <p className="text-muted-foreground">
-            Pedidos recibidos desde la tienda online de WooCommerce.
-          </p>
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Reservas Online</h1>
+            <p className="text-muted-foreground">
+              Pedidos recibidos desde la tienda online de WooCommerce.
+            </p>
+          </div>
+          <Button onClick={fetchOrders} disabled={isLoading}>
+            <RefreshCw className={cn("mr-2 h-4 w-4", isLoading && "animate-spin")} />
+            Actualizar
+          </Button>
         </header>
 
         <Card>
