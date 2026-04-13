@@ -196,7 +196,13 @@ const createServiceFromBookingFlow = ai.defineFlow(
         }
     }
 
-    await batch.commit();
+    try {
+        await batch.commit();
+    } catch (error: any) {
+        console.error("[createServiceFromBookingFlow] Error al confirmar el lote de Firestore:", error);
+        // Lanza un error más descriptivo que será capturado por el cliente.
+        throw new Error(`Error de permisos de Firestore al guardar los datos. Asegúrate de que el rol de administrador tenga permisos de escritura en las colecciones 'clients' y 'services'. Error original: ${error.message}`);
+    }
 
     return { expedienteId, mainServiceId };
   }
