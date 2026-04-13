@@ -36,6 +36,7 @@ import {
   Building,
   Database,
   LogOut,
+  ShoppingBag,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -52,6 +53,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
+    { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
     { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
