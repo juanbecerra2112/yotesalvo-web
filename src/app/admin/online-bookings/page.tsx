@@ -64,43 +64,18 @@ interface WCOrder extends WCOrderInput {
   line_items: (Omit<WCLineItem, 'id' | 'quantity' | 'total'> & {id?: number, quantity?: number, total?: string})[];
 }
 
-// Placeholder data reflecting the image provided
+const tenHoursAgo = new Date();
+tenHoursAgo.setHours(tenHoursAgo.getHours() - 10);
+
+const sixteenHoursAgo = new Date();
+sixteenHoursAgo.setHours(sixteenHoursAgo.getHours() - 16);
+
+
+// Updated placeholder data reflecting the provided image
 const mockOrders: WCOrder[] = [
-    {
-    id: 908,
-    date_created: '2026-04-13T10:00:00',
-    status: 'completed',
-    total: '25000',
-    billing: {
-      first_name: 'Maria',
-      last_name: 'Rojas',
-      email: 'm.rojas@example.com',
-      phone: '+56944556677',
-      rut: '17.987.654-3',
-      company: '',
-    },
-    shipping: {
-        address_1: '',
-        note: '',
-    },
-    line_items: [
-      {
-        id: 5,
-        name: 'Servicio de Conductor',
-        quantity: 1,
-        total: '25000',
-        meta_data: [
-            { key: 'Servicio', value: 'Conductor por Horas' },
-            { key: 'Vehículo', value: 'Chevrolet Onix | XYZW98' },
-        ],
-      },
-    ],
-    payment_method_title: 'Flow',
-    customer_ip_address: '190.1.2.3',
-  },
   {
     id: 907,
-    date_created: '2026-04-12T20:00:00', // "hace 10 horas"
+    date_created: tenHoursAgo.toISOString(),
     status: 'processing',
     total: '67830',
     billing: {
@@ -111,28 +86,14 @@ const mockOrders: WCOrder[] = [
       rut: '20.123.456-K',
       company: '',
     },
-    shipping: {
-      address_1: 'Sin dirección de envío configurada.',
-      note: 'Dejar en conserjería si no estoy.',
-    },
-    line_items: [
-      {
-        id: 4,
-        name: 'Servicio de Traslado + Lavado',
-        quantity: 1,
-        total: '67830',
-        meta_data: [
-          { key: 'Servicio', value: 'Traslado y Lavado' },
-          { key: 'Vehículo', value: 'Mazda 3 | ABCD12' },
-        ],
-      },
-    ],
+    shipping: { address_1: '', note: '' },
+    line_items: [ { name: 'Servicio de Traslado + Lavado', meta_data: [ { key: 'Origen', value: 'Orgánico: Google' } ] } ],
     payment_method_title: 'Webpay',
     customer_ip_address: '181.1.2.3',
   },
   {
     id: 906,
-    date_created: '2026-04-12T17:52:00',
+    date_created: sixteenHoursAgo.toISOString(),
     status: 'processing',
     total: '61880',
     billing: {
@@ -141,38 +102,17 @@ const mockOrders: WCOrder[] = [
       email: 'cerdab2000@gmail.com',
       phone: '+56944769525',
       rut: '10.580.218-8',
-      company: 'RUT Persona o Empresa: 10.580.218-8', // This seems to be the company RUT from the image
+      company: 'RUT Persona o Empresa: 10.580.218-8',
     },
-    shipping: {
-      address_1: 'Sin dirección de envío configurada.',
-      note: 'Llamar antes',
-    },
-    line_items: [
-      {
-        id: 1,
-        name: 'Servicio Yotesalvo',
-        quantity: 1,
-        total: '61880',
-        meta_data: [
-          { key: 'Servicio', value: 'Custodia Aeropuerto' },
-          { key: 'Ida', value: '2026-04-13 | 16:00' },
-          { key: 'Vuelta', value: '2026-04-17 | 16:00' },
-          { key: 'Dias', value: '4' },
-          { key: 'Vuelo', value: 'Nacional' },
-          { key: 'Lavado', value: 'Sí' },
-          { key: 'Cliente Info', value: 'Guillermo Antonio Cerda Bugueño | RUT: 10.580.218-8' },
-          { key: 'Contacto', value: 'Tel: 944769525 | Correo: cerdab2000@gmail.com' },
-          { key: 'Vehículo', value: 'Hiunday Santa Fe (Negro) | JVJR22' },
-        ],
-      },
-    ],
+    shipping: { address_1: '', note: 'Llamar antes' },
+    line_items: [ { name: 'Servicio Yotesalvo', meta_data: [ { key: 'Origen', value: 'Referido: Bing.com' } ] } ],
     payment_method_title: 'Flow',
     customer_ip_address: '149.20.193.180',
   },
-    {
+  {
     id: 905,
     date_created: '2026-04-11T14:30:00',
-    status: 'on-hold',
+    status: 'processing',
     total: '17990',
     billing: {
       first_name: 'Joaquin',
@@ -182,24 +122,65 @@ const mockOrders: WCOrder[] = [
       rut: '18.123.456-7',
       company: '',
     },
-    shipping: {
-      address_1: 'Sin dirección de envío configurada.',
-      note: '',
-    },
-    line_items: [
-      {
-        id: 2,
-        name: 'Lavado Full',
-        quantity: 1,
-        total: '17990',
-        meta_data: [
-            { key: 'Servicio', value: 'LAVADO' },
-            { key: 'Vehículo', value: 'Kia Sportage | LMNP78' },
-        ],
-      },
-    ],
+    shipping: { address_1: '', note: '' },
+    line_items: [ { name: 'Lavado Full', meta_data: [ { key: 'Origen', value: 'Orgánico: Google' } ] } ],
     payment_method_title: 'Webpay',
     customer_ip_address: '200.10.20.30',
+  },
+  {
+    id: 900,
+    date_created: '2026-04-08T10:00:00',
+    status: 'cancelled',
+    total: '17990',
+    billing: { first_name: 'Fernando', last_name: 'Parra', email: 'f.parra1@example.com', phone: '' },
+    shipping: { address_1: '', note: '' },
+    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
+    payment_method_title: 'N/A',
+    customer_ip_address: 'N/A',
+  },
+  {
+    id: 892,
+    date_created: '2026-04-08T09:00:00',
+    status: 'cancelled',
+    total: '85680',
+    billing: { first_name: 'Juan Ignacio', last_name: 'Becerra Díaz', email: 'ji.becerra@example.com', phone: '' },
+    shipping: { address_1: '', note: '' },
+    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
+    payment_method_title: 'N/A',
+    customer_ip_address: 'N/A',
+  },
+  {
+    id: 848,
+    date_created: '2026-04-01T12:00:00',
+    status: 'cancelled',
+    total: '69020',
+    billing: { first_name: 'Juan Ignacio', last_name: 'Becerra Díaz', email: 'ji.becerra@example.com', phone: '' },
+    shipping: { address_1: '', note: '' },
+    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
+    payment_method_title: 'N/A',
+    customer_ip_address: 'N/A',
+  },
+  {
+    id: 844,
+    date_created: '2026-03-31T18:00:00',
+    status: 'cancelled',
+    total: '17990',
+    billing: { first_name: 'Fernando', last_name: 'Parra', email: 'f.parra2@example.com', phone: '' },
+    shipping: { address_1: '', note: '' },
+    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
+    payment_method_title: 'N/A',
+    customer_ip_address: 'N/A',
+  },
+   {
+    id: 843,
+    date_created: '2026-03-31T17:00:00',
+    status: 'cancelled',
+    total: '17990',
+    billing: { first_name: 'Fernando', last_name: 'Parra', email: 'f.parra3@example.com', phone: '' },
+    shipping: { address_1: '', note: '' },
+    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
+    payment_method_title: 'N/A',
+    customer_ip_address: 'N/A',
   },
 ];
 
@@ -308,7 +289,7 @@ export default function OnlineBookingsPage() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  Array.from({ length: 4 }).map((_, i) => (
+                  Array.from({ length: 8 }).map((_, i) => (
                     <TableRow key={i}>
                       <TableCell><Skeleton className="h-5 w-16" /></TableCell>
                       <TableCell><Skeleton className="h-5 w-32" /></TableCell>
