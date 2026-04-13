@@ -152,7 +152,6 @@ export default function DriverFormPage() {
             return;
         }
 
-        setIsSubmitting(true);
         try {
             const uploadedImageUrls: { [key: string]: string } = {};
             for (const [key, { state }] of Object.entries(imageStates)) {
@@ -227,8 +226,6 @@ export default function DriverFormPage() {
                 console.error("Error saving driver:", error);
                 toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error.message || error}` });
             }
-        } finally {
-            setIsSubmitting(false);
         }
     };
     
@@ -371,3 +368,4 @@ export default function DriverFormPage() {
         </form>
     );
 }
+    
