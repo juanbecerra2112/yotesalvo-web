@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link'; // Import Link
 import {
   Card,
   CardContent,
@@ -24,12 +25,16 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from '@/components/ui/dialog';
-import { Eye, Loader2 } from 'lucide-react';
+import { Eye, Loader2, Sparkles, ArrowRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
+import { useToast } from '@/hooks/use-toast';
+import { createServiceFromBooking } from '@/ai/flows/create-service-from-booking-flow';
+
 
 // Mock data structure based on WooCommerce API and image
 interface WCMetaData {
@@ -144,7 +149,7 @@ const mockOrders: WCOrder[] = [
         quantity: 1,
         total: '17990',
         meta_data: [
-            { key: 'Lavado', value: 'Sí' },
+            { key: 'Servicio', value: 'LAVADO' },
             { key: 'Vehículo', value: 'Kia Sportage | LMNP78' },
         ],
       },
@@ -194,6 +199,10 @@ export default function OnlineBookingsPage() {
   const [orders, setOrders] = useState<WCOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<WCOrder | null>(null);
+  const { toast } = useToast();
+  const [isCreatingService, setIsCreatingService] = useState(false);
+  const [createdExpedientes, setCreatedExpedientes] = useState<Record<number, { expedienteId: string, mainServiceId: string }>>({});
+
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -229,6 +238,33 @@ export default function OnlineBookingsPage() {
     };
     return statusMap[status.toLowerCase()] || status;
   }
+  
+  const handleCreateService = async () => {
+    if (!selectedOrder) return;
+
+    setIsCreatingService(true);
+    try {
+        const result = await createServiceFromBooking(selectedOrder);
+        setCreatedExpedientes(prev => ({
+            ...prev,
+            [selectedOrder.id]: { expedienteId: result.expedienteId, mainServiceId: result.mainServiceId }
+        }));
+        toast({
+            title: "Éxito",
+            description: `Expediente ${result.expedienteId.substring(0, 7)}... creado.`,
+        });
+    } catch (error: any) {
+        console.error("Error creating service from booking:", error);
+        toast({
+            variant: "destructive",
+            title: "Error al crear servicio",
+            description: error.message || "No se pudo crear el expediente desde la reserva.",
+        });
+    } finally {
+        setIsCreatingService(false);
+    }
+  };
+
 
   return (
     <>
@@ -381,6 +417,21 @@ export default function OnlineBookingsPage() {
                         </Table>
                     </div>
                 </div>
+                 <DialogFooter className="pt-4 pr-4">
+                    {createdExpedientes[selectedOrder.id] ? (
+                        <Button asChild>
+                            <Link href={`/admin/services/${createdExpedientes[selectedOrder.id].mainServiceId}`}>
+                                Ver Expediente Creado
+                                <ArrowRight className="ml-2 h-4 w-4" />
+                            </Link>
+                        </Button>
+                    ) : (
+                        <Button onClick={handleCreateService} disabled={isCreatingService}>
+                            {isCreatingService ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                            {isCreatingService ? 'Creando Servicio...' : 'Crear Expediente con IA'}
+                        </Button>
+                    )}
+                </DialogFooter>
                 </>
             )}
         </DialogContent>
