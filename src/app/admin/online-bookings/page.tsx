@@ -81,6 +81,42 @@ interface WCOrder {
 // Placeholder data reflecting the image provided
 const mockOrders: WCOrder[] = [
   {
+    id: 907,
+    date_created: '2026-04-12T20:00:00', // "hace 10 horas"
+    status: 'processing',
+    total: '67830',
+    billing: {
+      first_name: 'Javiera',
+      last_name: 'Verdugo Oyarzún',
+      email: 'j.verdugo@example.com',
+      phone: '+56987654321',
+      address_1: 'Av. Ejemplo 456',
+      address_2: '',
+      city: 'SANTIAGO',
+      state: 'Metropolitana',
+      company: '',
+      rut: '20.123.456-K',
+    },
+    shipping: {
+      address_1: 'Sin dirección de envío configurada.',
+      note: 'Dejar en conserjería si no estoy.',
+    },
+    line_items: [
+      {
+        id: 4,
+        name: 'Servicio de Traslado + Lavado',
+        quantity: 1,
+        total: '67830',
+        meta_data: [
+          { key: 'Servicio', value: 'Traslado y Lavado' },
+          { key: 'Vehículo', value: 'Mazda 3 | ABCD12' },
+        ],
+      },
+    ],
+    payment_method_title: 'Webpay',
+    customer_ip_address: '181.1.2.3',
+  },
+  {
     id: 906,
     date_created: '2026-04-12T17:52:00',
     status: 'processing',
@@ -159,42 +195,6 @@ const mockOrders: WCOrder[] = [
     payment_method_title: 'Webpay',
     customer_ip_address: '200.10.20.30',
   },
-  {
-    id: 904,
-    date_created: '2026-04-10T10:00:00',
-    status: 'completed',
-    total: '35000',
-    billing: {
-      first_name: 'Maria',
-      last_name: 'Perez',
-      email: 'm.perez@example.com',
-      phone: '+56955667788',
-      address_1: 'Calle Falsa 123',
-      address_2: '',
-      city: 'SANTIAGO',
-      state: 'Metropolitana',
-      company: '',
-      rut: '12.345.678-9',
-    },
-    shipping: {
-      address_1: 'Sin dirección de envío configurada.',
-      note: '',
-    },
-    line_items: [
-      {
-        id: 3,
-        name: 'Conductor de reemplazo',
-        quantity: 1,
-        total: '35000',
-        meta_data: [
-            { key: 'Servicio', value: 'Conductor por horas' },
-            { key: 'Horas', value: '2' },
-        ],
-      },
-    ],
-    payment_method_title: 'Webpay',
-    customer_ip_address: '201.1.2.3',
-  }
 ];
 
 export default function OnlineBookingsPage() {
@@ -257,11 +257,24 @@ export default function OnlineBookingsPage() {
         });
     } catch (error: any) {
         console.error("Error creating service from booking:", error);
-        toast({
-            variant: "destructive",
-            title: "Error al crear servicio",
-            description: error.message || "No se pudo crear el expediente desde la reserva.",
-        });
+        if (error.message && error.message.includes('insufficient permissions')) {
+            const permissionError = new FirestorePermissionError({
+                path: 'clients/{clientId} & services/{serviceId}',
+                operation: 'write',
+                requestResourceData: { 
+                    description: "Batch write to create client and services from WooCommerce order.",
+                    orderId: selectedOrder.id,
+                 },
+            });
+            // This will be caught by the global error handler
+            throw permissionError;
+        } else {
+             toast({
+                variant: "destructive",
+                title: "Error al crear servicio",
+                description: error.message || "No se pudo crear el expediente desde la reserva.",
+            });
+        }
     } finally {
         setIsCreatingService(false);
     }
