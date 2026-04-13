@@ -76,6 +76,7 @@ import {
   MessageSquare,
   Phone,
   Plane,
+  Trash2,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -85,6 +86,7 @@ import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
 import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AddressMapTooltip } from './components/address-map-tooltip';
+import AnularServicioDialog from '../../components/ui/anular-servicio-dialog';
 
 
 type RawService = Omit<
@@ -772,6 +774,8 @@ export default function MonitorPage() {
   const [isEmailMissingDialogOpen, setIsEmailMissingDialogOpen] = useState(false);
   const [isPhoneMissingDialogOpen, setIsPhoneMissingDialogOpen] = useState(false);
   const [isBulkAssignDialogOpen, setIsBulkAssignDialogOpen] = useState(false);
+  const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
+  const [serviceToAnular, setServiceToAnular] = useState<FullService | null>(null);
   
   // Bulk actions state
   const [selectedForBulkAction, setSelectedForBulkAction] = useState<string[]>([]);
@@ -1510,6 +1514,7 @@ export default function MonitorPage() {
                                             <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.048-.67.15-.197.198-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.099-.198.05-.371-.025-.52l-.968-2.323c-.222-.511-.445-.588-.644-.588-.197 0-.42.025-.618.025-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871-.118.571-.355 1.758-2.16 2.006-2.864.248-.704.248-1.289.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.89 9.89 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c0-5.455 4.436-9.891 9.891-9.891 2.72 0 5.291 1.056 7.243 2.996s2.996 4.522 2.996 7.243-1.056 5.291-2.996 7.243a9.87 9.87 0 0 1-7.243 2.996zm0-18c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8z"/></svg>
                                         </Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800" title="Asignar Colaborador" onClick={() => { setSelectedService(service); setIsAssignDriverDialogOpen(true); }}><UserCheck className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800" title="Anular Servicio" onClick={() => { setServiceToAnular(service); setIsAnularDialogOpen(true); }}><Trash2 className="h-4 w-4" /></Button>
                                     </div>
                                     </TableCell>
                                 </TableRow>
@@ -1598,6 +1603,14 @@ export default function MonitorPage() {
         onSuccess={() => {
             setIsBulkAssignDialogOpen(false);
             setSelectedForBulkAction([]);
+        }}
+    />
+     <AnularServicioDialog
+        isOpen={isAnularDialogOpen}
+        setIsOpen={setIsAnularDialogOpen}
+        serviceIds={serviceToAnular ? [serviceToAnular.id] : []}
+        onSuccess={() => {
+            setServiceToAnular(null);
         }}
     />
     </>
