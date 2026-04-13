@@ -86,7 +86,7 @@ import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
 import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AddressMapTooltip } from './components/address-map-tooltip';
-import AnularServicioDialog from '../../components/ui/anular-servicio-dialog';
+import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 
 
 type RawService = Omit<
@@ -1616,3 +1616,5 @@ export default function MonitorPage() {
     </>
   );
 }
+
+    
