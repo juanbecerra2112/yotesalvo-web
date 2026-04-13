@@ -435,7 +435,7 @@ export default function ServiceReportPage() {
                     </div>
 
                     <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
-                        <p style={{ margin: 0 }}>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
+                        <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
                         <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                     </footer>
                  </div>
@@ -482,7 +482,7 @@ export default function ServiceReportPage() {
                          </div>
                     </div>
                     <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
-                        <p style={{ margin: 0 }}>Conductor: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
+                        <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
                         <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                     </footer>
                  </div>
