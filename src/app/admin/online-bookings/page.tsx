@@ -255,24 +255,12 @@ export default function OnlineBookingsPage() {
             description: `Expediente ${result.expedienteId.substring(0, 7)}... creado.`,
         });
     } catch (error: any) {
-        if (error.message && error.message.includes('insufficient permissions')) {
-            const permissionError = new FirestorePermissionError({
-                path: 'clients/{clientId} & services/{serviceId}',
-                operation: 'write',
-                requestResourceData: { 
-                    description: "Batch write to create client and services from WooCommerce order.",
-                    orderId: selectedOrder.id 
-                },
-              });
-            errorEmitter.emit('permission-error', permissionError);
-        } else {
-            console.error("Error creating service from booking:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al crear servicio",
-                description: error.message || "No se pudo crear el expediente desde la reserva.",
-            });
-        }
+        console.error("Error creating service from booking:", error);
+        toast({
+            variant: "destructive",
+            title: "Error al crear servicio",
+            description: error.message || "No se pudo crear el expediente desde la reserva.",
+        });
     } finally {
         setIsCreatingService(false);
     }
