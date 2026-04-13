@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useFirestore, useDoc, useMemoFirebase, useStorage, useUser, FirestorePermissionError, errorEmitter } from '@/firebase';
+import { useFirestore, useDoc, useMemoFirebase, useStorage, useUser } from '@/firebase';
 import { collection, doc, setDoc, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
@@ -210,22 +210,8 @@ export default function DriverFormPage() {
             router.refresh();
 
         } catch (error: any) {
-            if (error.code === 'permission-denied' || (error.message && error.message.includes('insufficient permissions'))) {
-                const permissionError = new FirestorePermissionError({
-                    path: `drivers/${newUid} & roles`,
-                    operation: 'write',
-                    requestResourceData: { 
-                        description: "Batch write to create/update driver and their roles.",
-                        driverUid: newUid,
-                        driverEmail: formData.email,
-                        assignedRole: formData.collaboratorType
-                    }
-                });
-                errorEmitter.emit('permission-error', permissionError);
-            } else {
-                console.error("Error saving driver:", error);
-                toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error.message || error}` });
-            }
+            console.error("Error saving driver:", error);
+            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error.message || error}` });
         }
     };
     
