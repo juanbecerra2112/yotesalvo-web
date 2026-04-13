@@ -28,7 +28,7 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
       autocompleteRef.current = new window.google.maps.places.Autocomplete(
         inputRef.current,
         {
-          types: ['address'],
+          types: ['establishment', 'geocode'],
           componentRestrictions: { country: 'cl' }, // Restrict to Chile
           fields: ['formatted_address'],
         }
