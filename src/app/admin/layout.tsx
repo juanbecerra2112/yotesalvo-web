@@ -54,6 +54,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
+    { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
     { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
