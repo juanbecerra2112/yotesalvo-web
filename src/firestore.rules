@@ -1,15 +1,19 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
     
     function isAdmin() {
+      // Check for a document in the roles_admin collection with the user's UID.
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
+    
+    function isDriver() {
+      // Check for a document in the roles_driver collection with the user's UID.
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
 
-    // --- Catálogos y Roles ---
-    match /serviceTypes/{document=**} { allow read: if request.auth != null; }
-    match /vehicleManufacturers/{document=**} { allow read: if request.auth != null; }
-    match /vehicleModels/{document=**} { allow read: if request.auth != null; }
+    // --- User Roles & Profiles ---
     match /roles_admin/{userId} {
       allow read, write: if isAdmin();
     }
@@ -17,56 +21,63 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
     match /drivers/{driverId} { 
+      // Admins can manage all drivers.
+      // Drivers can read their own profile.
       allow read: if request.auth.uid == driverId || isAdmin(); 
       allow write: if isAdmin();
     }
 
-    // --- Colecciones solo para Admin ---
+    // --- Master Data (Catalogs) ---
+    // Generally readable by authenticated users, writable only by admins.
     match /companies/{companyId} { allow read, write: if isAdmin(); }
-    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
     match /clients/{clientId} { allow read, write: if isAdmin(); }
-    
-    // --- Colecciones con Lógica de Conductor ---
+    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
+    match /vehicleManufacturers/{docId=**} { allow read: if request.auth != null; allow write: if isAdmin(); }
+    match /vehicleModels/{docId=**} { allow read: if request.auth != null; allow write: if isAdmin(); }
+    match /serviceTypes/{docId=**} { allow read: if request.auth != null; allow write: if isAdmin(); }
+
+    // --- Driver-specific collections ---
     match /expenses/{expenseId} {
         allow read, write: if isAdmin();
-        allow create: if request.resource.data.driverId == request.auth.uid;
+        // A driver can create an expense claim for themselves.
+        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
     }
-    
     match /driverLocations/{driverId} {
+        // A driver can update their own location. Admins can read all locations.
         allow read, write: if request.auth.uid == driverId || isAdmin();
     }
 
-    // --- Colección de Servicios ---
-
-    // Regla para documentos individuales (get, create, update, delete)
+    // --- Services Collection ---
     match /services/{serviceId} {
-      // Admins pueden hacer todo en documentos individuales.
-      allow get, update, delete, create: if isAdmin();
-
-      // Conductores pueden leer y actualizar sus propios servicios asignados.
-      allow get, update: if request.auth.uid == resource.data.driverId;
+      // GET: An admin can get any service. A driver can get a service if they are assigned to it.
+      allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
       
-      // Cualquier usuario autenticado puede crear un servicio (para el formulario de creación).
+      // UPDATE: An admin can update any service. A driver can update their assigned service.
+      allow update: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+      
+      // CREATE: Any authenticated user can create a service (e.g., from the new service form).
       allow create: if request.auth != null;
+
+      // DELETE: Only admins can delete.
+      allow delete: if isAdmin();
     }
     
-    // Regla para la colección completa (list)
+    // LIST: This is the critical rule. Only admins can list the entire collection.
     match /services {
-      // Solo los administradores pueden listar toda la colección de servicios.
-      // Esto es crucial para las páginas de Monitor, Expedientes, etc.
-      allow list: if isAdmin();
+        allow list: if isAdmin();
     }
     
-    // Reglas para subcolecciones de servicios
-    match /services/{serviceId}/{subcollection}/{docId} { 
-       // Solo el admin o el conductor asignado pueden acceder a las subcolecciones.
-       allow read, write: if isAdmin() || request.auth.uid == get(/databases/$(database)/documents/services/$(serviceId)).data.driverId;
+    // Subcollections of Services (logs, formEntries, etc.)
+    match /services/{serviceId}/{subcollection}/{docId} {
+       // An admin, or the driver assigned to the parent service, can read/write to subcollections.
+       allow read, write: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
     }
 
-    // --- Notificaciones ---
+    // --- Notifications ---
+    // Open for creation by cloud functions/backend processes, readable/updatable by auth'd users (will likely be refined).
     match /notifications/{notificationId} {
-        allow create: if true;
-        allow read, update, delete: if request.auth != null;
+        allow create: if true; 
+        allow read, update, delete: if isAdmin();
     }
   }
 }
