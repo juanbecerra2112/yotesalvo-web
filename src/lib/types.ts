@@ -132,6 +132,8 @@ export interface Service {
   invoiceUrl?: string;
   isInvoiceGenerated?: boolean;
   reportUrl?: string;
+  taxiInvoiceNumber?: string;
+  taxiInvoiceUrl?: string;
   createdAt?: string;
   updatedAt?: string;
 }

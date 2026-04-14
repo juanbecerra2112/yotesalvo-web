@@ -66,6 +66,7 @@ const navItems = [
     { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
     { href: '/admin/pre-invoices', icon: FileText, label: 'PreFacturas' },
     { href: '/admin/expenses', icon: DollarSign, label: 'Rendición de Gastos' },
+    { href: '/admin/taxi-production', icon: DollarSign, label: 'Producción Taxis' },
     { href: '/admin/clients', icon: Users, label: 'Clientes' },
     { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
     { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
