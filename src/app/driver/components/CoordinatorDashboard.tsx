@@ -350,7 +350,7 @@ const AssignMovilDialog = ({ isOpen, setIsOpen, service, moviles }: { isOpen: bo
                         </SelectTrigger>
                         <SelectContent>
                             {moviles.map(movil => (
-                                <SelectItem key={movil.id} value={movil.id}>{movil.nombreMovil}</SelectItem>
+                                <SelectItem key={movil.id} value={movil.id}>{movil.nombreMovil} - {movil.nombreConductor}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
