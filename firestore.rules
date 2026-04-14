@@ -38,13 +38,19 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == driverId;
     }
 
-    // --- Colecciones Abiertas para Usuarios Autenticados ---
+    // --- Colecciones de Servicios ---
     match /services/{serviceId} {
-      allow read, write: if request.auth != null;
+      // Admins can read and write all services
+      allow read, write: if isAdmin();
+      // Drivers can read and update only the services assigned to them
+      allow read, update: if request.auth.uid == resource.data.driverId;
     }
     
     match /services/{serviceId}/{subcollection}/{docId} { 
-       allow read, write: if request.auth != null;
+       // Admins can access all subcollections
+       allow read, write: if isAdmin();
+       // Drivers can access subcollections of services they are assigned to
+       allow read, write: if get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
     }
 
     // --- 5. NOTIFICACIONES (Trigger de WhatsApp) ---
