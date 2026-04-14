@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser, useDoc } from '@/firebase';
 import { collection, writeBatch, doc, query, where } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -15,7 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, DollarSign, Calendar } from 'lucide-react';
+import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -164,9 +165,19 @@ export default function TaxiProductionPage() {
     return (
         <>
             <div className="flex flex-col gap-6">
-                <header>
-                    <h1 className="text-3xl font-bold tracking-tight">Producción de Taxis</h1>
-                    <p className="text-muted-foreground">Revisa la producción mensual de los móviles y gestiona la facturación.</p>
+                <header className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Button asChild variant="outline" size="icon" className="h-9 w-9">
+                            <Link href={`/driver/${user?.uid}`}>
+                                <ArrowLeft className="h-4 w-4" />
+                                <span className="sr-only">Volver al Monitor</span>
+                            </Link>
+                        </Button>
+                        <div>
+                            <h1 className="text-3xl font-bold tracking-tight">Producción de Taxis</h1>
+                            <p className="text-muted-foreground">Revisa la producción mensual de los móviles y gestiona la facturación.</p>
+                        </div>
+                    </div>
                 </header>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
