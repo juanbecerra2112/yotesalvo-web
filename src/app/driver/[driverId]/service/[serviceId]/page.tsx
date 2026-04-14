@@ -1,20 +1,21 @@
+
 'use client';
 
 import Link from 'next/link';
 import { useMemo, useEffect, useState, FormEvent, ChangeEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage } from '@/firebase';
-import { doc, updateDoc, collection, query, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, updateDoc, collection, query, orderBy, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText, Pencil, Mail, History, Send, Paperclip, Loader2, X } from 'lucide-react';
+import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText, Pencil, Mail, History, Send, Paperclip, Loader2, X, AlertTriangle, CheckCircle } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
 import WashCompletionForm from '@/app/driver/components/wash-completion-form';
 import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import type { Service, ServiceLog } from '@/lib/types';
+import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
 import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import ExpenseFormDialog from '@/app/driver/components/expense-form';
@@ -28,25 +29,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { useCollection } from '@/firebase/firestore/use-collection';
 import Image from 'next/image';
 
-const CoordinatorView = ({ service }: { service: Service }) => {
+const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
+
+const CoordinatorCostView = ({ service }: { service: Service }) => {
     const firestore = useFirestore();
-    const storage = useStorage();
-    const { user } = useUser();
     const { toast } = useToast();
     
     const [costo, setCosto] = useState(service.valorColaborador || 0);
     const [isSavingCost, setIsSavingCost] = useState(false);
     
-    const [logMessage, setLogMessage] = useState('');
-    const [logFiles, setLogFiles] = useState<File[]>([]);
-    const [isSubmittingLog, setIsSubmittingLog] = useState(false);
-
-    const logsQuery = useMemoFirebase(() =>
-        firestore ? query(collection(firestore, 'services', service.id, 'logs'), orderBy('timestamp', 'desc')) : null,
-        [firestore, service.id]
-    );
-    const { data: logs, isLoading: isLoadingLogs } = useCollection<ServiceLog>(logsQuery);
-
     const handleSaveCost = async () => {
         if (!firestore) return;
         setIsSavingCost(true);
@@ -60,13 +51,54 @@ const CoordinatorView = ({ service }: { service: Service }) => {
             setIsSavingCost(false);
         }
     };
-    
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2"><DollarSign className="h-5 w-5 text-primary"/>Costo del Servicio (Coordinador)</CardTitle>
+            </CardHeader>
+            <CardContent className="flex items-center gap-4">
+                <div className="flex-1 space-y-2">
+                    <Label htmlFor="costoCoordinador">Costo a pagar</Label>
+                    <Input 
+                        id="costoCoordinador"
+                        type="number"
+                        value={costo}
+                        onChange={(e) => setCosto(Number(e.target.value))}
+                        className="font-mono"
+                    />
+                </div>
+                <Button onClick={handleSaveCost} disabled={isSavingCost} className="self-end">
+                    {isSavingCost ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
+                    Guardar Costo
+                </Button>
+            </CardContent>
+        </Card>
+    );
+};
+
+const ServiceLogSection = ({ serviceId, isCoordinator }: { serviceId: string, isCoordinator: boolean }) => {
+    const firestore = useFirestore();
+    const storage = useStorage();
+    const { user } = useUser();
+    const { toast } = useToast();
+
+    const [logMessage, setLogMessage] = useState('');
+    const [logFiles, setLogFiles] = useState<File[]>([]);
+    const [isSubmittingLog, setIsSubmittingLog] = useState(false);
+
+    const logsQuery = useMemoFirebase(() =>
+        firestore ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null,
+        [firestore, serviceId]
+    );
+    const { data: logs, isLoading: isLoadingLogs } = useCollection<ServiceLog>(logsQuery);
+
     const handleLogFileChange = (e: ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
             setLogFiles(prev => [...prev, ...Array.from(e.target.files!)]);
         }
     };
-    
+
     const handleAddLog = async () => {
         if (!logMessage.trim() && logFiles.length === 0) return;
         if (!user || !firestore || !storage) {
@@ -77,23 +109,23 @@ const CoordinatorView = ({ service }: { service: Service }) => {
         try {
             const attachmentUrls: { url: string; name: string; type: string }[] = [];
             for (const file of logFiles) {
-                const storageRef = ref(storage, `services/${service.id}/logs/${Date.now()}_${file.name}`);
+                const storageRef = ref(storage, `services/${serviceId}/logs/${Date.now()}_${file.name}`);
                 const snapshot = await uploadBytes(storageRef, file);
                 const url = await getDownloadURL(snapshot.ref);
                 attachmentUrls.push({ url, name: file.name, type: file.type });
             }
             
             const logData = {
-                serviceId: service.id,
+                serviceId: serviceId,
                 userId: user.uid,
-                userName: 'Coordinador',
+                userName: user.displayName || user.email || (isCoordinator ? 'Coordinador' : 'Usuario'),
                 userAvatar: user.photoURL,
                 timestamp: serverTimestamp(),
-                eventType: 'COMENTARIO_COORDINADOR',
+                eventType: 'COMENTARIO',
                 description: logMessage,
                 attachments: attachmentUrls,
             };
-            await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
+            await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
             setLogMessage('');
             setLogFiles([]);
             toast({ title: 'Éxito', description: 'Tu comentario ha sido añadido a la bitácora.' });
@@ -106,106 +138,85 @@ const CoordinatorView = ({ service }: { service: Service }) => {
     };
 
     return (
-        <div className="space-y-6">
-            <Card>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2"><DollarSign className="h-5 w-5 text-primary"/>Costo del Servicio (Coordinador)</CardTitle>
-                </CardHeader>
-                <CardContent className="flex items-center gap-4">
-                    <div className="flex-1 space-y-2">
-                        <Label htmlFor="costoCoordinador">Costo a pagar</Label>
-                        <Input 
-                            id="costoCoordinador"
-                            type="number"
-                            value={costo}
-                            onChange={(e) => setCosto(Number(e.target.value))}
-                            className="font-mono"
-                        />
-                    </div>
-                    <Button onClick={handleSaveCost} disabled={isSavingCost} className="self-end">
-                        {isSavingCost ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
-                        Guardar Costo
-                    </Button>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2"><History className="h-5 w-5 text-primary"/>Bitácora del Servicio</CardTitle>
-                    <CardDescription>Comentarios y eventos del servicio.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-4">
-                        {isLoadingLogs ? <Skeleton className="h-24 w-full" /> : 
-                            logs && logs.length > 0 ? logs.map(log => (
-                                <div key={log.id} className="flex items-start gap-3 sm:gap-4">
-                                     <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
-                                        <AvatarImage src={log.userAvatar || undefined} />
-                                        <AvatarFallback>{log.userName?.charAt(0) || 'S'}</AvatarFallback>
-                                    </Avatar>
-                                    <div className="rounded-lg border bg-background p-3 flex-1">
-                                         <div className="flex justify-between items-center mb-1">
-                                            <p className="font-semibold text-sm">{log.userName}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : ''}
-                                            </p>
-                                        </div>
-                                        <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
-                                        {log.attachments && log.attachments.length > 0 && (
-                                            <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                                {log.attachments.map((att, index) => (
-                                                    <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
-                                                         <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
-                                                    </a>
-                                                ))}
-                                            </div>
-                                        )}
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2"><History className="h-5 w-5 text-primary"/>Bitácora del Servicio</CardTitle>
+                <CardDescription>Comentarios y eventos del servicio.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-4">
+                    {isLoadingLogs ? <Skeleton className="h-24 w-full" /> : 
+                        logs && logs.length > 0 ? logs.map(log => (
+                            <div key={log.id} className="flex items-start gap-3 sm:gap-4">
+                                 <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
+                                    <AvatarImage src={log.userAvatar || undefined} />
+                                    <AvatarFallback>{log.userName?.charAt(0) || 'S'}</AvatarFallback>
+                                </Avatar>
+                                <div className="rounded-lg border bg-background p-3 flex-1">
+                                     <div className="flex justify-between items-center mb-1">
+                                        <p className="font-semibold text-sm">{log.userName}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : ''}
+                                        </p>
                                     </div>
-                                </div>
-                            )) : <p className="text-sm text-muted-foreground text-center py-4">No hay entradas en la bitácora.</p>
-                        }
-                    </div>
-                     <div className="flex items-start gap-3 sm:gap-4 pt-6 mt-6 border-t">
-                        <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
-                            <AvatarImage src={user?.photoURL || undefined} />
-                            <AvatarFallback>{user?.displayName?.charAt(0) || 'C'}</AvatarFallback>
-                        </Avatar>
-                        <div className="w-full space-y-3">
-                            <Textarea
-                                value={logMessage}
-                                onChange={(e) => setLogMessage(e.target.value)}
-                                placeholder="Escribe un comentario..."
-                            />
-                            {logFiles.length > 0 && (
-                                <div className="space-y-2">
-                                    {logFiles.map((file, index) => (
-                                        <div key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
-                                            <span className="truncate">{file.name}</span>
-                                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setLogFiles(prev => prev.filter((_, i) => i !== index))}>
-                                                <X className="h-4 w-4" />
-                                            </Button>
+                                    <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
+                                    {log.attachments && log.attachments.length > 0 && (
+                                        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                            {log.attachments.map((att, index) => (
+                                                <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
+                                                     <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
+                                                </a>
+                                            ))}
                                         </div>
-                                    ))}
+                                    )}
                                 </div>
-                            )}
-                            <div className="flex justify-between items-center">
-                                 <Button type="button" variant="ghost" size="sm" asChild>
-                                    <label className="cursor-pointer flex items-center gap-2">
-                                        <Paperclip className="h-4 w-4" /> Adjuntar
-                                        <Input type="file" multiple onChange={handleLogFileChange} className="hidden" />
-                                    </label>
-                                </Button>
-                                <Button onClick={handleAddLog} disabled={isSubmittingLog || (!logMessage.trim() && logFiles.length === 0)}>
-                                    {isSubmittingLog ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                                    Enviar
-                                </Button>
                             </div>
+                        )) : <p className="text-sm text-muted-foreground text-center py-4">No hay entradas en la bitácora.</p>
+                    }
+                </div>
+                 {isCoordinator && (
+                 <div className="flex items-start gap-3 sm:gap-4 pt-6 mt-6 border-t">
+                    <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
+                        <AvatarImage src={user?.photoURL || undefined} />
+                        <AvatarFallback>{user?.displayName?.charAt(0) || 'C'}</AvatarFallback>
+                    </Avatar>
+                    <div className="w-full space-y-3">
+                        <Textarea
+                            value={logMessage}
+                            onChange={(e) => setLogMessage(e.target.value)}
+                            placeholder="Escribe un comentario..."
+                        />
+                        {logFiles.length > 0 && (
+                            <div className="space-y-2">
+                                {logFiles.map((file, index) => (
+                                    <div key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
+                                        <span className="truncate">{file.name}</span>
+                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setLogFiles(prev => prev.filter((_, i) => i !== index))}>
+                                            <X className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <div className="flex justify-between items-center">
+                             <Button type="button" variant="ghost" size="sm" asChild>
+                                <label className="cursor-pointer flex items-center gap-2">
+                                    <Paperclip className="h-4 w-4" /> Adjuntar
+                                    <Input type="file" multiple onChange={handleLogFileChange} className="hidden" />
+                                </label>
+                            </Button>
+                            <Button onClick={handleAddLog} disabled={isSubmittingLog || (!logMessage.trim() && logFiles.length === 0)}>
+                                {isSubmittingLog ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                                Enviar
+                            </Button>
                         </div>
                     </div>
-                </CardContent>
-            </Card>
-        </div>
-    )
-}
+                </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
 
 
 export default function ServiceDetailPage() {
@@ -218,7 +229,6 @@ export default function ServiceDetailPage() {
     const [isExpenseDialogOpen, setIsExpenseDialogOpen] = useState(false);
     const [isEditContactOpen, setIsEditContactOpen] = useState(false);
 
-    // Hardcoded Coordinator UID
     const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
     const isCoordinator = user?.uid === COORDINATOR_UID;
 
@@ -233,7 +243,7 @@ export default function ServiceDetailPage() {
     const isLoading = isLoadingService;
 
     const isWashService = useMemo(() => fullServiceData?.serviceTypeName?.toUpperCase() === 'LAVADO', [fullServiceData]);
-
+    const isTerminal = useMemo(() => fullServiceData ? terminalStatuses.includes(fullServiceData.status) : false, [fullServiceData]);
 
     if (isLoading && isClient) {
        return (
@@ -340,16 +350,34 @@ export default function ServiceDetailPage() {
                     {origin && destination && !isWashService && (
                         <ServiceMap origin={origin} destination={destination} />
                     )}
-
+                    
+                    {isCoordinator && <CoordinatorCostView service={fullServiceData} />}
+                    
                     <Separator />
                     
-                    {isCoordinator ? (
-                        <CoordinatorView service={fullServiceData} />
-                    ) : isWashService ? (
-                        <WashCompletionForm service={fullServiceData} />
-                    ) : (
-                        <ServiceCompletionForm service={fullServiceData} driverId={driverId} />
-                    )}
+                    {isTerminal ? (
+                        <Card>
+                            <CardHeader><CardTitle className="flex items-center gap-2"><CheckCircle className="text-green-500" /> Servicio Concluido</CardTitle></CardHeader>
+                            <CardContent className="space-y-4">
+                                <p className="text-sm text-muted-foreground">Este servicio ya ha sido concluido (Estado: {fullServiceData.status}).</p>
+                                {fullServiceData.reportUrl && (
+                                    <Button asChild className="w-full" variant="secondary">
+                                        <a href={fullServiceData.reportUrl} target="_blank" rel="noopener noreferrer">
+                                            <FileText className="mr-2 h-4 w-4" /> Ver Reporte Generado
+                                        </a>
+                                    </Button>
+                                )}
+                            </CardContent>
+                        </Card>
+                    ) : !isCoordinator ? (
+                        <>
+                         {isWashService ? (
+                            <WashCompletionForm service={fullServiceData} />
+                         ) : (
+                            <ServiceCompletionForm service={fullServiceData} driverId={driverId} />
+                         )}
+                        </>
+                    ) : null}
 
                     {!isWashService && !isCoordinator && (
                         <Card>
@@ -364,6 +392,8 @@ export default function ServiceDetailPage() {
                             </CardContent>
                         </Card>
                     )}
+
+                    <ServiceLogSection serviceId={serviceId} isCoordinator={isCoordinator} />
                 </div>
             </main>
             <ExpenseFormDialog 

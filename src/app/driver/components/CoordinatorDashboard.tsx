@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, addDoc, doc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -30,10 +30,10 @@ const movilSchema = z.object({
 type MovilFormData = z.infer<typeof movilSchema>;
 
 interface CoordinatorDashboardProps {
-  coordinator: Driver | null;
+  coordinatorId: string;
 }
 
-export default function CoordinatorDashboard({ coordinator }: CoordinatorDashboardProps) {
+export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashboardProps) {
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -42,27 +42,33 @@ export default function CoordinatorDashboard({ coordinator }: CoordinatorDashboa
     resolver: zodResolver(movilSchema),
   });
 
-  const coordinatorUid = coordinator?.id;
+  const coordinatorRef = useMemoFirebase(() =>
+    (firestore && coordinatorId) ? doc(firestore, 'drivers', coordinatorId) : null,
+    [firestore, coordinatorId]
+  );
+  const { data: coordinator, isLoading: isLoadingCoordinator } = useDoc<Driver>(coordinatorRef);
 
   const movilesQuery = useMemoFirebase(() =>
-    (firestore && coordinatorUid) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorUid)) : null,
-    [firestore, coordinatorUid]
+    (firestore && coordinatorId) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorId)) : null,
+    [firestore, coordinatorId]
   );
   const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
   const activeMoviles = useMemo(() => moviles?.filter(m => m.activo) ?? [], [moviles]);
 
   const coordinatorServicesQuery = useMemoFirebase(() =>
-    (firestore && coordinatorUid) ? query(collection(firestore, 'services'), where('driverId', '==', coordinatorUid)) : null,
-    [firestore, coordinatorUid]
+    (firestore && coordinatorId) ? query(collection(firestore, 'services'), where('driverId', '==', coordinatorId)) : null,
+    [firestore, coordinatorId]
   );
   const { data: coordinatorServices, isLoading: isLoadingServices } = useCollection<Service>(coordinatorServicesQuery);
 
+  const isLoading = isLoadingCoordinator || isLoadingMoviles || isLoadingServices;
+
   const onSubmitMovil = async (data: MovilFormData) => {
-    if (!user || !firestore || !coordinatorUid) return;
+    if (!user || !firestore || !coordinatorId) return;
     try {
       await addDoc(collection(firestore, 'taxi_moviles'), {
         ...data,
-        coordinatorUid: coordinatorUid,
+        coordinatorUid: coordinatorId,
         activo: true,
       });
       toast({ title: "Móvil Creado", description: `El móvil "${data.nombreMovil}" ha sido añadido.` });
@@ -102,7 +108,7 @@ export default function CoordinatorDashboard({ coordinator }: CoordinatorDashboa
         <header>
             <h1 className="text-3xl font-bold tracking-tight">Panel de Coordinación de Taxis</h1>
             <p className="text-muted-foreground">
-                Bienvenida, {coordinator?.name}. Gestiona tus móviles y asigna servicios.
+                Bienvenida, {coordinator?.name || 'Coordinadora'}. Gestiona tus móviles y asigna servicios.
             </p>
         </header>
         <Tabs defaultValue="asignacion">

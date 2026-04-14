@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import Link from 'next/link';
@@ -245,10 +243,10 @@ export default function DriverDashboard() {
     if (!driver && !isLoading) {
         return <div className="p-4 text-center">Conductor no encontrado o no tienes permiso para ver esta página.</div>
     }
-
+    
     // Conditional rendering for the coordinator
     if (user?.uid === COORDINATOR_UID) {
-        return <CoordinatorDashboard coordinator={driver} />;
+        return <CoordinatorDashboard coordinatorId={user.uid} />;
     }
 
     const displayName = driver?.name || 'Conductor';
