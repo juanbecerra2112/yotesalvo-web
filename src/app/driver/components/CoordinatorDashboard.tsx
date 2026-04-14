@@ -250,59 +250,6 @@ const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIs
     );
 };
 
-// ServiceDetailDialog Component
-const ServiceDetailDialog = ({ isOpen, setIsOpen, service, onEditContact }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null, onEditContact: () => void }) => {
-    if (!service) return null;
-
-    const details = [
-        { label: "ID Servicio", value: service.prestacionIdentifier },
-        { label: "Empresa", value: service.companyName },
-        { label: "Contrato", value: service.contract },
-        { label: "Cliente", value: service.clientName },
-        { label: "Teléfono", value: service.clientPhone, href: `tel:${service.clientPhone}` },
-        { label: "Email", value: service.clientEmail, href: `mailto:${service.clientEmail}` },
-        { label: "Vehículo", value: `${service.vehicleManufacturerName} ${service.vehicleModelName}` },
-        { label: "Patente", value: service.vehiclePlateNumber },
-        { label: "Origen", value: service.origin },
-        { label: "Destino", value: service.destination },
-        { label: "Notas", value: service.notes },
-    ];
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Detalles del Servicio</DialogTitle>
-                    <DialogDescription>
-                        {service.serviceTypeName} - {format(parseISO(service.scheduledStartTime), "d 'de' MMMM, HH:mm", { locale: es })}
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="py-4 space-y-3 max-h-[60vh] overflow-y-auto">
-                    {details.map((item, index) => (
-                        item.value ? (
-                            <div key={index} className="text-sm">
-                                <p className="text-muted-foreground">{item.label}</p>
-                                {item.href ? (
-                                    <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
-                                ) : (
-                                    <p className="font-medium">{item.value}</p>
-                                )}
-                            </div>
-                        ) : null
-                    ))}
-                </div>
-                 <DialogFooter className="sm:justify-between gap-2">
-                    <Button variant="outline" onClick={onEditContact}>
-                        <Pencil className="mr-2 h-4 w-4" />
-                        Editar Contacto
-                    </Button>
-                    <DialogClose asChild><Button>Cerrar</Button></DialogClose>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    )
-}
-
 // AssignMovilDialog Component
 const AssignMovilDialog = ({ isOpen, setIsOpen, service, moviles }: { isOpen: boolean; setIsOpen: (open: boolean) => void; service: Service | null; moviles: TaxiMovil[] }) => {
     const firestore = useFirestore();
@@ -380,7 +327,6 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   // Dialog states
   const [isMovilManagementOpen, setIsMovilManagementOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [isCostOpen, setIsCostOpen] = useState(false);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
@@ -435,9 +381,8 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     router.push('/login');
   };
 
-  const openDialog = (dialog: 'detail' | 'log' | 'cost' | 'assign' | 'anular', service: Service) => {
+  const openDialog = (dialog: 'log' | 'cost' | 'assign' | 'anular', service: Service) => {
     setSelectedService(service);
-    if (dialog === 'detail') setIsDetailOpen(true);
     if (dialog === 'log') setIsLogOpen(true);
     if (dialog === 'cost') setIsCostOpen(true);
     if (dialog === 'assign') setIsAssignOpen(true);
@@ -529,7 +474,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                                         <TableCell className="text-right">
                                             <TooltipProvider>
                                                 <div className="flex items-center justify-end gap-1">
-                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('detail', service)}><FileText className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Ver Detalles</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => router.push(`/driver/${coordinatorId}/service/${service.id}`)}><FileText className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar al Cliente</p></TooltipContent></Tooltip>
@@ -552,15 +497,6 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
         
         {/* Dialogs */}
         <MovilManagementDialog isOpen={isMovilManagementOpen} setIsOpen={setIsMovilManagementOpen} coordinatorId={coordinatorId} />
-        <ServiceDetailDialog 
-            isOpen={isDetailOpen} 
-            setIsOpen={setIsDetailOpen} 
-            service={selectedService}
-            onEditContact={() => {
-                setIsDetailOpen(false);
-                setIsEditContactOpen(true);
-            }}
-        />
         <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.id || null} />
         <EditCostDialog isOpen={isCostOpen} setIsOpen={setIsCostOpen} service={selectedService} />
         <AssignMovilDialog isOpen={isAssignOpen} setIsOpen={setIsAssignOpen} service={selectedService} moviles={activeMoviles} />
