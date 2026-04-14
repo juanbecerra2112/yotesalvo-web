@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Briefcase } from 'lucide-react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch } from "firebase/firestore";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';
@@ -19,6 +19,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const paradaSchema = z.object({
     address: z.string().min(1, "La dirección de la parada es requerida."),
@@ -28,6 +29,8 @@ const internalServiceSchema = z.object({
     quienUtiliza: z.string().min(1, "Debes seleccionar quién utilizará el servicio."),
     nombreParticular: z.string().optional(),
     telefonoParticular: z.string().optional(),
+    scheduledDate: z.date({ required_error: "La fecha es requerida." }),
+    scheduledTime: z.string().min(1, "La hora es requerida."),
     origen: z.string().min(1, "La dirección de origen es requerida."),
     destino: z.string().min(1, "La dirección de destino es requerida."),
     paradas: z.array(paradaSchema),
@@ -63,6 +66,7 @@ export default function InternalServicePage() {
         resolver: zodResolver(internalServiceSchema),
         defaultValues: {
             paradas: [],
+            scheduledDate: new Date(),
         },
     });
 
@@ -72,13 +76,31 @@ export default function InternalServicePage() {
     });
 
     const quienUtiliza = watch('quienUtiliza');
+    const quienUtilizaId = watch('quienUtiliza');
 
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+    
+    const [selectedCollaborator, setSelectedCollaborator] = useState<Driver | null>(null);
+
+    useEffect(() => {
+        if (quienUtilizaId && quienUtilizaId !== 'PARTICULAR' && drivers) {
+            const collaborator = drivers.find(d => d.id === quienUtilizaId);
+            setSelectedCollaborator(collaborator || null);
+        } else {
+            setSelectedCollaborator(null);
+        }
+    }, [quienUtilizaId, drivers]);
 
     const driverOptions = useMemo(() => {
         if (!drivers) return [];
-        return drivers.map(d => ({ value: d.id, label: `${d.name} ${d.lastName1 || ''}`.trim() }));
+        const excludedNames = ["ANA KARELIS TOSTA", "MOVILES MACROGEST"];
+        return drivers
+            .filter(d => {
+                const fullName = `${d.name || ''} ${d.lastName1 || ''}`.trim().toUpperCase();
+                return !excludedNames.includes(fullName);
+            })
+            .map(d => ({ value: d.id, label: `${d.name} ${d.lastName1 || ''}`.trim() }));
     }, [drivers]);
 
     const onSubmit = async (data: InternalServiceFormData) => {
@@ -172,6 +194,15 @@ export default function InternalServicePage() {
             const paradasFormatted = data.paradas.map((p, i) => `Parada ${i+1}: ${p.address}`).join(' \n');
             const finalNotes = [data.observaciones, paradasFormatted].filter(Boolean).join('\n\n');
 
+            const { scheduledDate, scheduledTime } = data;
+            const finalDate = new Date(scheduledDate);
+            if (scheduledTime) {
+                const [hours, minutes] = scheduledTime.split(':');
+                finalDate.setHours(parseInt(hours, 10));
+                finalDate.setMinutes(parseInt(minutes, 10));
+            }
+            const scheduledStartTimeISO = finalDate.toISOString();
+
             // --- 5. Create Service Document ---
             const newServiceRef = doc(collection(firestore, 'services'));
             batch.set(newServiceRef, {
@@ -182,7 +213,7 @@ export default function InternalServicePage() {
                 vehicleId: vehicleId,
                 serviceTypeId: serviceTypeId,
                 status: 'POR ASIGNAR',
-                scheduledStartTime: new Date().toISOString(),
+                scheduledStartTime: scheduledStartTimeISO,
                 origin: data.origen,
                 destination: data.destino,
                 notes: finalNotes,
@@ -247,9 +278,9 @@ export default function InternalServicePage() {
                                         <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                         <SelectContent>
                                             {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                drivers?.map(driver => (
-                                                    <SelectItem key={driver.id} value={driver.id}>
-                                                        {driver.name} {driver.lastName1}
+                                                driverOptions.map(driver => (
+                                                    <SelectItem key={driver.value} value={driver.value}>
+                                                        {driver.label}
                                                     </SelectItem>
                                                 ))
                                             }
@@ -260,6 +291,20 @@ export default function InternalServicePage() {
                             />
                             {errors.quienUtiliza && <p className="text-sm font-medium text-destructive">{errors.quienUtiliza.message}</p>}
                         </div>
+
+                        {selectedCollaborator && (
+                            <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 border rounded-md bg-muted/50 animate-in fade-in-50">
+                                <div className="space-y-1">
+                                    <p className="text-xs font-medium text-muted-foreground">Teléfono</p>
+                                    <p className="text-sm">{selectedCollaborator.phone || 'No registrado'}</p>
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="text-xs font-medium text-muted-foreground">Correo Electrónico</p>
+                                    <p className="text-sm lowercase">{selectedCollaborator.email || 'No registrado'}</p>
+                                </div>
+                            </div>
+                        )}
+
                         {quienUtiliza === 'PARTICULAR' && (
                             <>
                                 <div className="space-y-2 animate-in fade-in-50">
@@ -274,6 +319,22 @@ export default function InternalServicePage() {
                                 </div>
                             </>
                         )}
+                    </div>
+                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-2">
+                            <Label>Fecha</Label>
+                             <Controller
+                                name="scheduledDate"
+                                control={control}
+                                render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />}
+                            />
+                            {errors.scheduledDate && <p className="text-sm font-medium text-destructive">{errors.scheduledDate.message}</p>}
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Hora</Label>
+                            <Input type="time" {...register('scheduledTime')} />
+                            {errors.scheduledTime && <p className="text-sm font-medium text-destructive">{errors.scheduledTime.message}</p>}
+                        </div>
                     </div>
                      <div className="space-y-2">
                         <Label htmlFor="origen">Dirección de Origen</Label>
