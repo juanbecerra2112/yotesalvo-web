@@ -11,22 +11,20 @@ service cloud.firestore {
     match /vehicleManufacturers/{document=**} { allow read: if request.auth != null; }
     match /vehicleModels/{document=**} { allow read: if request.auth != null; }
     match /roles_admin/{userId} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
     match /roles_driver/{userId} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
     match /drivers/{driverId} { 
-      allow read: if request.auth != null; 
+      allow read: if request.auth.uid == driverId || isAdmin(); 
       allow write: if isAdmin();
     }
 
-    // --- Colecciones solo para Admin (con lectura para usuarios logueados) ---
+    // --- Colecciones solo para Admin ---
     match /companies/{companyId} { allow read, write: if isAdmin(); }
-    match /vehicles/{vehicleId} { allow read: if request.auth != null; allow write: if isAdmin(); }
-    match /clients/{clientId} { allow read, write: if request.auth != null; }
+    match /vehicles/{vehicleId} { allow read, write: if isAdmin(); }
+    match /clients/{clientId} { allow read, write: if isAdmin(); }
     
     // --- Colecciones con Lógica de Conductor ---
     match /expenses/{expenseId} {
@@ -35,19 +33,37 @@ service cloud.firestore {
     }
     
     match /driverLocations/{driverId} {
-        allow read, write: if request.auth != null && request.auth.uid == driverId;
+        allow read, write: if request.auth.uid == driverId || isAdmin();
     }
 
-    // --- Colecciones Abiertas para Usuarios Autenticados ---
+    // --- Colección de Servicios ---
+
+    // Regla para documentos individuales (get, create, update, delete)
     match /services/{serviceId} {
-      allow read, write: if request.auth != null;
+      // Admins pueden hacer todo en documentos individuales.
+      allow get, update, delete, create: if isAdmin();
+
+      // Conductores pueden leer y actualizar sus propios servicios asignados.
+      allow get, update: if request.auth.uid == resource.data.driverId;
+      
+      // Cualquier usuario autenticado puede crear un servicio (para el formulario de creación).
+      allow create: if request.auth != null;
     }
     
+    // Regla para la colección completa (list)
+    match /services {
+      // Solo los administradores pueden listar toda la colección de servicios.
+      // Esto es crucial para las páginas de Monitor, Expedientes, etc.
+      allow list: if isAdmin();
+    }
+    
+    // Reglas para subcolecciones de servicios
     match /services/{serviceId}/{subcollection}/{docId} { 
-       allow read, write: if request.auth != null;
+       // Solo el admin o el conductor asignado pueden acceder a las subcolecciones.
+       allow read, write: if isAdmin() || request.auth.uid == get(/databases/$(database)/documents/services/$(serviceId)).data.driverId;
     }
 
-    // --- 5. NOTIFICACIONES (Trigger de WhatsApp) ---
+    // --- Notificaciones ---
     match /notifications/{notificationId} {
         allow create: if true;
         allow read, update, delete: if request.auth != null;
