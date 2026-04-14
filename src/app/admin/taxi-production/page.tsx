@@ -2,9 +2,9 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser, useDoc } from '@/firebase';
-import { collection, writeBatch, doc, query, where, subMonths } from 'firebase/firestore';
+import { collection, writeBatch, doc, query, where } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { startOfMonth, endOfMonth, format, getYear, getMonth, setYear, setMonth, parseISO } from 'date-fns';
+import { startOfMonth, endOfMonth, format, getYear, getMonth, setYear, setMonth, parseISO, isWithinInterval, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
