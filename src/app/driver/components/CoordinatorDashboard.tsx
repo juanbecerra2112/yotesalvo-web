@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useAuth, useDoc } from '@/firebase';
 import { collection, addDoc, doc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
@@ -18,12 +18,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlusCircle, Loader2, Power, PowerOff, LogOut } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import ServiceLogDialog from './ServiceLogDialog';
+
 
 const movilSchema = z.object({
   nombreMovil: z.string().min(3, 'El nombre debe tener al menos 3 caracteres.'),
@@ -42,6 +45,179 @@ const movilStatusVariant = {
 } as const;
 
 
+// EditCostDialog Component
+const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null }) => {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [costo, setCosto] = useState(0);
+    const [isSaving, setIsSaving] = useState(false);
+
+    useEffect(() => {
+        if (service) {
+            setCosto(service.valorColaborador || 0);
+        }
+    }, [service]);
+
+    const handleSave = async () => {
+        if (!firestore || !service) return;
+        setIsSaving(true);
+        try {
+            const serviceRef = doc(firestore, 'services', service.id);
+            await updateDoc(serviceRef, { valorColaborador: Number(costo) });
+            toast({ title: "Costo Actualizado", description: "El costo del servicio para el coordinador ha sido guardado." });
+            setIsOpen(false);
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error', description: `No se pudo guardar el costo: ${error.message}` });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Actualizar Costo del Servicio</DialogTitle>
+                    <DialogDescription>
+                        Servicio #{service?.prestacionIdentifier || service?.id.substring(0, 7)}
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4 space-y-2">
+                    <Label htmlFor="costoCoordinador">Costo del servicio para el coordinador</Label>
+                    <Input
+                        id="costoCoordinador"
+                        type="number"
+                        value={costo}
+                        onChange={(e) => setCosto(Number(e.target.value))}
+                        className="font-mono"
+                    />
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
+                    <Button onClick={handleSave} disabled={isSaving}>
+                        {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Guardar Costo
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+// ServiceDetailDialog Component
+const ServiceDetailDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null }) => {
+    if (!service) return null;
+
+    const details = [
+        { label: "ID Servicio", value: service.prestacionIdentifier },
+        { label: "Empresa", value: service.companyName },
+        { label: "Contrato", value: service.contract },
+        { label: "Cliente", value: service.clientName },
+        { label: "Teléfono", value: service.clientPhone, href: `tel:${service.clientPhone}` },
+        { label: "Email", value: service.clientEmail, href: `mailto:${service.clientEmail}` },
+        { label: "Vehículo", value: `${service.vehicleManufacturerName} ${service.vehicleModelName}` },
+        { label: "Patente", value: service.vehiclePlateNumber },
+        { label: "Origen", value: service.origin },
+        { label: "Destino", value: service.destination },
+        { label: "Notas", value: service.notes },
+    ];
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent className="max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Detalles del Servicio</DialogTitle>
+                    <DialogDescription>
+                        {service.serviceTypeName} - {format(parseISO(service.scheduledStartTime), "d 'de' MMMM, HH:mm", { locale: es })}
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="py-4 space-y-3 max-h-[60vh] overflow-y-auto">
+                    {details.map((item, index) => (
+                        item.value ? (
+                            <div key={index} className="text-sm">
+                                <p className="text-muted-foreground">{item.label}</p>
+                                {item.href ? (
+                                    <a href={item.href} className="font-medium text-primary hover:underline">{item.value}</a>
+                                ) : (
+                                    <p className="font-medium">{item.value}</p>
+                                )}
+                            </div>
+                        ) : null
+                    ))}
+                </div>
+                 <DialogFooter>
+                    <DialogClose asChild><Button>Cerrar</Button></DialogClose>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+// AssignMovilDialog Component
+const AssignMovilDialog = ({ isOpen, setIsOpen, service, moviles }: { isOpen: boolean; setIsOpen: (open: boolean) => void; service: Service | null; moviles: TaxiMovil[] }) => {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [selectedMovilId, setSelectedMovilId] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
+
+    useEffect(() => {
+        if (service) {
+            setSelectedMovilId(service.assignedMovilId || '');
+        }
+    }, [service]);
+
+    const handleSave = async () => {
+        if (!firestore || !service || !selectedMovilId) return;
+        setIsSaving(true);
+        try {
+            const serviceRef = doc(firestore, 'services', service.id);
+            await updateDoc(serviceRef, { 
+                assignedMovilId: selectedMovilId,
+                movilStatus: 'PENDIENTE',
+            });
+            toast({ title: "Móvil Asignado", description: "El servicio ha sido asignado al móvil." });
+            setIsOpen(false);
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error de Asignación', description: error.message });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Asignar Móvil</DialogTitle>
+                    <DialogDescription>
+                        Selecciona un móvil para el servicio de {service?.clientName}.
+                    </DialogDescription>
+                </DialogHeader>
+                 <div className="py-4">
+                    <Select value={selectedMovilId} onValueChange={setSelectedMovilId}>
+                        <SelectTrigger>
+                            <SelectValue placeholder="Seleccionar móvil..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {moviles.map(movil => (
+                                <SelectItem key={movil.id} value={movil.id}>{movil.nombreMovil}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
+                    <Button onClick={handleSave} disabled={isSaving || !selectedMovilId}>
+                        {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Asignar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+
 export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashboardProps) {
   const firestore = useFirestore();
   const auth = useAuth();
@@ -51,7 +227,15 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   const [dateFrom, setDateFrom] = useState<Date | undefined>(new Date());
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
+  
+  // Dialog states
   const [isMovilManagementOpen, setIsMovilManagementOpen] = useState(false);
+  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [isLogOpen, setIsLogOpen] = useState(false);
+  const [isCostOpen, setIsCostOpen] = useState(false);
+  const [isAssignOpen, setIsAssignOpen] = useState(false);
+
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting: isCreatingMovil } } = useForm<MovilFormData>({
     resolver: zodResolver(movilSchema),
@@ -130,20 +314,14 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     }
   }
 
-  const handleAssignMovil = async (serviceId: string, assignedMovilId: string) => {
-    if (!firestore || !assignedMovilId) return;
-    try {
-        const serviceRef = doc(firestore, 'services', serviceId);
-        await updateDoc(serviceRef, { 
-            assignedMovilId: assignedMovilId,
-            movilStatus: 'PENDIENTE',
-        });
-        toast({ title: 'Móvil Asignado', description: 'El servicio está listo para ser aceptado por el conductor del móvil.' });
-    } catch (e: any) {
-        toast({ variant: 'destructive', title: 'Error de Asignación', description: e.message });
-    }
+  const openDialog = (dialog: 'detail' | 'log' | 'cost' | 'assign', service: Service) => {
+    setSelectedService(service);
+    if (dialog === 'detail') setIsDetailOpen(true);
+    if (dialog === 'log') setIsLogOpen(true);
+    if (dialog === 'cost') setIsCostOpen(true);
+    if (dialog === 'assign') setIsAssignOpen(true);
   };
-
+  
   return (
     <>
         <div className="flex flex-col gap-6">
@@ -187,18 +365,19 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                                 <TableHead>Hora</TableHead>
                                 <TableHead>Empresa</TableHead>
                                 <TableHead>ID</TableHead>
-                                <TableHead>Prestación</TableHead>
-                                <TableHead>Estado Móvil</TableHead>
                                 <TableHead>Cliente</TableHead>
                                 <TableHead>Origen</TableHead>
                                 <TableHead>Patente</TableHead>
-                                <TableHead className="w-[200px]">Asignar Móvil</TableHead>
+                                <TableHead>Marca</TableHead>
+                                <TableHead>Modelo</TableHead>
+                                <TableHead>Estado Móvil</TableHead>
+                                <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {isLoading ? (
                                  Array.from({ length: 5 }).map((_, i) => (
-                                    <TableRow key={i}><TableCell colSpan={9}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
+                                    <TableRow key={i}><TableCell colSpan={10}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                                 ))
                             ) : filteredServices.length > 0 ? (
                                 filteredServices.map(service => (
@@ -206,7 +385,11 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                                         <TableCell>{format(parseISO(service.scheduledStartTime), 'HH:mm')}</TableCell>
                                         <TableCell>{service.companyName}</TableCell>
                                         <TableCell className="font-mono text-xs">{service.prestacionIdentifier}</TableCell>
-                                        <TableCell>{service.serviceTypeName}</TableCell>
+                                        <TableCell>{service.clientName}</TableCell>
+                                        <TableCell className="max-w-[200px] truncate">{service.origin}</TableCell>
+                                        <TableCell>{service.vehiclePlateNumber}</TableCell>
+                                        <TableCell>{service.vehicleManufacturerName}</TableCell>
+                                        <TableCell>{service.vehicleModelName}</TableCell>
                                         <TableCell>
                                             {service.assignedMovilId ? (
                                                 <Badge variant={movilStatusVariant[service.movilStatus!] || 'secondary'}>
@@ -216,41 +399,42 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                                                 <Badge variant="outline">Sin Asignar</Badge>
                                             )}
                                         </TableCell>
-                                        <TableCell>{service.clientName}</TableCell>
-                                        <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
-                                        <TableCell>{service.vehiclePlateNumber}</TableCell>
-                                        <TableCell>
-                                            <Select
-                                                defaultValue={service.assignedMovilId}
-                                                onValueChange={(movilId) => handleAssignMovil(service.id, movilId)}
-                                            >
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Asignar móvil..." />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {activeMoviles.map(movil => (
-                                                        <SelectItem key={movil.id} value={movil.id}>{movil.nombreMovil}</SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
+                                        <TableCell className="text-right">
+                                            <TooltipProvider>
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('detail', service)}><FileText className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Ver Detalles</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar al Cliente</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('assign', service)}><CarTaxiFront className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Asignar Móvil</p></TooltipContent></Tooltip>
+                                                </div>
+                                            </TooltipProvider>
                                         </TableCell>
                                     </TableRow>
                                 ))
                             ) : (
-                                <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground h-24">No hay servicios que coincidan con tu búsqueda.</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground h-24">No hay servicios que coincidan con tu búsqueda.</TableCell></TableRow>
                             )}
                         </TableBody>
                     </Table>
                 </CardContent>
             </Card>
         </div>
+        
+        {/* Dialogs */}
+        <ServiceDetailDialog isOpen={isDetailOpen} setIsOpen={setIsDetailOpen} service={selectedService} />
+        <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.id || null} />
+        <EditCostDialog isOpen={isCostOpen} setIsOpen={setIsCostOpen} service={selectedService} />
+        <AssignMovilDialog isOpen={isAssignOpen} setIsOpen={setIsAssignOpen} service={selectedService} moviles={activeMoviles} />
+
         <Dialog open={isMovilManagementOpen} onOpenChange={setIsMovilManagementOpen}>
             <DialogContent className="max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>Gestión de Móviles</DialogTitle>
                     <DialogDescription>Crea, visualiza y gestiona el estado de tus móviles (taxis).</DialogDescription>
                 </DialogHeader>
-                <div className="space-y-6 py-4">
+                <div className="space-y-6 py-4 max-h-[70vh] overflow-y-auto">
                     <form onSubmit={handleSubmit(onSubmitMovil)} className="flex flex-col sm:flex-row items-start gap-4 p-4 border rounded-lg">
                         <div className="flex-1 w-full space-y-2">
                             <Label htmlFor="nombreMovil">Nombre del Móvil</Label>
