@@ -111,42 +111,44 @@ export default function AdminLayout({
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
 
+  const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
+
   // Special case for report URLs which shouldn't have the admin layout or guards.
   // Any authenticated user should be able to see the report generation page.
   if (pathname.includes('/report')) {
     return <main className="flex-1 bg-white">{children}</main>;
   }
 
-  // If not a report page, proceed with admin role verification.
+  // If not a report page, proceed with role verification.
   const adminRoleRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
     [firestore, user]
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
+  
+  const isCoordinatorOnInternalServicePage = user?.uid === COORDINATOR_UID && pathname === '/admin/internal-service';
 
   // This effect handles redirection after all loading is complete.
   useEffect(() => {
-    // Don't do anything while vital info is loading.
     if (isUserLoading || isLoadingRole) {
       return;
     }
 
-    // If loading is done, and there's no user, redirect to login.
     if (!user) {
       router.push('/login');
       return;
     }
 
-    // If loading is done, user exists, but they are NOT an admin, redirect to home.
-    if (!adminRole) {
+    // Allow access if user is an admin OR if they are the coordinator visiting the specific internal service page.
+    if (!adminRole && !isCoordinatorOnInternalServicePage) {
       router.push('/');
       return;
     }
-  }, [user, adminRole, isUserLoading, isLoadingRole, router]);
+  }, [user, adminRole, isCoordinatorOnInternalServicePage, isUserLoading, isLoadingRole, router]);
 
 
-  // This is the render guard. It will ONLY render the loader until ALL checks are passed.
-  if (isUserLoading || isLoadingRole || !adminRole) {
+  // This is the render guard.
+  if (isUserLoading || isLoadingRole || (!adminRole && !isCoordinatorOnInternalServicePage)) {
     return <FullPageLoader />;
   }
 
