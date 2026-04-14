@@ -410,6 +410,12 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                             Servicio Interno
                         </Link>
                     </Button>
+                    <Button asChild variant="outline">
+                        <Link href="/admin/taxi-production">
+                           <DollarSign className="mr-2 h-4 w-4" />
+                           Producción
+                        </Link>
+                    </Button>
                     <Button variant="outline" onClick={() => setIsMovilManagementOpen(true)}>
                         Gestionar Móviles
                     </Button>

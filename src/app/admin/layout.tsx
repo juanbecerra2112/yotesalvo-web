@@ -127,7 +127,12 @@ export default function AdminLayout({
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
   
-  const isCoordinatorOnInternalServicePage = user?.uid === COORDINATOR_UID && pathname === '/admin/internal-service';
+  const coordinatorAllowedPaths = [
+    '/admin/internal-service',
+    '/admin/taxi-production',
+  ];
+  const isCoordinatorOnAllowedPage = user?.uid === COORDINATOR_UID && coordinatorAllowedPaths.includes(pathname);
+
 
   // This effect handles redirection after all loading is complete.
   useEffect(() => {
@@ -140,16 +145,16 @@ export default function AdminLayout({
       return;
     }
 
-    // Allow access if user is an admin OR if they are the coordinator visiting the specific internal service page.
-    if (!adminRole && !isCoordinatorOnInternalServicePage) {
+    // Allow access if user is an admin OR if they are the coordinator visiting an allowed page.
+    if (!adminRole && !isCoordinatorOnAllowedPage) {
       router.push('/');
       return;
     }
-  }, [user, adminRole, isCoordinatorOnInternalServicePage, isUserLoading, isLoadingRole, router]);
+  }, [user, adminRole, isCoordinatorOnAllowedPage, isUserLoading, isLoadingRole, router]);
 
 
   // This is the render guard.
-  if (isUserLoading || isLoadingRole || (!adminRole && !isCoordinatorOnInternalServicePage)) {
+  if (isUserLoading || isLoadingRole || (!adminRole && !isCoordinatorOnAllowedPage)) {
     return <FullPageLoader />;
   }
 
