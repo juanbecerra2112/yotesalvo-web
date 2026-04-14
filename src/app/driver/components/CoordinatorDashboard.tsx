@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useAuth, useDoc } from '@/firebase';
 import { collection, addDoc, doc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
@@ -18,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle, Edit } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle, Edit, Briefcase } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -403,6 +404,12 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
+                    <Button asChild variant="outline">
+                        <Link href="/admin/internal-service">
+                            <Briefcase className="mr-2 h-4 w-4" />
+                            Servicio Interno
+                        </Link>
+                    </Button>
                     <Button variant="outline" onClick={() => setIsMovilManagementOpen(true)}>
                         Gestionar Móviles
                     </Button>
@@ -474,7 +481,13 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                                         <TableCell className="text-right">
                                             <TooltipProvider>
                                                 <div className="flex items-center justify-end gap-1">
-                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => router.push(`/driver/${coordinatorId}/service/${service.id}`)}><FileText className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild>
+                                                        <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                                                            <Link href={`/driver/${coordinatorId}/service/${service.id}`}>
+                                                                <FileText className="h-4 w-4" />
+                                                            </Link>
+                                                        </Button>
+                                                    </TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar al Cliente</p></TooltipContent></Tooltip>
