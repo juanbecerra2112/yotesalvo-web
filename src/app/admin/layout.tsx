@@ -54,7 +54,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
-    { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor Lavados' },
     { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
@@ -234,12 +233,6 @@ function UserMenu() {
           <Link href={user ? `/driver/${user.uid}` : '/login'}>
             <Car className="mr-2 h-4 w-4" />
             <span>Portal Conductor</span>
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href={user ? `/washer/${user.uid}` : '/login'}>
-            <UserRound className="mr-2 h-4 w-4" />
-            <span>Portal Lavador</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem>

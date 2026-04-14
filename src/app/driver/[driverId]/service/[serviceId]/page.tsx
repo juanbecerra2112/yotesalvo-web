@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Separator } from '@/components/ui/separator';
 import { Clock, MapPin, User, Car, Wrench, Phone, DollarSign, Briefcase, FileText, Pencil, Mail } from 'lucide-react';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
+import WashCompletionForm from '@/app/driver/components/wash-completion-form';
 import ServiceMap from '@/app/driver/components/service-map';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -42,6 +43,9 @@ export default function ServiceDetailPage() {
     // The service data from useDoc is now the source of truth, relying on denormalized fields.
     const fullServiceData = serviceData;
     const isLoading = isLoadingService;
+
+    // Determine if it's a wash service
+    const isWashService = useMemo(() => fullServiceData?.serviceTypeName?.toUpperCase() === 'LAVADO', [fullServiceData]);
 
 
     if (isLoading && isClient) {
@@ -142,25 +146,31 @@ export default function ServiceDetailPage() {
                         </CardContent>
                     </Card>
 
-                    {origin && destination && (
+                    {origin && destination && !isWashService && (
                         <ServiceMap origin={origin} destination={destination} />
                     )}
 
                     <Separator />
                     
-                    <ServiceCompletionForm service={fullServiceData} driverId={driverId} />
+                    {isWashService ? (
+                        <WashCompletionForm service={fullServiceData} />
+                    ) : (
+                        <ServiceCompletionForm service={fullServiceData} driverId={driverId} />
+                    )}
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><DollarSign className="h-5 w-5 text-primary"/>Rendición de Gastos</CardTitle>
-                            <CardDescription>Añade gastos asociados a este servicio, como peajes o estacionamiento.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Button className="w-full" variant="outline" onClick={() => setIsExpenseDialogOpen(true)}>
-                                Añadir Gasto
-                            </Button>
-                        </CardContent>
-                    </Card>
+                    {!isWashService && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><DollarSign className="h-5 w-5 text-primary"/>Rendición de Gastos</CardTitle>
+                                <CardDescription>Añade gastos asociados a este servicio, como peajes o estacionamiento.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <Button className="w-full" variant="outline" onClick={() => setIsExpenseDialogOpen(true)}>
+                                    Añadir Gasto
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    )}
                 </div>
             </main>
             <ExpenseFormDialog 

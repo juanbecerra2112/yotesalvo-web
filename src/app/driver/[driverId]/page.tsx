@@ -113,7 +113,6 @@ export default function DriverDashboard() {
         
         const pending: FullService[] = allServices
             .filter(service => {
-                if (service.serviceTypeName?.toUpperCase() === 'LAVADO') return false;
                 return !terminalStatuses.includes(service.status);
             })
             .map(service => {
@@ -146,7 +145,6 @@ export default function DriverDashboard() {
     
         const completed: FullService[] = allServices
             .filter(service => {
-                if (service.serviceTypeName?.toUpperCase() === 'LAVADO') return false;
                 return terminalStatuses.includes(service.status);
             })
              .map(service => {

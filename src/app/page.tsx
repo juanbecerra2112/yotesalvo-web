@@ -37,14 +37,8 @@ export default function HomePage() {
     [firestore, user]
   );
   const { data: driverRole, isLoading: isLoadingDriverRole } = useDoc(driverRoleRef);
-  
-  const driverDataRef = useMemoFirebase(
-    () => (firestore && user?.uid) ? doc(firestore, 'drivers', user.uid) : null,
-    [firestore, user]
-  );
-  const { data: driverData, isLoading: isLoadingDriverData } = useDoc(driverDataRef);
 
-  const isLoading = isUserLoading || isLoadingAdminRole || isLoadingDriverRole || isLoadingDriverData;
+  const isLoading = isUserLoading || isLoadingAdminRole || isLoadingDriverRole;
 
   useEffect(() => {
     if (isLoading) {
@@ -61,18 +55,14 @@ export default function HomePage() {
       return;
     }
     if (driverRole) {
-      if (driverData?.collaboratorType === 'LAVADOR') {
-        router.push(`/washer/${user.uid}`);
-      } else {
-        router.push(`/driver/${user.uid}`);
-      }
+      router.push(`/driver/${user.uid}`);
       return;
     }
 
     // If we get here, user is logged in but has no role. The useEffect ends,
     // and the component will proceed to render the "Access Denied" message below.
     
-  }, [user, isLoading, adminRole, driverRole, driverData, router]);
+  }, [user, isLoading, adminRole, driverRole, router]);
 
   if (isLoading) {
     return <FullPageLoader />;
