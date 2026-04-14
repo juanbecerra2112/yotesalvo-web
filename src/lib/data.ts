@@ -71,6 +71,7 @@ export const serviceTypes: ServiceType[] = [
     { id: '2', name: 'Custodia Vehicular (Urbano)', basePrice: 40000, unit: 'HORA', isActive: true },
     { id: '3', name: 'Custodia Vehicular (Interurbano)', basePrice: 75000, unit: 'TRAMO', isActive: true },
     { id: '4', name: 'LAVADO', basePrice: 15000, unit: 'UNIDAD', isActive: true },
+    { id: '5', name: 'COSTO REVISION TECNICA', basePrice: 20000, unit: 'UNIDAD', isActive: true, defaultCollaboratorCost: 0 },
 ];
 
 export const services: Service[] = [

@@ -23,6 +23,7 @@ import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { extractServiceFromImage, type ExtractServiceOutput } from "@/ai/flows/extract-service-from-image-flow";
+import { Checkbox } from "@/components/ui/checkbox"
 
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO', 'PENDIENTE REVISION'];
@@ -59,6 +60,9 @@ export default function NewServicePage() {
     const [aiImagePreview, setAiImagePreview] = useState<string | null>(null);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
 
+    // Additional Services State
+    const [addWash, setAddWash] = useState(false);
+    const [addRTcost, setAddRTcost] = useState(false);
 
     // React Hook Form setup
     const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting } } = useForm({
@@ -135,6 +139,41 @@ export default function NewServicePage() {
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
     }, [firestore]);
+    
+    useEffect(() => {
+        if (!serviceTypes) return;
+
+        const washServiceType = serviceTypes.find(st => st.name === 'LAVADO');
+        const rtCostServiceType = serviceTypes.find(st => st.name === 'COSTO REVISION TECNICA');
+
+        const hasWash = fields.some(field => field.serviceTypeId === washServiceType?.id);
+        const hasRTCost = fields.some(field => field.serviceTypeId === rtCostServiceType?.id);
+        
+        if (addWash && washServiceType && !hasWash) {
+            append({
+                ...defaultPrestacion,
+                serviceTypeId: washServiceType.id,
+                valor: String(washServiceType.basePrice || ''),
+                valorColaborador: String(washServiceType.defaultCollaboratorCost || ''),
+            });
+        } else if (!addWash && hasWash) {
+            const indexToRemove = fields.findIndex(field => field.serviceTypeId === washServiceType?.id);
+            if (indexToRemove > -1) remove(indexToRemove);
+        }
+
+        if (addRTcost && rtCostServiceType && !hasRTCost) {
+            append({
+                ...defaultPrestacion,
+                serviceTypeId: rtCostServiceType.id,
+                valor: String(rtCostServiceType.basePrice || ''),
+                valorColaborador: String(rtCostServiceType.defaultCollaboratorCost || ''),
+            });
+        } else if (!addRTcost && hasRTCost) {
+             const indexToRemove = fields.findIndex(field => field.serviceTypeId === rtCostServiceType?.id);
+            if (indexToRemove > -1) remove(indexToRemove);
+        }
+
+    }, [addWash, addRTcost, serviceTypes, fields, append, remove]);
 
     const handlePlateBlur = async () => {
         const plateNumber = getValues('vehiclePlate');
@@ -584,6 +623,23 @@ export default function NewServicePage() {
                                 </div>
                             </div>
                         </CardContent>
+                    </Card>
+
+                    {/* Servicios Adicionales */}
+                    <Card>
+                         <CardHeader>
+                            <CardTitle>Servicios Adicionales</CardTitle>
+                            <CardContent className="pt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
+                                <div className="flex items-center space-x-2">
+                                    <Checkbox id="addWash" checked={addWash} onCheckedChange={(checked) => setAddWash(!!checked)} />
+                                    <Label htmlFor="addWash" className="text-sm font-medium leading-none">Añadir Lavado</Label>
+                                </div>
+                                 <div className="flex items-center space-x-2">
+                                    <Checkbox id="addRTcost" checked={addRTcost} onCheckedChange={(checked) => setAddRTcost(!!checked)} />
+                                    <Label htmlFor="addRTcost" className="text-sm font-medium leading-none">Añadir Costo de Revisión Técnica</Label>
+                                </div>
+                            </CardContent>
+                        </CardHeader>
                     </Card>
 
                     {/* Prestaciones */}
