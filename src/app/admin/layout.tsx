@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { signOut } from 'firebase/auth';
 import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
+import { cn } from '@/lib/utils';
 
 
 import {
@@ -127,11 +128,12 @@ export default function AdminLayout({
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
   
+  const isCoordinator = user?.uid === COORDINATOR_UID;
   const coordinatorAllowedPaths = [
     '/admin/internal-service',
     '/admin/taxi-production',
   ];
-  const isCoordinatorOnAllowedPage = user?.uid === COORDINATOR_UID && coordinatorAllowedPaths.includes(pathname);
+  const isCoordinatorOnAllowedPage = isCoordinator && coordinatorAllowedPaths.includes(pathname);
 
 
   // This effect handles redirection after all loading is complete.
@@ -158,7 +160,18 @@ export default function AdminLayout({
     return <FullPageLoader />;
   }
 
-  // If all checks pass, we can safely render the admin layout and its children.
+  // NEW: If it's the coordinator on an allowed page (and not an admin), render a simpler layout.
+  if (isCoordinatorOnAllowedPage && !adminRole) {
+    return (
+        <div className="min-h-screen w-full bg-background font-sans antialiased">
+            <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
+                {children}
+            </div>
+        </div>
+    );
+  }
+
+  // If user is an admin, render the full admin layout.
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
