@@ -12,6 +12,8 @@ export type ServiceStatus =
   | 'PENDIENTE REVISION'
   | 'SOLICITADU';
 
+export type MovilStatus = 'PENDIENTE' | 'ACEPTADO' | 'RECHAZADO';
+
 export interface Client {
   id: string;
   name: string;
@@ -85,6 +87,8 @@ export interface Service {
   driverId: string;
   vehicleId: string;
   serviceTypeId: string;
+  coordinatorUid?: string; // UID of the coordinator who assigned the taxi
+  assignedMovilId?: string; // ID of the taxi_movil assigned
 
   // Denormalized fields
   clientName?: string;
@@ -111,6 +115,7 @@ export interface Service {
   actualEndTime?: string; // ISO date string
   kmsRecorridos?: number;
   status: ServiceStatus;
+  movilStatus?: MovilStatus;
   origin: string;
   destination: string;
   totalPrice?: number;
@@ -201,4 +206,11 @@ export interface Notification {
   recipientEmail?: string;
   recipientPhone?: string;
   serviceFormUrl?: string;
+}
+
+export interface TaxiMovil {
+    id: string;
+    nombreMovil: string;
+    pinAcceso: string;
+    coordinatorUid: string;
 }

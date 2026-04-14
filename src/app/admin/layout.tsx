@@ -38,6 +38,7 @@ import {
   LogOut,
   ShoppingBag,
   Droplet,
+  CarTaxiFront,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -56,6 +57,7 @@ const navItems = [
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
     { href: '/admin/taxi-monitor', icon: Car, label: 'Monitor de Taxis' },
+    { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Gestión de Taxis' },
     { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },

@@ -36,6 +36,14 @@ service cloud.firestore {
     match /vehicleModels/{docId=**} { allow read: if request.auth != null; allow write: if isAdmin(); }
     match /serviceTypes/{docId=**} { allow read: if request.auth != null; allow write: if isAdmin(); }
 
+    // --- Taxi Mobiles ---
+    match /taxi_moviles/{movilId} {
+      // Allow any authenticated user to read (for the local login dropdown).
+      allow read: if request.auth != null;
+      // Only admins (coordinators) can create, update, or delete mobiles.
+      allow write: if isAdmin();
+    }
+
     // --- Driver-specific collections ---
     match /expenses/{expenseId} {
         allow read, write: if isAdmin();
@@ -47,34 +55,37 @@ service cloud.firestore {
         allow read, write: if request.auth.uid == driverId || isAdmin();
     }
 
-    // --- Services Collection ---
+    // --- Services Collection & Subcollections ---
     match /services/{serviceId} {
-      // GET: An admin can get any service. A driver can get a service if they are assigned to it.
       allow get: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+      allow create: if isAdmin(); // Only admins can create new expedientes
       
-      // UPDATE: An admin can update any service. A driver can update their assigned service.
-      allow update: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
-      
-      // CREATE: Any authenticated user can create a service (e.g., from the new service form).
-      allow create: if request.auth != null;
-
-      // DELETE: Only admins can delete.
+      // Update rules:
+      // 1. Admin can update anything.
+      // 2. An assigned driver can update their own service.
+      // 3. An authenticated user (the taxi mobile) can update a service IF it has an assignedMovilId (to accept the service).
+      allow update: if isAdmin() || 
+                      (isDriver() && resource.data.driverId == request.auth.uid) ||
+                      (request.auth != null && resource.data.assignedMovilId != null);
+                      
       allow delete: if isAdmin();
     }
     
-    // LIST: This is the critical rule. Only admins can list the entire collection.
-    match /services {
-        allow list: if isAdmin();
+    match /services/{serviceId}/{subcollection}/{docId} {
+       allow read, write: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
     }
     
-    // Subcollections of Services (logs, formEntries, etc.)
-    match /services/{serviceId}/{subcollection}/{docId} {
-       // An admin, or the driver assigned to the parent service, can read/write to subcollections.
-       allow read, write: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
+    // LIST rules
+    match /services {
+        // Admins can list all services.
+        allow list: if isAdmin();
+        // Drivers/Washers can list services assigned to them.
+        allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
+        // Taxi mobiles can list services assigned to them.
+        allow list: if request.auth != null && request.query.where.assignedMovilId != null;
     }
 
     // --- Notifications ---
-    // Open for creation by cloud functions/backend processes, readable/updatable by auth'd users (will likely be refined).
     match /notifications/{notificationId} {
         allow create: if true; 
         allow read, update, delete: if isAdmin();
