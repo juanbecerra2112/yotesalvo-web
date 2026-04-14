@@ -4,9 +4,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, query, orderBy, doc, updateDoc, where, getDocs, writeBatch, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
-import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
 import {
   startOfDay,
   endOfDay,
@@ -27,6 +24,7 @@ import type {
   Company,
   ServiceStatus,
   Notification,
+  TaxiMovil,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent } from '@/components/ui/card';
@@ -60,31 +58,18 @@ import {
 } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   FileText,
-  History,
   AlertTriangle,
   Loader2,
   UserCheck,
   ChevronDown,
-  Mail,
   PlusCircle,
-  MessageSquare,
-  Phone,
-  Plane,
-  Trash2,
   Car,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
-import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
-import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
-import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
-import { Checkbox } from '@/components/ui/checkbox';
-import { AddressMapTooltip } from '../monitor/components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 
 
@@ -101,6 +86,7 @@ type RawService = Omit<
   totalPrice?: number;
   valorColaborador?: number;
   notes?: string;
+  assignedMovilId?: string;
 };
 
 type FullVehicle = Vehicle & {
@@ -116,59 +102,46 @@ type FullService = RawService & {
     whatsAppNotified?: boolean;
 };
 
-const serviceStatuses: ServiceStatus[] = [
-  'POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO',
-  'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
-];
-
-function AssignDriverDialog({
+function AssignMovilDialog({
   isOpen,
   setIsOpen,
   service,
-  drivers,
+  moviles,
 }: {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   service: FullService | null;
-  drivers: Driver[];
+  moviles: TaxiMovil[];
 }) {
     const firestore = useFirestore();
     const { toast } = useToast();
-    const [selectedDriverId, setSelectedDriverId] = useState<string>('');
+    const [selectedMovilId, setSelectedMovilId] = useState<string>('');
     const [isSubmitting, setIsSubmitting] = useState(false);
-
+    
     useEffect(() => {
         if (service) {
-            setSelectedDriverId(service.driverId || '');
+            setSelectedMovilId(service.assignedMovilId || '');
         }
     }, [service]);
     
-    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const movilOptions = useMemo(() => moviles.filter(m => m.activo).map(m => ({ value: m.id, label: m.nombreMovil })), [moviles]);
 
     const handleSave = async () => {
-        if (!service || !firestore) return;
+        if (!service || !firestore || !selectedMovilId) return;
         
         setIsSubmitting(true);
         try {
             const serviceRef = doc(firestore, 'services', service.id);
-            const selectedDriver = drivers.find(d => d.id === selectedDriverId);
-            
-            const dataToUpdate: any = {
-                driverId: selectedDriverId || null,
-                driverName: selectedDriver ? `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-            };
+            await updateDoc(serviceRef, { 
+                assignedMovilId: selectedMovilId,
+                movilStatus: 'PENDIENTE',
+            });
 
-            if (service.status === 'POR ASIGNAR' && selectedDriverId) {
-                dataToUpdate.status = 'ASIGNADO';
-            }
-
-            await updateDoc(serviceRef, dataToUpdate);
-
-            toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
+            toast({ title: "Móvil Asignado", description: "El servicio ha sido asignado al móvil." });
             setIsOpen(false);
         } catch (error: any) {
-            console.error("Error assigning driver:", error);
-            toast({ variant: 'destructive', title: "Error", description: `No se pudo asignar el colaborador: ${error.message}` });
+            console.error("Error assigning movil:", error);
+            toast({ variant: 'destructive', title: "Error", description: `No se pudo asignar el móvil: ${error.message}` });
         } finally {
             setIsSubmitting(false);
         }
@@ -180,574 +153,36 @@ function AssignDriverDialog({
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Asignar Colaborador</DialogTitle>
+                    <DialogTitle>Asignar Móvil (Taxi)</DialogTitle>
                     <DialogDescription>
                         Servicio: {service.serviceType.name} para {service.client.name}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="py-4">
-                    <Label>Colaborador</Label>
+                    <Label>Móvil</Label>
                     <Combobox
-                        options={driverOptions}
-                        value={selectedDriverId}
-                        onChange={setSelectedDriverId}
-                        placeholder="-- Seleccionar Colaborador --"
-                        searchPlaceholder="Buscar colaborador..."
+                        options={movilOptions}
+                        value={selectedMovilId}
+                        onChange={setSelectedMovilId}
+                        placeholder="-- Seleccionar Móvil --"
+                        searchPlaceholder="Buscar móvil..."
                     />
                 </div>
                 <DialogFooter>
                     <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={isSubmitting}>
+                    <Button onClick={handleSave} disabled={isSubmitting || !selectedMovilId}>
                         {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Guardar Asignación
+                        Asignar Móvil
                     </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
     );
-}
-
-const editServiceSchema = z.object({
-  status: z.enum(serviceStatuses),
-  serviceTypeId: z.string().min(1, 'La prestación es requerida.'),
-  prestacionIdentifier: z.string().optional(),
-  clientId: z.string().min(1, 'El cliente es requerido.'),
-  clientRut: z.string().optional(),
-  clientPhone: z.string().optional(),
-  clientEmail: z.string().email('Email no válido').optional().or(z.literal('')),
-  driverId: z.string().optional(),
-  flightNumber: z.string().optional(),
-  origin: z.string().optional(),
-  destination: z.string().optional(),
-  scheduledDate: z.date(),
-  scheduledTime: z.string(),
-  totalPrice: z.coerce.number().optional(),
-  valorColaborador: z.coerce.number().optional(),
-  notes: z.string().optional(),
-});
-type EditServiceFormData = z.infer<typeof editServiceSchema>;
-
-function EditServiceDialog({
-  isOpen,
-  setIsOpen,
-  service,
-  clients,
-  drivers,
-  serviceTypes,
-}: {
-  isOpen: boolean;
-  setIsOpen: (open: boolean) => void;
-  service: FullService | null;
-  clients: Client[];
-  drivers: Driver[];
-  serviceTypes: ServiceType[];
-}) {
-    const firestore = useFirestore();
-    const { toast } = useToast();
-    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
-        resolver: zodResolver(editServiceSchema),
-    });
-
-    // Prepare options for Combobox
-    const clientOptions = useMemo(() => clients.map(c => ({ value: c.id, label: c.name })), [clients]);
-    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
-    const serviceTypeOptions = useMemo(() => serviceTypes.map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
-
-    const watchedClientId = watch('clientId');
-    const selectedClient = useMemo(() => {
-        if (!watchedClientId || !clients) return null;
-        return clients.find(c => c.id === watchedClientId);
-    }, [watchedClientId, clients]);
-
-    const watchedServiceTypeId = watch('serviceTypeId');
-    const serviceTypeName = useMemo(() => serviceTypes?.find(st => st.id === watchedServiceTypeId)?.name || '', [watchedServiceTypeId, serviceTypes]);
-    const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
-
-    useEffect(() => {
-        if (service) {
-            const serviceDate = parseISO(service.scheduledStartTime);
-            reset({
-                status: service.status,
-                serviceTypeId: service.serviceTypeId,
-                prestacionIdentifier: service.prestacionIdentifier || '',
-                clientId: service.clientId,
-                clientRut: service.client.rut || '',
-                clientPhone: service.client.phone || '',
-                clientEmail: service.client.email || '',
-                driverId: service.driverId || '',
-                flightNumber: service.flightNumber || '',
-                origin: service.origin,
-                destination: service.destination || '',
-                scheduledDate: serviceDate,
-                scheduledTime: format(serviceDate, 'HH:mm'),
-                totalPrice: service.totalPrice || 0,
-                valorColaborador: service.valorColaborador || 0,
-                notes: service.notes || '',
-            });
-        }
-    }, [service, reset]);
-
-    const onSubmit = async (data: EditServiceFormData) => {
-        if (!service || !firestore) return;
-    
-        try {
-            const batch = writeBatch(firestore);
-    
-            const serviceRef = doc(firestore, 'services', service.id);
-    
-            const { scheduledDate, scheduledTime, clientRut, clientPhone, clientEmail, ...restOfData } = data;
-            const finalDate = new Date(scheduledDate);
-            const [hours, minutes] = scheduledTime.split(':');
-            finalDate.setHours(parseInt(hours, 10));
-            finalDate.setMinutes(parseInt(minutes, 10));
-            const scheduledStartTimeISO = finalDate.toISOString();
-    
-            const newClient = clients.find(c => c.id === data.clientId);
-            const newDriver = drivers.find(d => d.id === data.driverId);
-            const newServiceType = serviceTypes.find(st => st.id === data.serviceTypeId);
-    
-            const serviceTypeName = newServiceType?.name || '';
-            
-            const dataToUpdate: any = {
-                ...restOfData,
-                driverId: data.driverId || null,
-                scheduledStartTime: scheduledStartTimeISO,
-                clientName: newClient?.name.toUpperCase() || '',
-                companyName: newClient?.company || '',
-                driverName: newDriver ? `${newDriver.name} ${newDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-                serviceTypeName: serviceTypeName,
-                clientPhone: clientPhone || '',
-                clientEmail: data.clientEmail.toLowerCase() || '',
-                updatedAt: new Date().toISOString(),
-            };
-    
-            if (isAirportService) {
-                dataToUpdate.flightNumber = data.flightNumber || null;
-            }
-    
-            batch.update(serviceRef, dataToUpdate);
-            
-            const originalClient = clients.find(c => c.id === data.clientId);
-            if (originalClient) {
-                 const clientUpdates: {[key: string]: any} = {};
-                 if (clientRut && originalClient.rut !== clientRut.toUpperCase()) clientUpdates.rut = clientRut.toUpperCase();
-                 if (clientPhone && originalClient.phone !== clientPhone) clientUpdates.phone = clientPhone;
-                 if (clientEmail !== undefined && originalClient.email !== clientEmail) clientUpdates.email = clientEmail;
-    
-                 if(Object.keys(clientUpdates).length > 0) {
-                    const clientRef = doc(firestore, 'clients', data.clientId);
-                    batch.update(clientRef, clientUpdates);
-                 }
-            }
-    
-            await batch.commit();
-    
-            toast({ title: "Servicio Actualizado", description: "Los cambios han sido guardados con éxito." });
-            setIsOpen(false);
-        } catch (error: any) {
-            console.error("Error updating service:", error);
-            toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el servicio: ${error.message}` });
-        }
-    };
-    
-    if (!service) return null;
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen} modal={false}>
-            <DialogContent className="max-w-3xl">
-                <DialogHeader>
-                    <DialogTitle>Editar Servicio</DialogTitle>
-                    <DialogDescription>ID: {service.id}</DialogDescription>
-                </DialogHeader>
-                <form onSubmit={handleSubmit(onSubmit)}>
-                    <ScrollArea className="max-h-[70vh] p-1">
-                        <div className="space-y-6 p-4">
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="space-y-2">
-                                    <Label>Estado</Label>
-                                    <Controller name="status" control={control} render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
-                                            <SelectContent>
-                                                {serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                                            </SelectContent>
-                                        </Select>
-                                    )} />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Prestación</Label>
-                                    <Controller
-                                        name="serviceTypeId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Combobox
-                                                options={serviceTypeOptions}
-                                                value={field.value}
-                                                onChange={field.onChange}
-                                                placeholder="Seleccionar prestación..."
-                                                searchPlaceholder="Buscar prestación..."
-                                            />
-                                        )}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>ID Prestación Cliente</Label>
-                                    <Input {...register('prestacionIdentifier')} />
-                                </div>
-                            </div>
-                             {isAirportService && (
-                                <div className="space-y-2">
-                                    <Label>Número de Vuelo</Label>
-                                    <Input {...register('flightNumber')} />
-                                </div>
-                            )}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label>Cliente</Label>
-                                    <Controller
-                                        name="clientId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Combobox
-                                                options={clientOptions}
-                                                value={field.value}
-                                                onChange={field.onChange}
-                                                placeholder="Seleccionar cliente..."
-                                                searchPlaceholder="Buscar cliente..."
-                                            />
-                                        )}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Empresa</Label>
-                                    <Input value={selectedClient?.company || ''} readOnly className="bg-muted/50" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>RUT Cliente</Label>
-                                     <Input
-                                        {...register('clientRut')}
-                                        defaultValue={selectedClient?.rut}
-                                        readOnly={!!selectedClient?.rut}
-                                        className={cn(!!selectedClient?.rut && "bg-muted/50")}
-                                        placeholder={selectedClient && !selectedClient.rut ? "Ingresar RUT manual" : ""}
-                                    />
-                                </div>
-                                 <div className="space-y-2">
-                                    <Label>Teléfono Cliente</Label>
-                                    <Input {...register('clientPhone')} />
-                                </div>
-                                <div className="space-y-2 md:col-span-2">
-                                    <Label>Email Cliente</Label>
-                                    <Input type="email" {...register('clientEmail')} className="normal-case"/>
-                                    {errors.clientEmail && <p className="text-sm font-medium text-destructive">{errors.clientEmail.message}</p>}
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Colaborador</Label>
-                                    <Controller
-                                        name="driverId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Combobox
-                                                options={driverOptions}
-                                                value={field.value}
-                                                onChange={field.onChange}
-                                                placeholder="-- Por Asignar --"
-                                                searchPlaceholder="Buscar colaborador..."
-                                            />
-                                        )}
-                                    />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                               <div className="space-y-2">
-                                    <Label>Fecha</Label>
-                                    <Controller name="scheduledDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
-                                </div>
-                                 <div className="space-y-2">
-                                    <Label>Hora</Label>
-                                    <Input type="time" {...register('scheduledTime')} />
-                                </div>
-                            </div>
-                             <div className="space-y-2">
-                                <Label>Origen</Label>
-                                <Controller
-                                    name="origin"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <PlacesAutocomplete
-                                            value={field.value || ''}
-                                            onChange={field.onChange}
-                                            placeholder="Ingresar dirección de origen..."
-                                        />
-                                    )}
-                                />
-                            </div>
-                             <div className="space-y-2">
-                                <Label>Destino</Label>
-                                <Controller
-                                    name="destination"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <PlacesAutocomplete
-                                            value={field.value || ''}
-                                            onChange={field.onChange}
-                                            placeholder="Ingresar dirección de destino..."
-                                        />
-                                    )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                               <div className="space-y-2">
-                                    <Label>Valor Cliente (Neto)</Label>
-                                    <Input type="number" {...register('totalPrice')} />
-                                </div>
-                                 <div className="space-y-2">
-                                    <Label>Valor Colaborador</Label>
-                                    <Input type="number" {...register('valorColaborador')} />
-                                </div>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Notas</Label>
-                                <Textarea {...register('notes')} />
-                            </div>
-                        </div>
-                    </ScrollArea>
-                    <DialogFooter className="pt-4 pr-4">
-                        <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                        <Button type="submit" disabled={isSubmitting}>
-                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Guardar Cambios
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    )
-}
-
-function EmailMissingDialog({
-    isOpen,
-    setIsOpen,
-    service,
-    onEmailSubmit
-}: {
-    isOpen: boolean;
-    setIsOpen: (open: boolean) => void;
-    service: FullService | null;
-    onEmailSubmit: (email: string) => void;
-}) {
-    const firestore = useFirestore();
-    const [email, setEmail] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const handleSubmit = async () => {
-        if (!service || !email || !firestore) return;
-        setIsSubmitting(true);
-        try {
-            const clientRef = doc(firestore, 'clients', service.clientId);
-            await updateDoc(clientRef, { email: email });
-            onEmailSubmit(email);
-            setIsOpen(false);
-        } catch (error) {
-            console.error("Error updating email", error);
-        } finally {
-            setIsSubmitting(false);
-        }
-    }
-
-    if (!service) return null;
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Correo Electrónico Faltante</DialogTitle>
-                    <DialogDescription>
-                        El cliente {service.client.name} no tiene un correo registrado.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="py-4">
-                    <Label htmlFor="email">Email del Cliente</Label>
-                    <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSubmit} disabled={isSubmitting}>
-                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Guardar y Enviar
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function PhoneMissingDialog({
-    isOpen,
-    setIsOpen,
-    service,
-    onPhoneSubmit
-}: {
-    isOpen: boolean;
-    setIsOpen: (open: boolean) => void;
-    service: FullService | null;
-    onPhoneSubmit: (phone: string) => void;
-}) {
-    const firestore = useFirestore();
-    const [phone, setPhone] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const handleSubmit = async () => {
-        if (!service || !phone || !firestore) return;
-        setIsSubmitting(true);
-        try {
-            const clientRef = doc(firestore, 'clients', service.clientId);
-            await updateDoc(clientRef, { phone: phone });
-            onPhoneSubmit(phone);
-            setIsOpen(false);
-        } catch (error) {
-            console.error("Error updating phone", error);
-        } finally {
-            setIsSubmitting(false);
-        }
-    }
-
-    if (!service) return null;
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Teléfono Faltante</DialogTitle>
-                    <DialogDescription>
-                        El cliente {service.client.name} no tiene un teléfono registrado.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="py-4">
-                    <Label htmlFor="phone">Teléfono del Cliente</Label>
-                    <Input id="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSubmit} disabled={isSubmitting}>
-                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Guardar y Enviar
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function BulkAssignDriverDialog({
-    isOpen,
-    setIsOpen,
-    selectedServiceIds,
-    drivers,
-    services,
-    onSuccess,
-}: {
-    isOpen: boolean;
-    setIsOpen: (open: boolean) => void;
-    selectedServiceIds: string[];
-    drivers: Driver[];
-    services: FullService[];
-    onSuccess: () => void;
-}) {
-    const firestore = useFirestore();
-    const { toast } = useToast();
-    const [selectedDriverId, setSelectedDriverId] = useState<string>('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
-
-    const handleSave = async () => {
-        if (selectedServiceIds.length === 0 || !selectedDriverId || !firestore) return;
-        
-        setIsSubmitting(true);
-        try {
-            const selectedDriver = drivers.find(d => d.id === selectedDriverId);
-            if (!selectedDriver) {
-                throw new Error("Colaborador seleccionado no es válido.");
-            }
-            
-            const batch = writeBatch(firestore);
-            const servicesToUpdate = services.filter(s => selectedServiceIds.includes(s.id));
-            
-            for (const service of servicesToUpdate) {
-                const serviceRef = doc(firestore, 'services', service.id);
-                const dataToUpdate: any = {
-                    driverId: selectedDriverId,
-                    driverName: `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim(),
-                };
-
-                if (service.status === 'POR ASIGNAR') {
-                    dataToUpdate.status = 'ASIGNADO';
-                }
-                batch.update(serviceRef, dataToUpdate);
-            }
-
-            await batch.commit();
-
-            toast({ title: "Asignación Masiva Exitosa", description: `${selectedServiceIds.length} servicios han sido asignados.` });
-            onSuccess();
-        } catch (error: any) {
-            console.error("Error bulk assigning driver:", error);
-            toast({ variant: 'destructive', title: "Error", description: `No se pudo completar la asignación masiva: ${error.message}` });
-        } finally {
-            setIsSubmitting(false);
-            setIsOpen(false);
-        }
-    };
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>Asignar Colaborador Masivamente</DialogTitle>
-                    <DialogDescription>
-                        Asignar un colaborador a los {selectedServiceIds.length} servicios seleccionados.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="py-4">
-                    <Label>Colaborador</Label>
-                    <Combobox
-                        options={driverOptions}
-                        value={selectedDriverId}
-                        onChange={setSelectedDriverId}
-                        placeholder="-- Seleccionar Colaborador --"
-                        searchPlaceholder="Buscar colaborador..."
-                    />
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={isSubmitting || !selectedDriverId}>
-                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Asignar
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-// Helper function to format phone numbers for Twilio, must be at top level
-function formatPhoneNumberForWhatsApp(phone: string): string | null {
-    let digits = phone.replace(/\D/g, '');
-    if (digits.startsWith('569') && digits.length === 11) {
-        return `whatsapp:+${digits}`;
-    }
-    if (digits.length === 9 && digits.startsWith('9')) {
-        return `whatsapp:+56${digits}`;
-    }
-    console.warn(`[formatPhoneNumberForWhatsApp] Unrecognized phone number format: ${phone}`);
-    return `whatsapp:${phone}`;
 }
 
 export default function TaxiMonitorPage() {
   const firestore = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
-  const { toast } = useToast();
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoadingRole, setIsLoadingRole] = useState(true);
@@ -756,30 +191,11 @@ export default function TaxiMonitorPage() {
   const [dateFrom, setDateFrom] = useState<Date | undefined>();
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
-  const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
-  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   
-  // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(100);
-
   // Dialog State
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isAssignMovilDialogOpen, setIsAssignMovilDialogOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<FullService | null>(null);
-  const [isAssignDriverDialogOpen, setIsAssignDriverDialogOpen] = useState(false);
-  const [isEmailMissingDialogOpen, setIsEmailMissingDialogOpen] = useState(false);
-  const [isPhoneMissingDialogOpen, setIsPhoneMissingDialogOpen] = useState(false);
-  const [isBulkAssignDialogOpen, setIsBulkAssignDialogOpen] = useState(false);
-  const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
-  const [serviceToAnular, setServiceToAnular] = useState<FullService | null>(null);
-  
-  // Bulk actions state
-  const [selectedForBulkAction, setSelectedForBulkAction] = useState<string[]>([]);
-  const [isBulkMode, setIsBulkMode] = useState(false);
 
-
-  // Set initial dates on the client to avoid hydration mismatch
   useEffect(() => {
     setDateFrom(new Date());
     setDateTo(undefined);
@@ -804,11 +220,8 @@ export default function TaxiMonitorPage() {
   const taxiServiceTypeIds = useMemo(() => {
       if (!serviceTypes) return null;
       const taxiServiceNames = [
-        'TAXI SOS IDA',
-        'TAXI SOS VUELTA',
-        'TAXI AEROPUERTO IDA',
-        'TAXI AEROPUERTO VUELTA',
-        'TAXI GRUA'
+        'TAXI SOS IDA', 'TAXI SOS VUELTA', 'TAXI AEROPUERTO IDA',
+        'TAXI AEROPUERTO VUELTA', 'TAXI GRUA'
       ];
       return serviceTypes
         .filter(st => st.name && taxiServiceNames.includes(st.name.toUpperCase()))
@@ -817,7 +230,7 @@ export default function TaxiMonitorPage() {
 
   const servicesQuery = useMemoFirebase(() => {
     if (!firestore || isAuthLoading || isLoadingRole || !isAdmin || taxiServiceTypeIds === null) return null;
-    if (taxiServiceTypeIds.length === 0) return query(collection(firestore, 'services'), where('serviceTypeId', '==', 'dummy-id-for-empty-result')); // Return empty query
+    if (taxiServiceTypeIds.length === 0) return query(collection(firestore, 'services'), where('serviceTypeId', '==', 'dummy-id-for-empty-result'));
     
     return query(
         collection(firestore, 'services'),
@@ -825,58 +238,33 @@ export default function TaxiMonitorPage() {
     );
   }, [firestore, isAdmin, isAuthLoading, isLoadingRole, taxiServiceTypeIds]);
   
-  const notificationsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'notifications') : null, [firestore, isAdmin]);
   const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
   const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
   const vehiclesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicles') : null, [firestore, isAdmin]);
   const modelsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleModels') : null, [firestore, isAdmin]);
   const manufacturersQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, isAdmin]);
-  const companiesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'companies') : null, [firestore, isAdmin]);
+  const taxiMovilesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'taxi_moviles') : null, [firestore, isAdmin]);
 
   const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
-  const { data: notifications, isLoading: isLoadingNotifications } = useCollection<Notification>(notificationsQuery);
   const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
   const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
   const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<Omit<Vehicle, 'model'> & { modelId: string }>(vehiclesQuery);
   const { data: models, isLoading: isLoadingModels } = useCollection<Omit<VehicleModel, 'manufacturer'> & { manufacturerId: string }>(modelsQuery);
   const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
-  const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
-
+  const { data: taxiMoviles, isLoading: isLoadingTaxiMoviles } = useCollection<TaxiMovil>(taxiMovilesQuery);
+  
   const isLoading =
-    isAuthLoading ||
-    isLoadingRole ||
-    isLoadingServiceTypes ||
-    isLoadingServices ||
-    isLoadingNotifications ||
-    isLoadingClients ||
-    isLoadingDrivers ||
-    isLoadingVehicles ||
-    isLoadingModels ||
-    isLoadingManufacturers ||
-    isLoadingCompanies;
+    isAuthLoading || isLoadingRole || isLoadingServiceTypes || isLoadingServices ||
+    isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels ||
+    isLoadingManufacturers || isLoadingTaxiMoviles;
 
-  // Memoized lookup maps
   const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
   const driverMap = useMemo(() => new Map(drivers?.map((d) => [d.id, d])), [drivers]);
   const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
   const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
   const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-  const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [c.name.toUpperCase(), c.id])), [companies]);
-  const notificationStatusMap = useMemo(() => {
-    const emailSet = new Set<string>();
-    const whatsAppSet = new Set<string>();
-    if (notifications) {
-      for (const notif of notifications) {
-        if (notif.type === 'DriverAssigned') {
-          emailSet.add(notif.serviceId);
-        } else if (notif.type === 'DriverAssignedWhatsApp') {
-          whatsAppSet.add(notif.serviceId);
-        }
-      }
-    }
-    return { emailSent: emailSet, whatsAppSent: whatsAppSet };
-  }, [notifications]);
-
+  const movilMap = useMemo(() => new Map(taxiMoviles?.map(m => [m.id, m.nombreMovil])), [taxiMoviles]);
+  
   const resolvedVehiclesMap = useMemo(() => {
     const map = new Map<string, FullVehicle>();
     if (vehicles && models && manufacturers) {
@@ -901,19 +289,13 @@ export default function TaxiMonitorPage() {
         const serviceType = serviceTypeMap.get(service.serviceTypeId);
         if (client && vehicle && serviceType) {
           return {
-            ...service,
-            client,
-            driver,
-            vehicle,
-            serviceType,
-            emailNotified: notificationStatusMap.emailSent.has(service.id),
-            whatsAppNotified: notificationStatusMap.whatsAppSent.has(service.id)
+            ...service, client, driver, vehicle, serviceType
           } as FullService;
         }
         return null;
       })
       .filter((s): s is FullService => s !== null);
-  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, notificationStatusMap]);
+  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap]);
 
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices || !dateFrom) return [];
@@ -923,65 +305,28 @@ export default function TaxiMonitorPage() {
     const filterStart = startOfDay(dateFrom);
     const filterEnd = dateTo ? endOfDay(dateTo) : undefined;
     
-    const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
+    const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
-    // 1. Apply all filters from the UI first.
     const filteredList = processedServices.filter(service => {
-        // Essential check for valid date string before parsing
-        if (!service.scheduledStartTime || typeof service.scheduledStartTime !== 'string') {
-            return false;
-        }
+        if (!service.scheduledStartTime || typeof service.scheduledStartTime !== 'string') return false;
         const serviceDate = parseISO(service.scheduledStartTime);
-        if (isNaN(serviceDate.getTime())) { // Check for invalid date
-            return false;
-        }
-
-        // Date range filter
-        if (!isWithinInterval(serviceDate, { start: filterStart, end: filterEnd || new Date(8640000000000000) })) {
-            return false;
-        }
-
-        // Dropdown & Search filters
-        if (selectedCompanies.length > 0) {
-            const serviceCompanyName = (service.companyName || service.client.company || '').toUpperCase();
-            if (!serviceCompanyName) return false;
-            const serviceCompanyId = companyNameToIdMap.get(serviceCompanyName);
-            if (!serviceCompanyId || !selectedCompanies.includes(serviceCompanyId)) return false;
-        }
+        if (isNaN(serviceDate.getTime())) return false;
+        if (!isWithinInterval(serviceDate, { start: filterStart, end: filterEnd || new Date(8640000000000000) })) return false;
         
-        if (selectedDrivers.length > 0) {
-            let driverMatch = false;
-            if (selectedDrivers.includes('unassigned') && !service.driverId) {
-                driverMatch = true;
-            }
-            if (service.driverId && selectedDrivers.includes(service.driverId)) {
-                driverMatch = true;
-            }
-            if (!driverMatch) {
-                return false;
-            }
-        }
-        if (selectedStatuses.length > 0 && !selectedStatuses.includes(service.status)) return false;
         if (searchTerm) {
             const lowerSearchTerm = searchTerm.toLowerCase();
             const searchableText = [
-                service.client.name,
-                service.companyName,
-                service.client.company,
-                service.prestacionIdentifier,
-                service.serviceType.name,
-                service.vehicle.plateNumber,
-                service.vehicle.model.name,
+                service.client.name, service.companyName, service.client.company,
+                service.prestacionIdentifier, service.serviceType.name,
+                service.vehicle.plateNumber, service.vehicle.model.name,
                 service.vehicle.model.manufacturer.name,
-                service.driver ? service.driver.name : 'por asignar',
-                service.origin,
+                service.driver ? service.driver.name : 'por asignar', service.origin,
             ].filter(Boolean).join(' ').toLowerCase();
             if(!searchableText.includes(lowerSearchTerm)) return false;
         }
         return true;
     });
 
-    // 2. Separate into overdue and regular services for sorting
     const overdueServices: FullService[] = [];
     const regularServices: FullService[] = [];
 
@@ -995,257 +340,11 @@ export default function TaxiMonitorPage() {
         }
     }
 
-    // 3. Sort each group and combine
     overdueServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
     regularServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
 
     return [...overdueServices, ...regularServices];
-
-  }, [processedServices, dateFrom, dateTo, selectedCompanies, selectedDrivers, selectedStatuses, searchTerm, companyNameToIdMap]);
-
-  const totalServices = filteredAndSortedServices.length;
-  const totalPages = rowsPerPage > 0 ? Math.ceil(totalServices / rowsPerPage) : 1;
-
-  const paginatedServices = useMemo(() => {
-      if (rowsPerPage <= 0) return filteredAndSortedServices;
-      const startIndex = (currentPage - 1) * rowsPerPage;
-      const endIndex = startIndex + rowsPerPage;
-      return filteredAndSortedServices.slice(startIndex, endIndex);
-  }, [filteredAndSortedServices, currentPage, rowsPerPage]);
-
-  const servicesByDay = useMemo(() => {
-    const grouped = new Map<string, FullService[]>();
-    paginatedServices.forEach(service => {
-        const dayKey = format(parseISO(service.scheduledStartTime), 'yyyy-MM-dd');
-        if (!grouped.has(dayKey)) {
-            grouped.set(dayKey, []);
-        }
-        grouped.get(dayKey)!.push(service);
-    });
-    return Array.from(grouped.entries());
-  }, [paginatedServices]);
-
-  const handleClearFilters = () => {
-      setDateFrom(new Date());
-      setDateTo(undefined);
-      setSearchTerm('');
-      setSelectedCompanies([]);
-      setSelectedDrivers([]);
-      setSelectedStatuses([]);
-      setCurrentPage(1);
-  };
-  
-  const handleMultiSelectChange = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (id: string, checked: boolean) => {
-    setter(prev => {
-        if (checked) {
-            return [...prev, id];
-        } else {
-            return prev.filter(item => item !== id);
-        }
-    });
-    setCurrentPage(1);
-  };
-
-  const getRowHighlight = (service: FullService) => {
-    const now = new Date();
-    const serviceDate = parseISO(service.scheduledStartTime);
-    const terminalStatuses = ['FINALIZADO', 'CERRADO', 'ANULADO'];
-  
-    const isOverdue = serviceDate < startOfDay(now) && !terminalStatuses.includes(service.status);
-    if (isOverdue) {
-      return { className: 'bg-red-900/40 hover:bg-red-900/60', tooltip: 'Alerta: Servicio atrasado y no finalizado.', Icon: AlertTriangle };
-    }
-  
-    const isUnassigned = !service.driver;
-    const isTodayOrPastUnassigned = serviceDate <= endOfDay(now) && isUnassigned;
-    if (isTodayOrPastUnassigned) {
-       return { className: 'bg-orange-800/40 hover:bg-orange-800/60', tooltip: 'Alerta: Servicio sin colaborador asignado.', Icon: AlertTriangle };
-    }
-    return null;
-  };
-  
-    const handleSendAssignmentEmail = async (service: FullService) => {
-        if (!service.driverId || !service.driver) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No se puede notificar un servicio sin conductor asignado.' });
-            return;
-        }
-
-        const client = clientMap.get(service.clientId);
-        if (!client || !client.email) {
-            setSelectedService(service);
-            setIsEmailMissingDialogOpen(true);
-            return;
-        }
-        
-        toast({ title: 'Enviando Notificación...', description: `Preparando correo para ${client.name}.` });
-
-        try {
-            const emailSubject = 'Conductor asignado a tu servicio 🚗 - YoTeSalvo.cl';
-            const emailHtml = `
-            <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-                <div style="text-align: center; margin-bottom: 20px;">
-                     <img src="cid:logo_empresa" alt="Logo yotesalvo.cl" style="width: 200px; height: auto;" />
-                </div>
-                <p>Estimado/a ${client.name},</p>
-                <p>Te escribimos para confirmarte que hemos asignado exitosamente a uno de nuestros conductores para realizar tu servicio.</p>
-                <br>
-                <p>A continuación, te compartimos el resumen de tu servicio programado:</p>
-                <div style="background-color: #f8f9fa; padding: 15px; border-radius: 5px; margin: 15px 0;">
-                    <p style="margin: 5px 0;"><strong>ID Prestación Cliente:</strong> ${service.prestacionIdentifier || 'N/A'}</p>
-                    <p style="margin: 5px 0;"><strong>Tipo de servicio:</strong> ${service.serviceType.name || 'N/A'}</p>
-                    <p style="margin: 5px 0;"><strong>Vehículo:</strong> ${service.vehicle.model.manufacturer.name || ''} ${service.vehicle.model.name || ''}</p>
-                    <p style="margin: 5px 0;"><strong>Patente:</strong> ${service.vehicle.plateNumber || 'N/A'}</p>
-                    <p style="margin: 5px 0;"><strong>Horario programado:</strong> ${format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es })}</p>
-                    <p style="margin: 5px 0;"><strong>Dirección de origen:</strong> ${service.origin || 'N/A'}</p>
-                    <hr style="border: 0; border-top: 1px solid #eee; margin: 10px 0;">
-                    <p style="margin: 5px 0;"><strong>Conductor asignado:</strong> ${service.driver.name} ${service.driver.lastName1 || ''}</p>
-                    <p style="margin: 5px 0;"><strong>RUT del conductor:</strong> ${service.driver.rut || 'N/A'}</p>
-                </div>
-                <p><strong>Importante:</strong> Nuestro conductor se pondrá en contacto contigo telefónicamente 1 hora antes del horario programado para realizar cualquier coordinación final y asegurar que el servicio se realice sin contratiempos.</p>
-                <p>Si necesitas modificar algún dato de tu solicitud, por favor contáctanos directamente a nuestro WhatsApp +569 95997808 y uno de nuestros ejecutivos atenderá tu solicitud a la brevedad.</p>
-                <br>
-                <p>Atentamente,</p>
-                <p>
-                    <strong>El equipo de yotesalvo.cl</strong><br/>
-                    <a href="https://www.yotesalvo.cl" style="color: #1a237e;">www.yotesalvo.cl</a>
-                </p>
-            </div>
-        `;
-            const attachments = [{
-                filename: 'logo.png',
-                path: 'https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31',
-                cid: 'logo_empresa',
-            }];
-
-            const result = await sendAssignmentEmail({ to: client.email, subject: emailSubject, html: emailHtml, attachments });
-            if (result.success) {
-                 if (!firestore) return;
-                await addDoc(collection(firestore, 'notifications'), {
-                    serviceId: service.id,
-                    clientId: service.clientId,
-                    type: 'DriverAssigned',
-                    message: `Notificación de asignación enviada por email a ${client.email}.`,
-                    sentDateTime: serverTimestamp(),
-                    isSent: true,
-                    recipientEmail: client.email,
-                });
-                toast({ title: 'Notificación Enviada', description: `Correo enviado a ${client.email}.` });
-            } else {
-                throw new Error(result.message);
-            }
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
-        }
-    }
-  
-    const handleSendAssignmentWhatsApp = async (service: FullService) => {
-        if (!service.driverId || !service.driver) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No se puede notificar un servicio sin conductor asignado.' });
-            return;
-        }
-
-        const client = clientMap.get(service.clientId);
-        if (!client || !client.phone) {
-            setSelectedService(service);
-            setIsPhoneMissingDialogOpen(true);
-            return;
-        }
-    
-        const formattedPhone = formatPhoneNumberForWhatsApp(client.phone);
-        if (!formattedPhone) {
-            toast({ variant: 'destructive', title: 'Error de Formato', description: `El número de teléfono '${client.phone}' no tiene un formato válido.` });
-            return;
-        }
-        
-        toast({ title: 'Enviando WhatsApp...', description: `Preparando mensaje para ${client.name}.` });
-        try {
-            const safeString = (value: any, fallback: string = '-') => String(value || fallback).replace(/[\r\n]+/g, ' ');
-    
-            const contentVariables = {
-                "1": safeString(client.name, "Cliente"),
-                "2": safeString(service.prestacionIdentifier, "-"),
-                "3": safeString(service.serviceType.name, "Asistencia"),
-                "4": safeString(`${service.vehicle.model.manufacturer.name || ''} ${service.vehicle.model.name || ''}`.trim(), "-"),
-                "5": safeString(service.vehicle.plateNumber, "-"),
-                "6": safeString(service.scheduledStartTime ? format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "-", "-"),
-                "7": safeString(service.origin, "-"),
-                "8": safeString(service.driver.name, "-"),
-                "9": safeString(service.driver.rut, "N/A"),
-            };
-    
-            const result = await sendAssignmentWhatsApp({ 
-                to: formattedPhone, 
-                contentVariables: contentVariables
-            });
-            if (result.success) {
-                if (!firestore) return;
-                await addDoc(collection(firestore, 'notifications'), {
-                    serviceId: service.id,
-                    clientId: service.clientId,
-                    type: 'DriverAssignedWhatsApp',
-                    message: `Notificación de asignación enviada por WhatsApp a ${formattedPhone}.`,
-                    sentDateTime: serverTimestamp(),
-                    isSent: true,
-                    recipientPhone: formattedPhone,
-                });
-                toast({ title: 'WhatsApp Enviado', description: `Notificación enviada a ${formattedPhone}.` });
-            } else {
-                 throw new Error(result.message);
-            }
-    
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
-        }
-    }
-
-  const handleBulkSendAssignment = async () => {
-    toast({ title: 'Iniciando Envío Masivo...', description: `Se notificarán ${selectedForBulkAction.length} servicios.` });
-    
-    let successCount = 0;
-    let errorCount = 0;
-
-    for (const serviceId of selectedForBulkAction) {
-        const service = processedServices.find(s => s.id === serviceId);
-        if (service) {
-            try {
-                await handleSendAssignmentEmail(service);
-                successCount++;
-            } catch (e) {
-                errorCount++;
-                console.error(`Failed to send email for ${serviceId}`, e);
-            }
-        } else {
-            errorCount++;
-        }
-    }
-
-    toast({ title: 'Envío Masivo Completado', description: `${successCount} notificaciones enviadas. ${errorCount} fallaron.` });
-    setSelectedForBulkAction([]);
-  }
-
-  const handleBulkSendWhatsApp = async () => {
-    toast({ title: 'Iniciando Envío Masivo por WhatsApp...', description: `Se notificarán ${selectedForBulkAction.length} servicios.` });
-    
-    let successCount = 0;
-    let errorCount = 0;
-
-    for (const serviceId of selectedForBulkAction) {
-        const service = processedServices.find(s => s.id === serviceId);
-        if (service) {
-            try {
-                await handleSendAssignmentWhatsApp(service);
-                successCount++;
-            } catch (e) {
-                errorCount++;
-            }
-        } else {
-            errorCount++;
-        }
-    }
-
-    toast({ title: 'Envío Masivo Completado', description: `${successCount} notificaciones de WhatsApp enviadas. ${errorCount} fallaron.` });
-    setSelectedForBulkAction([]);
-  }
+  }, [processedServices, dateFrom, dateTo, searchTerm]);
 
   return (
     <>
@@ -1257,368 +356,80 @@ export default function TaxiMonitorPage() {
               Visualización de todas las prestaciones de taxi.
             </p>
         </div>
-        <div className="flex items-center gap-2">
-            {isBulkMode ? (
-                <>
-                    <Button onClick={handleBulkSendAssignment} disabled={selectedForBulkAction.length === 0}>
-                        <Mail className="mr-2 h-4 w-4" />
-                        Notificar por Email ({selectedForBulkAction.length})
-                    </Button>
-                    <Button onClick={handleBulkSendWhatsApp} disabled={selectedForBulkAction.length === 0}>
-                        <MessageSquare className="mr-2 h-4 w-4" />
-                        Notificar por WhatsApp ({selectedForBulkAction.length})
-                    </Button>
-                    <Button onClick={() => setIsBulkAssignDialogOpen(true)} disabled={selectedForBulkAction.length === 0}>
-                        <UserCheck className="mr-2 h-4 w-4" />
-                        Asignar Colaborador ({selectedForBulkAction.length})
-                    </Button>
-                    <Button variant="outline" onClick={() => { setIsBulkMode(false); setSelectedForBulkAction([]); }}>
-                        Cancelar
-                    </Button>
-                </>
-            ) : (
-                <>
-                    <Button variant="outline" onClick={() => setIsBulkMode(true)}>
-                        <Mail className="mr-2 h-4 w-4" />
-                        Acciones Masivas
-                    </Button>
-                    <Button asChild>
-                        <Link href="/admin/services/new">
-                            <PlusCircle className="mr-2 h-4 w-4" />
-                            Agregar servicio
-                        </Link>
-                    </Button>
-                </>
-            )}
-        </div>
+         <Button asChild>
+            <Link href="/admin/services/new">
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Agregar servicio
+            </Link>
+        </Button>
       </header>
 
       <Card>
         <CardContent className="pt-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4 mb-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <DatePicker date={dateFrom} setDate={setDateFrom} />
             <DatePicker date={dateTo} setDate={setDateTo} />
-            
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between">
-                      <span>{selectedDrivers.length > 0 ? `${selectedDrivers.length} colaborador(es)` : 'Todos los Colaboradores'}</span>
-                      <ChevronDown className="h-4 w-4 opacity-50" />
-                  </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
-                  <DropdownMenuCheckboxItem
-                      checked={selectedDrivers.includes('unassigned')}
-                      onCheckedChange={(checked) => handleMultiSelectChange(setSelectedDrivers)('unassigned', !!checked)}
-                  >
-                      POR ASIGNAR
-                  </DropdownMenuCheckboxItem>
-                    {drivers?.filter(d => d.isActive !== false).map(driver => (
-                      <DropdownMenuCheckboxItem
-                          key={driver.id}
-                          checked={selectedDrivers.includes(driver.id)}
-                          onCheckedChange={(checked) => handleMultiSelectChange(setSelectedDrivers)(driver.id, !!checked)}
-                      >
-                          {driver.name} {driver.lastName1}
-                      </DropdownMenuCheckboxItem>
-                  ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between">
-                      <span>{selectedCompanies.length > 0 ? `${selectedCompanies.length} empresa(s)` : 'Todas las Empresas'}</span>
-                      <ChevronDown className="h-4 w-4 opacity-50" />
-                  </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
-                    {companies?.map(c => (
-                      <DropdownMenuCheckboxItem
-                          key={c.id}
-                          checked={selectedCompanies.includes(c.id)}
-                          onCheckedChange={(checked) => handleMultiSelectChange(setSelectedCompanies)(c.id, !!checked)}
-                      >
-                          {c.name}
-                      </DropdownMenuCheckboxItem>
-                  ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between">
-                      <span>{selectedStatuses.length > 0 ? `${selectedStatuses.length} estado(s)` : 'Todos los Estados'}</span>
-                      <ChevronDown className="h-4 w-4 opacity-50" />
-                  </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
-                    {serviceStatuses.map(s => (
-                      <DropdownMenuCheckboxItem
-                          key={s}
-                          checked={selectedStatuses.includes(s)}
-                          onCheckedChange={(checked) => handleMultiSelectChange(setSelectedStatuses)(s, !!checked)}
-                      >
-                          {s}
-                      </DropdownMenuCheckboxItem>
-                  ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <div className="flex gap-2">
-                <Button variant="outline" className="w-full" onClick={handleClearFilters}>Limpiar</Button>
-            </div>
+            <Input
+                placeholder="Buscar..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="lg:col-span-2"
+            />
           </div>
-          <div className="flex flex-col sm:flex-row justify-between items-center mb-4 gap-4">
-            <div className='flex gap-2 items-center'>
-                <p className='text-sm text-muted-foreground'>Mostrar</p>
-                <Input 
-                    className='inline-flex w-20 h-9' 
-                    type='number' 
-                    value={rowsPerPage}
-                    onChange={(e) => {
-                        const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
-                        setRowsPerPage(val >= 0 ? val : 0);
-                        setCurrentPage(1);
-                    }}
-                />
-                <p className='text-sm text-muted-foreground'>servicios</p>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2">
-                <Input
-                  placeholder="Buscar en la tabla..."
-                  value={searchTerm}
-                  onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                  className="w-full sm:w-64"
-                />
-              </div>
-            </div>
-          </div>
-
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  {isBulkMode && (
-                      <TableHead className='px-2'>
-                        <Checkbox
-                            checked={paginatedServices.filter(s => !s.emailNotified && s.driverId).length > 0 && paginatedServices.filter(s => !s.emailNotified && s.driverId).every(s => selectedForBulkAction.includes(s.id))}
-                            onCheckedChange={(checked) => {
-                                if (checked) {
-                                    const selectableIds = paginatedServices.filter(s => !s.emailNotified && s.driverId).map(s => s.id);
-                                    setSelectedForBulkAction(Array.from(new Set([...selectedForBulkAction, ...selectableIds])));
-                                } else {
-                                    const paginatedIds = paginatedServices.map(s => s.id);
-                                    setSelectedForBulkAction(selectedForBulkAction.filter(id => !paginatedIds.includes(id)));
-                                }
-                            }}
-                            aria-label="Seleccionar todos en esta página"
-                        />
-                      </TableHead>
-                  )}
                   <TableHead className='whitespace-nowrap'>Hora</TableHead>
-                  <TableHead className='whitespace-nowrap'>Empresa</TableHead>
-                  <TableHead className='whitespace-nowrap'>Expediente</TableHead>
                   <TableHead className='whitespace-nowrap'>Prestación</TableHead>
                   <TableHead className='whitespace-nowrap'>Estado Prestación</TableHead>
                   <TableHead className='whitespace-nowrap'>Cliente</TableHead>
-                  <TableHead className='whitespace-nowrap'>Dirección Origen</TableHead>
-                  <TableHead className='whitespace-nowrap'>Patente</TableHead>
-                  <TableHead className='whitespace-nowrap'>Marca</TableHead>
-                  <TableHead className='whitespace-nowrap'>Modelo</TableHead>
-                  <TableHead className='whitespace-nowrap'>Colaborador</TableHead>
+                  <TableHead className='whitespace-nowrap'>Origen</TableHead>
+                  <TableHead className='whitespace-nowrap'>Coordinador</TableHead>
+                  <TableHead className='whitespace-nowrap'>Móvil Asignado</TableHead>
                   <TableHead className='whitespace-nowrap'>Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
                     Array.from({length: 10}).map((_, i) => (
-                        <TableRow key={i}>
-                            <TableCell colSpan={isBulkMode ? 13 : 12}><Skeleton className="h-6 w-full" /></TableCell>
-                        </TableRow>
+                        <TableRow key={i}><TableCell colSpan={8}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                     ))
-                ) : servicesByDay.length > 0 ? (
-                    servicesByDay.map(([day, servicesInDay]) => (
-                        <React.Fragment key={day}>
-                            <TableRow className="bg-muted/30 hover:bg-muted/30">
-                                <TableCell colSpan={isBulkMode ? 13 : 12} className="py-3">
-                                    <h3 className="font-semibold text-base text-foreground capitalize">
-                                        {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
-                                    </h3>
-                                </TableCell>
-                            </TableRow>
-                            {servicesInDay.map((service) => {
-                                const highlight = getRowHighlight(service);
-                                return (
-                                <TableRow key={service.id} className={cn(highlight?.className)} data-state={selectedForBulkAction.includes(service.id) && "selected"}>
-                                    {isBulkMode && (
-                                        <TableCell className='px-2'>
-                                            <TooltipProvider>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <span className={!service.driverId ? "cursor-not-allowed" : ""}>
-                                                            <Checkbox
-                                                                checked={selectedForBulkAction.includes(service.id)}
-                                                                onCheckedChange={(checked) => {
-                                                                    if (checked) {
-                                                                        setSelectedForBulkAction([...selectedForBulkAction, service.id]);
-                                                                    } else {
-                                                                        setSelectedForBulkAction(selectedForBulkAction.filter(id => id !== service.id));
-                                                                    }
-                                                                }}
-                                                                disabled={!service.driverId}
-                                                                aria-label="Seleccionar fila"
-                                                            />
-                                                        </span>
-                                                    </TooltipTrigger>
-                                                    {!service.driverId && (
-                                                        <TooltipContent>
-                                                            <p>Se requiere un conductor asignado.</p>
-                                                        </TooltipContent>
-                                                    )}
-                                                </Tooltip>
-                                            </TooltipProvider>
-                                        </TableCell>
-                                    )}
-                                    <TableCell className="whitespace-nowrap">
-                                        {highlight ? (
-                                            <TooltipProvider>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <span className="inline-flex items-center">
-                                                          <highlight.Icon className="h-4 w-4 mr-2 -ml-1" />
-                                                          {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
-                                                        </span>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent>
-                                                        <p>{highlight.tooltip}</p>
-                                                    </TooltipContent>
-                                                </Tooltip>
-                                            </TooltipProvider>
-                                        ) : format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
-                                    </TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>
-                                    <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.status}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
-                                    <TableCell className="max-w-xs">
-                                        <AddressMapTooltip origin={service.origin} destination={service.destination} />
-                                    </TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.vehicle.plateNumber}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.vehicle.model.manufacturer.name}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.vehicle.model.name}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</TableCell>
-                                    <TableCell>
-                                    <div className="flex gap-1">
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación" onClick={() => { setSelectedService(service); setIsEditDialogOpen(true); }}><FileText className="h-4 w-4" /></Button>
-                                        <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"><Link href={`/admin/services/${service.id}#log`}><History className="h-4 w-4" /></Link></Button>
-                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
-                                        <Button as="a" href={`tel:${service.clientPhone}`} onClick={(e) => {if (!service.clientPhone) e.preventDefault();}} variant="ghost" size="icon" className="h-7 w-7 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400" title="Llamar al Cliente" disabled={!service.clientPhone}><Phone className="h-4 w-4" /></Button>
-                                        <Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} onClick={(e) => {if (!service.clientPhone) e.preventDefault();}} target="_blank" rel="noopener noreferrer" variant="ghost" size="icon" className="h-7 w-7 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400" title="Chatear con Cliente por WhatsApp" disabled={!service.clientPhone}>
-                                            <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.048-.67.15-.197.198-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.099-.198.05-.371-.025-.52l-.968-2.323c-.222-.511-.445-.588-.644-.588-.197 0-.42.025-.618.025-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871-.118.571-.355 1.758-2.16 2.006-2.864.248-.704.248-1.289.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.89 9.89 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c0-5.455 4.436-9.891 9.891-9.891 2.72 0 5.291 1.056 7.243 2.996s2.996 4.522 2.996 7.243-1.056 5.291-2.996 7.243a9.87 9.87 0 0 1-7.243 2.996zm0-18c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8z"/></svg>
-                                        </Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800" title="Asignar Colaborador" onClick={() => { setSelectedService(service); setIsAssignDriverDialogOpen(true); }}><UserCheck className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800" title="Anular Servicio" onClick={() => { setServiceToAnular(service); setIsAnularDialogOpen(true); }}><Trash2 className="h-4 w-4" /></Button>
-                                    </div>
-                                    </TableCell>
-                                </TableRow>
-                                );
-                            })}
-                        </React.Fragment>
+                ) : filteredAndSortedServices.length > 0 ? (
+                    filteredAndSortedServices.map((service) => (
+                        <TableRow key={service.id}>
+                            <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.status}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
+                            <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'N/A'}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</TableCell>
+                            <TableCell>
+                                <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
+                                    Asignar Móvil
+                                </Button>
+                            </TableCell>
+                        </TableRow>
                     ))
                 ) : (
                     <TableRow>
-                        <TableCell colSpan={isBulkMode ? 13 : 12} className="text-center text-muted-foreground py-10">
-                            No se encontraron servicios para los filtros seleccionados.
+                        <TableCell colSpan={8} className="text-center text-muted-foreground py-10">
+                            No se encontraron servicios de taxi para los filtros seleccionados.
                         </TableCell>
                     </TableRow>
                 )}
               </TableBody>
             </Table>
           </div>
-           <div className="flex items-center justify-between pt-4">
-              <div className="text-sm text-muted-foreground">
-                {totalServices > 0 ? `Página ${currentPage} de ${totalPages}.` : ''} Total de {totalServices} servicios.
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                  disabled={currentPage === 1 || totalPages === 0}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                  disabled={currentPage === totalPages || totalPages === 0}
-                >
-                  Siguiente
-                </Button>
-              </div>
-            </div>
         </CardContent>
       </Card>
     </div>
-    <EditServiceDialog
-        isOpen={isEditDialogOpen}
-        setIsOpen={setIsEditDialogOpen}
+    <AssignMovilDialog
+        isOpen={isAssignMovilDialogOpen}
+        setIsOpen={setIsAssignMovilDialogOpen}
         service={selectedService}
-        clients={clients ?? []}
-        drivers={drivers ?? []}
-        serviceTypes={serviceTypes ?? []}
-    />
-     <AssignDriverDialog
-        isOpen={isAssignDriverDialogOpen}
-        setIsOpen={setIsAssignDriverDialogOpen}
-        service={selectedService}
-        drivers={drivers ?? []}
-    />
-     <EmailMissingDialog
-        isOpen={isEmailMissingDialogOpen}
-        setIsOpen={setIsEmailMissingDialogOpen}
-        service={selectedService}
-        onEmailSubmit={(email) => {
-            if (selectedService) {
-                const updatedService = { ...selectedService, client: { ...selectedService.client, email }};
-                handleSendAssignmentEmail(updatedService);
-            }
-        }}
-    />
-    <PhoneMissingDialog
-        isOpen={isPhoneMissingDialogOpen}
-        setIsOpen={setIsPhoneMissingDialogOpen}
-        service={selectedService}
-        onPhoneSubmit={(phone) => {
-            if (selectedService) {
-                const updatedService = { ...selectedService, client: { ...selectedService.client, phone }};
-                handleSendAssignmentWhatsApp(updatedService);
-            }
-        }}
-    />
-    <BulkAssignDriverDialog
-        isOpen={isBulkAssignDialogOpen}
-        setIsOpen={setIsBulkAssignDialogOpen}
-        selectedServiceIds={selectedForBulkAction}
-        drivers={drivers ?? []}
-        services={processedServices}
-        onSuccess={() => {
-            setIsBulkAssignDialogOpen(false);
-            setSelectedForBulkAction([]);
-        }}
-    />
-     <AnularServicioDialog
-        isOpen={isAnularDialogOpen}
-        setIsOpen={setIsAnularDialogOpen}
-        serviceIds={serviceToAnular ? [serviceToAnular.id] : []}
-        onSuccess={() => {
-            setServiceToAnular(null);
-        }}
+        moviles={taxiMoviles ?? []}
     />
     </>
   );
