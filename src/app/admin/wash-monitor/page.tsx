@@ -80,7 +80,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
-import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
+import { PlacesAutocomplete } from '../monitor/components/address-map-tooltip';
 import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
 import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -812,8 +812,7 @@ export default function WashMonitorPage() {
     
     return query(
         collection(firestore, 'services'),
-        where('serviceTypeId', '==', washServiceTypeId),
-        orderBy('scheduledStartTime')
+        where('serviceTypeId', '==', washServiceTypeId)
     );
   }, [firestore, isAdmin, isAuthLoading, isLoadingRole, washServiceTypeId]);
   
