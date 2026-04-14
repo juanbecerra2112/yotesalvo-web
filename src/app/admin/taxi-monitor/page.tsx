@@ -221,7 +221,7 @@ export default function TaxiMonitorPage() {
       if (!serviceTypes) return null;
       const taxiServiceNames = [
         'TAXI SOS IDA', 'TAXI SOS VUELTA', 'TAXI AEROPUERTO IDA',
-        'TAXI AEROPUERTO VUELTA', 'TAXI GRUA'
+        'TAXI AEROPUERTO VUELTA', 'TAXI GRUA', 'SERVICIO YOTESALVO'
       ];
       return serviceTypes
         .filter(st => st.name && taxiServiceNames.includes(st.name.toUpperCase()))
