@@ -93,6 +93,7 @@ export default function NewServicePage() {
     });
     
     const selectedManufacturerId = watch('vehicleManufacturerId');
+    const watchedPrestaciones = watch('prestaciones');
 
 
     // Firestore data fetching
@@ -174,6 +175,32 @@ export default function NewServicePage() {
         }
 
     }, [addWash, addRTcost, serviceTypes, fields, append, remove]);
+    
+    useEffect(() => {
+        if (!serviceTypes || !addWash || watchedPrestaciones.length < 1) return;
+    
+        const washServiceType = serviceTypes.find(st => st.name?.toUpperCase() === 'LAVADO');
+        const vueltaServiceType = serviceTypes.find(st => st.name?.toUpperCase() === 'CONDUCTOR AEROPUERTO (VUELTA)');
+    
+        if (!washServiceType || !vueltaServiceType) return;
+    
+        const washIndex = watchedPrestaciones.findIndex(p => p.serviceTypeId === washServiceType.id);
+        const vueltaIndex = watchedPrestaciones.findIndex(p => p.serviceTypeId === vueltaServiceType.id);
+    
+        if (washIndex > -1 && vueltaIndex > -1) {
+            const vueltaPrestacion = watchedPrestaciones[vueltaIndex];
+            const washPrestacion = watchedPrestaciones[washIndex];
+    
+            if (
+                vueltaPrestacion.scheduledDate &&
+                (vueltaPrestacion.scheduledDate !== washPrestacion.scheduledDate ||
+                 vueltaPrestacion.scheduledTime !== washPrestacion.scheduledTime)
+            ) {
+                setValue(`prestaciones.${washIndex}.scheduledDate`, vueltaPrestacion.scheduledDate);
+                setValue(`prestaciones.${washIndex}.scheduledTime`, vueltaPrestacion.scheduledTime);
+            }
+        }
+    }, [watchedPrestaciones, addWash, serviceTypes, setValue]);
 
     const handlePlateBlur = async () => {
         const plateNumber = getValues('vehiclePlate');
