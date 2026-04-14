@@ -2,14 +2,14 @@
 
 import { useMemo, useState, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
+import { collection, query } from 'firebase/firestore';
 import { format, startOfMonth, endOfMonth, getYear, getMonth, setYear, setMonth, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import type { Service, Driver, Company, ServiceType } from '@/lib/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLORS = ['#1755CC', '#FF8042', '#44CCEB', '#FFBB28', '#0088FE', '#00C49F', '#FF00FF', '#FF5733'];
@@ -24,7 +24,7 @@ const formatCurrency = (value: number) => {
 const CustomTooltip = ({ active, payload }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-background border border-border p-2 rounded-md shadow-lg">
+      <div className="bg-background border border-border p-2 rounded-md shadow-lg z-10">
         <p className="font-bold">{`${payload[0].name}`}</p>
         <p className="text-sm">{`Servicios: ${payload[0].value}`}</p>
         <p className="text-sm">{`Valor: ${formatCurrency(payload[0].payload.totalValue)}`}</p>
@@ -51,27 +51,15 @@ function DashboardLoader() {
         </CardContent>
       </Card>
       <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-3">
-        <Card>
-            <CardHeader><Skeleton className="h-6 w-40 mb-2" /></CardHeader>
-            <CardContent className="flex flex-col items-center gap-4">
-                <Skeleton className="h-48 w-48 rounded-full" />
-                <Skeleton className="h-32 w-full" />
-            </CardContent>
-        </Card>
-        <Card>
-            <CardHeader><Skeleton className="h-6 w-40 mb-2" /></CardHeader>
-            <CardContent className="flex flex-col items-center gap-4">
-                <Skeleton className="h-48 w-48 rounded-full" />
-                <Skeleton className="h-32 w-full" />
-            </CardContent>
-        </Card>
-        <Card>
-            <CardHeader><Skeleton className="h-6 w-40 mb-2" /></CardHeader>
-            <CardContent className="flex flex-col items-center gap-4">
-                <Skeleton className="h-48 w-48 rounded-full" />
-                <Skeleton className="h-32 w-full" />
-            </CardContent>
-        </Card>
+        {[...Array(3)].map((_, i) => (
+            <Card key={i}>
+                <CardHeader><Skeleton className="h-6 w-40 mb-2" /></CardHeader>
+                <CardContent className="flex flex-col items-center gap-4">
+                    <Skeleton className="h-48 w-48 rounded-full" />
+                    <Skeleton className="h-32 w-full" />
+                </CardContent>
+            </Card>
+        ))}
       </div>
     </div>
   )
@@ -195,18 +183,17 @@ export default function DashboardPage() {
             <CardDescription>{format(currentDate, "MMMM yyyy", { locale: es })}</CardDescription>
           </CardHeader>
           <CardContent className="flex-grow flex flex-col">
-            <ResponsiveContainer width="100%" height={250}>
+            <ResponsiveContainer width="100%" height={200}>
                 <PieChart>
-                    <Pie data={driverStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                    <Pie data={driverStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80}>
                          {driverStats.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                     </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                    <Legend />
+                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'hsl(var(--muted))' }} />
                 </PieChart>
             </ResponsiveContainer>
-             <div className="mt-4 overflow-auto">
+             <div className="mt-4 flex-1 overflow-auto">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -224,13 +211,13 @@ export default function DashboardPage() {
                             </TableRow>
                         ))}
                     </TableBody>
-                    <tfoot className="font-bold">
+                    <TableFooter>
                         <TableRow>
-                            <TableCell>Total</TableCell>
-                            <TableCell className="text-right">{totalDriverServices}</TableCell>
-                            <TableCell className="text-right">{formatCurrency(totalDriverValue)}</TableCell>
+                            <TableHead>Total</TableHead>
+                            <TableHead className="text-right">{totalDriverServices}</TableHead>
+                            <TableHead className="text-right">{formatCurrency(totalDriverValue)}</TableHead>
                         </TableRow>
-                    </tfoot>
+                    </TableFooter>
                 </Table>
             </div>
           </CardContent>
@@ -243,18 +230,17 @@ export default function DashboardPage() {
             <CardDescription>{format(currentDate, "MMMM yyyy", { locale: es })}</CardDescription>
           </CardHeader>
           <CardContent className="flex-grow flex flex-col">
-             <ResponsiveContainer width="100%" height={250}>
+             <ResponsiveContainer width="100%" height={200}>
                 <PieChart>
-                    <Pie data={companyStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                    <Pie data={companyStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80}>
                          {companyStats.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                     </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                    <Legend />
+                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'hsl(var(--muted))' }} />
                 </PieChart>
             </ResponsiveContainer>
-             <div className="mt-4 overflow-auto">
+             <div className="mt-4 flex-1 overflow-auto">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -272,13 +258,13 @@ export default function DashboardPage() {
                             </TableRow>
                         ))}
                     </TableBody>
-                     <tfoot className="font-bold">
+                     <TableFooter>
                         <TableRow>
-                            <TableCell>Total</TableCell>
-                            <TableCell className="text-right">{totalCompanyServices}</TableCell>
-                            <TableCell className="text-right">{formatCurrency(totalCompanyValue)}</TableCell>
+                            <TableHead>Total</TableHead>
+                            <TableHead className="text-right">{totalCompanyServices}</TableHead>
+                            <TableHead className="text-right">{formatCurrency(totalCompanyValue)}</TableHead>
                         </TableRow>
-                    </tfoot>
+                    </TableFooter>
                 </Table>
             </div>
           </CardContent>
@@ -291,18 +277,17 @@ export default function DashboardPage() {
              <CardDescription>{format(currentDate, "MMMM yyyy", { locale: es })}</CardDescription>
           </CardHeader>
           <CardContent className="flex-grow flex flex-col">
-             <ResponsiveContainer width="100%" height={250}>
+             <ResponsiveContainer width="100%" height={200}>
                 <PieChart>
-                    <Pie data={serviceTypeStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                    <Pie data={serviceTypeStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80}>
                          {serviceTypeStats.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                     </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                    <Legend />
+                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'hsl(var(--muted))' }} />
                 </PieChart>
             </ResponsiveContainer>
-            <div className="mt-4 overflow-auto">
+            <div className="mt-4 flex-1 overflow-auto">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -320,13 +305,13 @@ export default function DashboardPage() {
                             </TableRow>
                         ))}
                     </TableBody>
-                     <tfoot className="font-bold">
+                     <TableFooter>
                         <TableRow>
-                            <TableCell>Total</TableCell>
-                            <TableCell className="text-right">{totalServiceTypeServices}</TableCell>
-                            <TableCell className="text-right">{formatCurrency(totalServiceTypeValue)}</TableCell>
+                            <TableHead>Total</TableHead>
+                            <TableHead className="text-right">{totalServiceTypeServices}</TableHead>
+                            <TableHead className="text-right">{formatCurrency(totalServiceTypeValue)}</TableHead>
                         </TableRow>
-                    </tfoot>
+                    </TableFooter>
                 </Table>
             </div>
           </CardContent>
