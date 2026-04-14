@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -26,6 +26,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ServiceLogDialog from './ServiceLogDialog';
+import EditContactDialog from './EditContactDialog';
 
 
 const movilSchema = z.object({
@@ -105,7 +106,7 @@ const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIs
 };
 
 // ServiceDetailDialog Component
-const ServiceDetailDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null }) => {
+const ServiceDetailDialog = ({ isOpen, setIsOpen, service, onEditContact }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null, onEditContact: () => void }) => {
     if (!service) return null;
 
     const details = [
@@ -145,7 +146,11 @@ const ServiceDetailDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, 
                         ) : null
                     ))}
                 </div>
-                 <DialogFooter>
+                 <DialogFooter className="sm:justify-between gap-2">
+                    <Button variant="outline" onClick={onEditContact}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Editar Contacto
+                    </Button>
                     <DialogClose asChild><Button>Cerrar</Button></DialogClose>
                 </DialogFooter>
             </DialogContent>
@@ -235,6 +240,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [isCostOpen, setIsCostOpen] = useState(false);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
+  const [isEditContactOpen, setIsEditContactOpen] = useState(false);
 
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting: isCreatingMovil } } = useForm<MovilFormData>({
@@ -423,10 +429,26 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
         </div>
         
         {/* Dialogs */}
-        <ServiceDetailDialog isOpen={isDetailOpen} setIsOpen={setIsDetailOpen} service={selectedService} />
+        <ServiceDetailDialog 
+            isOpen={isDetailOpen} 
+            setIsOpen={setIsDetailOpen} 
+            service={selectedService}
+            onEditContact={() => {
+                setIsDetailOpen(false);
+                setIsEditContactOpen(true);
+            }}
+        />
         <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.id || null} />
         <EditCostDialog isOpen={isCostOpen} setIsOpen={setIsCostOpen} service={selectedService} />
         <AssignMovilDialog isOpen={isAssignOpen} setIsOpen={setIsAssignOpen} service={selectedService} moviles={activeMoviles} />
+
+        {selectedService && (
+            <EditContactDialog
+                isOpen={isEditContactOpen}
+                setIsOpen={setIsEditContactOpen}
+                service={selectedService}
+            />
+        )}
 
         <Dialog open={isMovilManagementOpen} onOpenChange={setIsMovilManagementOpen}>
             <DialogContent className="max-w-4xl">
