@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Loader2, AlertTriangle, X, Paperclip } from 'lucide-react';
 import Image from 'next/image';
+import { RadioGroup, RadioGroupItem } from './radio-group';
 
 interface AnularServicioDialogProps {
   isOpen: boolean;
@@ -33,6 +34,9 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
     const [reason, setReason] = useState('');
     const [files, setFiles] = useState<File[]>([]);
     const [filePreviews, setFilePreviews] = useState<string[]>([]);
+    const [terminationType, setTerminationType] = useState<'ANULADO' | 'FALLIDO'>('ANULADO');
+    const [failedValue, setFailedValue] = useState('');
+
 
     const resetForm = () => {
         setReason('');
@@ -41,6 +45,8 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
         setFilePreviews([]);
         setError(null);
         setIsSubmitting(false);
+        setTerminationType('ANULADO');
+        setFailedValue('');
     };
 
     const handleClose = () => {
@@ -88,11 +94,11 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
             return;
         }
         if (!reason.trim()) {
-            setError('El motivo de la anulación es requerido.');
+            setError('El motivo es requerido.');
             return;
         }
         if (serviceIds.length === 0) {
-            setError('No se ha seleccionado ningún servicio para anular.');
+            setError('No se ha seleccionado ningún servicio.');
             return;
         }
 
@@ -115,10 +121,18 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
                 const serviceSnap = await getDoc(serviceRef);
                 const serviceData = serviceSnap.data();
                 
-                batch.update(serviceRef, {
-                    status: 'ANULADO',
-                    notes: `[ANULADO] ${reason}. ${serviceData?.notes || ''}`.trim(),
-                });
+                 const updates: { status: 'ANULADO' | 'FALLIDO'; notes: string; valorColaborador?: number } = {
+                    status: terminationType,
+                    notes: `[${terminationType}] ${reason}. ${serviceData?.notes || ''}`.trim(),
+                };
+
+                if (terminationType === 'FALLIDO') {
+                    updates.valorColaborador = Number(failedValue) || 0;
+                } else {
+                    updates.valorColaborador = 0; // Explicitly set to 0 when annulled
+                }
+
+                batch.update(serviceRef, updates);
 
                 const logRef = doc(collection(firestore, 'services', serviceId, 'logs'));
                 batch.set(logRef, {
@@ -127,34 +141,34 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
                     userName: user.displayName || user.email,
                     userAvatar: user.photoURL,
                     timestamp: serverTimestamp(),
-                    eventType: 'ANULADO',
+                    eventType: terminationType,
                     description: reason,
                     attachments: uploadedAttachments,
                 });
             }
 
             await batch.commit();
-            toast({ title: 'Servicio(s) Anulado(s)', description: `${serviceIds.length} servicio(s) ha(n) sido marcado(s) como anulado(s).` });
+            toast({ title: 'Acción completada', description: `${serviceIds.length} servicio(s) ha(n) sido actualizado(s).` });
             onSuccess();
             handleClose();
         } catch (err: any) {
-            console.error('Error annulling service:', err);
-            setError(`Error al anular: ${err.message}`);
+            console.error('Error processing service termination:', err);
+            setError(`Error al procesar: ${err.message}`);
         } finally {
             setIsSubmitting(false);
         }
     };
     
     const descriptionText = serviceIds.length > 1 
-        ? `Estás a punto de anular ${serviceIds.length} servicios. Esta acción no se puede deshacer fácilmente.`
-        : `Estás a punto de anular el servicio. Esta acción no se puede deshacer fácilmente.`;
+        ? `Estás a punto de modificar ${serviceIds.length} servicios. Esta acción no se puede deshacer fácilmente.`
+        : `Estás a punto de modificar el estado del servicio. Esta acción no se puede deshacer fácilmente.`;
 
 
     return (
         <Dialog open={isOpen} onOpenChange={handleClose}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Anular Servicio</DialogTitle>
+                    <DialogTitle>Terminar Servicio Anticipadamente</DialogTitle>
                     <DialogDescription>{descriptionText}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit}>
@@ -166,10 +180,32 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
                                 <AlertDescription>{error}</AlertDescription>
                             </Alert>
                         )}
+                         <div className="space-y-2">
+                            <Label>Tipo de Terminación</Label>
+                            <RadioGroup value={terminationType} onValueChange={(value: 'ANULADO' | 'FALLIDO') => setTerminationType(value)} className="flex gap-4">
+                                <div className="flex items-center space-x-2">
+                                    <RadioGroupItem value="ANULADO" id="anulado" />
+                                    <Label htmlFor="anulado">Anular Servicio</Label>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <RadioGroupItem value="FALLIDO" id="fallido" />
+                                    <Label htmlFor="fallido">Servicio Fallido</Label>
+                                </div>
+                            </RadioGroup>
+                        </div>
+
                         <div className="space-y-2">
-                            <Label htmlFor="reason">Motivo de Anulación</Label>
+                            <Label htmlFor="reason">Motivo</Label>
                             <Textarea id="reason" value={reason} onChange={e => setReason(e.target.value)} onPaste={handlePaste} placeholder="Ej: Solicitud del cliente, error de agenda..." required />
                         </div>
+                        
+                        {terminationType === 'FALLIDO' && (
+                             <div className="space-y-2">
+                                <Label htmlFor="failedValue">Valor a Pagar al Colaborador (si aplica)</Label>
+                                <Input id="failedValue" type="number" value={failedValue} onChange={e => setFailedValue(e.target.value)} placeholder="0" />
+                            </div>
+                        )}
+
                         <div className="space-y-2">
                             <Label>Adjuntar evidencia (opcional)</Label>
                             {filePreviews.length > 0 && (
@@ -197,7 +233,7 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
                         <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
                         <Button type="submit" variant="destructive" disabled={isSubmitting || !reason.trim()}>
                             {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Confirmar Anulación
+                            Confirmar
                         </Button>
                     </DialogFooter>
                 </form>

@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -28,6 +28,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import ServiceLogDialog from './ServiceLogDialog';
 import EditContactDialog from './EditContactDialog';
 import { AddressMapTooltip } from '../../admin/monitor/components/address-map-tooltip';
+import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 
 
 const movilSchema = z.object({
@@ -242,6 +243,8 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   const [isCostOpen, setIsCostOpen] = useState(false);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [isEditContactOpen, setIsEditContactOpen] = useState(false);
+  const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
+  const [serviceToAnular, setServiceToAnular] = useState<Service | null>(null);
 
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting: isCreatingMovil } } = useForm<MovilFormData>({
@@ -321,12 +324,16 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     }
   }
 
-  const openDialog = (dialog: 'detail' | 'log' | 'cost' | 'assign', service: Service) => {
+  const openDialog = (dialog: 'detail' | 'log' | 'cost' | 'assign' | 'anular', service: Service) => {
     setSelectedService(service);
     if (dialog === 'detail') setIsDetailOpen(true);
     if (dialog === 'log') setIsLogOpen(true);
     if (dialog === 'cost') setIsCostOpen(true);
     if (dialog === 'assign') setIsAssignOpen(true);
+    if (dialog === 'anular') {
+        setServiceToAnular(service);
+        setIsAnularDialogOpen(true);
+    }
   };
   
   return (
@@ -417,6 +424,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                                                     <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar al Cliente</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
                                                     <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('assign', service)}><CarTaxiFront className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Asignar Móvil</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => openDialog('anular', service)}><AlertTriangle className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Terminar Servicio (Anular/Fallido)</p></TooltipContent></Tooltip>
                                                 </div>
                                             </TooltipProvider>
                                         </TableCell>
@@ -444,6 +452,14 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
         <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.id || null} />
         <EditCostDialog isOpen={isCostOpen} setIsOpen={setIsCostOpen} service={selectedService} />
         <AssignMovilDialog isOpen={isAssignOpen} setIsOpen={setIsAssignOpen} service={selectedService} moviles={activeMoviles} />
+        <AnularServicioDialog
+            isOpen={isAnularDialogOpen}
+            setIsOpen={setIsAnularDialogOpen}
+            serviceIds={serviceToAnular ? [serviceToAnular.id] : []}
+            onSuccess={() => {
+                setServiceToAnular(null);
+            }}
+        />
 
         {selectedService && (
             <EditContactDialog
@@ -516,5 +532,3 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     </>
   )
 }
-
-    
