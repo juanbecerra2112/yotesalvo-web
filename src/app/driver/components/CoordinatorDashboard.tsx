@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle, Edit } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -29,12 +29,19 @@ import ServiceLogDialog from './ServiceLogDialog';
 import EditContactDialog from './EditContactDialog';
 import { AddressMapTooltip } from '../../admin/monitor/components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
+import { Separator } from '@/components/ui/separator';
 
 
 const movilSchema = z.object({
   nombreMovil: z.string().min(3, 'El nombre debe tener al menos 3 caracteres.'),
   pinAcceso: z.string().length(4, 'El PIN debe tener exactamente 4 dígitos.').regex(/^\d{4}$/, 'El PIN solo debe contener números.'),
+  marca: z.string().min(1, "La marca es obligatoria."),
+  modelo: z.string().min(1, "El modelo es obligatorio."),
+  patente: z.string().min(6, "La patente debe tener al menos 6 caracteres.").transform(val => val.toUpperCase()),
+  nombreConductor: z.string().min(1, "El nombre del conductor es obligatorio."),
+  rutConductor: z.string().min(1, "El RUT del conductor es obligatorio."),
 });
+
 type MovilFormData = z.infer<typeof movilSchema>;
 
 interface CoordinatorDashboardProps {
@@ -46,6 +53,142 @@ const movilStatusVariant = {
   'ACEPTADO': 'default',
   'RECHAZADO': 'destructive',
 } as const;
+
+// MovilManagementDialog Component
+const MovilManagementDialog = ({ isOpen, setIsOpen, coordinatorId }: { isOpen: boolean, setIsOpen: (open: boolean) => void, coordinatorId: string }) => {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [editingMovil, setEditingMovil] = useState<TaxiMovil | null>(null);
+
+    const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<MovilFormData>({
+        resolver: zodResolver(movilSchema),
+        defaultValues: {
+            nombreMovil: '', pinAcceso: '', marca: '', modelo: '', patente: '', nombreConductor: '', rutConductor: '',
+        }
+    });
+
+    const movilesQuery = useMemoFirebase(() =>
+        (firestore && coordinatorId) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorId)) : null,
+        [firestore, coordinatorId]
+    );
+    const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
+    
+    useEffect(() => {
+        if (editingMovil) {
+            reset({
+                nombreMovil: editingMovil.nombreMovil,
+                pinAcceso: editingMovil.pinAcceso,
+                marca: editingMovil.marca,
+                modelo: editingMovil.modelo,
+                patente: editingMovil.patente,
+                nombreConductor: editingMovil.nombreConductor,
+                rutConductor: editingMovil.rutConductor,
+            });
+        } else {
+            reset({ nombreMovil: '', pinAcceso: '', marca: '', modelo: '', patente: '', nombreConductor: '', rutConductor: '' });
+        }
+    }, [editingMovil, reset]);
+    
+    const onSubmitMovil = async (data: MovilFormData) => {
+        if (!firestore || !coordinatorId) return;
+        try {
+            if (editingMovil) {
+                const movilRef = doc(firestore, 'taxi_moviles', editingMovil.id);
+                await updateDoc(movilRef, data);
+                toast({ title: "Móvil Actualizado", description: `El móvil "${data.nombreMovil}" ha sido actualizado.` });
+                setEditingMovil(null);
+            } else {
+                await addDoc(collection(firestore, 'taxi_moviles'), {
+                    ...data,
+                    coordinatorUid: coordinatorId,
+                    activo: true,
+                });
+                toast({ title: "Móvil Creado", description: `El móvil "${data.nombreMovil}" ha sido añadido.` });
+            }
+            reset({ nombreMovil: '', pinAcceso: '', marca: '', modelo: '', patente: '', nombreConductor: '', rutConductor: '' });
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: "Error", description: `No se pudo guardar el móvil: ${error.message}` });
+        }
+    };
+    
+    const handleToggleMovilStatus = async (movil: TaxiMovil) => {
+        if (!firestore) return;
+        try {
+            const movilRef = doc(firestore, 'taxi_moviles', movil.id);
+            await updateDoc(movilRef, { activo: !movil.activo });
+            toast({ title: 'Estado Actualizado', description: `El móvil ${movil.nombreMovil} ha sido ${!movil.activo ? 'reactivado' : 'dado de baja'}.`});
+        } catch(e: any) {
+            toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar el móvil: ${e.message}`});
+        }
+    }
+    
+    const startEdit = (movil: TaxiMovil) => {
+        setEditingMovil(movil);
+    };
+
+    const cancelEdit = () => {
+        setEditingMovil(null);
+    };
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent className="max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>Gestión de Móviles</DialogTitle>
+                    <DialogDescription>Crea, visualiza y gestiona el estado de tus móviles (taxis).</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-6 py-4 max-h-[70vh] overflow-y-auto pr-2">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{editingMovil ? 'Editar Móvil' : 'Añadir Nuevo Móvil'}</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <form onSubmit={handleSubmit(onSubmitMovil)} className="space-y-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    <div className="space-y-2"><Label htmlFor="nombreMovil">Nombre del Móvil</Label><Input id="nombreMovil" {...register('nombreMovil')} placeholder="Ej: MÓVIL-01" />{errors.nombreMovil && <p className="text-sm font-medium text-destructive">{errors.nombreMovil.message}</p>}</div>
+                                    <div className="space-y-2"><Label htmlFor="pinAcceso">PIN de Acceso</Label><Input id="pinAcceso" type="password" {...register('pinAcceso')} maxLength={4} />{errors.pinAcceso && <p className="text-sm font-medium text-destructive">{errors.pinAcceso.message}</p>}</div>
+                                    <div className="space-y-2"><Label htmlFor="patente">Patente</Label><Input id="patente" {...register('patente')} />{errors.patente && <p className="text-sm font-medium text-destructive">{errors.patente.message}</p>}</div>
+                                    <div className="space-y-2"><Label htmlFor="marca">Marca</Label><Input id="marca" {...register('marca')} />{errors.marca && <p className="text-sm font-medium text-destructive">{errors.marca.message}</p>}</div>
+                                    <div className="space-y-2"><Label htmlFor="modelo">Modelo</Label><Input id="modelo" {...register('modelo')} />{errors.modelo && <p className="text-sm font-medium text-destructive">{errors.modelo.message}</p>}</div>
+                                    <div className="space-y-2"><Label htmlFor="nombreConductor">Nombre Conductor</Label><Input id="nombreConductor" {...register('nombreConductor')} />{errors.nombreConductor && <p className="text-sm font-medium text-destructive">{errors.nombreConductor.message}</p>}</div>
+                                    <div className="space-y-2"><Label htmlFor="rutConductor">RUT Conductor</Label><Input id="rutConductor" {...register('rutConductor')} />{errors.rutConductor && <p className="text-sm font-medium text-destructive">{errors.rutConductor.message}</p>}</div>
+                                </div>
+                                <div className="flex justify-end gap-2 pt-4">
+                                    {editingMovil && <Button type="button" variant="outline" onClick={cancelEdit}>Cancelar Edición</Button>}
+                                    <Button type="submit" disabled={isSubmitting}>
+                                        {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : editingMovil ? null : <PlusCircle className="mr-2 h-4 w-4" />}
+                                        {editingMovil ? 'Guardar Cambios' : 'Crear Móvil'}
+                                    </Button>
+                                </div>
+                            </form>
+                        </CardContent>
+                    </Card>
+                    <Separator />
+                    <Table>
+                        <TableHeader><TableRow><TableHead>Nombre</TableHead><TableHead>Patente</TableHead><TableHead>Conductor</TableHead><TableHead>Estado</TableHead><TableHead className="text-right">Acciones</TableHead></TableRow></TableHeader>
+                        <TableBody>
+                            {isLoadingMoviles ? Array.from({ length: 3 }).map((_, i) => (<TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-6 w-full" /></TableCell></TableRow>))
+                             : moviles?.length > 0 ? moviles.map(movil => (
+                                <TableRow key={movil.id}>
+                                    <TableCell className="font-medium">{movil.nombreMovil}</TableCell>
+                                    <TableCell>{movil.patente}</TableCell>
+                                    <TableCell>{movil.nombreConductor}</TableCell>
+                                    <TableCell><Badge variant={movil.activo ? 'default' : 'outline'}>{movil.activo ? 'Activo' : 'Inactivo'}</Badge></TableCell>
+                                    <TableCell className="text-right">
+                                        <Button variant="ghost" size="icon" onClick={() => startEdit(movil)}><Edit className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" onClick={() => handleToggleMovilStatus(movil)}>
+                                            {movil.activo ? <PowerOff className="h-4 w-4 text-destructive" /> : <Power className="h-4 w-4 text-green-600" />}
+                                        </Button>
+                                    </TableCell>
+                                </TableRow>
+                            )) : <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">No has creado ningún móvil.</TableCell></TableRow>}
+                        </TableBody>
+                    </Table>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+};
 
 
 // EditCostDialog Component
@@ -229,8 +372,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   const firestore = useFirestore();
   const auth = useAuth();
   const router = useRouter();
-  const { toast } = useToast();
-
+  
   const [dateFrom, setDateFrom] = useState<Date | undefined>(new Date());
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
@@ -245,11 +387,6 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   const [isEditContactOpen, setIsEditContactOpen] = useState(false);
   const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
   const [serviceToAnular, setServiceToAnular] = useState<Service | null>(null);
-
-
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting: isCreatingMovil } } = useForm<MovilFormData>({
-    resolver: zodResolver(movilSchema),
-  });
 
   const coordinatorRef = useMemoFirebase(() =>
     (firestore && coordinatorId) ? doc(firestore, 'drivers', coordinatorId) : null,
@@ -297,32 +434,6 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     await signOut(auth);
     router.push('/login');
   };
-
-  const onSubmitMovil = async (data: MovilFormData) => {
-    if (!firestore || !coordinatorId) return;
-    try {
-      await addDoc(collection(firestore, 'taxi_moviles'), {
-        ...data,
-        coordinatorUid: coordinatorId,
-        activo: true,
-      });
-      toast({ title: "Móvil Creado", description: `El móvil "${data.nombreMovil}" ha sido añadido.` });
-      reset();
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: "Error", description: `No se pudo crear el móvil: ${error.message}` });
-    }
-  };
-  
-  const handleToggleMovilStatus = async (movil: TaxiMovil) => {
-    if (!firestore) return;
-    try {
-        const movilRef = doc(firestore, 'taxi_moviles', movil.id);
-        await updateDoc(movilRef, { activo: !movil.activo });
-        toast({ title: 'Estado Actualizado', description: `El móvil ${movil.nombreMovil} ha sido ${!movil.activo ? 'reactivado' : 'dado de baja'}.`});
-    } catch(e: any) {
-        toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar el móvil: ${e.message}`});
-    }
-  }
 
   const openDialog = (dialog: 'detail' | 'log' | 'cost' | 'assign' | 'anular', service: Service) => {
     setSelectedService(service);
@@ -440,6 +551,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
         </div>
         
         {/* Dialogs */}
+        <MovilManagementDialog isOpen={isMovilManagementOpen} setIsOpen={setIsMovilManagementOpen} coordinatorId={coordinatorId} />
         <ServiceDetailDialog 
             isOpen={isDetailOpen} 
             setIsOpen={setIsDetailOpen} 
@@ -468,67 +580,6 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                 service={selectedService}
             />
         )}
-
-        <Dialog open={isMovilManagementOpen} onOpenChange={setIsMovilManagementOpen}>
-            <DialogContent className="max-w-4xl">
-                <DialogHeader>
-                    <DialogTitle>Gestión de Móviles</DialogTitle>
-                    <DialogDescription>Crea, visualiza y gestiona el estado de tus móviles (taxis).</DialogDescription>
-                </DialogHeader>
-                <div className="space-y-6 py-4 max-h-[70vh] overflow-y-auto">
-                    <form onSubmit={handleSubmit(onSubmitMovil)} className="flex flex-col sm:flex-row items-start gap-4 p-4 border rounded-lg">
-                        <div className="flex-1 w-full space-y-2">
-                            <Label htmlFor="nombreMovil">Nombre del Móvil</Label>
-                            <Input id="nombreMovil" {...register('nombreMovil')} placeholder="Ej: MÓVIL-01" />
-                            {errors.nombreMovil && <p className="text-sm font-medium text-destructive">{errors.nombreMovil.message}</p>}
-                        </div>
-                        <div className="flex-1 w-full space-y-2">
-                            <Label htmlFor="pinAcceso">PIN de Acceso (4 dígitos)</Label>
-                            <Input id="pinAcceso" type="password" {...register('pinAcceso')} maxLength={4} />
-                            {errors.pinAcceso && <p className="text-sm font-medium text-destructive">{errors.pinAcceso.message}</p>}
-                        </div>
-                        <Button type="submit" disabled={isCreatingMovil} className="w-full sm:w-auto sm:self-end">
-                            {isCreatingMovil ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />}
-                            Crear Móvil
-                        </Button>
-                    </form>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Nombre</TableHead>
-                                <TableHead>PIN</TableHead>
-                                <TableHead>Estado</TableHead>
-                                <TableHead className="text-right">Acciones</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {isLoadingMoviles ? (
-                                Array.from({ length: 3 }).map((_, i) => (
-                                    <TableRow key={i}><TableCell colSpan={4}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
-                                ))
-                            ) : moviles?.length > 0 ? (
-                                moviles.map(movil => (
-                                    <TableRow key={movil.id}>
-                                        <TableCell className="font-medium">{movil.nombreMovil}</TableCell>
-                                        <TableCell className="font-mono">****</TableCell>
-                                        <TableCell>
-                                            <Badge variant={movil.activo ? 'default' : 'outline'}>{movil.activo ? 'Activo' : 'Inactivo'}</Badge>
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <Button variant="ghost" size="icon" onClick={() => handleToggleMovilStatus(movil)}>
-                                                {movil.activo ? <PowerOff className="h-4 w-4 text-destructive" /> : <Power className="h-4 w-4 text-green-600" />}
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            ) : (
-                                <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">No has creado ningún móvil.</TableCell></TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
-                </div>
-            </DialogContent>
-        </Dialog>
     </>
   )
 }
