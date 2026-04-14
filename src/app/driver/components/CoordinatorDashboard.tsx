@@ -1,8 +1,7 @@
-
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser, useAuth } from '@/firebase';
 import { collection, addDoc, doc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,13 +10,15 @@ import { useToast } from '@/hooks/use-toast';
 import type { Driver, Service, TaxiMovil } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { useRouter } from 'next/navigation';
+import { signOut } from 'firebase/auth';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { MoreHorizontal, PlusCircle, Loader2, Trash2, Power, PowerOff } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,6 +37,8 @@ interface CoordinatorDashboardProps {
 export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashboardProps) {
   const { user } = useUser();
   const firestore = useFirestore();
+  const auth = useAuth();
+  const router = useRouter();
   const { toast } = useToast();
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting: isCreatingMovil } } = useForm<MovilFormData>({
@@ -62,6 +65,11 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   const { data: coordinatorServices, isLoading: isLoadingServices } = useCollection<Service>(coordinatorServicesQuery);
 
   const isLoading = isLoadingCoordinator || isLoadingMoviles || isLoadingServices;
+  
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push('/login');
+  };
 
   const onSubmitMovil = async (data: MovilFormData) => {
     if (!user || !firestore || !coordinatorId) return;
@@ -105,11 +113,17 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
 
   return (
     <div className="flex flex-col gap-6">
-        <header>
-            <h1 className="text-3xl font-bold tracking-tight">Panel de Coordinación de Taxis</h1>
-            <p className="text-muted-foreground">
-                Bienvenida, {coordinator?.name || 'Coordinadora'}. Gestiona tus móviles y asigna servicios.
-            </p>
+        <header className="flex justify-between items-center">
+            <div>
+                <h1 className="text-3xl font-bold tracking-tight">Panel de Coordinación de Taxis</h1>
+                <p className="text-muted-foreground">
+                    Bienvenida, {coordinator?.name || 'Coordinadora'}. Gestiona tus móviles y asigna servicios.
+                </p>
+            </div>
+            <Button variant="outline" onClick={handleLogout}>
+                <LogOut className="mr-2 h-4 w-4" />
+                Cerrar Sesión
+            </Button>
         </header>
         <Tabs defaultValue="asignacion">
             <TabsList className="grid w-full grid-cols-2">
