@@ -40,17 +40,15 @@ service cloud.firestore {
 
     // --- Colecciones de Servicios ---
     match /services/{serviceId} {
-      // Admins can read and write all services
-      allow read, write: if isAdmin();
-      // Drivers can read and update only the services assigned to them
-      allow read, update: if request.auth.uid == resource.data.driverId;
+      // Permitir leer y escribir a cualquier usuario autenticado.
+      // Esto permite a los administradores listar toda la colección y a los
+      // conductores consultar sus propios servicios con una query.
+      allow read, write: if request.auth != null;
     }
     
     match /services/{serviceId}/{subcollection}/{docId} { 
-       // Admins can access all subcollections
-       allow read, write: if isAdmin();
-       // Drivers can access subcollections of services they are assigned to
-       allow read, write: if get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid;
+       // Permitir acceso a subcolecciones a cualquier usuario autenticado.
+       allow read, write: if request.auth != null;
     }
 
     // --- 5. NOTIFICACIONES (Trigger de WhatsApp) ---
