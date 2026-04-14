@@ -1,3 +1,5 @@
+
+
 'use client';
 
 import Link from 'next/link';
@@ -22,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { signOut } from 'firebase/auth';
 import { BotonRastrearVuelo } from '../components/flight-status-card';
 import { Separator } from '@/components/ui/separator';
+import CoordinatorDashboard from '../components/CoordinatorDashboard';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -69,6 +72,9 @@ export default function DriverDashboard() {
     const [isSharingLocation, setIsSharingLocation] = useState(false);
     const [locationError, setLocationError] = useState<string | null>(null);
     const watchIdRef = useRef<number | null>(null);
+
+    // Hardcoded Coordinator UID
+    const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
 
     useEffect(() => {
         setIsClient(true);
@@ -236,14 +242,18 @@ export default function DriverDashboard() {
         )
     }
 
-    const loggedInUserForHeader = driver;
-    const displayName = loggedInUserForHeader?.name || 'Conductor';
-    const displayAvatar = loggedInUserForHeader?.profilePictureUrl;
-    
     if (!driver && !isLoading) {
         return <div className="p-4 text-center">Conductor no encontrado o no tienes permiso para ver esta página.</div>
     }
 
+    // Conditional rendering for the coordinator
+    if (user?.uid === COORDINATOR_UID) {
+        return <CoordinatorDashboard coordinator={driver} />;
+    }
+
+    const displayName = driver?.name || 'Conductor';
+    const displayAvatar = driver?.profilePictureUrl;
+    
     const portalTitle = isAdmin ? `Agenda de ${displayName} (Vista Admin)` : 'Mis Servicios';
 
     const renderServiceList = (services: FullService[], isPending: boolean) => {
@@ -412,7 +422,7 @@ export default function DriverDashboard() {
                     </Avatar>
                     <div>
                         <p className="text-muted-foreground">Bienvenido,</p>
-                        <h1 className="text-2xl font-bold">{displayName} {loggedInUserForHeader?.lastName1}</h1>
+                        <h1 className="text-2xl font-bold">{displayName} {driver?.lastName1}</h1>
                     </div>
                 </div>
                 <Button variant="outline" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">

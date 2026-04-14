@@ -40,8 +40,8 @@ service cloud.firestore {
     match /taxi_moviles/{movilId} {
       // Allow any authenticated user to read (for the local login dropdown).
       allow read: if request.auth != null;
-      // Only admins (coordinators) can create, update, or delete mobiles.
-      allow write: if isAdmin();
+      // Allow admins OR a coordinator to write to their own movil record.
+      allow write: if isAdmin() || (isDriver() && request.resource.data.coordinatorUid == request.auth.uid);
     }
 
     // --- Driver-specific collections ---
@@ -62,7 +62,7 @@ service cloud.firestore {
       
       // Update rules:
       // 1. Admin can update anything.
-      // 2. An assigned driver can update their own service.
+      // 2. An assigned driver (like the coordinator) can update their own service.
       // 3. An authenticated user (the taxi mobile) can update a service IF it has an assignedMovilId (to accept the service).
       allow update: if isAdmin() || 
                       (isDriver() && resource.data.driverId == request.auth.uid) ||
@@ -79,7 +79,7 @@ service cloud.firestore {
     match /services {
         // Admins can list all services.
         allow list: if isAdmin();
-        // Drivers/Washers can list services assigned to them.
+        // Drivers/Washers/Coordinators can list services assigned to them.
         allow list: if isDriver() && request.query.where.driverId == request.auth.uid;
         // Taxi mobiles can list services assigned to them.
         allow list: if request.auth != null && request.query.where.assignedMovilId != null;

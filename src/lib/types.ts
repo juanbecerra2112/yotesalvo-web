@@ -213,4 +213,5 @@ export interface TaxiMovil {
     nombreMovil: string;
     pinAcceso: string;
     coordinatorUid: string;
+    activo: boolean;
 }
