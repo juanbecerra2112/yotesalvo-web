@@ -31,13 +31,13 @@ export default function TaxiDashboardPage() {
     }, [movilId, moviles]);
 
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || !selectedMovil) return null;
+        if (!firestore || !movilId) return null;
         return query(
             collection(firestore, 'services'),
-            where("vehiclePlateNumber", "==", selectedMovil.patente),
+            where("assignedMovilId", "==", movilId),
             where("status", "in", ["POR ASIGNAR", "EN CURSO"])
         )
-    }, [firestore, selectedMovil]);
+    }, [firestore, movilId]);
     
     const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
