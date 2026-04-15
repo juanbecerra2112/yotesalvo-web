@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
-import { collection, doc, query, where, getDocs, writeBatch } from "firebase/firestore";
+import { collection, doc, query, where, getDocs, writeBatch, addDoc } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format, parseISO } from "date-fns";
@@ -25,6 +25,7 @@ import { ImageUpload } from "@/components/ui/image-upload";
 import { extractServiceFromImage, type ExtractServiceOutput } from "@/ai/flows/extract-service-from-image-flow";
 import { Checkbox } from "@/components/ui/checkbox"
 import { resizeImage } from "@/lib/image-utils";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO', 'PENDIENTE REVISION'];
@@ -46,6 +47,122 @@ const defaultPrestacion = {
     notes: '',
 };
 
+
+function CreateManufacturerDialog({ isOpen, setIsOpen, onSuccess }: { isOpen: boolean, setIsOpen: (open: boolean) => void, onSuccess: (newId: string) => void }) {
+  const firestore = useFirestore();
+  const { toast } = useToast();
+  const [name, setName] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+
+  const handleCreate = async () => {
+    if (!name.trim() || !firestore) return;
+    setIsCreating(true);
+    try {
+      const upperCaseName = name.trim().toUpperCase();
+      const q = query(collection(firestore, 'vehicleManufacturers'), where("name", "==", upperCaseName));
+      const querySnapshot = await getDocs(q);
+      if (!querySnapshot.empty) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Ya existe una marca con este nombre.' });
+        setIsCreating(false);
+        return;
+      }
+      
+      const newDocRef = await addDoc(collection(firestore, 'vehicleManufacturers'), {
+        name: upperCaseName,
+        countryOfOrigin: 'DESCONOCIDO'
+      });
+      toast({ title: 'Marca Creada', description: `La marca "${upperCaseName}" ha sido creada.` });
+      onSuccess(newDocRef.id);
+      setIsOpen(false);
+      setName('');
+    } catch (error) {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo crear la marca.' });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Crear Nueva Marca</DialogTitle>
+        </DialogHeader>
+        <div className="py-4 space-y-2">
+          <Label htmlFor="new-manufacturer-name">Nombre de la Marca</Label>
+          <Input id="new-manufacturer-name" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <DialogFooter>
+          <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
+          <Button onClick={handleCreate} disabled={isCreating || !name.trim()}>
+            {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Crear
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manufacturerName }: { isOpen: boolean, setIsOpen: (open: boolean) => void, onSuccess: (newId: string) => void, manufacturerId: string, manufacturerName: string }) {
+  const firestore = useFirestore();
+  const { toast } = useToast();
+  const [name, setName] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+
+  const handleCreate = async () => {
+    if (!name.trim() || !firestore || !manufacturerId) return;
+    setIsCreating(true);
+    try {
+      const upperCaseName = name.trim().toUpperCase();
+      const q = query(collection(firestore, 'vehicleModels'), where("name", "==", upperCaseName), where("manufacturerId", "==", manufacturerId));
+      const querySnapshot = await getDocs(q);
+      if (!querySnapshot.empty) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Ya existe un modelo con este nombre para esta marca.' });
+        setIsCreating(false);
+        return;
+      }
+
+      const newDocRef = await addDoc(collection(firestore, 'vehicleModels'), {
+        name: upperCaseName,
+        manufacturerId: manufacturerId,
+        type: 'DESCONOCIDO',
+        year: new Date().getFullYear(),
+      });
+      toast({ title: 'Modelo Creado', description: `El modelo "${upperCaseName}" ha sido creado para ${manufacturerName}.` });
+      onSuccess(newDocRef.id);
+      setIsOpen(false);
+      setName('');
+    } catch (error) {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo crear el modelo.' });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Crear Nuevo Modelo</DialogTitle>
+          <DialogDescription>Para la marca: {manufacturerName}</DialogDescription>
+        </DialogHeader>
+        <div className="py-4 space-y-2">
+          <Label htmlFor="new-model-name">Nombre del Modelo</Label>
+          <Input id="new-model-name" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <DialogFooter>
+          <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
+          <Button onClick={handleCreate} disabled={isCreating || !name.trim()}>
+            {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Crear
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function NewServicePage() {
     const firestore = useFirestore();
     const { toast } = useToast();
@@ -60,6 +177,10 @@ export default function NewServicePage() {
     const [aiImageFile, setAiImageFile] = useState<File | null>(null);
     const [aiImagePreview, setAiImagePreview] = useState<string | null>(null);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+    // Dialog State
+    const [isCreateManufacturerOpen, setIsCreateManufacturerOpen] = useState(false);
+    const [isCreateModelOpen, setIsCreateModelOpen] = useState(false);
 
     // Additional Services State
     const [addWash, setAddWash] = useState(false);
@@ -128,6 +249,11 @@ export default function NewServicePage() {
         if (!filteredModels) return [];
         return filteredModels.map(m => ({ value: m.id, label: m.name }));
     }, [filteredModels]);
+
+    const selectedManufacturer = useMemo(() => {
+        if (!manufacturers || !selectedManufacturerId) return null;
+        return manufacturers.find(m => m.id === selectedManufacturerId);
+    }, [manufacturers, selectedManufacturerId]);
 
     // Effects for initialization
     useEffect(() => {
@@ -470,6 +596,7 @@ export default function NewServicePage() {
 
 
     return (
+      <>
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
              <header className="flex items-center justify-between">
                  <div className="flex items-center gap-4">
@@ -611,44 +738,58 @@ export default function NewServicePage() {
                             <CardTitle>Vehículo</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                                 <div className="space-y-2"><Label>Patente</Label><Input {...register('vehiclePlate')} onBlur={handlePlateBlur} /></div>
                                 <div className="space-y-2"><Label>Color</Label><Input {...register('vehicleColor')} /></div>
                                 <div className="space-y-2">
                                     <Label>Marca</Label>
-                                    <Controller
-                                        name="vehicleManufacturerId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Combobox
-                                                options={manufacturerOptions ?? []}
-                                                value={field.value}
-                                                onChange={(value) => {
-                                                    field.onChange(value);
-                                                    setValue('vehicleModelId', ''); // Reset model when manufacturer changes
-                                                }}
-                                                placeholder="Buscar marca..."
-                                                disabled={isLoadingManufacturers}
+                                    <div className="flex items-center gap-2">
+                                        <div className="flex-grow">
+                                            <Controller
+                                                name="vehicleManufacturerId"
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <Combobox
+                                                        options={manufacturerOptions ?? []}
+                                                        value={field.value}
+                                                        onChange={(value) => {
+                                                            field.onChange(value);
+                                                            setValue('vehicleModelId', '');
+                                                        }}
+                                                        placeholder="Buscar marca..."
+                                                        disabled={isLoadingManufacturers}
+                                                    />
+                                                )}
                                             />
-                                        )}
-                                    />
+                                        </div>
+                                        <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => setIsCreateManufacturerOpen(true)}>
+                                            <PlusCircle />
+                                        </Button>
+                                    </div>
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Modelo</Label>
-                                    <Controller
-                                        name="vehicleModelId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Combobox
-                                                options={modelOptions ?? []}
-                                                value={field.value}
-                                                onChange={field.onChange}
-                                                placeholder="Buscar modelo..."
-                                                disabled={!selectedManufacturerId || isLoadingModels}
-                                                notFoundMessage={selectedManufacturerId ? 'No hay modelos' : 'Seleccione una marca'}
+                                    <div className="flex items-center gap-2">
+                                        <div className="flex-grow">
+                                            <Controller
+                                                name="vehicleModelId"
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <Combobox
+                                                        options={modelOptions ?? []}
+                                                        value={field.value}
+                                                        onChange={field.onChange}
+                                                        placeholder="Buscar modelo..."
+                                                        disabled={!selectedManufacturerId || isLoadingModels}
+                                                        notFoundMessage={selectedManufacturerId ? 'No hay modelos' : 'Seleccione una marca'}
+                                                    />
+                                                )}
                                             />
-                                        )}
-                                    />
+                                        </div>
+                                        <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => setIsCreateModelOpen(true)} disabled={!selectedManufacturerId}>
+                                            <PlusCircle />
+                                        </Button>
+                                    </div>
                                 </div>
                             </div>
                         </CardContent>
@@ -838,5 +979,23 @@ export default function NewServicePage() {
                 </TabsContent>
             </Tabs>
         </form>
+        <CreateManufacturerDialog
+            isOpen={isCreateManufacturerOpen}
+            setIsOpen={setIsCreateManufacturerOpen}
+            onSuccess={(newId) => {
+                setValue('vehicleManufacturerId', newId);
+                setValue('vehicleModelId', ''); // Reset model
+            }}
+        />
+        <CreateModelDialog
+            isOpen={isCreateModelOpen}
+            setIsOpen={setIsCreateModelOpen}
+            manufacturerId={selectedManufacturerId}
+            manufacturerName={selectedManufacturer?.name || ''}
+            onSuccess={(newId) => {
+                setValue('vehicleModelId', newId);
+            }}
+        />
+      </>
     )
 }
