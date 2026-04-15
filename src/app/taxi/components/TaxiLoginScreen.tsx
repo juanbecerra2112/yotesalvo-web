@@ -55,7 +55,7 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
                     <CardDescription>Ingresa para ver tus servicios asignados.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                    <div className="space-y-2">
+                    <div className="space-y-2 mb-2">
                         <Select value={selectedMovilId} onValueChange={setSelectedMovilId} disabled={isLoadingMoviles}>
                             <SelectTrigger>
                                 <SelectValue placeholder="Selecciona tu móvil..." />
