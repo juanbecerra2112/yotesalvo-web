@@ -14,7 +14,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin } from 'lucide-react';
+import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin, Clock, Flag } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
@@ -118,7 +118,7 @@ export default function TaxiDashboardPage() {
             <TooltipProvider>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <span className={cn('hover:text-primary cursor-pointer', isDestination ? 'font-medium' : 'text-muted-foreground')}>{address}</span>
+                        <span className={cn('hover:text-primary cursor-pointer truncate', isDestination ? 'font-medium' : 'text-muted-foreground')}>{address}</span>
                     </TooltipTrigger>
                     <TooltipContent className="p-0 border-0 w-80 h-64" side="top" align="center">
                         <iframe width="100%" height="100%" style={{ border: 0, borderRadius: 'var(--radius)' }} loading="lazy" allowFullScreen referrerPolicy="no-referrer-when-downgrade" src={mapSrc}></iframe>
@@ -185,11 +185,14 @@ export default function TaxiDashboardPage() {
                                     const isOverdue = isBefore(serviceDate, startOfDay(new Date()));
 
                                     return (
-                                    <Card key={service.id} className={cn("overflow-hidden shadow-sm", isOverdue && "border-destructive/50 bg-destructive/5")}>
+                                    <Card key={service.id} className={cn("overflow-hidden shadow-sm", isOverdue && "border-destructive/50 bg-destructive/5 dark:bg-destructive/10")}>
                                         <CardContent className="p-4 space-y-4">
                                             <div className="flex justify-between items-start">
                                                 <div>
-                                                    <p className="text-lg font-bold text-primary">{format(serviceDate, "HH:mm 'hrs.'", { locale: es })}</p>
+                                                    <p className="text-lg font-bold text-primary flex items-center gap-2">
+                                                        <Clock className="h-5 w-5" />
+                                                        {format(serviceDate, "HH:mm 'hrs.'", { locale: es })}
+                                                    </p>
                                                     <p className="font-semibold">{service.serviceTypeName}</p>
                                                 </div>
                                                 <TooltipProvider>
@@ -218,14 +221,11 @@ export default function TaxiDashboardPage() {
                                             
                                             <div className="space-y-1 text-sm">
                                                 <div className="flex items-start gap-3">
-                                                    <div className="flex flex-col items-center pt-1.5">
-                                                        <div className="w-2.5 h-2.5 bg-gray-400 rounded-full"></div>
-                                                        <div className="w-px flex-grow bg-gray-300 border-l border-dashed my-1.5"></div>
-                                                    </div>
+                                                    <MapPin className="h-5 w-5 text-green-600 dark:text-green-500 mt-0.5 flex-shrink-0" />
                                                     <AddressTooltip address={service.origin || ''} />
                                                 </div>
                                                 <div className="flex items-start gap-3">
-                                                    <MapPin className="h-5 w-5 text-primary -ml-0.5" />
+                                                    <Flag className="h-5 w-5 text-orange-600 dark:text-orange-500 mt-0.5 flex-shrink-0" />
                                                     <AddressTooltip address={service.destination || ''} isDestination />
                                                 </div>
                                             </div>
