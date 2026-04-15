@@ -221,4 +221,9 @@ export interface TaxiMovil {
     patente: string;
     nombreConductor: string;
     rutConductor: string;
+    profilePictureUrl?: string;
+    idCardFrontUrl?: string;
+    idCardBackUrl?: string;
+    licenseFrontUrl?: string;
+    licenseBackUrl?: string;
 }
