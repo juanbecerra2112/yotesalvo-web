@@ -21,15 +21,16 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose, DialogFooter } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip, CarFront, CarSide, Square, CircleDashed } from 'lucide-react';
 import Image from 'next/image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useToast } from '@/hooks/use-toast';
 import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp-flow';
-import VehicleDamageMap from '@/components/ui/vehicle-damage-map';
 import DamageReportDrawer from '@/components/ui/damage-report-drawer';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Badge } from '@/components/ui/badge';
 
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
@@ -41,6 +42,66 @@ const CONFORMITY_TEXTS = {
 };
 
 const FUEL_LEVELS = ['Vacío', '1/4', '1/2', '3/4', 'Lleno'];
+
+const carParts = [
+    {
+        groupName: "Exterior Frontal",
+        icon: CarFront,
+        parts: [
+            { id: 'front-bumper', name: 'Parachoque Delantero' },
+            { id: 'hood', name: 'Capó' },
+        ]
+    },
+    {
+        groupName: "Lateral Izquierdo",
+        icon: CarSide,
+        parts: [
+            { id: 'fender-front-left', name: 'Tapabarro Delantero Izquierdo' },
+            { id: 'door-front-left', name: 'Puerta Delantera Izquierda' },
+            { id: 'door-rear-left', name: 'Puerta Trasera Izquierda' },
+            { id: 'fender-rear-left', name: 'Tapabarro Trasero Izquierdo' },
+        ]
+    },
+    {
+        groupName: "Lateral Derecho",
+        icon: CarSide,
+        parts: [
+            { id: 'fender-front-right', name: 'Tapabarro Delantero Derecho' },
+            { id: 'door-front-right', name: 'Puerta Delantera Derecha' },
+            { id: 'door-rear-right', name: 'Puerta Trasera Derecha' },
+            { id: 'fender-rear-right', name: 'Tapabarro Trasero Derecho' },
+        ]
+    },
+     {
+        groupName: "Exterior Trasero",
+        icon: Car,
+        parts: [
+            { id: 'trunk', name: 'Maletero' },
+            { id: 'rear-bumper', name: 'Parachoque Trasero' },
+        ]
+    },
+    {
+        groupName: "Cristales y Techo",
+        icon: Square,
+        parts: [
+             { id: 'roof', name: 'Techo' },
+             { id: 'windshield', name: 'Parabrisas' },
+             { id: 'rear-windshield', name: 'Luneta Trasera' },
+        ]
+    },
+    {
+        groupName: "Neumáticos",
+        icon: CircleDashed,
+        parts: [
+            { id: 'tire-front-left', name: 'Neumático Delantero Izquierdo' },
+            { id: 'tire-front-right', name: 'Neumático Delantero Derecho' },
+            { id: 'tire-rear-left', name: 'Neumático Trasero Izquierdo' },
+            { id: 'tire-rear-right', name: 'Neumático Trasero Derecho' },
+        ]
+    }
+];
+
+const damageTypes = ['Rayadura', 'Abolladura', 'Trizadura', 'Impacto', 'Pintura Saltada', 'Otro'];
 
 
 function ServiceLogViewer({ serviceId }: { serviceId: string }) {
@@ -151,6 +212,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   // Damage Map State
   const [isDamageDrawerOpen, setIsDamageDrawerOpen] = useState(false);
   const [selectedPart, setSelectedPart] = useState<{ id: string, name: string } | null>(null);
+  const [selectedDamageType, setSelectedDamageType] = useState<string | null>(null);
   const [damageLog, setDamageLog] = useState<DamageLogEntry[]>([]);
 
 
@@ -305,14 +367,16 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         setNonConformityPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
     };
 
-  const handlePartClick = (part: { id: string; name: string }) => {
-    setSelectedPart(part);
-    setIsDamageDrawerOpen(true);
-  };
-  
   const handleDamageReported = (damage: DamageLogEntry) => {
     setDamageLog(prev => [...prev, damage]);
   };
+  
+  const handleOpenDamageDrawer = (part: {id: string, name: string}, damageType: string) => {
+    setSelectedPart(part);
+    setSelectedDamageType(damageType);
+    setIsDamageDrawerOpen(true);
+  };
+
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -386,7 +450,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         
         const serviceRef = doc(firestore, 'services', service.id);
         await updateDoc(serviceRef, {
-            status: 'FINALIZADO',
+            status: 'PENDIENTE REVISION', // Changed from FINALIZADO to PENDIENTE REVISION
             serviceFormEntryId: formEntryRef.id,
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -740,11 +804,49 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     <CardTitle className="flex items-center gap-2"><Milestone className="h-5 w-5 text-primary" /> Inicio del Servicio</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                    <VehicleDamageMap 
-                        damagedParts={damageLog.map(d => d.part)}
-                        onPartClick={handlePartClick}
-                    />
-
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2 text-lg"><AlertTriangle className="h-5 w-5"/>Peritaje de Daños</CardTitle>
+                            <CardDescription>Selecciona una zona del vehículo para añadir un registro de daño.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                             <Accordion type="multiple" className="w-full space-y-1">
+                                {carParts.map((group) => {
+                                    const groupDamages = damageLog.filter(d => group.parts.some(p => p.id === d.part)).length;
+                                    return (
+                                        <AccordionItem value={group.groupName} key={group.groupName}>
+                                            <AccordionTrigger className="font-semibold text-base px-4 rounded-md hover:bg-muted/80">
+                                                <div className="flex items-center gap-3">
+                                                    <group.icon className="h-5 w-5 text-primary"/>
+                                                    <span>{group.groupName}</span>
+                                                    {groupDamages > 0 && <Badge variant="destructive">{groupDamages}</Badge>}
+                                                </div>
+                                            </AccordionTrigger>
+                                            <AccordionContent className="p-2 space-y-2">
+                                                {group.parts.map(part => {
+                                                    const partDamages = damageLog.filter(d => d.part === part.id).length;
+                                                    return(
+                                                        <Card key={part.id} className="overflow-hidden">
+                                                            <div className="p-3 flex justify-between items-center">
+                                                                <span className="font-medium text-sm">{part.name}</span>
+                                                                {partDamages > 0 && <Badge>{partDamages} daño(s)</Badge>}
+                                                            </div>
+                                                            <div className="bg-muted/50 p-2 grid grid-cols-3 gap-2">
+                                                                {damageTypes.map(type => (
+                                                                    <Button key={type} type="button" variant="secondary" size="sm" onClick={() => handleOpenDamageDrawer(part, type)}>{type}</Button>
+                                                                ))}
+                                                            </div>
+                                                        </Card>
+                                                    )
+                                                })}
+                                            </AccordionContent>
+                                        </AccordionItem>
+                                    )
+                                })}
+                            </Accordion>
+                        </CardContent>
+                    </Card>
+                    
                     <div className="space-y-2">
                         <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Set Fotográfico General (Opcional)</Label>
                         {photoPreviews.length > 0 && (
@@ -907,15 +1009,14 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             </Button>
           </div>
         </form>
-         {selectedPart && (
-            <DamageReportDrawer 
-                isOpen={isDamageDrawerOpen}
-                onOpenChange={setIsDamageDrawerOpen}
-                serviceId={service.id}
-                part={selectedPart}
-                onDamageReported={handleDamageReported}
-            />
-        )}
+         <DamageReportDrawer 
+            isOpen={isDamageDrawerOpen}
+            onOpenChange={setIsDamageDrawerOpen}
+            serviceId={service.id}
+            part={selectedPart}
+            damageType={selectedDamageType}
+            onDamageReported={handleDamageReported}
+        />
       </>
     );
   }
