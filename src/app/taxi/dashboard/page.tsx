@@ -205,7 +205,9 @@ export default function TaxiDashboardPage() {
                                                             <Button
                                                                 variant="ghost" size="icon"
                                                                 className="h-8 w-8 -mt-1 -mr-2"
-                                                                onClick={() => {
+                                                                onClick={(e) => {
+                                                                    e.preventDefault();
+                                                                    e.stopPropagation();
                                                                     setSelectedServiceForEdit(service);
                                                                     setIsEditContactOpen(true);
                                                                 }}
