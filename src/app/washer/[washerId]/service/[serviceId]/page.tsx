@@ -1,7 +1,9 @@
+
+
 'use client';
 
-import { useMemo } from 'react';
 import Link from 'next/link';
+import { useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useMemoFirebase, useUser } from '@/firebase';
 import { doc } from 'firebase/firestore';
@@ -13,6 +15,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Service } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StatusBar } from '@/components/ui/status-bar';
 
 export default function WashServiceDetailPage() {
     const params = useParams();
@@ -66,7 +69,11 @@ export default function WashServiceDetailPage() {
     if (!fullServiceData || (!isAdmin && fullServiceData.driverId !== washerId)) {
         return <div className="p-4 text-center">Servicio de lavado no encontrado o no tienes permiso para verlo.</div>
     }
-
+    
+    if (!fullServiceData) {
+        return null;
+    }
+    
     const { scheduledStartTime, expedienteId, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName } = fullServiceData;
 
     const infoItems = [
@@ -80,7 +87,10 @@ export default function WashServiceDetailPage() {
     return (
         <main className="p-4 pb-20">
              <header className="mb-6">
-                <Link href={`/washer/${washerId}`} className="text-sm text-primary hover:underline mb-2 block">&larr; Volver a mi agenda</Link>
+                <div className="flex justify-between items-center mb-2">
+                    <Link href={`/washer/${washerId}`} className="text-sm text-primary hover:underline">&larr; Volver a mi agenda</Link>
+                    <StatusBar />
+                </div>
                 <h1 className="text-3xl font-bold tracking-tight">Detalle del Lavado</h1>
                 <p className="text-muted-foreground">ID Servicio: #{serviceId}</p>
             </header>
@@ -112,3 +122,5 @@ export default function WashServiceDetailPage() {
         </main>
     );
 }
+
+    

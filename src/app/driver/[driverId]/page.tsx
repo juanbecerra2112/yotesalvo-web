@@ -23,6 +23,7 @@ import { signOut } from 'firebase/auth';
 import { BotonRastrearVuelo } from '../components/flight-status-card';
 import { Separator } from '@/components/ui/separator';
 import CoordinatorDashboard from '../components/CoordinatorDashboard';
+import { StatusBar } from '@/components/ui/status-bar';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -423,9 +424,12 @@ export default function DriverDashboard() {
                         <h1 className="text-2xl font-bold">{displayName} {driver?.lastName1}</h1>
                     </div>
                 </div>
-                <Button variant="outline" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
-                    <LogOut className="h-5 w-5" />
-                </Button>
+                <div className="flex items-center gap-4">
+                    <StatusBar />
+                    <Button variant="outline" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
+                        <LogOut className="h-5 w-5" />
+                    </Button>
+                </div>
             </header>
 
             <Card>
@@ -495,3 +499,5 @@ export default function DriverDashboard() {
         </main>
     );
 }
+
+    

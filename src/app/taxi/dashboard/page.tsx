@@ -18,6 +18,7 @@ import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
+import { StatusBar } from '@/components/ui/status-bar';
 
 
 // The generic UID for the moviles@yotesalvo.cl user
@@ -140,7 +141,10 @@ export default function TaxiDashboardPage() {
                             <p className="text-muted-foreground">{selectedMovil?.nombreMovil} - {selectedMovil?.patente}</p>
                             <h1 className="text-2xl font-bold">{selectedMovil?.nombreConductor}</h1>
                         </div>
-                        <Button variant="ghost" size="sm" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" /> Salir</Button>
+                        <div className="flex items-center gap-4">
+                            <StatusBar />
+                            <Button variant="ghost" size="sm" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" /> Salir</Button>
+                        </div>
                     </div>
                     <div className="grid grid-cols-2 gap-4 pt-2">
                         <Button asChild variant="outline">
@@ -266,3 +270,5 @@ export default function TaxiDashboardPage() {
         </>
     );
 }
+
+    
