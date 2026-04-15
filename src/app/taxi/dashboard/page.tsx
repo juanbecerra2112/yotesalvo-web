@@ -186,7 +186,8 @@ export default function TaxiDashboardPage() {
                                 </h3>
                                 {servicesInDay.map(service => {
                                     const serviceDate = parseISO(service.scheduledStartTime);
-                                    const isOverdue = isBefore(serviceDate, startOfDay(new Date()));
+                                    const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
+                                    const isOverdue = isBefore(serviceDate, startOfDay(new Date())) && !terminalStatuses.includes(service.status);
 
                                     return (
                                     <Card key={service.id} className={cn("overflow-hidden shadow-sm", isOverdue && "border-destructive/50 bg-destructive/10 dark:bg-destructive/10")}>
