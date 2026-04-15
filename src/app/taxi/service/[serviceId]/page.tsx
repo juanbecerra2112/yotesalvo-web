@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import Link from 'next/link';
@@ -19,7 +18,6 @@ import { resizeImage } from '@/lib/image-utils';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
@@ -30,6 +28,8 @@ import { StatusBar } from '@/components/ui/status-bar';
 import ServiceMap from '@/app/driver/components/service-map';
 import SignaturePad, { type SignaturePadRef } from '@/app/driver/components/signature-pad';
 import { useTaxiAuth } from '../../layout';
+import { Input } from '@/components/ui/input';
+import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 
 
 export default function TaxiServiceDetailPage() {
@@ -45,8 +45,8 @@ export default function TaxiServiceDetailPage() {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [odometerStart, setOdometerStart] = useState('');
-    const [odometerEnd, setOdometerEnd] = useState('');
+    const [odometerStart, setOdometerStart] = useState<number | undefined>();
+    const [odometerEnd, setOdometerEnd] = useState<number | undefined>();
     const [startPhoto, setStartPhoto] = useState<File | null>(null);
     const [startPhotoPreview, setStartPhotoPreview] = useState<string | null>(null);
     const [endPhoto, setEndPhoto] = useState<File | null>(null);
@@ -63,7 +63,7 @@ export default function TaxiServiceDetailPage() {
 
     useEffect(() => {
         if (formEntry) {
-            setOdometerStart(formEntry.odometerStart?.toString() || '');
+            setOdometerStart(formEntry.odometerStart);
             setStartPhotoPreview(formEntry.odometerStartPhotoUrl || null);
         }
     }, [formEntry]);
@@ -82,7 +82,7 @@ export default function TaxiServiceDetailPage() {
     };
     
     const handleStartService = async () => {
-        if (!user || !firestore || !storage || !service || !odometerStart || !startPhoto) {
+        if (!user || !firestore || !storage || !service || odometerStart === undefined || !startPhoto) {
             setError('Debes ingresar el odómetro inicial y adjuntar la foto del tablero.');
             return;
         }
@@ -101,7 +101,7 @@ export default function TaxiServiceDetailPage() {
             // Create form entry
             const formEntryData = {
                 serviceId: service.id,
-                odometerStart: Number(odometerStart),
+                odometerStart: odometerStart,
                 odometerStartPhotoUrl: startPhotoUrl,
             };
             const newFormEntryRef = doc(collection(firestore, 'services', serviceId, 'formEntries'));
@@ -126,12 +126,12 @@ export default function TaxiServiceDetailPage() {
 
     const handleEndService = async (e: FormEvent) => {
         e.preventDefault();
-        if (!user || !firestore || !storage || !service || !formEntry || !odometerEnd || !endPhoto) {
+        if (!user || !firestore || !storage || !service || !formEntry || odometerEnd === undefined || !endPhoto) {
             setError('Debes ingresar el odómetro final y la foto del tablero.');
             return;
         }
         
-        if (Number(odometerEnd) <= Number(odometerStart)) {
+        if (odometerEnd <= (odometerStart || 0)) {
             setError('El odómetro final debe ser mayor que el inicial.');
             return;
         }
@@ -160,7 +160,7 @@ export default function TaxiServiceDetailPage() {
             // Update form entry
             const formEntryDocRef = doc(firestore, 'services', serviceId, 'formEntries', formEntry.id);
             batch.update(formEntryDocRef, {
-                odometerEnd: Number(odometerEnd),
+                odometerEnd: odometerEnd,
                 odometerEndPhotoUrl: endPhotoUrl,
                 signatureUri: signatureUrl,
                 submissionDateTime: serverTimestamp(),
@@ -263,9 +263,9 @@ export default function TaxiServiceDetailPage() {
                         <PhotoUpload id="start-photo" label="Foto del Tablero (Inicio)" photoFile={startPhoto} photoPreview={startPhotoPreview} onPhotoChange={handlePhotoChange(setStartPhoto, setStartPhotoPreview)} />
                         <div className="space-y-2">
                             <Label htmlFor="odometerStart">Odómetro Inicial</Label>
-                            <Input id="odometerStart" type="number" value={odometerStart} onChange={e => setOdometerStart(e.target.value)} placeholder="Ej: 12345" />
+                            <FormattedNumberInput id="odometerStart" value={odometerStart} onValueChange={setOdometerStart} placeholder="12345" />
                         </div>
-                        <Button onClick={handleStartService} disabled={isSubmitting || !odometerStart || !startPhoto} className="w-full h-12 text-lg">
+                        <Button onClick={handleStartService} disabled={isSubmitting || odometerStart === undefined || !startPhoto} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Car className="mr-2 h-5 w-5"/>}
                             Comenzar Viaje
                         </Button>
@@ -286,13 +286,13 @@ export default function TaxiServiceDetailPage() {
                          <PhotoUpload id="end-photo" label="Foto del Tablero (Final)" photoFile={endPhoto} photoPreview={endPhotoPreview} onPhotoChange={handlePhotoChange(setEndPhoto, setEndPhotoPreview)} />
                         <div className="space-y-2">
                             <Label htmlFor="odometerEnd">Odómetro Final</Label>
-                            <Input id="odometerEnd" type="number" value={odometerEnd} onChange={e => setOdometerEnd(e.target.value)} placeholder="Ej: 12380" />
+                            <FormattedNumberInput id="odometerEnd" value={odometerEnd} onValueChange={setOdometerEnd} placeholder={String(odometerStart || "")}/>
                         </div>
                         <div className="space-y-2">
                             <Label>Firma del Cliente</Label>
                             <SignaturePad ref={signatureRef} />
                         </div>
-                        <Button type="submit" disabled={isSubmitting || !odometerEnd || !endPhoto} className="w-full h-12 text-lg">
+                        <Button type="submit" disabled={isSubmitting || odometerEnd === undefined || !endPhoto} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-5 w-5"/>}
                            Completar y Firmar
                         </Button>

@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect, ChangeEvent } from 'react';
@@ -36,6 +37,7 @@ import { AddressMapTooltip } from '../../admin/monitor/components/address-map-to
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
+import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 
 
 const movilSchema = z.object({
@@ -255,7 +257,7 @@ const MovilManagementDialog = ({ isOpen, setIsOpen, coordinatorId }: { isOpen: b
 const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null }) => {
     const firestore = useFirestore();
     const { toast } = useToast();
-    const [costo, setCosto] = useState(0);
+    const [costo, setCosto] = useState<number | undefined>(0);
     const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
@@ -288,7 +290,7 @@ const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIs
                 </DialogHeader>
                  <div className="py-4 space-y-2">
                     <Label htmlFor="costoCoordinador">Valor del servicio</Label>
-                    <Input id="costoCoordinador" type="number" value={costo} onChange={(e) => setCosto(Number(e.target.value))} />
+                    <FormattedNumberInput id="costoCoordinador" value={costo} onValueChange={(val) => setCosto(val || 0)} />
                 </div>
                 <DialogFooter>
                     <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>

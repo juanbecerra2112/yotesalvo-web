@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
@@ -27,6 +26,7 @@ import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp
 import DamageReportDrawer from '@/components/ui/damage-report-drawer';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
+import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
@@ -117,9 +117,9 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   
-  const [odometerStart, setOdometerStart] = useState('');
+  const [odometerStart, setOdometerStart] = useState<number | undefined>();
   const [fuelLevel, setFuelLevel] = useState('');
-  const [odometerEnd, setOdometerEnd] = useState('');
+  const [odometerEnd, setOdometerEnd] = useState<number | undefined>();
   const [clientName, setClientName] = useState('');
   const [clientRut, setClientRut] = useState('');
   const signatureRef = useRef<SignaturePadRef>(null);
@@ -147,7 +147,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   // Effect to pre-populate form if data already exists
   useEffect(() => {
     if (existingFormEntry) {
-      setOdometerStart(existingFormEntry.odometerStart?.toString() || '');
+      setOdometerStart(existingFormEntry.odometerStart);
       setFuelLevel(existingFormEntry.fuelLevel || '');
       setDamageLog(existingFormEntry.damageLog || []);
       setClientName(service.client?.name || service.clientName || '');
@@ -173,7 +173,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
       return;
     }
     
-    if (!odometerStart || !fuelLevel) {
+    if (odometerStart === undefined || !fuelLevel) {
         setError('El kilometraje inicial y el nivel de combustible son requeridos para iniciar.');
         return;
     }
@@ -196,7 +196,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             serviceId: service.id,
             damageLog,
             photos: photoUrls,
-            odometerStart: Number(odometerStart),
+            odometerStart: odometerStart,
             fuelLevel,
             submissionDateTime: serverTimestamp(),
             // Set initial non-completed state for finalization fields
@@ -331,7 +331,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         const formEntryRef = doc(firestore, 'services', service.id, 'formEntries', service.serviceFormEntryId);
 
         const formUpdateData = {
-            odometerEnd: Number(odometerEnd) || 0,
+            odometerEnd: odometerEnd || 0,
             clientNameAtService: clientName,
             clientRutAtService: clientRut,
             conformityAccepted: conformityStatus === 'accepted' ? true : conformityStatus === 'rejected' ? false : null,
@@ -520,7 +520,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="odometerStart" className="flex items-center gap-2"><Car className="h-4 w-4" />Kilometraje Inicial</Label>
-                            <Input id="odometerStart" type="number" value={odometerStart} onChange={(e) => setOdometerStart(e.target.value)} placeholder="Ej: 45123" disabled={isReadOnly} />
+                            <FormattedNumberInput id="odometerStart" value={odometerStart} onValueChange={setOdometerStart} placeholder="12345" disabled={isReadOnly} />
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="fuelLevel" className="flex items-center gap-2"><Droplet className="h-4 w-4" />Combustible</Label>
@@ -551,7 +551,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                  <CardContent className="space-y-6">
                     <div className="space-y-2">
                         <Label htmlFor="odometerEnd" className="flex items-center gap-2"><Car className="h-4 w-4" />Kilometraje de Término</Label>
-                        <Input id="odometerEnd" type="number" value={odometerEnd} onChange={(e) => setOdometerEnd(e.target.value)} placeholder={odometerStart || "Ej: 45200"}/>
+                        <FormattedNumberInput id="odometerEnd" value={odometerEnd} onValueChange={setOdometerEnd} placeholder={String(odometerStart) || "12380"}/>
                     </div>
                      <div className="space-y-4 p-4 border rounded-md">
                         <h4 className="font-medium flex items-center gap-2"><User className="h-4 w-4" />Datos de Quien Recibe</h4>

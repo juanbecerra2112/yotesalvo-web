@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, FormEvent, ChangeEvent } from 'react';
@@ -6,7 +7,6 @@ import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -16,6 +16,8 @@ import Image from 'next/image';
 import type { Service } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { resizeImage } from '@/lib/image-utils';
+import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
+import { Input } from '@/components/ui/input';
 
 interface ExpenseFormDialogProps {
   isOpen: boolean;
@@ -35,14 +37,14 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
   const [error, setError] = useState<string | null>(null);
 
   const [expenseType, setExpenseType] = useState('');
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState<number | undefined>();
   const [description, setDescription] = useState('');
   const [receipts, setReceipts] = useState<File[]>([]);
   const [receiptPreviews, setReceiptPreviews] = useState<string[]>([]);
 
   const resetForm = () => {
     setExpenseType('');
-    setAmount('');
+    setAmount(undefined);
     setDescription('');
     setReceipts([]);
     receiptPreviews.forEach(url => URL.revokeObjectURL(url));
@@ -79,7 +81,7 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
         setError('No se pudo conectar a los servicios. Inténtalo de nuevo.');
         return;
     }
-    if (!expenseType || !amount) {
+    if (!expenseType || amount === undefined) {
         setError('El tipo de gasto y el monto son requeridos.');
         return;
     }
@@ -102,7 +104,7 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
             serviceId: service.id,
             serviceIdentifier: service.prestacionIdentifier || service.id,
             expenseType,
-            amount: Number(amount),
+            amount: amount,
             description,
             receiptUrls,
             status: 'PENDIENTE',
@@ -156,7 +158,7 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="amount">Monto</Label>
-                    <Input id="amount" type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Ej: 5000" required />
+                    <FormattedNumberInput id="amount" value={amount} onValueChange={setAmount} placeholder="5000" required />
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="description">Descripción (opcional)</Label>
