@@ -2,6 +2,8 @@
 
 import React, { useState, createContext, useContext, useMemo, useEffect } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useUser } from '@/firebase';
+import { useRouter } from 'next/navigation';
 
 type TaxiAuthContextType = {
     movilId: string | null;
@@ -21,6 +23,14 @@ export const useTaxiAuth = () => {
 export default function TaxiLayout({ children }: { children: React.ReactNode }) {
     const [movilId, setMovilIdState] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const { user, isUserLoading } = useUser();
+    const router = useRouter();
+
+    useEffect(() => {
+        if (!isUserLoading && !user) {
+            router.push('/login');
+        }
+    }, [user, isUserLoading, router]);
 
     useEffect(() => {
         try {
@@ -49,12 +59,20 @@ export default function TaxiLayout({ children }: { children: React.ReactNode }) 
     
     const contextValue = useMemo(() => ({ movilId, setMovilId }), [movilId]);
 
-    if (isLoading) {
+    if (isLoading || isUserLoading) {
         return (
             <div className="flex min-h-screen w-full items-center justify-center bg-background">
                 <Skeleton className="h-screen w-full max-w-md" />
             </div>
         );
+    }
+    
+    if (!user) {
+        return (
+             <div className="flex min-h-screen w-full items-center justify-center bg-background">
+                <Skeleton className="h-screen w-full max-w-md" />
+            </div>
+        )
     }
 
     return (
