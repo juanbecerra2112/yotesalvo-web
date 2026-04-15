@@ -10,6 +10,7 @@ import { collection, doc, setDoc, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
+import { resizeImage } from '@/lib/image-utils';
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -156,8 +157,9 @@ export default function DriverFormPage() {
             const uploadedImageUrls: { [key: string]: string } = {};
             for (const [key, { state }] of Object.entries(imageStates)) {
                 if (state.file) {
+                    const resizedFile = await resizeImage(state.file);
                     const storageRef = ref(storage, `drivers/${newUid}/${key}_${Date.now()}`);
-                    await uploadBytes(storageRef, state.file);
+                    await uploadBytes(storageRef, resizedFile);
                     const url = await getDownloadURL(storageRef);
                     uploadedImageUrls[key] = url;
                 }

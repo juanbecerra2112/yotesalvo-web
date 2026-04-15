@@ -1,7 +1,7 @@
 'use client';
 
-const MAX_WIDTH = 1024;
-const MAX_HEIGHT = 1024;
+const MAX_WIDTH = 1200;
+const MAX_HEIGHT = 1200;
 
 export function resizeImage(file: File): Promise<File> {
   return new Promise((resolve, reject) => {

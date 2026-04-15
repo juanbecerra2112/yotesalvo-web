@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowLeft, Loader2, Image as ImageIcon } from 'lucide-react';
 import type { Driver } from '@/lib/types';
+import { resizeImage } from '@/lib/image-utils';
 
 
 type ImageFileState = {
@@ -89,7 +90,7 @@ export default function DriverProfilePage() {
                 }
             });
         }
-    }, [driverData, imageStates]);
+    }, [driverData]);
 
     const handleFileChange = (setter: React.Dispatch<React.SetStateAction<ImageFileState>>) => (file: File | null) => {
         if (file) {
@@ -109,8 +110,9 @@ export default function DriverProfilePage() {
             
             for (const [key, { state }] of Object.entries(imageStates)) {
                 if (state.file) {
+                    const resizedFile = await resizeImage(state.file);
                     const storageRef = ref(storage, `drivers/${driverId}/${key}_${Date.now()}`);
-                    await uploadBytes(storageRef, state.file);
+                    await uploadBytes(storageRef, resizedFile);
                     const url = await getDownloadURL(storageRef);
                     uploadedImageUrls[key] = url;
                 }

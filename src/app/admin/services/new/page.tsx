@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { extractServiceFromImage, type ExtractServiceOutput } from "@/ai/flows/extract-service-from-image-flow";
 import { Checkbox } from "@/components/ui/checkbox"
+import { resizeImage } from "@/lib/image-utils";
 
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO', 'PENDIENTE REVISION'];
@@ -246,7 +247,8 @@ export default function NewServicePage() {
         
         setIsAnalyzing(true);
         try {
-            const photoDataUri = await fileToDataUri(aiImageFile);
+            const resizedFile = await resizeImage(aiImageFile);
+            const photoDataUri = await fileToDataUri(resizedFile);
             
             const aiInput = {
                 photoDataUri,

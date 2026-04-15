@@ -15,6 +15,7 @@ import { Loader2, Camera, X, AlertTriangle } from 'lucide-react';
 import Image from 'next/image';
 import type { Service } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
+import { resizeImage } from '@/lib/image-utils';
 
 interface ExpenseFormDialogProps {
   isOpen: boolean;
@@ -55,11 +56,12 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
     setIsOpen(false);
   };
 
-  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
         const files = Array.from(event.target.files);
-        const newPreviews = files.map(file => URL.createObjectURL(file));
-        setReceipts(prev => [...prev, ...files]);
+        const resizedFiles = await Promise.all(files.map(file => resizeImage(file)));
+        const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
+        setReceipts(prev => [...prev, ...resizedFiles]);
         setReceiptPreviews(previews => [...previews, ...newPreviews]);
         event.target.value = '';
     }
