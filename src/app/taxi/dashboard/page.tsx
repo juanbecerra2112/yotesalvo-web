@@ -189,37 +189,36 @@ export default function TaxiDashboardPage() {
                                     const isOverdue = isBefore(serviceDate, startOfDay(new Date()));
 
                                     return (
-                                    <Card key={service.id} className={cn("overflow-hidden shadow-sm", isOverdue && "border-destructive/50 bg-destructive/5 dark:bg-destructive/10")}>
-                                        <CardContent className="p-4 space-y-4">
-                                            <div className="flex justify-between items-start">
-                                                <div>
-                                                    <p className="text-lg font-bold text-primary flex items-center gap-2">
-                                                        <Clock className="h-5 w-5" />
-                                                        {format(serviceDate, "HH:mm 'hrs.'", { locale: es })}
-                                                    </p>
-                                                    <p className="font-semibold">{service.serviceTypeName}</p>
-                                                </div>
-                                                <TooltipProvider>
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <Button
-                                                                variant="ghost" size="icon"
-                                                                className="h-8 w-8 -mt-1 -mr-2"
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    e.stopPropagation();
-                                                                    setSelectedServiceForEdit(service);
-                                                                    setIsEditContactOpen(true);
-                                                                }}
-                                                            >
-                                                                <Edit className="h-4 w-4" />
-                                                            </Button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent><p>Editar Contacto</p></TooltipContent>
-                                                    </Tooltip>
-                                                </TooltipProvider>
+                                    <Card key={service.id} className={cn("overflow-hidden shadow-sm", isOverdue && "border-destructive/50 bg-destructive/10 dark:bg-destructive/10")}>
+                                        <CardHeader className="p-4 flex flex-row justify-between items-start">
+                                            <div>
+                                                <CardTitle className="text-lg font-bold text-primary flex items-center gap-2">
+                                                    <Clock className="h-5 w-5" />
+                                                    {format(serviceDate, "HH:mm 'hrs.'", { locale: es })}
+                                                </CardTitle>
+                                                <CardDescription className="font-semibold">{service.serviceTypeName}</CardDescription>
                                             </div>
-                                            
+                                             <TooltipProvider>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <Button
+                                                            variant="outline" size="icon"
+                                                            className="h-8 w-8 shrink-0"
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                setSelectedServiceForEdit(service);
+                                                                setIsEditContactOpen(true);
+                                                            }}
+                                                        >
+                                                            <Edit className="h-4 w-4" />
+                                                        </Button>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent><p>Editar Contacto</p></TooltipContent>
+                                                </Tooltip>
+                                            </TooltipProvider>
+                                        </CardHeader>
+                                        <CardContent className="p-4 pt-0 space-y-4">
                                             <div className="flex items-center gap-3">
                                                 <User className="h-4 w-4 text-muted-foreground" />
                                                 <span className="font-medium">{service.clientName}</span>
