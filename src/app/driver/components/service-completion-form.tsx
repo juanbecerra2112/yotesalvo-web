@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose, DialogFooter } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip, CarFront, CarSide, Square, CircleDashed } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip, CarFront, Square, CircleDashed } from 'lucide-react';
 import Image from 'next/image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -54,7 +54,7 @@ const carParts = [
     },
     {
         groupName: "Lateral Izquierdo",
-        icon: CarSide,
+        icon: Car,
         parts: [
             { id: 'fender-front-left', name: 'Tapabarro Delantero Izquierdo' },
             { id: 'door-front-left', name: 'Puerta Delantera Izquierda' },
@@ -64,7 +64,7 @@ const carParts = [
     },
     {
         groupName: "Lateral Derecho",
-        icon: CarSide,
+        icon: Car,
         parts: [
             { id: 'fender-front-right', name: 'Tapabarro Delantero Derecho' },
             { id: 'door-front-right', name: 'Puerta Delantera Derecha' },
