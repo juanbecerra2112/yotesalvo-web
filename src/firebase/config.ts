@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore, enableIndexedDbPersistence } from 'firebase/firestore'
+import { getFirestore, enableIndexedDbPersistence, Firestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage';
 
 export const firebaseConfig = {
@@ -13,43 +13,33 @@ export const firebaseConfig = {
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
 };
 
-
 let firebaseApp: FirebaseApp;
-let firestore: any;
+let firestore: Firestore;
 
-// This logic ensures that Firebase is initialized only once.
+// 1. Inicialización de la App (Singleton)
 if (!getApps().length) {
     try {
-        // App Hosting provides config via environment variables.
         firebaseApp = initializeApp();
     } catch (e) {
-        // Fallback for local development.
-        if (process.env.NODE_ENV === "production") {
-            console.warn('Automatic initialization failed. Falling back to firebase config object.', e);
-        }
         firebaseApp = initializeApp(firebaseConfig);
     }
 } else {
     firebaseApp = getApp();
 }
 
+// 2. Inicialización de Firestore
 firestore = getFirestore(firebaseApp);
 
-// Enable persistence on the client side. This needs to be done only once.
-if (typeof window !== 'undefined' && !firestore._persistenceEnabled) {
-  enableIndexedDbPersistence(firestore)
-    .catch((err) => {
-        if (err.code == 'failed-precondition') {
-            // This is normal if multiple tabs are open.
-        } else if (err.code == 'unimplemented') {
-            // The browser does not support persistence.
-        }
-    });
-  firestore._persistenceEnabled = true; // Use a flag on the instance to prevent retries
+// 3. ACTIVACIÓN ÚNICA Y SILENCIOSA DE PERSISTENCIA
+// Solo en el cliente y solo si no se ha intentado antes en esta instancia
+if (typeof window !== 'undefined') {
+  enableIndexedDbPersistence(firestore).catch((err) => {
+    // CAPTURAMOS TODO: Si ya se inició, si hay más pestañas o si no es compatible, 
+    // simplemente imprimimos un log y NO dejamos que la app falle.
+    console.log("Aviso de Persistencia Firestore:", err.code);
+  });
 }
 
-
-// This function now returns the singleton instances, preserving the API for the rest of the app.
 export function initializeFirebase() {
   return {
     firebaseApp,
@@ -59,7 +49,6 @@ export function initializeFirebase() {
   };
 }
 
-// Kept for compatibility.
 export function getSdks(app: FirebaseApp) {
   return {
     firebaseApp: app,

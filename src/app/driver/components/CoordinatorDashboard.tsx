@@ -9,7 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
 import type { Driver, Service, TaxiMovil, ServiceStatus } from '@/lib/types';
-import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
+import { format, parseISO, startOfDay, endOfDay, isWithinInterval } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
@@ -31,6 +31,7 @@ import EditContactDialog from './EditContactDialog';
 import { AddressMapTooltip } from '../../admin/monitor/components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
 
 
 const movilSchema = z.object({
@@ -354,15 +355,25 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   );
   const { data: coordinatorServices, isLoading: isLoadingServices } = useCollection<Service>(coordinatorServicesQuery);
 
-  const filteredServices = useMemo(() => {
-    if (!coordinatorServices) return [];
+  const filteredAndSortedServices = useMemo(() => {
+    if (!coordinatorServices || !dateFrom) return [];
     
-    return coordinatorServices.filter(service => {
+    const now = new Date();
+    const today = startOfDay(now);
+    const filterStart = startOfDay(dateFrom);
+    const filterEnd = dateTo ? endOfDay(dateTo) : undefined;
+    
+    const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
+
+    const filteredList = coordinatorServices.filter(service => {
         if (!service.scheduledStartTime) return false;
         const serviceDate = parseISO(service.scheduledStartTime);
-        if (dateFrom && serviceDate < startOfDay(dateFrom)) return false;
-        if (dateTo && serviceDate > endOfDay(dateTo)) return false;
+        if (isNaN(serviceDate.getTime())) return false;
 
+        if (!isWithinInterval(serviceDate, { start: filterStart, end: filterEnd || new Date(8640000000000000) })) {
+            return false;
+        }
+        
         if (searchTerm) {
             const lowerSearchTerm = searchTerm.toLowerCase();
             const searchableText = [
@@ -372,8 +383,39 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
             if (!searchableText.includes(lowerSearchTerm)) return false;
         }
         return true;
-    }).sort((a,b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+    });
+
+    const overdueServices: Service[] = [];
+    const regularServices: Service[] = [];
+
+    for (const service of filteredList) {
+        const serviceDate = parseISO(service.scheduledStartTime);
+        const isOverdue = serviceDate < today && !terminalStatuses.includes(service.status);
+        if (isOverdue) {
+            overdueServices.push(service);
+        } else {
+            regularServices.push(service);
+        }
+    }
+
+    overdueServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+    regularServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+
+    return [...overdueServices, ...regularServices];
+
   }, [coordinatorServices, dateFrom, dateTo, searchTerm]);
+
+  const servicesByDay = useMemo(() => {
+    const grouped = new Map<string, Service[]>();
+    filteredAndSortedServices.forEach(service => {
+        const dayKey = format(parseISO(service.scheduledStartTime), 'yyyy-MM-dd');
+        if (!grouped.has(dayKey)) {
+            grouped.set(dayKey, []);
+        }
+        grouped.get(dayKey)!.push(service);
+    });
+    return Array.from(grouped.entries());
+  }, [filteredAndSortedServices]);
 
   const isLoading = isLoadingCoordinator || isLoadingMoviles || isLoadingServices;
   
@@ -391,6 +433,24 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
         setServiceToAnular(service);
         setIsAnularDialogOpen(true);
     }
+  };
+
+  const getRowHighlight = (service: Service) => {
+    const now = new Date();
+    const serviceDate = parseISO(service.scheduledStartTime);
+    const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
+  
+    const isOverdue = serviceDate < startOfDay(now) && !terminalStatuses.includes(service.status);
+    if (isOverdue) {
+      return { className: 'bg-red-900/40 hover:bg-red-900/60', tooltip: 'Alerta: Servicio atrasado.', Icon: AlertTriangle };
+    }
+  
+    const isUnassigned = !service.assignedMovilId;
+    const isTodayOrPastUnassigned = serviceDate <= endOfDay(now) && isUnassigned;
+    if (isTodayOrPastUnassigned) {
+       return { className: 'bg-orange-800/40 hover:bg-orange-800/60', tooltip: 'Alerta: Servicio sin móvil asignado.', Icon: AlertTriangle };
+    }
+    return null;
   };
   
   return (
@@ -462,48 +522,78 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                                  Array.from({ length: 5 }).map((_, i) => (
                                     <TableRow key={i}><TableCell colSpan={10}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                                 ))
-                            ) : filteredServices.length > 0 ? (
-                                filteredServices.map(service => (
-                                    <TableRow key={service.id}>
-                                        <TableCell>{format(parseISO(service.scheduledStartTime), 'HH:mm')}</TableCell>
-                                        <TableCell>{service.companyName}</TableCell>
-                                        <TableCell className="font-mono text-xs">{service.prestacionIdentifier}</TableCell>
-                                        <TableCell>{service.clientName}</TableCell>
-                                        <TableCell className="max-w-[200px]">
-                                            <AddressMapTooltip origin={service.origin} destination={service.destination} />
-                                        </TableCell>
-                                        <TableCell>{service.vehiclePlateNumber}</TableCell>
-                                        <TableCell>{service.vehicleManufacturerName}</TableCell>
-                                        <TableCell>{service.vehicleModelName}</TableCell>
-                                        <TableCell>
-                                            {service.assignedMovilId ? (
-                                                <Badge variant={movilStatusVariant[service.movilStatus!] || 'secondary'}>
-                                                    {service.movilStatus || 'PENDIENTE'}
-                                                </Badge>
-                                            ) : (
-                                                <Badge variant="outline">Sin Asignar</Badge>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <TooltipProvider>
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <Tooltip><TooltipTrigger asChild>
-                                                        <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                                                            <Link href={`/driver/${coordinatorId}/service/${service.id}`}>
-                                                                <FileText className="h-4 w-4" />
-                                                            </Link>
-                                                        </Button>
-                                                    </TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
-                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
-                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
-                                                    <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar al Cliente</p></TooltipContent></Tooltip>
-                                                    <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
-                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('assign', service)}><CarTaxiFront className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Asignar Móvil</p></TooltipContent></Tooltip>
-                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => openDialog('anular', service)}><AlertTriangle className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Terminar Servicio (Anular/Fallido)</p></TooltipContent></Tooltip>
-                                                </div>
-                                            </TooltipProvider>
-                                        </TableCell>
-                                    </TableRow>
+                            ) : servicesByDay.length > 0 ? (
+                                servicesByDay.map(([day, servicesInDay]) => (
+                                    <React.Fragment key={day}>
+                                        <TableRow className="bg-muted/30 hover:bg-muted/30">
+                                            <TableCell colSpan={10} className="py-3">
+                                                <h3 className="font-semibold text-base text-foreground capitalize">
+                                                    {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
+                                                </h3>
+                                            </TableCell>
+                                        </TableRow>
+                                        {servicesInDay.map((service) => {
+                                            const highlight = getRowHighlight(service);
+                                            return (
+                                                <TableRow key={service.id} className={cn(highlight?.className)}>
+                                                    <TableCell>
+                                                        {highlight ? (
+                                                            <TooltipProvider>
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <span className="inline-flex items-center">
+                                                                            <highlight.Icon className="h-4 w-4 mr-2 -ml-1" />
+                                                                            {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
+                                                                        </span>
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent><p>{highlight.tooltip}</p></TooltipContent>
+                                                                </Tooltip>
+                                                            </TooltipProvider>
+                                                        ) : (
+                                                            format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell>{service.companyName}</TableCell>
+                                                    <TableCell className="font-mono text-xs">{service.prestacionIdentifier}</TableCell>
+                                                    <TableCell>{service.clientName}</TableCell>
+                                                    <TableCell className="max-w-[200px]">
+                                                        <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                                    </TableCell>
+                                                    <TableCell>{service.vehiclePlateNumber}</TableCell>
+                                                    <TableCell>{service.vehicleManufacturerName}</TableCell>
+                                                    <TableCell>{service.vehicleModelName}</TableCell>
+                                                    <TableCell>
+                                                        {service.assignedMovilId ? (
+                                                            <Badge variant={movilStatusVariant[service.movilStatus!] || 'secondary'}>
+                                                                {service.movilStatus || 'PENDIENTE'}
+                                                            </Badge>
+                                                        ) : (
+                                                            <Badge variant="outline">Sin Asignar</Badge>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        <TooltipProvider>
+                                                            <div className="flex items-center justify-end gap-1">
+                                                                <Tooltip><TooltipTrigger asChild>
+                                                                    <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                                                                        <Link href={`/driver/${coordinatorId}/service/${service.id}`}>
+                                                                            <FileText className="h-4 w-4" />
+                                                                        </Link>
+                                                                    </Button>
+                                                                </TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
+                                                                <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
+                                                                <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
+                                                                <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar al Cliente</p></TooltipContent></Tooltip>
+                                                                <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
+                                                                <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('assign', service)}><CarTaxiFront className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Asignar Móvil</p></TooltipContent></Tooltip>
+                                                                <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => openDialog('anular', service)}><AlertTriangle className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Terminar Servicio (Anular/Fallido)</p></TooltipContent></Tooltip>
+                                                            </div>
+                                                        </TooltipProvider>
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
+                                    </React.Fragment>
                                 ))
                             ) : (
                                 <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground h-24">No hay servicios que coincidan con tu búsqueda.</TableCell></TableRow>
