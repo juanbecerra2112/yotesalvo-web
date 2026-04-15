@@ -3,19 +3,22 @@
 import React, { useState, useMemo } from 'react';
 import { useTaxiAuth } from '../layout';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import type { TaxiMovil, Service } from '@/lib/types';
-import { useToast } from '@/hooks/use-toast';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
+import Link from 'next/link';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Loader2, Car, MapPin, Clock, User, LogOut } from 'lucide-react';
+import { Loader2, Car, MapPin, Clock, User, LogOut, ArrowRight } from 'lucide-react';
 import Image from 'next/image';
+
+// The generic UID for the moviles@yotesalvo.cl user
+const TAXI_USER_UID = 'MkjVXgR7ohcTjT6GH38olOgzyhO2';
 
 function TaxiLoginScreen({ moviles, isLoading, onLoginSuccess }: { moviles: TaxiMovil[] | null, isLoading: boolean, onLoginSuccess: (movilId: string) => void }) {
     const [selectedMovilId, setSelectedMovilId] = useState('');
@@ -58,8 +61,8 @@ function TaxiLoginScreen({ moviles, isLoading, onLoginSuccess }: { moviles: Taxi
                                 {isLoading ? (
                                     <SelectItem value="loading" disabled>Cargando móviles...</SelectItem>
                                 ) : (
-                                    moviles?.map(movil => (
-                                        <SelectItem key={movil.id} value={movil.id}>{movil.nombreMovil}</SelectItem>
+                                    moviles?.filter(m => m.activo).map(movil => (
+                                        <SelectItem key={movil.id} value={movil.id}>{movil.patente} - {movil.nombreMovil}</SelectItem>
                                     ))
                                 )}
                             </SelectContent>
@@ -89,32 +92,26 @@ function TaxiLoginScreen({ moviles, isLoading, onLoginSuccess }: { moviles: Taxi
 export default function TaxiDashboardPage() {
     const { movilId, setMovilId } = useTaxiAuth();
     const firestore = useFirestore();
-    const { toast } = useToast();
 
-    const movilesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'taxi_moviles') : null, [firestore]);
+    const movilesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'taxi_moviles'), where('activo', '==', true)) : null, [firestore]);
     const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
 
-    const servicesQuery = useMemoFirebase(() =>
-        (firestore && movilId) ? query(
+    const selectedMovil = useMemo(() => {
+        if (!movilId || !moviles) return null;
+        return moviles.find(m => m.id === movilId);
+    }, [movilId, moviles]);
+
+    const servicesQuery = useMemoFirebase(() => {
+        if (!firestore || !selectedMovil) return null;
+        return query(
             collection(firestore, 'services'),
-            where("assignedMovilId", "==", movilId),
-            where("movilStatus", "==", "PENDIENTE")
-        ) : null,
-        [firestore, movilId]
-    );
+            where("vehiclePlateNumber", "==", selectedMovil.patente),
+            where("status", "in", ["POR ASIGNAR", "EN CURSO"])
+        )
+    }, [firestore, selectedMovil]);
+    
     const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-    const handleAcceptService = async (serviceId: string) => {
-        if (!firestore) return;
-        try {
-            const serviceRef = doc(firestore, 'services', serviceId);
-            await updateDoc(serviceRef, { movilStatus: 'ACEPTADO' });
-            toast({ title: 'Servicio Aceptado', description: 'El coordinador ha sido notificado.' });
-        } catch (error: any) {
-            toast({ variant: 'destructive', title: 'Error', description: `No se pudo aceptar el servicio: ${error.message}` });
-        }
-    };
-    
     const handleLogout = () => {
         setMovilId(null);
     }
@@ -122,28 +119,33 @@ export default function TaxiDashboardPage() {
     if (!movilId) {
         return <TaxiLoginScreen moviles={moviles} isLoading={isLoadingMoviles} onLoginSuccess={(id) => setMovilId(id)} />;
     }
+    
+    const isLoading = isLoadingMoviles || isLoadingServices;
 
     return (
         <div className="space-y-6">
             <header className="flex justify-between items-center">
-                <h1 className="text-2xl font-bold">Servicios Asignados</h1>
+                <div>
+                     <h1 className="text-2xl font-bold">Servicios Asignados</h1>
+                     <p className="text-muted-foreground">{selectedMovil?.nombreMovil} - {selectedMovil?.patente}</p>
+                </div>
                 <Button variant="ghost" size="sm" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" /> Salir</Button>
             </header>
             
-            {isLoadingServices && (
+            {isLoading && (
                  <div className="space-y-4">
                     <Skeleton className="h-48 w-full rounded-lg" />
                     <Skeleton className="h-48 w-full rounded-lg" />
                 </div>
             )}
             
-            {!isLoadingServices && services?.length === 0 && (
+            {!isLoading && services?.length === 0 && (
                 <Card className="text-center p-8">
-                    <p className="text-muted-foreground">No tienes servicios pendientes por aceptar.</p>
+                    <p className="text-muted-foreground">No tienes servicios pendientes por el momento.</p>
                 </Card>
             )}
 
-            {!isLoadingServices && services && services.length > 0 && (
+            {!isLoading && services && services.length > 0 && (
                 <div className="space-y-4">
                     {services.map(service => (
                          <Card key={service.id} className="overflow-hidden">
@@ -160,14 +162,13 @@ export default function TaxiDashboardPage() {
                                     <MapPin className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
                                     <span><strong className="font-medium">Origen:</strong> {service.origin}</span>
                                 </div>
-                                <div className="flex items-start gap-3">
-                                    <Car className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
-                                    <span><strong className="font-medium">Vehículo:</strong> {service.vehicleManufacturerName} {service.vehicleModelName} ({service.vehiclePlateNumber})</span>
-                                </div>
                             </CardContent>
                             <CardFooter>
-                                <Button className="w-full" onClick={() => handleAcceptService(service.id)}>
-                                    Aceptar Servicio
+                                <Button className="w-full" asChild>
+                                    <Link href={`/driver/${TAXI_USER_UID}/service/${service.id}`}>
+                                        {service.status === 'POR ASIGNAR' ? 'Iniciar Servicio' : 'Ver Detalle'}
+                                        <ArrowRight className="ml-2 h-4 w-4" />
+                                    </Link>
                                 </Button>
                             </CardFooter>
                         </Card>

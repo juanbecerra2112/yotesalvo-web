@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState, createContext, useContext, useMemo } from 'react';
+import React, { useState, createContext, useContext, useMemo, useEffect } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useUser } from '@/firebase';
 
 type TaxiAuthContextType = {
     movilId: string | null;
@@ -20,12 +19,33 @@ export const useTaxiAuth = () => {
 };
 
 export default function TaxiLayout({ children }: { children: React.ReactNode }) {
-    const { isUserLoading } = useUser();
-    const [movilId, setMovilId] = useState<string | null>(null);
+    const [movilId, setMovilIdState] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
 
+    useEffect(() => {
+        try {
+            const storedMovilId = localStorage.getItem('taxiMovilId');
+            if (storedMovilId) {
+                setMovilIdState(storedMovilId);
+            }
+        } catch (error) {
+            console.error("Could not access localStorage", error);
+        }
+        setIsLoading(false);
+    }, []);
+
+    const setMovilId = (id: string | null) => {
+        setMovilIdState(id);
+        if (id) {
+            localStorage.setItem('taxiMovilId', id);
+        } else {
+            localStorage.removeItem('taxiMovilId');
+        }
+    };
+    
     const contextValue = useMemo(() => ({ movilId, setMovilId }), [movilId]);
 
-    if (isUserLoading) {
+    if (isLoading) {
         return (
             <div className="flex min-h-screen w-full items-center justify-center bg-background">
                 <Skeleton className="h-screen w-full max-w-md" />

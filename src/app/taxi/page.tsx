@@ -1,11 +1,10 @@
 'use client';
 
-import { useTaxiAuth } from './layout';
-import TaxiLoginPage from './dashboard/page';
+import TaxiDashboardPage from './dashboard/page';
 
 export default function TaxiPage() {
-    const { movilId } = useTaxiAuth();
-
-    // The dashboard page now contains the logic to show the login or the dashboard
-    return <TaxiLoginPage />;
+    // This component now just acts as an entry point.
+    // The dashboard page itself contains the logic to show the login or the dashboard
+    // based on the auth context.
+    return <TaxiDashboardPage />;
 }
