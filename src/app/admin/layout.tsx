@@ -52,6 +52,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StatusBar } from '@/components/ui/status-bar';
 
 
 const navItems = [
@@ -210,9 +211,8 @@ export default function AdminLayout({
                 priority
             />
           </Link>
-          <div className="flex-1">
-            {/* Can add breadcrumbs or page title here */}
-          </div>
+          <div className="flex-1" />
+          <StatusBar />
           <UserMenu />
         </header>
         <main className="flex-1 p-4 sm:p-6">
