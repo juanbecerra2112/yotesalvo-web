@@ -79,7 +79,7 @@ export interface ServiceType {
 export interface DamageLogEntry {
     part: string;
     type: string;
-    photoUrl: string;
+    photoUrl?: string;
     timestamp: string; // ISO string
 }
 

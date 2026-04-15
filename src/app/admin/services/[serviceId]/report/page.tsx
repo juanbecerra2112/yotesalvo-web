@@ -145,14 +145,14 @@ export default function ServiceReportPage() {
                 const signatureUri = fullServiceData.formEntry?.signatureUri;
                 const nonConformityPhotoUrls = fullServiceData.formEntry?.nonConformityPhotos || [];
                 const damageLog = fullServiceData.formEntry?.damageLog || [];
-                const damagePhotoUrls = damageLog.map(d => d.photoUrl);
+                const damagePhotoUrls = damageLog.filter(d => d.photoUrl).map(d => ({id: d.part, url: d.photoUrl!}));
 
                 setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0) + nonConformityPhotoUrls.length + damagePhotoUrls.length);
                 
                 const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
                 const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; }));
                 const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy non-conformity image: ${url}`, e); return null; }));
-                const damageLogPromises = damageLog.map(d => getImageAsDataUri({ imageUrl: d.photoUrl }).then(res => ({id: d.part, dataUri: res.dataUri})).catch(e => { console.warn(`Failed to proxy damage image: ${d.photoUrl}`, e); return null; }));
+                const damageLogPromises = damagePhotoUrls.map(d => getImageAsDataUri({ imageUrl: d.url }).then(res => ({id: d.id, dataUri: res.dataUri})).catch(e => { console.warn(`Failed to proxy damage image: ${d.url}`, e); return null; }));
 
                 const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([
                     logoPromise,
@@ -424,11 +424,14 @@ export default function ServiceReportPage() {
                         <VehicleDamageMap damagedParts={damageLog?.map(d => d.part) || []} onPartClick={() => {}} />
                         {damageLog && damageLog.length > 0 && (
                             <div style={{marginTop: '10px'}}>
-                                {damageLog.map(d => (
-                                    <div key={d.part} style={{ fontSize: '10px', paddingBottom: '4px', marginBottom: '4px', borderBottom: '1px solid #f0f0f0' }}>
-                                        <strong>{d.part}:</strong> {d.type}
-                                    </div>
-                                ))}
+                                {damageLog.map(d => {
+                                     const partName = carParts.find(p => p.id === d.part)?.name || d.part;
+                                    return (
+                                        <div key={d.part} style={{ fontSize: '10px', paddingBottom: '4px', marginBottom: '4px', borderBottom: '1px solid #f0f0f0' }}>
+                                            <strong>{partName}:</strong> {d.type} {d.photoUrl ? '(con foto)' : '(sin foto)'}
+                                        </div>
+                                    )
+                                })}
                             </div>
                         )}
                     </div>
@@ -442,12 +445,14 @@ export default function ServiceReportPage() {
                     <SectionTitle>FOTOS DE PERITAJE DE DAÑOS</SectionTitle>
                      {(damageLog && damageLog.length > 0) ? (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                           {damageLog.map((d, index) => (
+                           {damageLog.map((d, index) => {
+                                const partName = carParts.find(p => p.id === d.part)?.name || d.part;
+                                return (
                                 <div key={`damage-${index}`} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px', textAlign: 'center' }}>
-                                    {damageLogPhotoUris[d.part] ? <img src={damageLogPhotoUris[d.part]} alt={`Daño en ${d.part}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
-                                    <p style={{fontSize: '9px', margin: '4px 0 0 0'}}>{d.type} en {d.part}</p>
+                                    {damageLogPhotoUris[d.part] ? <img src={damageLogPhotoUris[d.part]} alt={`Daño en ${partName}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: '#999' }}>SIN FOTO</div>}
+                                    <p style={{fontSize: '9px', margin: '4px 0 0 0'}}>{d.type} en {partName}</p>
                                 </div>
-                            ))}
+                            )})}
                         </div>
                     ) : <p style={{ fontSize: '12px', color: '#666' }}>No se registraron daños.</p>}
                     
