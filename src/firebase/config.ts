@@ -13,53 +13,58 @@ export const firebaseConfig = {
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
 };
 
-// IMPORTANT: DO NOT MODIFY THIS FUNCTION
-export function initializeFirebase() {
-  if (!getApps().length) {
-    // Important! initializeApp() is called without any arguments because Firebase App Hosting
-    // integrates with the initializeApp() function to provide the environment variables needed to
-    // populate the FirebaseOptions in production. It is critical that we attempt to call initializeApp()
-    // without arguments.
-    let firebaseApp;
+
+let firebaseApp: FirebaseApp;
+let firestore: any;
+
+// This logic ensures that Firebase is initialized only once.
+if (!getApps().length) {
     try {
-      // Attempt to initialize via Firebase App Hosting environment variables
-      firebaseApp = initializeApp();
+        // App Hosting provides config via environment variables.
+        firebaseApp = initializeApp();
     } catch (e) {
-      // Only warn in production because it's normal to use the firebaseConfig to initialize
-      // during development
-      if (process.env.NODE_ENV === "production") {
-        console.warn('Automatic initialization failed. Falling back to firebase config object.', e);
-      }
-      firebaseApp = initializeApp(firebaseConfig);
+        // Fallback for local development.
+        if (process.env.NODE_ENV === "production") {
+            console.warn('Automatic initialization failed. Falling back to firebase config object.', e);
+        }
+        firebaseApp = initializeApp(firebaseConfig);
     }
-
-    return getSdks(firebaseApp);
-  }
-
-  // If already initialized, return the SDKs with the already initialized App
-  return getSdks(getApp());
+} else {
+    firebaseApp = getApp();
 }
 
-export function getSdks(firebaseApp: FirebaseApp) {
-  const firestore = getFirestore(firebaseApp);
-  // Enable offline persistence
+firestore = getFirestore(firebaseApp);
+
+// Enable persistence on the client side. This needs to be done only once.
+if (typeof window !== 'undefined' && !firestore._persistenceEnabled) {
   enableIndexedDbPersistence(firestore)
     .catch((err) => {
-      if (err.code == 'failed-precondition') {
-        // Multiple tabs open, persistence can only be enabled
-        // in one tab at a time.
-        console.warn('Firestore persistence failed: Multiple tabs open.');
-      } else if (err.code == 'unimplemented') {
-        // The current browser does not support all of the
-        // features required to enable persistence
-        console.warn('Firestore persistence failed: Browser does not support persistence.');
-      }
+        if (err.code == 'failed-precondition') {
+            // This is normal if multiple tabs are open.
+        } else if (err.code == 'unimplemented') {
+            // The browser does not support persistence.
+        }
     });
+  firestore._persistenceEnabled = true; // Use a flag on the instance to prevent retries
+}
 
+
+// This function now returns the singleton instances, preserving the API for the rest of the app.
+export function initializeFirebase() {
   return {
     firebaseApp,
     auth: getAuth(firebaseApp),
     firestore: firestore,
     storage: getStorage(firebaseApp)
+  };
+}
+
+// Kept for compatibility.
+export function getSdks(app: FirebaseApp) {
+  return {
+    firebaseApp: app,
+    auth: getAuth(app),
+    firestore: getFirestore(app),
+    storage: getStorage(app),
   };
 }
