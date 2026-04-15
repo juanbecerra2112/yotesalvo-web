@@ -14,10 +14,9 @@ import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail } from 'lucide-react';
+import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-tooltip';
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
 
 
@@ -92,9 +91,9 @@ export default function TaxiDashboardPage() {
     }, [sortedServices]);
 
 
-    const handleLogout = async () => {
+    const handleLogout = () => {
         setMovilId(null);
-        await signOut(auth);
+        signOut(auth);
     }
     
     const isLoading = isLoadingMoviles || isLoadingServices;
@@ -107,6 +106,27 @@ export default function TaxiDashboardPage() {
             default: return 'Ver Detalle';
         }
     }
+    
+     const AddressTooltip = ({ address, isDestination = false }: { address: string; isDestination?: boolean }) => {
+        const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+        if (!address || !apiKey) {
+            return <span className={cn(isDestination ? 'font-medium' : 'text-muted-foreground')}>{address || (isDestination ? 'Destino no especificado' : 'Origen no especificado')}</span>;
+        }
+
+        const mapSrc = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(address)}&zoom=15`;
+        return (
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <span className={cn('hover:text-primary cursor-pointer', isDestination ? 'font-medium' : 'text-muted-foreground')}>{address}</span>
+                    </TooltipTrigger>
+                    <TooltipContent className="p-0 border-0 w-80 h-64" side="top" align="center">
+                        <iframe width="100%" height="100%" style={{ border: 0, borderRadius: 'var(--radius)' }} loading="lazy" allowFullScreen referrerPolicy="no-referrer-when-downgrade" src={mapSrc}></iframe>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        );
+    };
 
     return (
         <>
@@ -165,53 +185,20 @@ export default function TaxiDashboardPage() {
                                     const isOverdue = isBefore(serviceDate, startOfDay(new Date()));
 
                                     return (
-                                    <Card key={service.id} className={cn("overflow-hidden", isOverdue && "border-destructive/50 bg-destructive/5")}>
-                                        <CardHeader>
-                                            <CardTitle>{service.serviceTypeName}</CardTitle>
-                                            <CardDescription className="flex items-center gap-2">
-                                                {isOverdue && (
-                                                    <TooltipProvider>
-                                                        <Tooltip>
-                                                            <TooltipTrigger>
-                                                                <AlertTriangle className="h-4 w-4 text-destructive" />
-                                                            </TooltipTrigger>
-                                                            <TooltipContent>
-                                                                <p>Este servicio está atrasado.</p>
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </TooltipProvider>
-                                                )}
-                                                {format(serviceDate, "'a las' HH:mm 'hrs.'", { locale: es })}
-                                            </CardDescription>
-                                        </CardHeader>
-                                        <CardContent className="space-y-4 text-sm">
-                                            <div className="flex justify-between items-start gap-2">
-                                                <div className="space-y-1">
-                                                    <div className="flex items-center gap-2 font-medium">
-                                                        <User className="h-4 w-4 text-muted-foreground" />
-                                                        {service.clientName}
-                                                    </div>
-                                                    <div className="pl-6 text-muted-foreground">
-                                                        <a href={`tel:${service.clientPhone}`} className="flex items-center gap-2 hover:text-primary" onClick={(e) => { if (!service.clientPhone) e.preventDefault(); }}>
-                                                            <Phone className="h-4 w-4"/> {service.clientPhone || 'N/A'}
-                                                        </a>
-                                                    </div>
-                                                    <div className="pl-6 text-muted-foreground">
-                                                        <a href={`mailto:${service.clientEmail}`} className="flex items-center gap-2 hover:text-primary" onClick={(e) => { if (!service.clientEmail) e.preventDefault(); }}>
-                                                            <Mail className="h-4 w-4"/> {service.clientEmail || 'N/A'}
-                                                        </a>
-                                                    </div>
+                                    <Card key={service.id} className={cn("overflow-hidden shadow-sm", isOverdue && "border-destructive/50 bg-destructive/5")}>
+                                        <CardContent className="p-4 space-y-4">
+                                            <div className="flex justify-between items-start">
+                                                <div>
+                                                    <p className="text-lg font-bold text-primary">{format(serviceDate, "HH:mm 'hrs.'", { locale: es })}</p>
+                                                    <p className="font-semibold">{service.serviceTypeName}</p>
                                                 </div>
                                                 <TooltipProvider>
                                                     <Tooltip>
                                                         <TooltipTrigger asChild>
                                                             <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-8 w-8"
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    e.stopPropagation();
+                                                                variant="ghost" size="icon"
+                                                                className="h-8 w-8 -mt-1 -mr-2"
+                                                                onClick={() => {
                                                                     setSelectedServiceForEdit(service);
                                                                     setIsEditContactOpen(true);
                                                                 }}
@@ -224,31 +211,40 @@ export default function TaxiDashboardPage() {
                                                 </TooltipProvider>
                                             </div>
                                             
-                                            <div className="space-y-2">
+                                            <div className="flex items-center gap-3">
+                                                <User className="h-4 w-4 text-muted-foreground" />
+                                                <span className="font-medium">{service.clientName}</span>
+                                            </div>
+                                            
+                                            <div className="space-y-1 text-sm">
                                                 <div className="flex items-start gap-3">
-                                                    <div className="w-4 shrink-0 text-muted-foreground mt-0.5 font-semibold">DE:</div>
-                                                    <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                                    <div className="flex flex-col items-center pt-1.5">
+                                                        <div className="w-2.5 h-2.5 bg-gray-400 rounded-full"></div>
+                                                        <div className="w-px flex-grow bg-gray-300 border-l border-dashed my-1.5"></div>
+                                                    </div>
+                                                    <AddressTooltip address={service.origin || ''} />
                                                 </div>
                                                 <div className="flex items-start gap-3">
-                                                    <div className="w-4 shrink-0 text-muted-foreground mt-0.5 font-semibold">A:</div>
-                                                    <AddressMapTooltip origin={service.destination} />
+                                                    <MapPin className="h-5 w-5 text-primary -ml-0.5" />
+                                                    <AddressTooltip address={service.destination || ''} isDestination />
                                                 </div>
                                             </div>
                                         </CardContent>
-                                        <CardFooter className="flex-col items-stretch gap-2">
-                                            <Button className="w-full" asChild>
+
+                                        <CardFooter className="p-2 pt-0 flex-col items-stretch gap-2">
+                                            <Button className="h-12 text-base" asChild>
                                                 <Link href={`/driver/${TAXI_USER_UID}/service/${service.id}`}>
                                                     {getButtonText(service.status)}
                                                     <ArrowRight className="ml-2 h-4 w-4" />
                                                 </Link>
                                             </Button>
-                                            <div className="flex gap-2">
-                                                <Button className="w-full" variant="outline" asChild>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <Button variant="outline" className="h-11" asChild>
                                                     <a href={`tel:${service.clientPhone}`} onClick={(e) => { if (!service.clientPhone) e.preventDefault(); }}>
                                                         <Phone className="mr-2 h-4 w-4"/> Llamar
                                                     </a>
                                                 </Button>
-                                                <Button className="w-full" variant="outline" asChild>
+                                                <Button variant="outline" className="h-11" asChild>
                                                     <a href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (!service.clientPhone) e.preventDefault(); }}>
                                                         <MessageSquare className="mr-2 h-4 w-4"/> WhatsApp
                                                     </a>
