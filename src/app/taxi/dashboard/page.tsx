@@ -237,7 +237,7 @@ export default function TaxiDashboardPage() {
 
                                         <CardFooter className="p-2 pt-0 flex-col items-stretch gap-2">
                                             <Button className="h-12 text-base" asChild>
-                                                <Link href={`/driver/${TAXI_USER_UID}/service/${service.id}`}>
+                                                <Link href={`/taxi/service/${service.id}`}>
                                                     {getButtonText(service.status)}
                                                     <ArrowRight className="ml-2 h-4 w-4" />
                                                 </Link>
@@ -270,5 +270,3 @@ export default function TaxiDashboardPage() {
         </>
     );
 }
-
-    

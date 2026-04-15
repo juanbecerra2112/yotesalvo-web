@@ -4,8 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Map } from 'lucide-react';
 
 interface ServiceMapProps {
-  origin: string;
-  destination: string;
+  origin?: string;
+  destination?: string;
 }
 
 export default function ServiceMap({ origin, destination }: ServiceMapProps) {
@@ -30,11 +30,11 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
   }
 
   let mapSrc: string;
-  const isSameLocation = origin.trim().toLowerCase() === destination.trim().toLowerCase();
+  const isSameLocation = !origin || !destination || origin.trim().toLowerCase() === destination.trim().toLowerCase();
 
   if (isSameLocation) {
     // If origin and destination are the same, use 'place' mode and set a reasonable zoom level.
-    mapSrc = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(origin)}&zoom=14`;
+    mapSrc = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(origin || destination || 'Santiago, Chile')}&zoom=14`;
   } else {
     // If they are different, use 'directions' mode. The API will handle zoom and centering.
     mapSrc = `https://www.google.com/maps/embed/v1/directions?key=${apiKey}&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`;

@@ -88,8 +88,10 @@ export interface ServiceFormEntry {
     driverNotes?: string;
     photos?: string[];
     odometerStart?: number;
+    odometerStartPhotoUrl?: string;
     fuelLevel?: string;
     odometerEnd?: number;
+    odometerEndPhotoUrl?: string;
     clientNameAtService?: string;
     clientRutAtService?: string;
     signatureUri?: string;
@@ -177,6 +179,7 @@ export interface Company {
   correoElectronico?: string;
   nombreContacto?: string;
   rutContacto?: string;
+  telefonoContacto?: string;
   telefonoContacto?: string;
   correoElectronicoContacto?: string;
 }
