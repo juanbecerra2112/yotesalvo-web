@@ -2,7 +2,8 @@
 
 import React, { useMemo } from 'react';
 import { useTaxiAuth } from '../layout';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
+import { signOut } from 'firebase/auth';
 import { collection, query, where } from 'firebase/firestore';
 import type { TaxiMovil, Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO, isBefore, startOfDay } from 'date-fns';
@@ -25,6 +26,7 @@ const TAXI_USER_UID = 'MkjVXgR7ohcTjT6GH38olOgzyhO2';
 export default function TaxiDashboardPage() {
     const { movilId, setMovilId } = useTaxiAuth();
     const firestore = useFirestore();
+    const auth = useAuth();
 
     const movilesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'taxi_moviles'), where('activo', '==', true)) : null, [firestore]);
     const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
@@ -88,8 +90,9 @@ export default function TaxiDashboardPage() {
     }, [sortedServices]);
 
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         setMovilId(null);
+        await signOut(auth);
     }
     
     const isLoading = isLoadingMoviles || isLoadingServices;
