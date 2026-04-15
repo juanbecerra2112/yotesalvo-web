@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useMemo, useEffect, ChangeEvent } from 'react';
@@ -500,6 +501,7 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                                     <TableRow className="bg-muted/30 hover:bg-muted/30"><TableCell colSpan={10} className="py-3"><h3 className="font-semibold text-base capitalize">{format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}</h3></TableCell></TableRow>
                                     {servicesInDay.map((service) => {
                                         const highlight = getRowHighlight(service);
+                                        const isCompleted = service.status === 'FINALIZADO' || service.status === 'CERRADO';
                                         return (
                                             <TableRow key={service.id} className={cn(highlight?.className)}>
                                                 <TableCell>{highlight ? (<TooltipProvider><Tooltip><TooltipTrigger asChild><span className="inline-flex items-center"><highlight.Icon className="h-4 w-4 mr-2 -ml-1" />{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</span></TooltipTrigger><TooltipContent><p>{highlight.tooltip}</p></TooltipContent></Tooltip></TooltipProvider>) : (format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es }))}</TableCell>
@@ -510,7 +512,18 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                                                 <TableCell className="text-right">
                                                     <TooltipProvider>
                                                         <div className="flex items-center justify-end gap-1">
-                                                            <Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon" className="h-8 w-8"><Link href={`/taxi/service/${service.id}`}><FileText className="h-4 w-4" /></Link></Button></TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
+                                                            {isCompleted && service.reportUrl ? (
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <Button as="a" href={service.reportUrl} target="_blank" rel="noopener noreferrer" variant="ghost" size="icon" className="h-8 w-8 text-green-600 hover:text-green-700">
+                                                                            <FileText className="h-4 w-4" />
+                                                                        </Button>
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent><p>Ver Comprobante</p></TooltipContent>
+                                                                </Tooltip>
+                                                            ) : (
+                                                                <Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon" className="h-8 w-8"><Link href={`/taxi/service/${service.id}`}><FileText className="h-4 w-4" /></Link></Button></TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
+                                                            )}
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('contact', service)}><Pencil className="h-4 w-4"/></Button></TooltipTrigger><TooltipContent><p>Editar Contacto</p></TooltipContent></Tooltip>

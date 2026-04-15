@@ -1,0 +1,231 @@
+'use client';
+
+import { useMemo, useState, useEffect } from 'react';
+import { useParams, useSearchParams, useRouter } from 'next/navigation';
+import { useFirestore, useDoc, useMemoFirebase, useFirebaseApp } from '@/firebase';
+import { doc, updateDoc } from 'firebase/firestore';
+import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
+import Image from 'next/image';
+
+import { Loader2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import type { Service, ServiceFormEntry, TaxiMovil } from '@/lib/types';
+// This flow is for getting images from storage as data URIs for the PDF
+import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow'; 
+
+export default function TaxiServiceReportPage() {
+    const params = useParams();
+    const router = useRouter();
+    const searchParams = useSearchParams();
+    const { toast } = useToast();
+    const serviceId = params.serviceId as string;
+
+    const firestore = useFirestore();
+    const firebaseApp = useFirebaseApp();
+
+    const isFinalizing = searchParams.get('finalize') === 'true';
+    const [isGenerating, setIsGenerating] = useState(isFinalizing);
+    const [generationMessage, setGenerationMessage] = useState('Finalizando y generando comprobante PDF...');
+    const [logoDataUri, setLogoDataUri] = useState<string | null>(null);
+    const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
+    const [startPhotoDataUri, setStartPhotoDataUri] = useState<string | null>(null);
+    const [endPhotoDataUri, setEndPhotoDataUri] = useState<string | null>(null);
+    
+    const [totalImages, setTotalImages] = useState(0);
+    const [loadedImages, setLoadedImages] = useState(0);
+    const allImagesLoaded = totalImages > 0 && loadedImages >= totalImages;
+
+    // Data Fetching
+    const serviceRef = useMemoFirebase(() => (firestore && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
+    const { data: service, isLoading: isLoadingService } = useDoc<Service>(serviceRef);
+    
+    const formEntryRef = useMemoFirebase(() => (firestore && service?.serviceFormEntryId) ? doc(firestore, 'services', serviceId, 'formEntries', service.serviceFormEntryId) : null, [firestore, service?.serviceFormEntryId]);
+    const { data: formEntry, isLoading: isLoadingFormEntry } = useDoc<ServiceFormEntry>(formEntryRef);
+    
+    const movilRef = useMemoFirebase(() => (firestore && service?.assignedMovilId) ? doc(firestore, 'taxi_moviles', service.assignedMovilId) : null, [firestore, service?.assignedMovilId]);
+    const { data: movil, isLoading: isLoadingMovil } = useDoc<TaxiMovil>(movilRef);
+
+    const isLoading = isLoadingService || isLoadingFormEntry || isLoadingMovil;
+
+    // Redirect if report already exists and not finalizing
+    useEffect(() => {
+        if (!isFinalizing && service?.reportUrl) {
+            window.location.replace(service.reportUrl);
+        }
+    }, [isFinalizing, service]);
+
+    const handleImageLoad = () => {
+        setLoadedImages(prev => prev + 1);
+    };
+
+    // Image Proxying Effect
+    useEffect(() => {
+        if (!formEntry) return;
+
+        const proxyImages = async () => {
+            const urlsToProxy = [
+                { url: "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31", setter: setLogoDataUri },
+                { url: formEntry.signatureUri, setter: setSignatureDataUri },
+                { url: formEntry.odometerStartPhotoUrl, setter: setStartPhotoDataUri },
+                { url: formEntry.odometerEndPhotoUrl, setter: setEndPhotoDataUri },
+            ].filter(item => item.url);
+            
+            setTotalImages(urlsToProxy.length);
+
+            try {
+                await Promise.all(urlsToProxy.map(async ({ url, setter }) => {
+                    const result = await getImageAsDataUri({ imageUrl: url! });
+                    setter(result.dataUri);
+                }));
+            } catch (error) {
+                console.error("Error proxying images for PDF:", error);
+                toast({ variant: 'destructive', title: 'Error al cargar imagen', description: 'No se pudieron cargar todas las imágenes para el PDF.' });
+            }
+        };
+
+        proxyImages();
+    }, [formEntry, toast]);
+    
+    // PDF Generation Effect
+    useEffect(() => {
+        if (!isFinalizing || !service || !formEntry || !movil || !allImagesLoaded || service.reportUrl) {
+            return;
+        }
+
+        const generateAndUpload = async () => {
+            setGenerationMessage('Generando PDF...');
+            try {
+                const element = document.getElementById('pdf-content');
+                if (!element) throw new Error("Elemento de contenido no encontrado.");
+
+                const canvas = await html2canvas(element, { scale: 2, useCORS: true });
+                const imgData = canvas.toDataURL('image/jpeg', 0.8);
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                const pdfDataUri = pdf.output('datauristring');
+
+                setGenerationMessage('Subiendo comprobante a la nube...');
+                const storage = getStorage(firebaseApp);
+                const storageRef = ref(storage, `services/${serviceId}/comprobante.pdf`);
+                await uploadString(storageRef, pdfDataUri, 'data_url');
+                const downloadUrl = await getDownloadURL(storageRef);
+
+                setGenerationMessage('Actualizando servicio...');
+                await updateDoc(serviceRef, { reportUrl: downloadUrl });
+
+                toast({ title: "Comprobante Guardado", description: "El PDF se ha guardado en el servicio." });
+                router.push('/taxi');
+
+            } catch (err: any) {
+                console.error("PDF Generation error:", err);
+                toast({ variant: 'destructive', title: 'Error de Generación', description: `No se pudo generar el PDF: ${err.message}`});
+                setIsGenerating(false);
+            }
+        };
+
+        const timer = setTimeout(generateAndUpload, 500);
+        return () => clearTimeout(timer);
+
+    }, [isFinalizing, service, formEntry, movil, allImagesLoaded, firebaseApp, serviceRef, router, toast, serviceId]);
+
+    if (isLoading) {
+       return (
+         <div className="bg-white min-h-screen p-8 flex items-center justify-center">
+             <div className="flex flex-col items-center gap-4">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <p className="text-muted-foreground">Cargando datos del comprobante...</p>
+             </div>
+         </div>
+       );
+    }
+    
+    if (!service || !formEntry || !movil) {
+        return <div className="p-8 text-center bg-white text-black">Datos insuficientes para generar el comprobante.</div>
+    }
+
+    const ReportField = ({ label, value }: { label: string, value: React.ReactNode }) => (
+        <div>
+            <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px 0', textTransform: 'uppercase' }}>{label}</p>
+            <p style={{ fontSize: '12px', fontWeight: '500', margin: 0, borderBottom: '1px solid #eee', paddingBottom: '4px' }}>{value || '---'}</p>
+        </div>
+    );
+    
+    const SectionTitle = ({ children }: { children: React.ReactNode }) => (
+        <h2 style={{ fontSize: '14px', fontWeight: 'bold', color: 'hsl(var(--primary))', borderBottom: '2px solid hsl(var(--primary))', paddingBottom: '4px', marginTop: '15px', marginBottom: '10px' }}>
+            {children}
+        </h2>
+    );
+
+    const kmRecorridos = (formEntry.odometerEnd && formEntry.odometerStart) ? formEntry.odometerEnd - formEntry.odometerStart : 'N/A';
+
+    return (
+        <div className="bg-white text-gray-900 font-sans">
+             {isGenerating && (
+                <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center">
+                    <div className="flex flex-col items-center gap-4">
+                        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                        <p className="text-muted-foreground font-medium">{generationMessage}</p>
+                    </div>
+                </div>
+            )}
+             <div id="pdf-content" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box" }}>
+                <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
+                    {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px'}} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
+                    <div style={{ textAlign: 'right' }}>
+                        <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
+                        <p style={{ margin: '0', fontSize: '12px' }}><strong>ID Servicio:</strong> {service.prestacionIdentifier || service.id}</p>
+                    </div>
+                </header>
+
+                <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                    <ReportField label="Fecha Servicio" value={format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })} />
+                    <ReportField label="Hora" value={format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })} />
+                    <ReportField label="Contrato" value={service.contract} />
+                    <ReportField label="Tipo Prestación" value={service.serviceTypeName} />
+                </div>
+
+                <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
+                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                    <ReportField label="Nombre" value={service.clientName} />
+                    <ReportField label="RUT/Rodera" value={service.client?.rut || 'N/A'} />
+                </div>
+
+                <SectionTitle>PRESTADOR DEL SERVICIO</SectionTitle>
+                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                    <ReportField label="Patente del Móvil" value={movil.patente} />
+                    <ReportField label="Nombre del Conductor" value={movil.nombreConductor} />
+                </div>
+                
+                <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                    <ReportField label="Hora Inicio" value={service.actualStartTime ? format(parseISO(service.actualStartTime), 'HH:mm', { locale: es }) : 'N/A'} />
+                    <ReportField label="Hora Término" value={service.actualEndTime ? format(parseISO(service.actualEndTime), 'HH:mm', { locale: es }) : 'N/A'} />
+                    <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
+                    <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
+                    <ReportField label="Origen" value={service.origin} />
+                    <ReportField label="Destino" value={service.destination} />
+                    <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
+                </div>
+                
+                <SectionTitle>CIERRE Y FIRMA</SectionTitle>
+                <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px', textAlign: 'center' }}>
+                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma del cliente" style={{ maxHeight: '120px', margin: '0 auto' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <p>Firma no disponible</p>}
+                    <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', width: '250px', margin: '15px auto 0' }}>
+                        <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
+                    </div>
+                </div>
+
+                <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                    <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
+                </footer>
+             </div>
+        </div>
+    );
+}

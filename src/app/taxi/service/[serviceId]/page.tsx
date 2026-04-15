@@ -7,7 +7,7 @@ import { useMemo, useState, useEffect, useRef, FormEvent, ChangeEvent } from 're
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 
-import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage } from '@/firebase';
+import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage, useFirebaseApp } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, uploadString } from 'firebase/storage';
 import { format, parseISO } from 'date-fns';
@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
-import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save, FileText } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { StatusBar } from '@/components/ui/status-bar';
@@ -39,6 +39,7 @@ export default function TaxiServiceDetailPage() {
     const { user } = useUser();
     const { toast } = useToast();
     const router = useRouter();
+    const firebaseApp = useFirebaseApp();
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -127,6 +128,11 @@ export default function TaxiServiceDetailPage() {
             setError('Debes ingresar el odómetro final y la foto del tablero.');
             return;
         }
+        
+        if (Number(odometerEnd) <= Number(odometerStart)) {
+            setError('El odómetro final debe ser mayor que el inicial.');
+            return;
+        }
 
         const signatureDataUrl = signatureRef.current?.getSignature();
         if (!signatureDataUrl) {
@@ -164,9 +170,7 @@ export default function TaxiServiceDetailPage() {
             
             await batch.commit();
             
-            console.log("NOTIFY_END: Email and WhatsApp notification mock for service completion.");
-            toast({ title: "Servicio Finalizado", description: "Se ha enviado el comprobante al cliente." });
-            router.push('/taxi');
+            router.push(`/taxi/service/${serviceId}/report?finalize=true`);
 
         } catch (err: any) {
              setError(`Error al finalizar el servicio: ${err.message}`);
@@ -199,6 +203,21 @@ export default function TaxiServiceDetailPage() {
                 </Button>
                 <StatusBar />
             </header>
+
+            {isCompleted && service.reportUrl && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2"><CheckCircle className="text-green-500" /> Servicio Completado</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <Button asChild className="w-full">
+                            <a href={service.reportUrl} target="_blank" rel="noopener noreferrer">
+                                <FileText className="mr-2 h-4 w-4" /> Ver Comprobante
+                            </a>
+                        </Button>
+                    </CardContent>
+                </Card>
+            )}
 
             <Card>
                 <CardHeader>
@@ -265,8 +284,8 @@ export default function TaxiServiceDetailPage() {
                 </PhaseCard>
             )}
             
-            {isCompleted && formEntry && (
-                <PhaseCard title="Registro de Finalización">
+            {isCompleted && formEntry && !service.reportUrl && (
+                 <PhaseCard title="Registro de Finalización">
                     <InfoRow label="Odómetro Final" value={formEntry.odometerEnd?.toLocaleString('es-CL') + ' km'} icon={Car} />
                     {formEntry.odometerEndPhotoUrl && <Image src={formEntry.odometerEndPhotoUrl} alt="Foto Odómetro Final" width={400} height={300} className="rounded-md mt-2" />}
                     <Separator className="my-4" />
