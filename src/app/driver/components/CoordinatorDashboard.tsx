@@ -270,7 +270,7 @@ const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIs
         try {
             const serviceRef = doc(firestore, 'services', service.id);
             await updateDoc(serviceRef, { valorColaborador: Number(costo) });
-            toast({ title: "Costo Actualizado" });
+            toast({ title: "Valor actualizado" });
             setIsOpen(false);
         } catch (error: any) {
             toast({ variant: 'destructive', title: 'Error', description: `No se pudo guardar el costo: ${error.message}` });
@@ -283,11 +283,11 @@ const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIs
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Actualizar Costo</DialogTitle>
+                    <DialogTitle>Actualizar valor del servicio</DialogTitle>
                     <DialogDescription>Servicio #{service?.prestacionIdentifier || service?.id.substring(0, 7)}</DialogDescription>
                 </DialogHeader>
                  <div className="py-4 space-y-2">
-                    <Label htmlFor="costoCoordinador">Costo del servicio para el coordinador</Label>
+                    <Label htmlFor="costoCoordinador">Valor del servicio</Label>
                     <Input id="costoCoordinador" type="number" value={costo} onChange={(e) => setCosto(Number(e.target.value))} />
                 </div>
                 <DialogFooter>
