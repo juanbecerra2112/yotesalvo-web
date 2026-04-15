@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
 import type { TaxiMovil } from '@/lib/types';
 
@@ -19,12 +19,13 @@ interface TaxiLoginScreenProps {
 
 export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps) {
     const firestore = useFirestore();
+    const { user } = useUser();
     const [selectedMovilId, setSelectedMovilId] = useState('');
     const [pin, setPin] = useState('');
     const [error, setError] = useState('');
     const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-    const movilesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'taxi_moviles'), where('activo', '==', true)) : null, [firestore]);
+    const movilesQuery = useMemoFirebase(() => (firestore && user) ? query(collection(firestore, 'taxi_moviles'), where('activo', '==', true)) : null, [firestore, user]);
     const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
 
 
