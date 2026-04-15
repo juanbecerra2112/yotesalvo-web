@@ -9,36 +9,24 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 interface RecentServicesProps {
   services: Service[] | null;
   isLoading: boolean;
 }
 
-const statusVariant: Record<ServiceStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
-  'FINALIZADO': 'default',
-  'CERRADO': 'default',
-  'EN CURSO': 'secondary',
-  'ASIGNADO': 'secondary',
-  'POR ASIGNAR': 'outline',
-  'ANULADO': 'destructive',
-  'FALLIDO': 'destructive',
-  'PENDIENTE REVISION': 'outline',
-  'SOLICITADO': 'outline',
-  'SOLICITADU': 'outline',
-};
-
 const statusColors: Record<ServiceStatus, string> = {
-    'FINALIZADO': 'bg-green-500',
-    'CERRADO': 'bg-green-700',
-    'EN CURSO': 'bg-yellow-500',
-    'ASIGNADO': 'bg-blue-500',
-    'POR ASIGNAR': 'bg-orange-500',
-    'ANULADO': 'bg-red-500',
-    'FALLIDO': 'bg-red-700',
-    'PENDIENTE REVISION': 'bg-gray-500',
-    'SOLICITADO': 'bg-gray-500',
-    'SOLICITADU': 'bg-gray-500',
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'CERRADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-700',
+    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700',
+    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700',
+    'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'FALLIDO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
 };
 
 
@@ -93,10 +81,9 @@ export function RecentServices({ services, isLoading }: RecentServicesProps) {
                 return (
                 <TableRow key={service.id}>
                     <TableCell>
-                    <Badge variant={statusVariant[service.status]} className="flex items-center gap-2">
-                        <span className={`h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
+                      <Badge className={cn('border font-normal', statusColors[service.status])}>
                         {service.status}
-                    </Badge>
+                      </Badge>
                     </TableCell>
                     <TableCell className="font-medium">{service.clientName}</TableCell>
                     <TableCell>

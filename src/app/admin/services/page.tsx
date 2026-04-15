@@ -26,6 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
+import { cn } from '@/lib/utils';
 
 
 // Raw types to match Firestore structure to avoid breaking changes in lib/types.ts
@@ -74,10 +75,10 @@ type Expediente = {
     isAnnulled: boolean;
 };
 
-const expedienteStatusVariant: Record<ExpedienteStatus, 'default' | 'secondary' | 'outline'> = {
-    'FINALIZADO': 'default',
-    'EN EJECUCION': 'secondary',
-    'PENDIENTE REALIZAR': 'outline',
+const expedienteStatusColors: Record<ExpedienteStatus, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 border border-transparent',
+    'EN EJECUCION': 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border border-transparent',
+    'PENDIENTE REALIZAR': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300 border border-transparent',
 };
 
 export default function ServicesPage() {
@@ -240,7 +241,7 @@ export default function ServicesPage() {
                             <TableCell>{expediente.mainService.vehicle.plateNumber}</TableCell>
                             <TableCell>{expediente.prestacionesCount}</TableCell>
                             <TableCell>
-                                <Badge variant={isAnnulledTab ? 'destructive' : expedienteStatusVariant[expediente.expedienteStatus]}>
+                                <Badge className={cn(isAnnulledTab ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300 border border-transparent' : expedienteStatusColors[expediente.expedienteStatus])}>
                                     {isAnnulledTab ? 'ANULADO' : expediente.expedienteStatus}
                                 </Badge>
                             </TableCell>

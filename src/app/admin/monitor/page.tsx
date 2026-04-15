@@ -87,6 +87,7 @@ import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow
 import { Checkbox } from '@/components/ui/checkbox';
 import { AddressMapTooltip } from './components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
+import { Badge } from '@/components/ui/badge';
 
 
 type RawService = Omit<
@@ -779,6 +780,19 @@ export default function MonitorPage() {
   // Bulk actions state
   const [selectedForBulkAction, setSelectedForBulkAction] = useState<string[]>([]);
   const [isBulkMode, setIsBulkMode] = useState(false);
+
+  const statusColors: Record<ServiceStatus, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'CERRADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-700',
+    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700',
+    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700',
+    'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'FALLIDO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+  };
 
 
   // Set initial dates on the client to avoid hydration mismatch
@@ -1505,7 +1519,11 @@ export default function MonitorPage() {
                                     <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>
                                     <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
                                     <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{service.status}</TableCell>
+                                    <TableCell className="whitespace-nowrap">
+                                      <Badge className={cn('border font-normal', statusColors[service.status])}>
+                                          {service.status}
+                                      </Badge>
+                                    </TableCell>
                                     <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
                                     <TableCell className="max-w-xs">
                                         <AddressMapTooltip origin={service.origin} destination={service.destination} />
@@ -1627,5 +1645,3 @@ export default function MonitorPage() {
     </>
   );
 }
-
-    
