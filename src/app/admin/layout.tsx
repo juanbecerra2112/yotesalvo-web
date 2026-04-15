@@ -58,8 +58,7 @@ const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
-    { href: '/admin/taxi-monitor', icon: Car, label: 'Monitor de Taxis' },
-    { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Gestión de Taxis' },
+    { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
     { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
     { href: '/admin/internal-service', icon: Briefcase, label: 'Servicios Internos' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
@@ -133,8 +132,7 @@ export default function AdminLayout({
     '/admin/internal-service',
     '/admin/taxi-production',
   ];
-  const isCoordinatorOnAllowedPage = isCoordinator && coordinatorAllowedPaths.includes(pathname);
-
+  const isCoordinatorOnAllowedPage = isCoordinator && coordinatorAllowedPaths.some(path => pathname.startsWith(path));
 
   // This effect handles redirection after all loading is complete.
   useEffect(() => {
@@ -160,7 +158,7 @@ export default function AdminLayout({
     return <FullPageLoader />;
   }
 
-  // NEW: If it's the coordinator on an allowed page (and not an admin), render a simpler layout.
+  // If it's the coordinator on an allowed page (and not an admin), render a simpler layout.
   if (isCoordinatorOnAllowedPage && !adminRole) {
     return (
         <div className="min-h-screen w-full bg-background font-sans antialiased">
