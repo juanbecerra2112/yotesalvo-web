@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useFirestore, useCollection, useMemoFirebase, useAuth, useDoc } from '@/firebase';
 import { collection, addDoc, doc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
@@ -457,11 +458,14 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     <>
         <div className="flex flex-col gap-6">
             <header className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Monitor de Coordinación</h1>
-                    <p className="text-muted-foreground">
-                        Bienvenida, {coordinator?.name || 'Coordinadora'}. Asigna y monitorea tus servicios de taxi.
-                    </p>
+                 <div className="flex items-center gap-4">
+                    <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="Yotesalvo Logo" width={180} height={48} />
+                    <div>
+                        <h1 className="text-3xl font-bold tracking-tight">Centro de Control de Servicios Taxis</h1>
+                        <p className="text-muted-foreground">
+                            Bienvenida, ANA KARELYS
+                        </p>
+                    </div>
                 </div>
                 <div className="flex items-center gap-2">
                     <Button asChild variant="outline">
@@ -488,8 +492,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Bolsa de Servicios</CardTitle>
-                    <CardDescription>Servicios asignados a ti, listos para ser sub-asignados a un móvil.</CardDescription>
+                    <CardTitle>Monitor de asignaciones</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
