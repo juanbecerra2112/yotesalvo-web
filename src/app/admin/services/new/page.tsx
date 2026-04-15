@@ -293,8 +293,8 @@ export default function NewServicePage() {
             append({
                 ...defaultPrestacion,
                 serviceTypeId: rtCostServiceType.id,
-                valor: String(rtCostServiceType.basePrice || ''),
-                valorColaborador: String(rtCostServiceType.defaultCollaboratorCost || ''),
+                valor: '0',
+                valorColaborador: String(rtCostServiceType.basePrice || '0'),
             });
         } else if (!addRTcost && hasRTCost) {
              const indexToRemove = fields.findIndex(field => field.serviceTypeId === rtCostServiceType?.id);
