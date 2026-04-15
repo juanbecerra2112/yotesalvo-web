@@ -54,6 +54,13 @@ export default function HomePage() {
       router.push('/admin');
       return;
     }
+    
+    // Special case for the generic taxi user, should be redirected to the taxi portal
+    if (user.email === 'moviles@yotesalvo.cl') {
+      router.push('/taxi');
+      return;
+    }
+
     if (driverRole) {
       router.push(`/driver/${user.uid}`);
       return;
