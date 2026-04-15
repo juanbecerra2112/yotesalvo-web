@@ -9,11 +9,12 @@ import type { TaxiMovil, Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO, isBefore, startOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
+import Image from 'next/image';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { User, LogOut, ArrowRight, AlertTriangle } from 'lucide-react';
+import { User, LogOut, ArrowRight, AlertTriangle, BarChart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-tooltip';
@@ -41,7 +42,6 @@ export default function TaxiDashboardPage() {
         return query(
             collection(firestore, 'services'),
             where("assignedMovilId", "==", movilId),
-            // Updated to include 'ASIGNADO' status, which is crucial for drivers to see newly assigned jobs.
             where("status", "in", ["POR ASIGNAR", "ASIGNADO", "EN CURSO"])
         )
     }, [firestore, movilId]);
@@ -60,7 +60,6 @@ export default function TaxiDashboardPage() {
 
         for (const service of services) {
             const serviceDate = parseISO(service.scheduledStartTime);
-            // An overdue service is one from before today that is not in a terminal state
             const isOverdue = isBefore(serviceDate, today) && !terminalStatuses.includes(service.status);
             if (isOverdue) {
                 overdueServices.push(service);
@@ -69,7 +68,6 @@ export default function TaxiDashboardPage() {
             }
         }
         
-        // Sort both lists chronologically
         overdueServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
         regularServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
 
@@ -108,14 +106,35 @@ export default function TaxiDashboardPage() {
 
     return (
         <div className="space-y-6">
-            <header className="flex justify-between items-center">
-                <div>
-                     <h1 className="text-2xl font-bold">Servicios Asignados</h1>
-                     <p className="text-muted-foreground">{selectedMovil?.nombreMovil} - {selectedMovil?.patente}</p>
+            <header className="space-y-4">
+                <div className="flex justify-center items-center">
+                    <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="Logo" width={200} height={50} className="mx-auto" />
                 </div>
-                <Button variant="ghost" size="sm" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" /> Salir</Button>
+                <div className="flex justify-between items-center">
+                    <div>
+                        <p className="text-muted-foreground">{selectedMovil?.nombreMovil} - {selectedMovil?.patente}</p>
+                        <h1 className="text-2xl font-bold">{selectedMovil?.nombreConductor}</h1>
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" /> Salir</Button>
+                </div>
+                <div className="grid grid-cols-2 gap-4 pt-2">
+                    <Button asChild variant="outline">
+                        <Link href="/taxi/production">
+                            <BarChart className="mr-2 h-4 w-4"/>
+                            Mi Producción
+                        </Link>
+                    </Button>
+                    <Button asChild variant="outline">
+                        <Link href="/taxi/profile">
+                            <User className="mr-2 h-4 w-4"/>
+                            Mis Datos
+                        </Link>
+                    </Button>
+                </div>
             </header>
             
+            <h2 className="text-xl font-semibold">Servicios Asignados</h2>
+
             {isLoading && (
                  <div className="space-y-4">
                     <Skeleton className="h-48 w-full rounded-lg" />
