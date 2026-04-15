@@ -9,7 +9,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useToast } from '@/hooks/use-toast';
-import type { Driver, Service, TaxiMovil, ServiceStatus } from '@/lib/types';
+import type { Driver, Service, TaxiMovil, ServiceStatus, ServiceType } from '@/lib/types';
 import { format, parseISO, startOfDay, endOfDay, isWithinInterval } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useRouter } from 'next/navigation';
@@ -49,6 +49,7 @@ type MovilFormData = z.infer<typeof movilSchema>;
 
 interface CoordinatorDashboardProps {
   coordinatorId: string;
+  isAdminView?: boolean;
 }
 
 const movilStatusVariant = {
@@ -318,7 +319,7 @@ const AssignMovilDialog = ({ isOpen, setIsOpen, service, moviles }: { isOpen: bo
 };
 
 
-export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashboardProps) {
+export default function CoordinatorDashboard({ coordinatorId, isAdminView = false }: CoordinatorDashboardProps) {
   const firestore = useFirestore();
   const auth = useAuth();
   const router = useRouter();
@@ -350,14 +351,43 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
   const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
   const activeMoviles = useMemo(() => moviles?.filter(m => m.activo) ?? [], [moviles]);
 
-  const coordinatorServicesQuery = useMemoFirebase(() =>
-    (firestore && coordinatorId) ? query(collection(firestore, 'services'), where('driverId', '==', coordinatorId)) : null,
-    [firestore, coordinatorId]
-  );
-  const { data: coordinatorServices, isLoading: isLoadingServices } = useCollection<Service>(coordinatorServicesQuery);
+  const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+  const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+
+  const taxiServiceTypeIds = useMemo(() => {
+      if (!serviceTypes) return null;
+      const taxiServiceNames = [
+        'TAXI SOS IDA', 'TAXI SOS VUELTA', 'TAXI AEROPUERTO IDA',
+        'TAXI AEROPUERTO VUELTA', 'TAXI GRUA', 'SERVICIO YOTESALVO'
+      ];
+      return serviceTypes
+        .filter(st => st.name && taxiServiceNames.includes(st.name.toUpperCase()))
+        .map(st => st.id);
+  }, [serviceTypes]);
+
+  const servicesQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+
+    if (isAdminView) {
+        if (taxiServiceTypeIds === null) return null; // Wait for service types
+        if (taxiServiceTypeIds.length === 0) return query(collection(firestore, 'services'), where('serviceTypeId', '==', 'dummy-id-for-empty-result'));
+        return query(
+            collection(firestore, 'services'),
+            where('serviceTypeId', 'in', taxiServiceTypeIds)
+        );
+    } else {
+        // Original coordinator-only logic
+        return query(
+            collection(firestore, 'services'),
+            where('driverId', '==', coordinatorId)
+        );
+    }
+  }, [firestore, coordinatorId, isAdminView, taxiServiceTypeIds]);
+
+  const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
   const filteredAndSortedServices = useMemo(() => {
-    if (!coordinatorServices || !dateFrom) return [];
+    if (!services || !dateFrom) return [];
     
     const now = new Date();
     const today = startOfDay(now);
@@ -366,7 +396,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     
     const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
-    const filteredList = coordinatorServices.filter(service => {
+    const filteredList = services.filter(service => {
         if (!service.scheduledStartTime) return false;
         const serviceDate = parseISO(service.scheduledStartTime);
         if (isNaN(serviceDate.getTime())) return false;
@@ -404,7 +434,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
 
     return [...overdueServices, ...regularServices];
 
-  }, [coordinatorServices, dateFrom, dateTo, searchTerm]);
+  }, [services, dateFrom, dateTo, searchTerm]);
 
   const servicesByDay = useMemo(() => {
     const grouped = new Map<string, Service[]>();
@@ -418,7 +448,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
     return Array.from(grouped.entries());
   }, [filteredAndSortedServices]);
 
-  const isLoading = isLoadingCoordinator || isLoadingMoviles || isLoadingServices;
+  const isLoading = isLoadingCoordinator || isLoadingMoviles || isLoadingServices || (isAdminView && isLoadingServiceTypes);
   
   const handleLogout = async () => {
     await signOut(auth);
@@ -463,7 +493,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                     <div>
                         <h1 className="text-3xl font-bold tracking-tight">Centro de Control de Servicios Taxis</h1>
                         <p className="text-muted-foreground">
-                            Bienvenida, ANA KARELYS
+                           {isAdminView ? "Vista de administrador" : "Bienvenida, ANA KARELYS"}
                         </p>
                     </div>
                 </div>
@@ -483,10 +513,12 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
                     <Button variant="outline" onClick={() => setIsMovilManagementOpen(true)}>
                         Gestionar Móviles
                     </Button>
-                    <Button variant="outline" onClick={handleLogout}>
-                        <LogOut className="mr-2 h-4 w-4" />
-                        Cerrar Sesión
-                    </Button>
+                    {!isAdminView && (
+                        <Button variant="outline" onClick={handleLogout}>
+                            <LogOut className="mr-2 h-4 w-4" />
+                            Cerrar Sesión
+                        </Button>
+                    )}
                 </div>
             </header>
 
@@ -608,7 +640,7 @@ export default function CoordinatorDashboard({ coordinatorId }: CoordinatorDashb
         </div>
         
         {/* Dialogs */}
-        <MovilManagementDialog isOpen={isMovilManagementOpen} setIsOpen={setIsMovilManagementOpen} coordinatorId={coordinatorId} />
+        {coordinatorId && <MovilManagementDialog isOpen={isMovilManagementOpen} setIsOpen={setIsMovilManagementOpen} coordinatorId={coordinatorId} />}
         <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.id || null} />
         <EditCostDialog isOpen={isCostOpen} setIsOpen={setIsCostOpen} service={selectedService} />
         <AssignMovilDialog isOpen={isAssignOpen} setIsOpen={setIsAssignOpen} service={selectedService} moviles={activeMoviles} />
