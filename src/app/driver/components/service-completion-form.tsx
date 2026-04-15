@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
@@ -6,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
 import { doc, collection, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import type { Service, ServiceLog, ServiceStatus } from '@/lib/types';
+import type { Service, ServiceLog, ServiceStatus, DamageLogEntry } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -27,6 +28,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useToast } from '@/hooks/use-toast';
 import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp-flow';
+import VehicleDamageMap from '@/components/ui/vehicle-damage-map';
+import DamageReportDrawer from '@/components/ui/damage-report-drawer';
 
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
@@ -77,7 +80,7 @@ function ServiceLogViewer({ serviceId }: { serviceId: string }) {
                         <div className="flex justify-between items-center mb-1">
                             <p className="font-semibold text-sm">{log.userName}</p>
                             <p className="text-xs text-muted-foreground">
-                                {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : 'justo ahora'}
+                                {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : ''}
                             </p>
                         </div>
                         <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
@@ -126,9 +129,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   // Form fields state
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
-  const [hasDamages, setHasDamages] = useState<string>('no');
-  const [damages, setDamages] = useState<string[]>([]);
-  const [currentDamage, setCurrentDamage] = useState('');
+  
   const [odometerStart, setOdometerStart] = useState('');
   const [fuelLevel, setFuelLevel] = useState('');
   const [odometerEnd, setOdometerEnd] = useState('');
@@ -146,6 +147,11 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   const [failureReason, setFailureReason] = useState('');
   const [failurePhotos, setFailurePhotos] = useState<File[]>([]);
   const [failurePhotoPreviews, setFailurePhotoPreviews] = useState<string[]>([]);
+  
+  // Damage Map State
+  const [isDamageDrawerOpen, setIsDamageDrawerOpen] = useState(false);
+  const [selectedPart, setSelectedPart] = useState<{ id: string, name: string } | null>(null);
+  const [damageLog, setDamageLog] = useState<DamageLogEntry[]>([]);
 
 
   useEffect(() => {
@@ -299,15 +305,13 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         setNonConformityPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
     };
 
-  const addDamage = () => {
-    if (currentDamage.trim()) {
-      setDamages(prev => [...prev, currentDamage.trim()]);
-      setCurrentDamage('');
-    }
+  const handlePartClick = (part: { id: string; name: string }) => {
+    setSelectedPart(part);
+    setIsDamageDrawerOpen(true);
   };
-
-  const removeDamage = (indexToRemove: number) => {
-    setDamages(prev => prev.filter((_, index) => index !== indexToRemove));
+  
+  const handleDamageReported = (damage: DamageLogEntry) => {
+    setDamageLog(prev => [...prev, damage]);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -353,7 +357,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
         const formEntryData = {
             serviceId: service.id,
-            driverNotes: damages.join('\\n'),
+            damageLog: damageLog,
             photos: photoUrls,
             odometerStart: Number(odometerStart) || 0,
             fuelLevel: fuelLevel,
@@ -736,8 +740,13 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     <CardTitle className="flex items-center gap-2"><Milestone className="h-5 w-5 text-primary" /> Inicio del Servicio</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-6">
+                    <VehicleDamageMap 
+                        damagedParts={damageLog.map(d => d.part)}
+                        onPartClick={handlePartClick}
+                    />
+
                     <div className="space-y-2">
-                        <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Set Fotográfico (4 caras, 4 diagonales, tablero y daños)</Label>
+                        <Label htmlFor="photos" className="flex items-center gap-2"><Camera className="h-4 w-4" />Set Fotográfico General (Opcional)</Label>
                         {photoPreviews.length > 0 && (
                             <div className="grid grid-cols-3 gap-2">
                                 {photoPreviews.map((src, index) => (
@@ -751,56 +760,9 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                             </div>
                         )}
                         <Button type="button" variant="outline" asChild className="w-full">
-                            <label htmlFor="photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Fotos</label>
+                            <label htmlFor="photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Fotos Generales</label>
                         </Button>
                         <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
-                    </div>
-                    
-                    <div className="space-y-4">
-                        <Label className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" />Registro de Daños</Label>
-                        <RadioGroup
-                            value={hasDamages}
-                            onValueChange={(value) => setHasDamages(value as 'yes' | 'no')}
-                            className="flex gap-4 pt-2"
-                        >
-                            <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="no" id="damage-no" />
-                                <Label htmlFor="damage-no" className="font-normal">No presenta daños</Label>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="yes" id="damage-yes" />
-                                <Label htmlFor="damage-yes" className="font-normal">Sí presenta daños</Label>
-                            </div>
-                        </RadioGroup>
-
-                        {hasDamages === 'yes' && (
-                            <div className="space-y-4 border-t pt-6 mt-6 animate-in fade-in-50">
-                                <div className="p-4 border rounded-md bg-muted/20 flex justify-center">
-                                    <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/Gemini_Generated_Image_7krseh7krseh7krs.png?alt=media&token=a04086bb-43b9-458f-a1ef-f9c3d2d0d02b" alt="Esquema del vehículo para registrar daños" width={250} height={150} className="object-contain" unoptimized />
-                                </div>
-                                {damages.length > 0 && (
-                                    <ul className="space-y-2">
-                                        {damages.map((damage, index) => (
-                                            <li key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
-                                                <span>{damage}</span>
-                                                <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeDamage(index)}>
-                                                    <X className="h-4 w-4" />
-                                                </Button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                                <div className="flex gap-2">
-                                    <Input 
-                                        value={currentDamage}
-                                        onChange={(e) => setCurrentDamage(e.target.value)}
-                                        placeholder="Ej: Rayón en puerta delantera..."
-                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addDamage(); }}}
-                                    />
-                                    <Button type="button" onClick={addDamage}>Añadir</Button>
-                                </div>
-                            </div>
-                        )}
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4">
@@ -945,6 +907,15 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             </Button>
           </div>
         </form>
+         {selectedPart && (
+            <DamageReportDrawer 
+                isOpen={isDamageDrawerOpen}
+                onOpenChange={setIsDamageDrawerOpen}
+                serviceId={service.id}
+                part={selectedPart}
+                onDamageReported={handleDamageReported}
+            />
+        )}
       </>
     );
   }

@@ -76,6 +76,31 @@ export interface ServiceType {
   isActive: boolean;
 }
 
+export interface DamageLogEntry {
+    part: string;
+    type: string;
+    photoUrl: string;
+    timestamp: string; // ISO string
+}
+
+export interface ServiceFormEntry {
+    id: string;
+    driverNotes?: string;
+    photos?: string[];
+    odometerStart?: number;
+    fuelLevel?: string;
+    odometerEnd?: number;
+    clientNameAtService?: string;
+    clientRutAtService?: string;
+    signatureUri?: string;
+    submissionDateTime?: any;
+    conformityAccepted?: boolean | null;
+    nonConformityReason?: string;
+    nonConformityPhotos?: string[];
+    damageLog?: DamageLogEntry[];
+}
+
+
 export interface Service {
   id: string;
   expedienteId?: string;
@@ -107,6 +132,7 @@ export interface Service {
   driver?: Driver;
   vehicle?: Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer }};
   serviceType?: ServiceType;
+  formEntry?: ServiceFormEntry;
   
   // Other fields
   scheduledStartTime: string; // ISO date string
@@ -136,6 +162,7 @@ export interface Service {
   taxiInvoiceUrl?: string;
   createdAt?: string;
   updatedAt?: string;
+  serviceFormEntryId?: string;
 }
 
 export interface Company {

@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -16,30 +17,10 @@ import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow';
 import { useToast } from '@/hooks/use-toast';
 import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 import { sendReportWhatsApp } from '@/ai/flows/send-report-whatsapp-flow';
+import VehicleDamageMap from '@/components/ui/vehicle-damage-map';
 
 
-import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType } from '@/lib/types';
-
-interface ServiceFormEntry {
-    id: string;
-    driverNotes?: string;
-    photos?: string[];
-    odometerStart?: number;
-    fuelLevel?: string;
-    odometerEnd?: number;
-    clientNameAtService?: string;
-    clientRutAtService?: string;
-    signatureUri?: string;
-    submissionDateTime?: any;
-    conformityAccepted?: boolean | null;
-    nonConformityReason?: string;
-    nonConformityPhotos?: string[];
-}
-
-// Raw types for client-side join
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; serviceFormEntryId?: string; reportUrl?: string; };
-type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string, modelId: string, plateNumber: string };
-type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceFormEntry } from '@/lib/types';
 
 type FullServiceWithEntry = Service & { formEntry?: ServiceFormEntry };
 
@@ -71,6 +52,7 @@ export default function ServiceReportPage() {
     const [photoDataUris, setPhotoDataUris] = useState<(string | null)[]>([]);
     const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
     const [nonConformityDataUris, setNonConformityDataUris] = useState<(string | null)[]>([]);
+    const [damageLogPhotoUris, setDamageLogPhotoUris] = useState<Record<string, string>>({});
     
     const [isProxyingImages, setIsProxyingImages] = useState(true);
     const [totalImages, setTotalImages] = useState(0);
@@ -80,7 +62,7 @@ export default function ServiceReportPage() {
 
     // Fetch the single service document
     const serviceRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
-    const { data: service, isLoading: isLoadingService } = useDoc<RawService>(serviceRef);
+    const { data: service, isLoading: isLoadingService } = useDoc<Service>(serviceRef);
     const serviceFormEntryId = service?.serviceFormEntryId;
 
     const formEntryQuery = useMemoFirebase(
@@ -102,8 +84,8 @@ export default function ServiceReportPage() {
 
     const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
-    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<RawVehicle>(vehiclesQuery);
-    const { data: models, isLoading: isLoadingModels } = useCollection<RawVehicleModel>(modelsQuery);
+    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<Vehicle & {modelId: string}>(vehiclesQuery);
+    const { data: models, isLoading: isLoadingModels } = useCollection<VehicleModel & {manufacturerId: string}>(modelsQuery);
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
@@ -162,23 +144,32 @@ export default function ServiceReportPage() {
                 const photoUrls = fullServiceData.formEntry?.photos || [];
                 const signatureUri = fullServiceData.formEntry?.signatureUri;
                 const nonConformityPhotoUrls = fullServiceData.formEntry?.nonConformityPhotos || [];
+                const damageLog = fullServiceData.formEntry?.damageLog || [];
+                const damagePhotoUrls = damageLog.map(d => d.photoUrl);
 
-                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0) + nonConformityPhotoUrls.length);
+                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0) + nonConformityPhotoUrls.length + damagePhotoUrls.length);
                 
                 const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
                 const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; }));
                 const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy non-conformity image: ${url}`, e); return null; }));
+                const damageLogPromises = damageLog.map(d => getImageAsDataUri({ imageUrl: d.photoUrl }).then(res => ({id: d.part, dataUri: res.dataUri})).catch(e => { console.warn(`Failed to proxy damage image: ${d.photoUrl}`, e); return null; }));
 
-                const [logoResult, photoResults, nonConformityResults] = await Promise.all([
+                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([
                     logoPromise,
                     Promise.all(photoPromises),
-                    Promise.all(nonConformityPromises)
+                    Promise.all(nonConformityPromises),
+                    Promise.all(damageLogPromises)
                 ]);
                 
                 if (logoResult) setLogoDataUri(logoResult.dataUri);
                 if (signatureUri) setSignatureDataUri(signatureUri);
                 setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
                 setNonConformityDataUris(nonConformityResults.map(p => p ? p.dataUri : null));
+                setDamageLogPhotoUris(damageLogResults.reduce((acc, res) => {
+                    if (res) acc[res.id] = res.dataUri;
+                    return acc;
+                }, {} as Record<string, string>));
+
 
             } catch (error: any) {
                 console.error("Error proxying images:", error);
@@ -237,7 +228,7 @@ export default function ServiceReportPage() {
 
                 setGenerationMessage('Actualizando servicio...');
                 const serviceDocRef = doc(firestore, 'services', serviceId);
-                await updateDoc(serviceDocRef, { reportUrl: downloadUrl });
+                await updateDoc(serviceDocRef, { reportUrl: downloadUrl, status: 'FINALIZADO' });
 
                 toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
 
@@ -326,7 +317,7 @@ export default function ServiceReportPage() {
         );
     }
 
-    if (!fullServiceData.reportUrl && !isFinalizing) {
+    if (!fullServiceData.formEntry && !isFinalizing) {
         return (
             <div className="bg-white min-h-screen p-8 flex items-center justify-center">
                 <div className="text-center space-y-2">
@@ -338,7 +329,7 @@ export default function ServiceReportPage() {
     }
 
     const { vehicle, client, serviceType, scheduledStartTime, actualStartTime, actualEndTime, origin, destination, contract, prestacionIdentifier, driver } = fullServiceData;
-    const { odometerStart, odometerEnd, fuelLevel, driverNotes, clientNameAtService, clientRutAtService, photos, conformityAccepted, nonConformityReason, signatureUri, nonConformityPhotos } = fullServiceData.formEntry || {};
+    const { odometerStart, odometerEnd, fuelLevel, photos, conformityAccepted, nonConformityReason, signatureUri, nonConformityPhotos, damageLog } = fullServiceData.formEntry || {};
 
     const totalKms = (odometerEnd && odometerStart) ? odometerEnd - odometerStart : 'N/A';
     
@@ -383,7 +374,7 @@ export default function ServiceReportPage() {
                 </div>
             )}
              <div style={{ overflow: "hidden", height: 0, width: 0 }}>
-                 <div id="pdf-page-1" style={{ width: "794px", height: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+                 <div id="pdf-page-1" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
                     <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
                         <div style={{ width: '150px' }}>
                             {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px', height: 'auto'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
@@ -404,8 +395,8 @@ export default function ServiceReportPage() {
 
                     <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Nombre" value={clientNameAtService || client.name} colSpan={2}/>
-                        <ReportField label="RUT" value={clientRutAtService || client.rut} />
+                        <ReportField label="Nombre" value={fullServiceData.formEntry?.clientNameAtService || client.name} colSpan={2}/>
+                        <ReportField label="RUT" value={fullServiceData.formEntry?.clientRutAtService || client.rut} />
                     </div>
 
                     <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
@@ -428,10 +419,18 @@ export default function ServiceReportPage() {
                         <ReportField label="Destino" value={destination} colSpan={2}/>
                     </div>
                     
-                    <SectionTitle>ESTADO DEL VEHÍCULO</SectionTitle>
-                     <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', minHeight: '80px' }}>
-                        <h3 style={{ fontSize: '12px', fontWeight: 'bold', margin: '0 0 5px 0' }}>Observaciones y Daños</h3>
-                        <p style={{ minHeight: '40px', whiteSpace: 'pre-wrap', fontSize: '10px' }}>{driverNotes || 'Sin observaciones.'}</p>
+                    <SectionTitle>PERITAJE DE DAÑOS</SectionTitle>
+                    <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
+                        <VehicleDamageMap damagedParts={damageLog?.map(d => d.part) || []} onPartClick={() => {}} />
+                        {damageLog && damageLog.length > 0 && (
+                            <div style={{marginTop: '10px'}}>
+                                {damageLog.map(d => (
+                                    <div key={d.part} style={{ fontSize: '10px', paddingBottom: '4px', marginBottom: '4px', borderBottom: '1px solid #f0f0f0' }}>
+                                        <strong>{d.part}:</strong> {d.type}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
@@ -439,8 +438,20 @@ export default function ServiceReportPage() {
                         <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                     </footer>
                  </div>
-                 <div id="pdf-page-2" style={{ width: "794px", height: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
-                    <SectionTitle>SET FOTOGRÁFICO</SectionTitle>
+                 <div id="pdf-page-2" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+                    <SectionTitle>FOTOS DE PERITAJE DE DAÑOS</SectionTitle>
+                     {(damageLog && damageLog.length > 0) ? (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                           {damageLog.map((d, index) => (
+                                <div key={`damage-${index}`} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px', textAlign: 'center' }}>
+                                    {damageLogPhotoUris[d.part] ? <img src={damageLogPhotoUris[d.part]} alt={`Daño en ${d.part}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
+                                    <p style={{fontSize: '9px', margin: '4px 0 0 0'}}>{d.type} en {d.part}</p>
+                                </div>
+                            ))}
+                        </div>
+                    ) : <p style={{ fontSize: '12px', color: '#666' }}>No se registraron daños.</p>}
+                    
+                    <SectionTitle>SET FOTOGRÁFICO GENERAL</SectionTitle>
                     {(photoDataUris && photoDataUris.length > 0) ? (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                             {photoDataUris.map((url, index) => (
@@ -449,7 +460,7 @@ export default function ServiceReportPage() {
                                 </div>
                             ))}
                         </div>
-                    ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías.</p>}
+                    ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías generales.</p>}
                     
                     {nonConformityDataUris && nonConformityDataUris.length > 0 && (
                         <>
