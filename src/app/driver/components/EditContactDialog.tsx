@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -14,7 +15,7 @@ import type { Service } from '@/lib/types';
 interface EditContactDialogProps {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  service: Service;
+  service: Service | null;
 }
 
 export default function EditContactDialog({ isOpen, setIsOpen, service }: EditContactDialogProps) {

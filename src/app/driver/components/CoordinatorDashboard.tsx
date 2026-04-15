@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect, ChangeEvent } from 'react';
@@ -443,11 +444,12 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
   
   const handleLogout = async () => { await signOut(auth); router.push('/login'); };
 
-  const openDialog = (dialog: 'log' | 'cost' | 'assign' | 'anular', service: Service) => {
+  const openDialog = (dialog: 'log' | 'cost' | 'assign' | 'anular' | 'contact', service: Service) => {
     setSelectedService(service);
     if (dialog === 'log') setIsLogOpen(true);
     if (dialog === 'cost') setIsCostOpen(true);
     if (dialog === 'assign') setIsAssignOpen(true);
+    if (dialog === 'contact') setIsEditContactOpen(true);
     if (dialog === 'anular') { setServiceToAnular(service); setIsAnularDialogOpen(true); }
   };
 
@@ -508,9 +510,10 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                                                 <TableCell className="text-right">
                                                     <TooltipProvider>
                                                         <div className="flex items-center justify-end gap-1">
-                                                            <Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon" className="h-8 w-8"><Link href={`/driver/${coordinatorId}/service/${service.id}`}><FileText className="h-4 w-4" /></Link></Button></TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
+                                                            <Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon" className="h-8 w-8"><Link href={`/taxi/service/${service.id}`}><FileText className="h-4 w-4" /></Link></Button></TooltipTrigger><TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
+                                                            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('contact', service)}><Pencil className="h-4 w-4"/></Button></TooltipTrigger><TooltipContent><p>Editar Contacto</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar Cliente</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('assign', service)}><CarTaxiFront className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Asignar Móvil</p></TooltipContent></Tooltip>
