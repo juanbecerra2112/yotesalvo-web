@@ -1,10 +1,18 @@
 'use client';
 
+import React from 'react';
+import { useTaxiAuth } from './layout';
 import TaxiDashboardPage from './dashboard/page';
+import TaxiLoginScreen from './components/TaxiLoginScreen';
 
 export default function TaxiPage() {
-    // This component now just acts as an entry point.
-    // The dashboard page itself contains the logic to show the login or the dashboard
-    // based on the auth context.
+    const { movilId, setMovilId } = useTaxiAuth();
+
+    // El "Gatekeeper": Si no hay un móvil verificado, muestra la pantalla de inicio de sesión.
+    if (!movilId) {
+        return <TaxiLoginScreen onLoginSuccess={(id) => setMovilId(id)} />;
+    }
+
+    // Si ya hay un móvil verificado, muestra el dashboard de servicios.
     return <TaxiDashboardPage />;
 }
