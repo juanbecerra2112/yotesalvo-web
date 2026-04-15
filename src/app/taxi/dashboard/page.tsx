@@ -4,15 +4,19 @@ import React, { useMemo } from 'react';
 import { useTaxiAuth } from '../layout';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
-import type { TaxiMovil, Service } from '@/lib/types';
-import { format, parseISO } from 'date-fns';
+import type { TaxiMovil, Service, ServiceStatus } from '@/lib/types';
+import { format, parseISO, isBefore, startOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Car, MapPin, User, LogOut, ArrowRight } from 'lucide-react';
+import { User, LogOut, ArrowRight, AlertTriangle } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-tooltip';
+
 
 // The generic UID for the moviles@yotesalvo.cl user
 const TAXI_USER_UID = 'MkjVXgR7ohcTjT6GH38olOgzyhO2';
@@ -35,17 +39,69 @@ export default function TaxiDashboardPage() {
         return query(
             collection(firestore, 'services'),
             where("assignedMovilId", "==", movilId),
-            where("status", "in", ["POR ASIGNAR", "EN CURSO"])
+            // Updated to include 'ASIGNADO' status, which is crucial for drivers to see newly assigned jobs.
+            where("status", "in", ["POR ASIGNAR", "ASIGNADO", "EN CURSO"])
         )
     }, [firestore, movilId]);
     
     const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+
+    const sortedServices = useMemo(() => {
+        if (!services) return [];
+        
+        const now = new Date();
+        const today = startOfDay(now);
+        const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
+
+        const overdueServices: Service[] = [];
+        const regularServices: Service[] = [];
+
+        for (const service of services) {
+            const serviceDate = parseISO(service.scheduledStartTime);
+            // An overdue service is one from before today that is not in a terminal state
+            const isOverdue = isBefore(serviceDate, today) && !terminalStatuses.includes(service.status);
+            if (isOverdue) {
+                overdueServices.push(service);
+            } else {
+                regularServices.push(service);
+            }
+        }
+        
+        // Sort both lists chronologically
+        overdueServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+        regularServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+
+        return [...overdueServices, ...regularServices];
+
+    }, [services]);
+
+    const servicesByDay = useMemo(() => {
+        const grouped = new Map<string, Service[]>();
+        sortedServices.forEach(service => {
+            const dayKey = format(parseISO(service.scheduledStartTime), 'yyyy-MM-dd');
+            if (!grouped.has(dayKey)) {
+                grouped.set(dayKey, []);
+            }
+            grouped.get(dayKey)!.push(service);
+        });
+        return Array.from(grouped.entries());
+    }, [sortedServices]);
+
 
     const handleLogout = () => {
         setMovilId(null);
     }
     
     const isLoading = isLoadingMoviles || isLoadingServices;
+    
+    const getButtonText = (status: ServiceStatus) => {
+        switch(status) {
+            case 'POR ASIGNAR': return 'Iniciar Servicio';
+            case 'ASIGNADO': return 'Ver y Aceptar';
+            case 'EN CURSO': return 'Ver Detalle';
+            default: return 'Ver Detalle';
+        }
+    }
 
     return (
         <div className="space-y-6">
@@ -64,39 +120,63 @@ export default function TaxiDashboardPage() {
                 </div>
             )}
             
-            {!isLoading && services?.length === 0 && (
+            {!isLoading && sortedServices?.length === 0 && (
                 <Card className="text-center p-8">
                     <p className="text-muted-foreground">No tienes servicios pendientes por el momento.</p>
                 </Card>
             )}
 
-            {!isLoading && services && services.length > 0 && (
-                <div className="space-y-4">
-                    {services.map(service => (
-                         <Card key={service.id} className="overflow-hidden">
-                            <CardHeader>
-                                <CardTitle>{service.serviceTypeName}</CardTitle>
-                                <CardDescription>{format(parseISO(service.scheduledStartTime), "'el' d 'de' MMMM 'a las' HH:mm", { locale: es })}</CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-3 text-sm">
-                               <div className="flex items-start gap-3">
-                                    <User className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
-                                    <span><strong className="font-medium">Cliente:</strong> {service.clientName}</span>
-                                </div>
-                                <div className="flex items-start gap-3">
-                                    <MapPin className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
-                                    <span><strong className="font-medium">Origen:</strong> {service.origin}</span>
-                                </div>
-                            </CardContent>
-                            <CardFooter>
-                                <Button className="w-full" asChild>
-                                    <Link href={`/driver/${TAXI_USER_UID}/service/${service.id}`}>
-                                        {service.status === 'POR ASIGNAR' ? 'Iniciar Servicio' : 'Ver Detalle'}
-                                        <ArrowRight className="ml-2 h-4 w-4" />
-                                    </Link>
-                                </Button>
-                            </CardFooter>
-                        </Card>
+            {!isLoading && servicesByDay && servicesByDay.length > 0 && (
+                <div className="space-y-6">
+                    {servicesByDay.map(([day, servicesInDay]) => (
+                        <div key={day} className="space-y-4">
+                             <h3 className="font-semibold text-lg text-foreground capitalize pl-2">
+                                {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
+                            </h3>
+                            {servicesInDay.map(service => {
+                                const serviceDate = parseISO(service.scheduledStartTime);
+                                const isOverdue = isBefore(serviceDate, startOfDay(new Date()));
+
+                                return (
+                                 <Card key={service.id} className={cn("overflow-hidden", isOverdue && "border-destructive/50 bg-destructive/5")}>
+                                    <CardHeader>
+                                        <CardTitle>{service.serviceTypeName}</CardTitle>
+                                        <CardDescription className="flex items-center gap-2">
+                                             {isOverdue && (
+                                                <TooltipProvider>
+                                                    <Tooltip>
+                                                        <TooltipTrigger>
+                                                            <AlertTriangle className="h-4 w-4 text-destructive" />
+                                                        </TooltipTrigger>
+                                                        <TooltipContent>
+                                                            <p>Este servicio está atrasado.</p>
+                                                        </TooltipContent>
+                                                    </Tooltip>
+                                                </TooltipProvider>
+                                            )}
+                                            {format(serviceDate, "'a las' HH:mm 'hrs.'", { locale: es })}
+                                        </CardDescription>
+                                    </CardHeader>
+                                    <CardContent className="space-y-3 text-sm">
+                                       <div className="flex items-start gap-3">
+                                            <User className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+                                            <span><strong className="font-medium">Cliente:</strong> {service.clientName}</span>
+                                        </div>
+                                        <div className="flex items-start gap-3">
+                                            <AddressMapTooltip origin={service.origin} />
+                                        </div>
+                                    </CardContent>
+                                    <CardFooter>
+                                        <Button className="w-full" asChild>
+                                            <Link href={`/driver/${TAXI_USER_UID}/service/${service.id}`}>
+                                                {getButtonText(service.status)}
+                                                <ArrowRight className="ml-2 h-4 w-4" />
+                                            </Link>
+                                        </Button>
+                                    </CardFooter>
+                                </Card>
+                            )})}
+                        </div>
                     ))}
                 </div>
             )}
