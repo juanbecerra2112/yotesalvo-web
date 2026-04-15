@@ -1,13 +1,15 @@
+
+
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
 import Image from 'next/image';
 
 import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL, uploadString } from 'firebase/storage';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -143,9 +145,9 @@ export default function TaxiServiceDetailPage() {
             await uploadBytes(endPhotoRef, endPhoto);
             const endPhotoUrl = await getDownloadURL(endPhotoRef);
 
-            const signatureRef = ref(storage, `services/${serviceId}/signature.png`);
-            await uploadString(signatureRef, signatureDataUrl, 'data_url');
-            const signatureUrl = await getDownloadURL(signatureRef);
+            const signatureRefStorage = ref(storage, `services/${serviceId}/signature.png`);
+            await uploadString(signatureRefStorage, signatureDataUrl, 'data_url');
+            const signatureUrl = await getDownloadURL(signatureRefStorage);
             
             // Update form entry
             const formEntryDocRef = doc(firestore, 'services', serviceId, 'formEntries', formEntry.id);
