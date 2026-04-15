@@ -77,12 +77,17 @@ export default function DamageReportDrawer({ isOpen, onOpenChange, serviceId, pa
             photoUrl = await getDownloadURL(photoRef);
         }
         
-        onDamageReported({
+        const damageEntry: { part: string, type: string, photoUrl?: string, timestamp: string } = {
             part: part.id,
             type: damageType,
-            photoUrl,
-            timestamp: new Date().toISOString()
-        });
+            timestamp: new Date().toISOString(),
+        };
+
+        if (photoUrl) {
+            damageEntry.photoUrl = photoUrl;
+        }
+
+        onDamageReported(damageEntry);
 
         toast({ title: 'Daño Registrado', description: `${damageType} en ${part.name} guardado.` });
         handleClose(false);
