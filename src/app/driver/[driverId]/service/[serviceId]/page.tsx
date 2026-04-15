@@ -1,12 +1,13 @@
 
 
+
 'use client';
 
 import Link from 'next/link';
 import { useMemo, useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage } from '@/firebase';
-import { doc, collection, query, orderBy, addDoc, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
+import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -587,7 +588,6 @@ type ExpedienteFormData = z.infer<typeof expedienteSchema>;
 export default function ServiceDetailsPage() {
     const params = useParams();
     const serviceId = params.serviceId as string;
-    const driverId = params.driverId as string;
     const firestore = useFirestore();
     const { user, isUserLoading: isAuthLoading } = useUser();
     const router = useRouter();
@@ -747,7 +747,7 @@ export default function ServiceDetailsPage() {
         
         setIsSendingEmail(true);
         try {
-            const result = await sendReportByEmail({ serviceId: prestacion.id });
+            const result = await sendReportByEmail({ serviceId: prestacion.id, reportUrl: prestacion.reportUrl, clientEmail: client.email, clientName: client.name, serviceTypeName: prestacion.serviceTypeName, clientId: prestacion.clientId });
             if (result.success) {
                 toast({ title: 'Correo Enviado', description: result.message });
             } else {
@@ -1109,5 +1109,3 @@ export default function ServiceDetailsPage() {
       </form>
     )
 }
-
-    
