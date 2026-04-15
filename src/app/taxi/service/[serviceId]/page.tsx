@@ -23,12 +23,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
-import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save, FileText } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save, FileText, Shield } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { StatusBar } from '@/components/ui/status-bar';
 import ServiceMap from '@/app/driver/components/service-map';
 import SignaturePad, { type SignaturePadRef } from '@/app/driver/components/signature-pad';
+import { useTaxiAuth } from '../../layout';
 
 
 export default function TaxiServiceDetailPage() {
@@ -40,6 +41,7 @@ export default function TaxiServiceDetailPage() {
     const { toast } = useToast();
     const router = useRouter();
     const firebaseApp = useFirebaseApp();
+    const { movilId } = useTaxiAuth();
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -179,7 +181,6 @@ export default function TaxiServiceDetailPage() {
         }
     };
 
-
     if (isLoading) {
         return <div className="p-4"><Skeleton className="h-screen w-full" /></div>
     }
@@ -187,6 +188,21 @@ export default function TaxiServiceDetailPage() {
     if (!service) {
         return <div className="p-4 text-center">Servicio no encontrado.</div>
     }
+
+    // --- PROTECCIÓN DE RUTA ---
+    if (movilId !== service.assignedMovilId) {
+        return (
+             <div className="flex flex-col items-center justify-center text-center h-[80vh]">
+                <Shield className="h-16 w-16 text-destructive mb-4" />
+                <h1 className="text-2xl font-bold">Acceso Denegado</h1>
+                <p className="text-muted-foreground mt-2">Esta es una vista de ejecución exclusiva para el móvil asignado al servicio.</p>
+                <Button asChild className="mt-6">
+                    <Link href="/admin/taxi-management">Volver al Monitor de Taxis</Link>
+                </Button>
+            </div>
+        );
+    }
+    // --- FIN PROTECCIÓN ---
 
     const { status, clientName, clientPhone, clientEmail, origin, destination, serviceTypeName } = service;
     const isStarted = status === 'EN CURSO' || status === 'FINALIZADO' || status === 'CERRADO';
