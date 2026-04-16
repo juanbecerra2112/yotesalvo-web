@@ -10,13 +10,29 @@ import { es } from 'date-fns/locale';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Clock, Car, Wrench, User, History } from 'lucide-react';
+import { ArrowLeft, Clock, Car, Wrench, User, History, Phone, Mail, Edit } from 'lucide-react';
 import { StatusBar } from '@/components/ui/status-bar';
 
 import type { Service } from '@/lib/types';
 import ServiceCompletionForm from '@/app/driver/components/service-completion-form';
 import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
 import { useState } from 'react';
+import EditContactDialog from '@/app/driver/components/EditContactDialog';
+
+
+const InfoRow = ({ icon: Icon, label, value, isLink }: { icon: React.ElementType, label: string, value: string | React.ReactNode, isLink?: string }) => (
+    <div className="flex items-start gap-4 text-sm">
+        <Icon className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
+        <div className="flex flex-col">
+            <span className="text-muted-foreground">{label}</span>
+            {isLink && value ? (
+                <a href={isLink} className="font-medium text-primary hover:underline">{value}</a>
+            ) : (
+                 <span className="font-medium">{value || 'N/A'}</span>
+            )}
+        </div>
+    </div>
+);
 
 
 export default function DriverServiceDetailPage() {
@@ -26,6 +42,7 @@ export default function DriverServiceDetailPage() {
     const firestore = useFirestore();
 
     const [isLogOpen, setIsLogOpen] = useState(false);
+    const [isEditContactOpen, setIsEditContactOpen] = useState(false);
 
     const serviceRef = useMemoFirebase(() => (firestore && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
     const { data: service, isLoading: isLoadingService } = useDoc<Service>(serviceRef);
@@ -64,13 +81,15 @@ export default function DriverServiceDetailPage() {
         return <div className="p-4 text-center">Servicio no encontrado.</div>
     }
 
-    const { scheduledStartTime, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName } = service;
+    const { scheduledStartTime, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName, clientPhone, clientEmail } = service;
 
     const infoItems = [
         { icon: Clock, label: 'Hora Agendada', value: format(parseISO(scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) },
         { icon: Car, label: 'Vehículo', value: `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() },
         { icon: Wrench, label: 'Patente', value: vehiclePlateNumber },
         { icon: User, label: 'Cliente', value: clientName },
+        { icon: Phone, label: 'Teléfono', value: clientPhone, isLink: `tel:${clientPhone}` },
+        { icon: Mail, label: 'Email', value: clientEmail, isLink: `mailto:${clientEmail}` },
         { icon: Wrench, label: 'Servicio', value: serviceTypeName },
     ];
 
@@ -94,17 +113,17 @@ export default function DriverServiceDetailPage() {
                 <div className="space-y-6">
                     <Card>
                         <CardHeader>
-                            <CardTitle>Información del Servicio</CardTitle>
+                            <CardTitle className="flex justify-between items-center">
+                                <span>Información del Servicio</span>
+                                <Button variant="outline" size="icon" onClick={() => setIsEditContactOpen(true)}>
+                                    <Edit className="h-4 w-4" />
+                                    <span className="sr-only">Editar Contacto</span>
+                                </Button>
+                            </CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             {infoItems.map((item, index) => (
-                                <div key={index} className="flex items-start gap-4 text-sm">
-                                    <item.icon className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                                    <div className="flex flex-col">
-                                        <span className="text-muted-foreground">{item.label}</span>
-                                        <span className="font-medium">{item.value || 'N/A'}</span>
-                                    </div>
-                                </div>
+                                <InfoRow key={index} icon={item.icon} label={item.label} value={item.value} isLink={item.isLink} />
                             ))}
                              <Button variant="outline" className="w-full" onClick={() => setIsLogOpen(true)}>
                                 <History className="mr-2 h-4 w-4" />
@@ -117,6 +136,7 @@ export default function DriverServiceDetailPage() {
                 </div>
             </main>
             <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={service.expedienteId || serviceId} />
+            <EditContactDialog isOpen={isEditContactOpen} setIsOpen={setIsEditContactOpen} service={service} />
         </>
     );
 }

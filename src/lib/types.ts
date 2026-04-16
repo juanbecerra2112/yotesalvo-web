@@ -94,6 +94,7 @@ export interface ServiceFormEntry {
     odometerEndPhotoUrl?: string;
     clientNameAtService?: string;
     clientRutAtService?: string;
+    clientEmailAtService?: string;
     signatureUri?: string;
     submissionDateTime?: any;
     conformityAccepted?: boolean | null;

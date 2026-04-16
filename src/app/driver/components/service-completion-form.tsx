@@ -120,6 +120,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   const [odometerEnd, setOdometerEnd] = useState<number | undefined>();
   const [clientName, setClientName] = useState('');
   const [clientRut, setClientRut] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
   const signatureRef = useRef<SignaturePadRef>(null);
 
   const [conformityStatus, setConformityStatus] = useState<'accepted' | 'rejected' | 'reception' | null>(null);
@@ -148,13 +149,15 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
       setOdometerStart(existingFormEntry.odometerStart);
       setFuelLevel(existingFormEntry.fuelLevel || '');
       setDamageLog(existingFormEntry.damageLog || []);
-      setClientName(service.client?.name || service.clientName || '');
-      setClientRut(service.client?.rut || '');
+      setClientName(existingFormEntry.clientNameAtService || service.client?.name || service.clientName || '');
+      setClientRut(existingFormEntry.clientRutAtService || service.client?.rut || '');
+      setClientEmail(existingFormEntry.clientEmailAtService || service.client?.email || service.clientEmail || '');
     } else {
       setClientName(service.client?.name || service.clientName || '');
       setClientRut(service.client?.rut || '');
+      setClientEmail(service.client?.email || service.clientEmail || '');
     }
-  }, [existingFormEntry, service.client]);
+  }, [existingFormEntry, service.client, service.clientName, service.clientEmail, service.clientRut]);
 
   // Revoke object URLs on component unmount
   useEffect(() => {
@@ -310,6 +313,9 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     setError(null);
 
     try {
+        if (!clientEmail.trim() || !/\S+@\S+\.\S+/.test(clientEmail)) {
+            throw new Error('El correo del cliente es inválido y es requerido para enviar el reporte.');
+        }
         if (!conformityStatus) throw new Error('Debe seleccionar el estado de conformidad del servicio.');
         if (conformityStatus === 'rejected' && !nonConformityReason.trim()) throw new Error('Debe especificar el motivo de la disconformidad.');
         
@@ -328,13 +334,14 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         
         const formEntryRef = doc(firestore, 'services', service.id, 'formEntries', service.serviceFormEntryId);
 
-        const formUpdateData = {
+        const formUpdateData: any = {
             odometerEnd: odometerEnd || 0,
             clientNameAtService: clientName,
             clientRutAtService: clientRut,
+            clientEmailAtService: clientEmail,
             conformityAccepted: conformityStatus === 'accepted' ? true : conformityStatus === 'rejected' ? false : null,
             nonConformityReason: conformityStatus === 'rejected' ? nonConformityReason.trim() : '',
-            nonConformityPhotos,
+            nonConformityPhotos: nonConformityPhotoUrls,
             signatureUri: signatureDataUrl,
             isCompleted: true,
             finalSubmissionDateTime: serverTimestamp(),
@@ -344,11 +351,21 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         batch.update(formEntryRef, formUpdateData);
 
         const serviceRef = doc(firestore, 'services', service.id);
-        batch.update(serviceRef, {
+        const serviceUpdates: { [key: string]: any } = {
             status: 'PENDIENTE REVISION',
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
-        });
+        };
+
+        if (clientEmail !== (service.clientEmail || '')) {
+            serviceUpdates.clientEmail = clientEmail;
+            if (service.clientId) {
+                const clientRef = doc(firestore, 'clients', service.clientId);
+                batch.update(clientRef, { email: clientEmail });
+            }
+        }
+        
+        batch.update(serviceRef, serviceUpdates);
         
         await batch.commit();
         
@@ -509,7 +526,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                 ))}
                             </div>
                         )}
-                        <Button type="button" variant="outline" asChild className="w-full" disabled={isReadOnly}>
+                        <Button type="button" variant="outline" asChild className="w-full h-12" disabled={isReadOnly}>
                             <label htmlFor="photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Fotos Generales</label>
                         </Button>
                         <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} disabled={isReadOnly} />
@@ -558,9 +575,13 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                 <Label htmlFor="clientName">Nombre Completo</Label>
                                 <Input id="clientName" value={clientName} onChange={(e) => setClientName(e.target.value)} />
                             </div>
-                             <div className="space-y-2 col-span-2">
+                             <div className="space-y-2">
                                 <Label htmlFor="clientRut">RUT</Label>
                                 <Input id="clientRut" value={clientRut} onChange={(e) => setClientRut(e.target.value)} />
+                            </div>
+                             <div className="space-y-2">
+                                <Label htmlFor="clientEmail">Email (para reporte)</Label>
+                                <Input id="clientEmail" type="email" value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} required />
                             </div>
                         </div>
                     </div>
@@ -605,8 +626,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         </form>
          <DamageReportDrawer isOpen={isDamageDrawerOpen} onOpenChange={setIsDamageDrawerOpen} serviceId={service.id} part={selectedPart} damageType={selectedDamageType} onDamageReported={handleDamageReported} />
          <Dialog open={isFailedServiceDialogOpen} onOpenChange={setIsFailedServiceDialogOpen}>
-            <DialogContent>
-                <form onSubmit={handleFailedService}>
+            <form onSubmit={handleFailedService}>
+                <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Reportar Servicio Fallido</DialogTitle>
                         <DialogDescription>Explica por qué no se pudo realizar el servicio. Esta información se guardará en la bitácora.</DialogDescription>
