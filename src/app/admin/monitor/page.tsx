@@ -221,7 +221,10 @@ const editServiceSchema = z.object({
   flightNumber: z.string().optional(),
   origin: z.string().optional(),
   destination: z.string().optional(),
-  scheduledDate: z.date(),
+  scheduledDate: z.date({
+    required_error: "Debes proporcionar una fecha válida de inicio.",
+    invalid_type_error: "La fecha proporcionada no es válida.",
+  }),
   scheduledTime: z.string(),
   totalPrice: z.coerce.number().optional(),
   valorColaborador: z.coerce.number().optional(),
@@ -267,7 +270,26 @@ function EditServiceDialog({
 
     useEffect(() => {
         if (service) {
-            const serviceDate = parseISO(service.scheduledStartTime);
+            const serviceDateRaw = service.scheduledStartTime;
+            let serviceDate;
+            
+            // Robust date parsing
+            if (serviceDateRaw && typeof (serviceDateRaw as any).toDate === 'function') {
+                // Handle Firestore Timestamp
+                serviceDate = (serviceDateRaw as any).toDate();
+            } else if (typeof serviceDateRaw === 'string') {
+                // Handle ISO string
+                serviceDate = parseISO(serviceDateRaw);
+            } else {
+                // Fallback for invalid or missing data
+                serviceDate = new Date();
+            }
+            
+            // Final check to ensure it's not an Invalid Date object
+            if (isNaN(serviceDate.getTime())) {
+                serviceDate = new Date();
+            }
+
             reset({
                 status: service.status,
                 serviceTypeId: service.serviceTypeId,
@@ -464,6 +486,7 @@ function EditServiceDialog({
                                <div className="space-y-2">
                                     <Label>Fecha</Label>
                                     <Controller name="scheduledDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                                    {errors.scheduledDate && <p className="text-sm font-medium text-destructive">{errors.scheduledDate.message}</p>}
                                 </div>
                                  <div className="space-y-2">
                                     <Label>Hora</Label>
