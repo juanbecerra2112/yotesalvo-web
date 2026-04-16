@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane, Wrench, Calendar } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane, Wrench, Calendar, Flag } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -266,50 +266,73 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
-                const { status, serviceTypeName, prestacionIdentifier, clientName, scheduledStartTime, vehiclePlateNumber } = service;
-                const dateToFormat = isPending
-                    ? safeGetDate(scheduledStartTime)
-                    : (safeGetDate(service.actualEndTime) || safeGetDate(scheduledStartTime));
+                const { status, serviceTypeName, clientName, clientPhone, scheduledStartTime, vehiclePlateNumber, origin, destination } = service;
+                const dateToFormat = isPending ? safeGetDate(scheduledStartTime) : (safeGetDate(service.actualEndTime) || safeGetDate(scheduledStartTime));
                 
                 return (
-                <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
-                    <Card className={cn(
-                        "transition-shadow duration-300 ease-in-out hover:shadow-md mb-4 shadow-sm border",
-                        service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive"
-                    )}>
-                        <CardHeader className="flex flex-row justify-between items-center p-4">
-                            <CardTitle className="text-sm font-mono text-muted-foreground">#{prestacionIdentifier || service.id.substring(0, 7)}</CardTitle>
-                            <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
-                                <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
-                                {service.status}
-                            </Badge>
-                        </CardHeader>
-                        <CardContent className="space-y-3 p-4 pt-0">
-                             <div className="flex items-center gap-3">
-                                <Wrench className="h-4 w-4 text-muted-foreground" />
-                                <span className="font-semibold">{serviceTypeName}</span>
+                <Card key={service.id} className={cn(
+                    "overflow-hidden shadow-sm",
+                    service.isAlert && "border-destructive/50 bg-destructive/10"
+                )}>
+                    <CardHeader className="p-4 flex flex-row justify-between items-start">
+                        <div>
+                            <CardTitle className="text-lg font-bold text-primary flex items-center gap-2">
+                                <Clock className="h-5 w-5" />
+                                {isClient && dateToFormat ? format(dateToFormat, "HH:mm 'hrs.'", { locale: es }) : "..."}
+                            </CardTitle>
+                            <CardDescription className="font-semibold">{serviceTypeName}</CardDescription>
+                        </div>
+                        <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
+                            <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
+                            {status}
+                        </Badge>
+                    </CardHeader>
+                    <CardContent className="p-4 pt-0 space-y-4">
+                        <div className="flex items-center gap-3">
+                            <User className="h-4 w-4 text-muted-foreground" />
+                            <span className="font-medium">{clientName}</span>
+                        </div>
+                        
+                        <div className="flex items-center gap-3">
+                            <Car className="h-4 w-4 text-muted-foreground" />
+                            <span className="font-medium">{vehiclePlateNumber}</span>
+                        </div>
+
+                        <div className="space-y-1 text-sm">
+                            <div className="flex items-start gap-3">
+                                <MapPin className="h-5 w-5 text-green-600 dark:text-green-500 mt-0.5 flex-shrink-0" />
+                                <span className='text-muted-foreground'>{origin || 'Origen no especificado'}</span>
                             </div>
-                            <div className="flex items-center gap-3">
-                                <User className="h-4 w-4 text-muted-foreground" />
-                                <span>{clientName}</span>
+                            <div className="flex items-start gap-3">
+                                <Flag className="h-5 w-5 text-orange-600 dark:text-orange-500 mt-0.5 flex-shrink-0" />
+                                <span className='font-medium'>{destination || 'Destino no especificado'}</span>
                             </div>
-                             <div className="flex items-center gap-3">
-                                <Car className="h-4 w-4 text-muted-foreground" />
-                                <span>{vehiclePlateNumber}</span>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <Calendar className="h-4 w-4 text-muted-foreground" />
-                                <span>{isClient && dateToFormat ? format(dateToFormat, "d MMM yyyy, HH:mm 'hrs'", { locale: es }) : "..."}</span>
-                            </div>
-                        </CardContent>
-                         <CardFooter className="p-2">
-                            <Button className="w-full h-11 text-base">
+                        </div>
+                    </CardContent>
+
+                    <CardFooter className="p-2 pt-0 flex-col items-stretch gap-2">
+                        <Button className="h-12 text-base" asChild>
+                            <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`}>
                                {isPending ? 'Ir al servicio' : 'Ver Detalle'}
                                <ArrowRight className="ml-2 h-4 w-4" />
-                            </Button>
-                         </CardFooter>
-                    </Card>
-                </Link>
+                            </Link>
+                        </Button>
+                        {isPending && (
+                            <div className="grid grid-cols-2 gap-2">
+                                <Button variant="outline" className="h-11" asChild>
+                                    <a href={`tel:${clientPhone}`} onClick={(e) => { if (!clientPhone) e.preventDefault(); }}>
+                                        <Phone className="mr-2 h-4 w-4"/> Llamar
+                                    </a>
+                                </Button>
+                                <Button variant="outline" className="h-11" asChild>
+                                    <a href={`https://wa.me/${clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (!clientPhone) e.preventDefault(); }}>
+                                        <MessageSquare className="mr-2 h-4 w-4"/> WhatsApp
+                                    </a>
+                                </Button>
+                            </div>
+                        )}
+                    </CardFooter>
+                </Card>
             )})}
             </div>
         );
