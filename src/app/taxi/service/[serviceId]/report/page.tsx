@@ -14,8 +14,9 @@ import Image from 'next/image';
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Service, ServiceFormEntry, TaxiMovil } from '@/lib/types';
-// This flow is for getting images from storage as data URIs for the PDF
 import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow'; 
+import { sendReportByEmail } from '@/ai/flows/send-report-flow';
+import { sendReportWhatsApp } from '@/ai/flows/send-report-whatsapp-flow';
 
 export default function TaxiServiceReportPage() {
     const params = useParams();
@@ -120,6 +121,31 @@ export default function TaxiServiceReportPage() {
                 await updateDoc(serviceRef, { reportUrl: downloadUrl });
 
                 toast({ title: "Comprobante Guardado", description: "El PDF se ha guardado en el servicio." });
+
+                // Send Notifications
+                if (service.clientEmail) {
+                    sendReportByEmail({
+                        serviceId,
+                        reportUrl: downloadUrl,
+                        clientEmail: service.clientEmail,
+                        clientName: service.clientName || 'Cliente',
+                        serviceTypeName: service.serviceTypeName || 'Servicio',
+                        clientId: service.clientId,
+                    }).then(res => toast({ title: res.success ? 'Correo Enviado' : 'Error de Correo', description: res.message }));
+                }
+
+                if (service.clientPhone) {
+                    sendReportWhatsApp({
+                        serviceId,
+                        reportUrl: downloadUrl,
+                        clientPhone: service.clientPhone,
+                        clientName: service.clientName || 'Cliente',
+                        serviceTypeName: service.serviceTypeName || 'Servicio',
+                        prestacionIdentifier: service.prestacionIdentifier,
+                        clientId: service.clientId,
+                    }).then(res => toast({ title: res.success ? 'WhatsApp Enviado' : 'Error de WhatsApp', description: res.message }));
+                }
+
                 router.push('/taxi');
 
             } catch (err: any) {
@@ -185,8 +211,8 @@ export default function TaxiServiceReportPage() {
 
                 <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Fecha Servicio" value={format(parseISO(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })} />
-                    <ReportField label="Hora" value={format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })} />
+                    <ReportField label="Fecha Servicio" value={format(new Date(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })} />
+                    <ReportField label="Hora" value={format(new Date(service.scheduledStartTime), 'HH:mm', { locale: es })} />
                     <ReportField label="Contrato" value={service.contract} />
                     <ReportField label="Tipo Prestación" value={service.serviceTypeName} />
                 </div>
@@ -205,13 +231,25 @@ export default function TaxiServiceReportPage() {
                 
                 <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Hora Inicio" value={service.actualStartTime ? format(parseISO(service.actualStartTime), 'HH:mm', { locale: es }) : 'N/A'} />
-                    <ReportField label="Hora Término" value={service.actualEndTime ? format(parseISO(service.actualEndTime), 'HH:mm', { locale: es }) : 'N/A'} />
+                    <ReportField label="Hora Inicio" value={service.actualStartTime ? format(new Date(service.actualStartTime), 'HH:mm', { locale: es }) : 'N/A'} />
+                    <ReportField label="Hora Término" value={service.actualEndTime ? format(new Date(service.actualEndTime), 'HH:mm', { locale: es }) : 'N/A'} />
                     <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
                     <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
                     <ReportField label="Origen" value={service.origin} />
                     <ReportField label="Destino" value={service.destination} />
                     <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
+                </div>
+
+                <SectionTitle>RESPALDO FOTOGRÁFICO</SectionTitle>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
+                    <div>
+                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Tablero Inicial</p>
+                        {startPhotoDataUri ? <img src={startPhotoDataUri} alt="Odómetro Inicial" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0'}}></div>}
+                    </div>
+                    <div>
+                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Tablero Final</p>
+                        {endPhotoDataUri ? <img src={endPhotoDataUri} alt="Odómetro Final" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0'}}></div>}
+                    </div>
                 </div>
                 
                 <SectionTitle>CIERRE Y FIRMA</SectionTitle>

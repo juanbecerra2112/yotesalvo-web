@@ -28,6 +28,7 @@ import ServiceMap from '@/app/driver/components/service-map';
 import SignaturePad, { type SignaturePadRef } from '@/app/driver/components/signature-pad';
 import { useTaxiAuth } from '../../layout';
 import { Input } from '@/components/ui/input';
+import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp-flow';
 
 
 export default function TaxiServiceDetailPage() {
@@ -56,8 +57,11 @@ export default function TaxiServiceDetailPage() {
     
     const formEntryRef = useMemoFirebase(() => (firestore && service?.serviceFormEntryId) ? doc(firestore, 'services', serviceId, 'formEntries', service.serviceFormEntryId) : null, [firestore, service?.serviceFormEntryId]);
     const { data: formEntry, isLoading: isLoadingFormEntry } = useDoc<ServiceFormEntry>(formEntryRef);
+    
+    const movilRef = useMemoFirebase(() => (firestore && service?.assignedMovilId) ? doc(firestore, 'taxi_moviles', service.assignedMovilId) : null, [firestore, service?.assignedMovilId]);
+    const { data: movil, isLoading: isLoadingMovil } = useDoc<TaxiMovil>(movilRef);
 
-    const isLoading = isLoadingService || isLoadingFormEntry;
+    const isLoading = isLoadingService || isLoadingFormEntry || isLoadingMovil;
 
     useEffect(() => {
         if (formEntry) {
@@ -65,6 +69,12 @@ export default function TaxiServiceDetailPage() {
             setStartPhotoPreview(formEntry.odometerStartPhotoUrl || null);
         }
     }, [formEntry]);
+    
+     useEffect(() => {
+        if (odometerStart !== undefined) {
+            setOdometerEnd(odometerStart);
+        }
+    }, [odometerStart]);
 
     const handlePhotoChange = (setter: React.Dispatch<React.SetStateAction<File | null>>, previewSetter: React.Dispatch<React.SetStateAction<string | null>>) => async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -111,8 +121,22 @@ export default function TaxiServiceDetailPage() {
             
             await batch.commit();
 
-            console.log("NOTIFY_START: WhatsApp notification mock for service start.");
-            toast({ title: "Servicio Iniciado", description: "El viaje ha comenzado. Cliente notificado." });
+            if (movil && service.clientPhone) {
+                const vehicleInfo = `${movil.marca} ${movil.modelo} (${movil.patente})`;
+                sendStartServiceWhatsApp({
+                    clientName: service.clientName || 'Cliente',
+                    clientPhone: service.clientPhone,
+                    driverName: movil.nombreConductor,
+                    serviceTypeName: service.serviceTypeName || 'Asistencia',
+                    prestacionIdentifier: service.prestacionIdentifier,
+                    vehicleInfo: vehicleInfo,
+                }).then(result => {
+                    if (result.success) toast({ title: 'Cliente Notificado', description: 'Se envió un WhatsApp al cliente informando el inicio del servicio.' });
+                    else toast({ variant: 'destructive', title: 'Error de Notificación', description: `No se pudo enviar el WhatsApp: ${result.message}` });
+                });
+            }
+
+            toast({ title: "Servicio Iniciado", description: "El viaje ha comenzado." });
             router.refresh();
 
         } catch (err: any) {
@@ -140,7 +164,6 @@ export default function TaxiServiceDetailPage() {
 
         try {
             let finalOdometerEnd = odometerEnd;
-            // Si el odómetro final no fue ingresado o es menor al inicial, se usa el inicial.
             if (finalOdometerEnd === undefined || finalOdometerEnd < (formEntry.odometerStart || 0)) {
                 finalOdometerEnd = formEntry.odometerStart || 0;
                 if (odometerEnd !== undefined) {
@@ -161,12 +184,13 @@ export default function TaxiServiceDetailPage() {
             
             // Update form entry
             const formEntryDocRef = doc(firestore, 'services', serviceId, 'formEntries', formEntry.id);
-            batch.update(formEntryDocRef, {
-                odometerEnd: finalOdometerEnd,
+            const formUpdateData: any = {
+                odometerEnd: finalOdometerEnd || 0,
                 odometerEndPhotoUrl: endPhotoUrl,
                 signatureUri: signatureUrl,
                 submissionDateTime: serverTimestamp(),
-            });
+            };
+            batch.update(formEntryDocRef, formUpdateData);
             
             // Update service status
             const serviceRef = doc(firestore, 'services', serviceId);
@@ -273,7 +297,6 @@ export default function TaxiServiceDetailPage() {
                                     const val = e.target.value.replace(/\D/g, '');
                                     const numVal = val === '' ? undefined : parseInt(val, 10);
                                     setOdometerStart(numVal);
-                                    setOdometerEnd(numVal); // Mirror to end odometer
                                 }}
                                 placeholder="12345"
                             />
