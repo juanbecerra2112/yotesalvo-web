@@ -88,13 +88,12 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
     setError(null);
 
     try {
-        const receiptUrls: string[] = [];
-        for (const photo of receipts) {
+        const uploadPromises = receipts.map(async (photo) => {
             const photoRef = ref(storage, `expenses/${service.id}/${Date.now()}_${photo.name}`);
             await uploadBytes(photoRef, photo);
-            const url = await getDownloadURL(photoRef);
-            receiptUrls.push(url);
-        }
+            return getDownloadURL(photoRef);
+        });
+        const receiptUrls = await Promise.all(uploadPromises);
 
         const expenseData = {
             driverId: service.driverId,
@@ -119,7 +118,10 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
 
     } catch (err: any) {
         console.error('Error submitting expense:', err);
-        setError('Ocurrió un error al guardar el gasto: ' + err.message);
+        const errorMessage = err.code?.includes('storage')
+            ? 'Hubo un problema al subir las imágenes del recibo. Revisa tu conexión.'
+            : `Ocurrió un error al guardar el gasto: ${err.message}`;
+        setError(errorMessage);
     } finally {
         setIsSubmitting(false);
     }

@@ -185,13 +185,12 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     try {
         const batch = writeBatch(firestore);
 
-        const photoUrls: string[] = [];
-        for (const photo of photos) {
+        const uploadPromises = photos.map(async (photo) => {
             const photoRef = ref(storage, `services/${service.id}/${Date.now()}_${photo.name}`);
             await uploadBytes(photoRef, photo);
-            const url = await getDownloadURL(photoRef);
-            photoUrls.push(url);
-        }
+            return getDownloadURL(photoRef);
+        });
+        const photoUrls = await Promise.all(uploadPromises);
         
         const finalOdometerStart = odometerStart || 0;
 
@@ -202,7 +201,6 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             odometerStart: finalOdometerStart,
             fuelLevel: fuelLevel || '',
             submissionDateTime: serverTimestamp(),
-            // Set initial non-completed state for finalization fields
             isCompleted: false,
             odometerEnd: finalOdometerStart,
             conformityAccepted: null,
@@ -252,8 +250,11 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
     } catch (err: any) {
         console.error('Error starting service:', err);
-        setError(`Error al iniciar el servicio: ${err.message}`);
-        toast({ variant: 'destructive', title: 'Error al Iniciar', description: err.message || 'Ocurrió un problema inesperado.' });
+        const errorMessage = err.code?.includes('storage') 
+            ? 'Hubo un problema al subir las imágenes. Revisa tu conexión e inténtalo de nuevo.'
+            : `Error al iniciar el servicio: ${err.message}`;
+        setError(errorMessage);
+        toast({ variant: 'destructive', title: 'Error al Iniciar', description: errorMessage });
     } finally {
         setIsStarting(false);
     }
@@ -334,13 +335,13 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         }
 
         let nonConformityPhotoUrls: string[] = [];
-        if (conformityStatus === 'rejected') {
-            for (const photo of nonConformityPhotos) {
+        if (conformityStatus === 'rejected' && nonConformityPhotos.length > 0) {
+            const uploadPromises = nonConformityPhotos.map(async (photo) => {
                 const photoRef = ref(storage, `services/${service.id}/non-conformity/${Date.now()}_${photo.name}`);
                 await uploadBytes(photoRef, photo);
-                const url = await getDownloadURL(photoRef);
-                nonConformityPhotoUrls.push(url);
-            }
+                return getDownloadURL(photoRef);
+            });
+            nonConformityPhotoUrls = await Promise.all(uploadPromises);
         }
         
         const formEntryRef = doc(firestore, 'services', service.id, 'formEntries', service.serviceFormEntryId);
@@ -358,9 +359,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             finalSubmissionDateTime: serverTimestamp(),
         };
 
-        // Clean up undefined values before sending to Firestore
         Object.keys(formUpdateData).forEach(key => formUpdateData[key] === undefined && delete formUpdateData[key]);
-
 
         const batch = writeBatch(firestore);
         batch.update(formEntryRef, formUpdateData);
@@ -388,7 +387,10 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
     } catch (e: any) {
         console.error(e);
-        setError("Error al finalizar el servicio: " + e.message);
+        const errorMessage = e.code?.includes('storage')
+            ? 'Hubo un problema al subir las imágenes de no conformidad. Revisa tu conexión.'
+            : `Error al finalizar el servicio: ${e.message}`;
+        setError(errorMessage);
     } finally {
         setIsCompleting(false);
     }
@@ -404,13 +406,13 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     setError(null);
 
     try {
-        const photoUrls: { url: string; name: string; type: string }[] = [];
-        for (const photo of failurePhotos) {
+        const uploadPromises = failurePhotos.map(async (photo) => {
             const photoRef = ref(storage, `services/${service.id}/failed/${Date.now()}_${photo.name}`);
             await uploadBytes(photoRef, photo);
             const url = await getDownloadURL(photoRef);
-            photoUrls.push({ url, name: photo.name, type: photo.type });
-        }
+            return { url, name: photo.name, type: photo.type };
+        });
+        const photoUrls = await Promise.all(uploadPromises);
 
         const serviceRef = doc(firestore, 'services', service.id);
         const newNotes = `[SERVICIO FALLIDO] ${failureReason}. ${service.notes || ''}`.trim();
@@ -432,7 +434,10 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
     } catch (e: any) {
         console.error(e);
-        setError("Error al reportar servicio fallido: " + e.message);
+         const errorMessage = e.code?.includes('storage')
+            ? 'Hubo un problema al subir las imágenes de evidencia. Revisa tu conexión.'
+            : `Error al reportar servicio fallido: ${e.message}`;
+        setError(errorMessage);
     } finally {
         setIsCompleting(false);
     }
@@ -488,7 +493,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2 text-lg"><AlertTriangle className="h-5 w-5"/>Daños Preexistentes</CardTitle>
-                            <CardDescription>Selecciona una zona del vehículo para añadir un registro de daño.</CardDescription>
+                            <CardDescription>Toca sobre una parte del vehículo para añadir un registro de daño.</CardDescription>
                         </CardHeader>
                         <CardContent>
                              <Accordion type="multiple" className="w-full space-y-1">
@@ -666,8 +671,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         </form>
          <DamageReportDrawer isOpen={isDamageDrawerOpen} onOpenChange={setIsDamageDrawerOpen} serviceId={service.id} part={selectedPart} damageType={selectedDamageType} onDamageReported={handleDamageReported} />
          <Dialog open={isFailedServiceDialogOpen} onOpenChange={setIsFailedServiceDialogOpen}>
-            <DialogContent>
-                <form onSubmit={handleFailedService}>
+            <form onSubmit={handleFailedService}>
+                <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Reportar Servicio Fallido</DialogTitle>
                         <DialogDescription>Explica por qué no se pudo realizar el servicio. Esta información se guardará en la bitácora.</DialogDescription>
@@ -685,8 +690,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                         <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
                         <Button type="submit" disabled={isCompleting || !failureReason.trim()}>{isCompleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Enviar Reporte</Button>
                     </DialogFooter>
-                </form>
-            </DialogContent>
+                </DialogContent>
+            </form>
         </Dialog>
       </>
     );
