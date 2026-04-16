@@ -93,9 +93,13 @@ export default function TaxiDashboardPage() {
     }, [sortedServices]);
 
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         setMovilId(null);
-        signOut(auth);
+        try {
+            await signOut(auth);
+        } catch (error) {
+            console.error("Error during sign out:", error);
+        }
     }
     
     const isLoading = isLoadingMoviles || isLoadingServices;

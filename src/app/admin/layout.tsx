@@ -229,8 +229,14 @@ function UserMenu() {
   const { user } = useUser();
 
   const handleLogout = async () => {
-    await signOut(auth);
-    router.push('/login');
+    try {
+      await signOut(auth);
+      router.push('/login');
+    } catch (error) {
+      console.error("Error during sign out:", error);
+      // Even if there's an error, try to push to login as a fallback.
+      router.push('/login');
+    }
   };
   
   return (

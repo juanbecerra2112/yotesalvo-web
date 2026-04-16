@@ -71,6 +71,15 @@ export default function HomePage() {
     
   }, [user, isLoading, adminRole, driverRole, router]);
 
+  const handleLogout = async () => {
+    try {
+      await auth.signOut();
+      // The main useEffect will trigger a redirect to /login when user becomes null
+    } catch (error) {
+      console.error("Error during sign out:", error);
+    }
+  };
+
   if (isLoading) {
     return <FullPageLoader />;
   }
@@ -88,7 +97,7 @@ export default function HomePage() {
             <CardContent className="space-y-4">
                 <p>Tu usuario <span className="font-mono bg-muted p-1 rounded-sm">{user.email}</span> está autenticado correctamente, pero no tiene permisos para acceder a ningún portal.</p>
                 <p className="text-sm text-muted-foreground">Por favor, contacta a un administrador para que te asigne un rol (Administrador, Conductor o Lavador).</p>
-                <Button onClick={() => auth.signOut()}>
+                <Button onClick={handleLogout}>
                     <LogOut className="mr-2 h-4 w-4" />
                     Cerrar Sesión
                 </Button>

@@ -215,8 +215,13 @@ export default function DriverDashboard() {
     };
 
     const handleLogout = async () => {
-        await signOut(auth);
-        router.push('/login');
+        try {
+            await signOut(auth);
+            router.push('/login');
+        } catch (error) {
+            console.error("Error during sign out:", error);
+            router.push('/login');
+        }
     };
     
     if (isLoading && isClient) {
@@ -275,65 +280,41 @@ export default function DriverDashboard() {
                     service.isAlert && "border-destructive/50 bg-destructive/10"
                 )}>
                     <CardHeader className="p-4">
-                         <div className="flex justify-between items-start">
+                        <div className="flex justify-between items-start">
                             <CardTitle className="text-lg font-bold text-primary">{service.serviceTypeName}</CardTitle>
                             <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
                                 <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[status]}`}></span>
                                 {status}
                             </Badge>
                         </div>
+                        <CardDescription>ID: {service.prestacionIdentifier || service.id.substring(0, 7)}</CardDescription>
                     </CardHeader>
                     <CardContent className="p-4 pt-0 space-y-4">
                         
                         <div className="space-y-3 text-sm">
-                            <div className="flex items-start gap-3">
-                                <FileText className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-xs text-muted-foreground">ID Prestación</p>
-                                    <p className="font-medium">{service.prestacionIdentifier || service.id}</p>
-                                </div>
+                            <div className="flex items-center gap-3">
+                                <User className="h-4 w-4 text-muted-foreground" />
+                                <span className="font-medium">{clientName}</span>
                             </div>
-                            <div className="flex items-start gap-3">
-                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Cliente</p>
-                                    <p className="font-medium">{clientName}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-start gap-3">
-                                <Car className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Vehículo</p>
-                                    <p className="font-medium">{vehiclePlateNumber} - {service.vehicleManufacturerName} {service.vehicleModelName}</p>
-                                </div>
-                            </div>
-                             <div className="flex items-start gap-3">
-                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Conductor</p>
-                                    <p className="font-medium">{service.driverName || 'POR ASIGNAR'}</p>
-                                </div>
+                            <div className="flex items-center gap-3">
+                                <Car className="h-4 w-4 text-muted-foreground" />
+                                <span className="font-medium">{vehiclePlateNumber}</span>
                             </div>
                             <div className="flex items-start gap-3">
                                 <MapPin className="h-5 w-5 text-green-600 dark:text-green-500 mt-0.5 flex-shrink-0" />
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Desde</p>
-                                    <p className="font-medium">{origin || 'Origen no especificado'}</p>
-                                </div>
+                                <span className="font-medium">{origin || 'Origen no especificado'}</span>
                             </div>
                             <div className="flex items-start gap-3">
                                 <Flag className="h-5 w-5 text-orange-600 dark:text-orange-500 mt-0.5 flex-shrink-0" />
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Hasta</p>
-                                    <p className="font-medium">{destination || 'Destino no especificado'}</p>
-                                </div>
+                                <span className="font-medium">{destination || 'Destino no especificado'}</span>
                             </div>
-                            <div className="flex items-start gap-3">
-                                <Clock className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Hora</p>
-                                    <p className="font-medium">{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs.'", { locale: es }) : "..."}</p>
-                                </div>
+                             <div className="flex items-center gap-3">
+                                <User className="h-4 w-4 text-muted-foreground" />
+                                <span className="font-medium">Conductor: {service.driverName || 'POR ASIGNAR'}</span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <Clock className="h-4 w-4 text-muted-foreground" />
+                                <span>{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs.'", { locale: es }) : "..."}</span>
                             </div>
                         </div>
                     </CardContent>
