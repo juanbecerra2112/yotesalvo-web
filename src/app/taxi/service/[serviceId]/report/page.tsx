@@ -88,19 +88,23 @@ export default function TaxiServiceReportPage() {
             
             setTotalImages(urlsToProxy.length);
 
-            try {
-                await Promise.all(urlsToProxy.map(async ({ url, setter }) => {
+            // This logic ensures that if one image fails to load, the others can still proceed.
+            const proxyPromises = urlsToProxy.map(async ({ url, setter }) => {
+                try {
                     const result = await getImageAsDataUri({ imageUrl: url! });
                     setter(result.dataUri);
-                }));
-            } catch (error) {
-                console.error("Error proxying images for PDF:", error);
-                toast({ variant: 'destructive', title: 'Error al cargar imagen', description: 'No se pudieron cargar todas las imágenes para el PDF.' });
-            }
+                } catch (error) {
+                    console.error(`Failed to proxy image for PDF: ${url}`, error);
+                    setter(null); // Set to null on failure to prevent crashing the PDF renderer
+                }
+            });
+
+            // Wait for all proxy attempts to settle, regardless of success or failure.
+            await Promise.all(proxyPromises);
         };
 
         proxyImages();
-    }, [formEntry, toast]);
+    }, [formEntry]);
     
     // PDF Generation Effect
     useEffect(() => {
