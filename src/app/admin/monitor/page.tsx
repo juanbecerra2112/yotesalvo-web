@@ -320,7 +320,34 @@ function EditServiceDialog({
             const serviceRef = doc(firestore, 'services', service.id);
     
             const { scheduledDate, scheduledTime, clientRut, clientPhone, clientEmail, ...restOfData } = data;
-            const finalDate = new Date(scheduledDate);
+            
+            let finalDate;
+    
+            // Check if the service is a Taxi service to apply the specific fix.
+            const isTaxiService = service.serviceType.name?.toUpperCase().includes('TAXI') || service.serviceType.name?.toUpperCase().includes('SERVICIO YOTESALVO');
+    
+            if (isTaxiService) {
+                // --- Defensive date handling for TAXI FLOW ---
+                let dateObject: Date;
+                if (scheduledDate instanceof Date && !isNaN(scheduledDate.getTime())) {
+                    dateObject = scheduledDate;
+                } else if (typeof scheduledDate === 'string') {
+                    dateObject = parseISO(scheduledDate);
+                } else {
+                    toast({ variant: 'destructive', title: 'Error de Fecha', description: 'Formato de fecha inválido.' });
+                    return; // Stop submission
+                }
+    
+                if (isNaN(dateObject.getTime())) {
+                    toast({ variant: 'destructive', title: 'Error de Fecha', description: 'La fecha seleccionada no es válida.' });
+                    return; // Stop submission
+                }
+                finalDate = new Date(dateObject);
+            } else {
+                // --- Original, untouched logic for Conductor services ---
+                finalDate = new Date(scheduledDate);
+            }
+            
             const [hours, minutes] = scheduledTime.split(':');
             finalDate.setHours(parseInt(hours, 10));
             finalDate.setMinutes(parseInt(minutes, 10));
