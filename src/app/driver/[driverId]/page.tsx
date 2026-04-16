@@ -499,5 +499,3 @@ export default function DriverDashboard() {
         </main>
     );
 }
-
-    

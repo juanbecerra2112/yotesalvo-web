@@ -16,6 +16,7 @@ import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { StatusBar } from '@/components/ui/status-bar';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -187,16 +188,19 @@ export default function WasherDashboard() {
                     </Link>
                 </Button>
             )}
-            <header className="flex items-center gap-4">
-                <Avatar className="h-16 w-16 border-2 border-primary">
-                    <AvatarImage src={displayAvatar} alt={displayName} />
-                    <AvatarFallback>{displayName.substring(0,2)}</AvatarFallback>
-                </Avatar>
-                <div>
-                    <p className="text-muted-foreground">Bienvenido,</p>
-                    <h1 className="text-2xl font-bold">{displayName}</h1>
-                    <p className="text-sm font-semibold text-primary">ROL: {displayRole}</p>
+            <header className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                    <Avatar className="h-16 w-16 border-2 border-primary">
+                        <AvatarImage src={displayAvatar} alt={displayName} />
+                        <AvatarFallback>{displayName.substring(0,2)}</AvatarFallback>
+                    </Avatar>
+                    <div>
+                        <p className="text-muted-foreground">Bienvenido,</p>
+                        <h1 className="text-2xl font-bold">{displayName}</h1>
+                        <p className="text-sm font-semibold text-primary">ROL: {displayRole}</p>
+                    </div>
                 </div>
+                <StatusBar />
             </header>
 
             <section>

@@ -37,11 +37,10 @@ export default function DriverLayout({
       <div className="min-h-screen w-full bg-background font-sans antialiased">
         <div className={cn(
           "container mx-auto",
-          isCoordinator ? "max-w-7xl px-4 sm:px-6 lg:px-8 py-6" : "max-w-2xl p-4"
+          isCoordinator ? "max-w-7xl px-4 sm:px-6 lg:px-8 py-6" : "max-w-2xl"
         )}>
             {children}
         </div>
       </div>
     );
   }
-  

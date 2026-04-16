@@ -2,7 +2,7 @@
 
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useUser } from '@/firebase';
+import { useFirestore, useUser, useStorage } from '@/firebase';
 import { doc, serverTimestamp, addDoc, collection, writeBatch } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 
@@ -15,6 +15,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
 import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide-react';
 import Image from 'next/image';
+import { useToast } from '@/hooks/use-toast';
+import { resizeImage } from '@/lib/image-utils';
 
 type FormState = {
   success: boolean;
@@ -32,7 +34,9 @@ const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', '
 export default function WashCompletionForm({ service }: { service: Service }) {
   const router = useRouter();
   const firestore = useFirestore();
+  const storage = useStorage();
   const { user } = useUser();
+  const { toast } = useToast();
 
   const [state, setState] = useState<FormState>(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -53,11 +57,12 @@ export default function WashCompletionForm({ service }: { service: Service }) {
     };
   }, [photoPreviews]);
 
-  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const newFiles = Array.from(event.target.files);
-      const newPreviews = newFiles.map(file => URL.createObjectURL(file));
-      setPhotos(prevPhotos => [...prevPhotos, ...newFiles]);
+      const resizedFiles = await Promise.all(newFiles.map(file => resizeImage(file)));
+      const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
+      setPhotos(prevPhotos => [...prevPhotos, ...resizedFiles]);
       setPhotoPreviews(prevPreviews => [...prevPreviews, ...newPreviews]);
       event.target.value = '';
     }
@@ -69,7 +74,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
     setPhotoPreviews(prev => prev.filter((_, index) => index !== indexToRemove));
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+  const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData.items;
     const imageFiles: File[] = [];
     for (let i = 0; i < items.length; i++) {
@@ -82,8 +87,9 @@ export default function WashCompletionForm({ service }: { service: Service }) {
         }
     }
     if (imageFiles.length > 0) {
-        setPhotos(prev => [...prev, ...imageFiles]);
-        const newPreviews = imageFiles.map(file => URL.createObjectURL(file));
+        const resizedFiles = await Promise.all(imageFiles.map(file => resizeImage(file)));
+        setPhotos(prev => [...prev, ...resizedFiles]);
+        const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
         setPhotoPreviews(previews => [...previews, ...newPreviews]);
         e.preventDefault();
     }
@@ -91,31 +97,21 @@ export default function WashCompletionForm({ service }: { service: Service }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || !firestore) {
+    if (!user || !firestore || !storage) {
         setState({ success: false, message: 'Usuario no autenticado o servicios de Firebase no disponibles.', errors: { _form: 'Por favor, espera a que tu sesión se cargue o inicia sesión de nuevo.' } });
         return;
     }
     setIsSubmitting(true);
     setState(initialState);
 
-    const fileToAttachment = (file: File): Promise<{ url: string; name: string; type: string }> => {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          resolve({
-            url: reader.result as string,
-            name: file.name,
-            type: file.type,
-          });
-        };
-        reader.onerror = (error) => reject(error);
-        reader.readAsDataURL(file);
-      });
-    };
-
     try {
-        const attachmentPromises = photos.map(fileToAttachment);
-        const photoAttachments = await Promise.all(attachmentPromises);
+        const photoUrls: { url: string; name: string; type: string }[] = [];
+        for (const file of photos) {
+            const storageRef = ref(storage, `services/${service.id}/wash/${Date.now()}_${file.name}`);
+            const snapshot = await uploadBytes(storageRef, file);
+            const url = await getDownloadURL(snapshot.ref);
+            photoUrls.push({ url, name: file.name, type: file.type });
+        }
         
         const batch = writeBatch(firestore);
         
@@ -127,7 +123,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             timestamp: serverTimestamp(),
             eventType: 'LAVADO_COMPLETADO',
             description: `Lavado completado. Observaciones: ${notes || 'Sin observaciones.'}`,
-            attachments: photoAttachments,
+            attachments: photoUrls,
         };
         const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
         batch.set(logRef, logData);
@@ -149,6 +145,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             message: 'Reporte de lavado enviado exitosamente.',
         });
         
+        toast({ title: 'Lavado Finalizado', description: 'El servicio de lavado se ha marcado como completado.' });
         router.refresh();
 
     } catch (error: any) {
@@ -158,6 +155,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
             message: `Hubo un error al procesar el reporte: ${error.message}. Inténtalo de nuevo.`,
             errors: { _form: error.message }
         });
+        toast({ variant: 'destructive', title: 'Error', description: `No se pudo finalizar el lavado: ${error.message}` });
     } finally {
         setIsSubmitting(false);
     }
@@ -224,7 +222,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                     </div>
                 )}
                  
-                <Button type="button" variant="outline" asChild className="w-full">
+                <Button type="button" variant="outline" asChild className="w-full h-12">
                     <label htmlFor="photos" className="cursor-pointer flex items-center justify-center gap-2">
                          <Camera className="h-4 w-4" />
                          Añadir Fotos

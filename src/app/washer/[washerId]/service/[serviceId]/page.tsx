@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import Link from 'next/link';
@@ -8,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useMemoFirebase, useUser } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Clock, Car, Wrench, User, FileText } from 'lucide-react';
+import { Clock, Car, Wrench, User, FileText, ArrowLeft } from 'lucide-react';
 import WashCompletionForm from '@/app/washer/components/wash-completion-form';
 import RelatedServiceLog from '@/app/washer/components/related-service-log';
 import { format } from 'date-fns';
@@ -16,6 +14,7 @@ import { es } from 'date-fns/locale';
 import type { Service } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBar } from '@/components/ui/status-bar';
+import { Button } from '@/components/ui/button';
 
 export default function WashServiceDetailPage() {
     const params = useParams();
@@ -38,7 +37,7 @@ export default function WashServiceDetailPage() {
 
     if (isLoading) {
        return (
-         <main className="p-4 pb-20">
+         <main className="p-4 pb-20 space-y-6">
              <header className="mb-6">
                 <Skeleton className="h-5 w-48 mb-2" />
                 <Skeleton className="h-9 w-64" />
@@ -88,11 +87,16 @@ export default function WashServiceDetailPage() {
         <main className="p-4 pb-20">
              <header className="mb-6">
                 <div className="flex justify-between items-center mb-2">
-                    <Link href={`/washer/${washerId}`} className="text-sm text-primary hover:underline">&larr; Volver a mi agenda</Link>
+                    <Button asChild variant="outline" size="sm">
+                        <Link href={`/washer/${washerId}`}>
+                            <ArrowLeft className="mr-2 h-4 w-4" />
+                            Volver a mi agenda
+                        </Link>
+                    </Button>
                     <StatusBar />
                 </div>
                 <h1 className="text-3xl font-bold tracking-tight">Detalle del Lavado</h1>
-                <p className="text-muted-foreground">ID Servicio: #{serviceId}</p>
+                <p className="text-muted-foreground">ID Servicio: #{serviceId.substring(0,7)}...</p>
             </header>
 
             <div className="space-y-6">
@@ -122,5 +126,3 @@ export default function WashServiceDetailPage() {
         </main>
     );
 }
-
-    
