@@ -266,46 +266,73 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
-                const { status, serviceTypeName, clientName, clientPhone, scheduledStartTime, vehiclePlateNumber, origin, destination } = service;
-                const dateToFormat = isPending ? safeGetDate(scheduledStartTime) : (safeGetDate(service.actualEndTime) || safeGetDate(scheduledStartTime));
+                const { status, clientName, clientPhone, scheduledStartTime, vehiclePlateNumber, origin, destination } = service;
+                const dateToFormat = isClient && scheduledStartTime ? safeGetDate(scheduledStartTime) : null;
                 
                 return (
                 <Card key={service.id} className={cn(
                     "overflow-hidden shadow-sm",
                     service.isAlert && "border-destructive/50 bg-destructive/10"
                 )}>
-                    <CardHeader className="p-4 flex flex-row justify-between items-start">
-                        <div>
-                            <CardTitle className="text-lg font-bold text-primary flex items-center gap-2">
-                                <Clock className="h-5 w-5" />
-                                {isClient && dateToFormat ? format(dateToFormat, "HH:mm 'hrs.'", { locale: es }) : "..."}
-                            </CardTitle>
-                            <CardDescription className="font-semibold">{serviceTypeName}</CardDescription>
-                        </div>
-                        <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
-                            <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
-                            {status}
-                        </Badge>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0 space-y-4">
-                        <div className="flex items-center gap-3">
-                            <User className="h-4 w-4 text-muted-foreground" />
-                            <span className="font-medium">{clientName}</span>
+                    <CardContent className="p-4 space-y-4">
+                        <div className="flex justify-between items-start">
+                            <h3 className="text-lg font-bold text-primary">{service.serviceTypeName}</h3>
+                            <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
+                                <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[status]}`}></span>
+                                {status}
+                            </Badge>
                         </div>
                         
-                        <div className="flex items-center gap-3">
-                            <Car className="h-4 w-4 text-muted-foreground" />
-                            <span className="font-medium">{vehiclePlateNumber}</span>
-                        </div>
-
-                        <div className="space-y-1 text-sm">
+                        <div className="space-y-3 text-sm">
                             <div className="flex items-start gap-3">
-                                <MapPin className="h-5 w-5 text-green-600 dark:text-green-500 mt-0.5 flex-shrink-0" />
-                                <span className='text-muted-foreground'>{origin || 'Origen no especificado'}</span>
+                                <FileText className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-xs text-muted-foreground">ID Prestación</p>
+                                    <p className="font-medium">{service.prestacionIdentifier || service.id}</p>
+                                </div>
                             </div>
                             <div className="flex items-start gap-3">
-                                <Flag className="h-5 w-5 text-orange-600 dark:text-orange-500 mt-0.5 flex-shrink-0" />
-                                <span className='font-medium'>{destination || 'Destino no especificado'}</span>
+                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Cliente</p>
+                                    <p className="font-medium">{clientName}</p>
+                                    {clientPhone && <p className="text-muted-foreground">{clientPhone}</p>}
+                                </div>
+                            </div>
+                            <div className="flex items-start gap-3">
+                                <Car className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Vehículo</p>
+                                    <p className="font-medium">{vehiclePlateNumber} - {service.vehicleManufacturerName} {service.vehicleModelName}</p>
+                                </div>
+                            </div>
+                            <div className="flex items-start gap-3">
+                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Conductor</p>
+                                    <p className="font-medium">{service.driverName || 'POR ASIGNAR'}</p>
+                                </div>
+                            </div>
+                             <div className="flex items-start gap-3">
+                                <MapPin className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Desde</p>
+                                    <p className="font-medium">{origin || 'Origen no especificado'}</p>
+                                </div>
+                            </div>
+                            <div className="flex items-start gap-3">
+                                <Flag className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Hasta</p>
+                                    <p className="font-medium">{destination || 'Destino no especificado'}</p>
+                                </div>
+                            </div>
+                            <div className="flex items-start gap-3">
+                                <Clock className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                                <div>
+                                    <p className="text-xs text-muted-foreground">Hora</p>
+                                    <p className="font-medium">{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs.'", { locale: es }) : "..."}</p>
+                                </div>
                             </div>
                         </div>
                     </CardContent>
