@@ -25,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle, Edit, Briefcase, Camera, X, Clock, User, MapPin, Flag } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle, Edit, Briefcase, Camera, X, Clock, User, MapPin, Flag, Car } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -277,6 +277,7 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
   const movilesQuery = useMemoFirebase(() => (firestore && coordinatorId) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorId)) : null, [firestore, coordinatorId]);
   const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
   const activeMoviles = useMemo(() => moviles?.filter(m => m.activo) ?? [], [moviles]);
+  const movilMap = useMemo(() => new Map(moviles?.map(m => [m.id, m])), [moviles]);
 
   const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
   const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
@@ -419,9 +420,10 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                     {isLoading ? Array.from({ length: 3 }).map((_, i) => (<Skeleton key={i} className="h-48 w-full rounded-lg" />))
                      : servicesByDay.length > 0 ? servicesByDay.map(([day, servicesInDay]) => (
                         <div key={day} className="space-y-4">
-                            <h3 className="font-semibold text-lg capitalize">{format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}</h3>
+                            <h3 className="font-bold text-lg capitalize p-3 bg-card border rounded-lg shadow-sm text-card-foreground">{format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}</h3>
                             {servicesInDay.map((service) => {
                                 const highlight = getRowHighlight(service);
+                                const movilAsignado = service.assignedMovilId ? movilMap.get(service.assignedMovilId) : null;
                                 return (
                                     <Card key={service.id} className={cn("shadow-sm transition-shadow hover:shadow-md", highlight?.className)}>
                                          <CardHeader className="flex flex-row justify-between items-start pb-2">
@@ -433,14 +435,35 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                                                 {service.assignedMovilId ? service.movilStatus || 'PENDIENTE' : 'Sin Asignar'}
                                             </Badge>
                                         </CardHeader>
-                                        <CardContent className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-3 text-sm pt-2">
-                                            <div className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4 text-muted-foreground"/>{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</div>
-                                            <div className="flex items-center gap-2"><User className="h-4 w-4 text-muted-foreground"/><span className="font-medium">{service.clientName}</span></div>
-                                            <div className="flex items-center gap-2"><CarTaxiFront className="h-4 w-4 text-muted-foreground"/><span className="font-medium">{service.vehiclePlateNumber}</span></div>
-                                            <div className="col-span-full flex items-start gap-2 pt-2">
-                                                <MapPin className="h-4 w-4 text-green-600 mt-0.5 shrink-0"/>
-                                                <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                        <CardContent className="pt-4 space-y-3 text-sm">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+                                                <div className="flex items-center gap-2 font-semibold">
+                                                    <Clock className="h-4 w-4 text-muted-foreground"/>
+                                                    {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <User className="h-4 w-4 text-muted-foreground"/>
+                                                    <span className="font-medium">{service.clientName}</span>
+                                                </div>
                                             </div>
+                                            
+                                            <div className="space-y-2 pt-3 border-t">
+                                                <div className="flex items-start gap-3">
+                                                    <MapPin className="h-4 w-4 text-green-600 mt-0.5 shrink-0"/>
+                                                    <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                                </div>
+                                                <div className="flex items-start gap-3">
+                                                    <Flag className="h-4 w-4 text-red-600 mt-0.5 shrink-0"/>
+                                                    <span className="font-medium">{service.destination || 'Destino no especificado'}</span>
+                                                </div>
+                                            </div>
+
+                                            {movilAsignado && (
+                                                <div className="flex items-center gap-2 pt-3 mt-2 border-t text-primary font-semibold">
+                                                    <Car className="h-4 w-4" />
+                                                    <span>Móvil: {movilAsignado.nombreMovil} ({movilAsignado.patente}) - {movilAsignado.nombreConductor}</span>
+                                                </div>
+                                            )}
                                         </CardContent>
                                         <CardFooter className="bg-slate-50 dark:bg-slate-800/50 p-2 flex justify-end gap-1">
                                              <TooltipProvider>
