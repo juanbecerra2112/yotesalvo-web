@@ -33,7 +33,7 @@ export function AddressMapTooltip({ origin, destination }: AddressMapTooltipProp
             <span className="truncate">{origin}</span>
           </span>
         </TooltipTrigger>
-        <TooltipContent className="p-0 border-0 w-80 h-64" side="top" align="center">
+        <TooltipContent className="p-0 border-0 w-[32rem] h-96" side="top" align="center">
           <iframe
             width="100%"
             height="100%"
