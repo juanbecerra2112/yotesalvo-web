@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane, Wrench, Calendar } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -266,126 +266,47 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
-                const { status, serviceTypeName, prestacionIdentifier, flightNumber, origin, destination } = service;
-                const isAirportService = serviceTypeName?.toUpperCase().includes('AEROPUERTO');
+                const { status, serviceTypeName, prestacionIdentifier, clientName, scheduledStartTime, vehiclePlateNumber } = service;
                 const dateToFormat = isPending
-                    ? safeGetDate(service.scheduledStartTime)
-                    : (safeGetDate(service.actualEndTime) || safeGetDate(service.scheduledStartTime));
+                    ? safeGetDate(scheduledStartTime)
+                    : (safeGetDate(service.actualEndTime) || safeGetDate(scheduledStartTime));
                 
                 return (
                 <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`} key={service.id} className="block group">
-                    <Card className={cn("transition-all duration-300 ease-in-out hover:border-primary hover:shadow-lg", service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive")}>
-                        <CardHeader>
-                            <div className="flex justify-between items-start gap-2">
-                                <CardTitle className="text-lg">{serviceTypeName}</CardTitle>
-                                <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
-                                    <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
-                                    {service.status}
-                                </Badge>
-                            </div>
-                            {isAirportService && flightNumber && <CardDescription>Vuelo: {flightNumber}</CardDescription>}
-                            {service.isAlert && (
-                                <div className="flex items-center gap-2 text-destructive font-medium pt-2">
-                                    <AlertTriangle className="h-4 w-4" />
-                                    <span className="text-xs">Servicio atrasado y sin asignar</span>
-                                </div>
-                            )}
+                    <Card className={cn(
+                        "transition-shadow duration-300 ease-in-out hover:shadow-md mb-4 shadow-sm border",
+                        service.isAlert && "border-destructive/40 bg-destructive/5 hover:border-destructive"
+                    )}>
+                        <CardHeader className="flex flex-row justify-between items-center p-4">
+                            <CardTitle className="text-sm font-mono text-muted-foreground">#{prestacionIdentifier || service.id.substring(0, 7)}</CardTitle>
+                            <Badge variant={terminalStatuses.includes(status) ? 'default' : 'secondary'}>
+                                <span className={`mr-2 h-2 w-2 rounded-full ${statusColors[service.status]}`}></span>
+                                {service.status}
+                            </Badge>
                         </CardHeader>
-                        <CardContent className="space-y-4 text-sm">
-                             {prestacionIdentifier && (
-                                <div className="flex items-start gap-4">
-                                    <FileText className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                    <div>
-                                        <p className="text-muted-foreground">ID Prestación</p>
-                                        <p className="font-semibold">{prestacionIdentifier}</p>
-                                    </div>
-                                </div>
-                            )}
-                            <div className="flex items-start gap-4">
-                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div className="flex-grow">
-                                    <p className="text-muted-foreground">Cliente</p>
-                                    <p className="font-semibold">{service.clientName}</p>
-                                    {isPending && (
-                                        <div className="flex items-center justify-between text-muted-foreground mt-2">
-                                            <span>{service.clientPhone || 'Sin teléfono'}</span>
-                                            <div className="flex items-center gap-1">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="h-9 w-9 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400"
-                                                    disabled={!service.clientPhone}
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        window.location.href = `tel:${service.clientPhone}`;
-                                                    }}
-                                                >
-                                                    <Phone className="h-5 w-5" />
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="h-9 w-9 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400"
-                                                    disabled={!service.clientPhone}
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        window.open(`https://wa.me/${service.clientPhone!.replace(/\D/g, '')}`, '_blank', 'noopener,noreferrer');
-                                                    }}
-                                                >
-                                                        <svg
-                                                        className="h-5 w-5"
-                                                        fill="currentColor"
-                                                        viewBox="0 0 24 24"
-                                                        xmlns="http://www.w3.org/2000/svg"
-                                                    >
-                                                        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.048-.67.15-.197.198-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.099-.198.05-.371-.025-.52l-.968-2.323c-.222-.511-.445-.588-.644-.588-.197 0-.42.025-.618.025-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871-.118.571-.355 1.758-2.16 2.006-2.864.248-.704.248-1.289.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.89 9.89 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c0-5.455 4.436-9.891 9.891-9.891 2.72 0 5.291 1.056 7.243 2.996s2.996 4.522 2.996 7.243-1.056 5.291-2.996 7.243a9.87 9.87 0 0 1-7.243 2.996zm0-18c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8z"/>
-                                                    </svg>
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
+                        <CardContent className="space-y-3 p-4 pt-0">
+                             <div className="flex items-center gap-3">
+                                <Wrench className="h-4 w-4 text-muted-foreground" />
+                                <span className="font-semibold">{serviceTypeName}</span>
                             </div>
-                            
-                             <div className="flex items-start gap-4">
-                                <Car className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-muted-foreground">Vehículo</p>
-                                    <p className="font-semibold">{service.vehiclePlateNumber} - {service.vehicleManufacturerName} {service.vehicleModelName}</p>
-                                </div>
+                            <div className="flex items-center gap-3">
+                                <User className="h-4 w-4 text-muted-foreground" />
+                                <span>{clientName}</span>
                             </div>
-
-                            <div className="flex items-start gap-4">
-                                <User className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-muted-foreground">Conductor</p>
-                                    <p className="font-semibold">{service.driverName || 'POR ASIGNAR'}</p>
-                                </div>
+                             <div className="flex items-center gap-3">
+                                <Car className="h-4 w-4 text-muted-foreground" />
+                                <span>{vehiclePlateNumber}</span>
                             </div>
-
-                            <div className="flex items-start gap-4">
-                                <MapPin className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-muted-foreground">Desde</p>
-                                    <p className="font-semibold">{service.origin}</p>
-                                </div>
+                            <div className="flex items-center gap-3">
+                                <Calendar className="h-4 w-4 text-muted-foreground" />
+                                <span>{isClient && dateToFormat ? format(dateToFormat, "d MMM yyyy, HH:mm 'hrs'", { locale: es }) : "..."}</span>
                             </div>
-                            
-                            <div className="flex items-start gap-4">
-                                <Clock className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                                <div>
-                                    <p className="text-muted-foreground">{isPending ? "Hora" : "Finalizado"}</p>
-                                    <p className="font-semibold">{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : "..."}</p>
-                                </div>
-                            </div>
-                             {isAirportService && flightNumber && isPending && (
-                                <BotonRastrearVuelo flightNumber={flightNumber} />
-                            )}
                         </CardContent>
-                         <CardFooter className="text-sm text-primary font-semibold flex justify-end items-center">
-                            {isPending ? 'Ir al servicio' : 'Ver Detalle'} <ArrowRight className="h-4 w-4 ml-2 transition-transform group-hover:translate-x-1" />
+                         <CardFooter className="p-2">
+                            <Button className="w-full h-11 text-base">
+                               {isPending ? 'Ir al servicio' : 'Ver Detalle'}
+                               <ArrowRight className="ml-2 h-4 w-4" />
+                            </Button>
                          </CardFooter>
                     </Card>
                 </Link>
