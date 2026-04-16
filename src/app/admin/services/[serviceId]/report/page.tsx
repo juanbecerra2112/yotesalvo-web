@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -441,7 +439,7 @@ export default function ServiceReportPage() {
                         <ReportField label="Destino" value={destination} colSpan={2}/>
                     </div>
                     
-                    <SectionTitle>PERITAJE DE DAÑOS</SectionTitle>
+                    <SectionTitle>DAÑOS PREEXISTENTES</SectionTitle>
                     <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', fontSize: '12px' }}>
                         {damageLog && damageLog.length > 0 ? (
                             <ul style={{ margin: 0, paddingLeft: '20px', listStyleType: 'disc' }}>
@@ -465,7 +463,7 @@ export default function ServiceReportPage() {
                     </footer>
                  </div>
                  <div id="pdf-page-2" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
-                    <SectionTitle>FOTOS DE PERITAJE DE DAÑOS</SectionTitle>
+                    <SectionTitle>FOTOS DE DAÑOS PREEXISTENTES</SectionTitle>
                      {(damageLog && damageLog.length > 0) ? (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                            {damageLog.map((d, index) => {

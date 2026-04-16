@@ -487,7 +487,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                 <CardContent className="space-y-6">
                     <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-lg"><AlertTriangle className="h-5 w-5"/>Peritaje de Daños</CardTitle>
+                            <CardTitle className="flex items-center gap-2 text-lg"><AlertTriangle className="h-5 w-5"/>Daños Preexistentes</CardTitle>
                             <CardDescription>Selecciona una zona del vehículo para añadir un registro de daño.</CardDescription>
                         </CardHeader>
                         <CardContent>
