@@ -20,7 +20,7 @@ import { signOut } from 'firebase/auth';
 import { resizeImage } from '@/lib/image-utils';
 
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -346,7 +346,15 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
 
   const isLoading = isLoadingCoordinator || isLoadingMoviles || isLoadingServices || (isAdminView && isLoadingServiceTypes);
   
-  const handleLogout = async () => { await signOut(auth); router.push('/login'); };
+  const handleLogout = async () => {
+    try {
+        await signOut(auth);
+    } catch (error) {
+        console.error("Silent logout error:", error);
+    } finally {
+        router.push('/login');
+    }
+  };
 
   const openDialog = (dialog: 'log' | 'anular' | 'summary', service: Service) => {
     setSelectedService(service);
@@ -360,86 +368,102 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
     const serviceDate = parseISO(service.scheduledStartTime);
     const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
     const isOverdue = serviceDate < startOfDay(now) && !terminalStatuses.includes(service.status);
-    if (isOverdue) return { className: 'bg-red-900/40 hover:bg-red-900/60', tooltip: 'Alerta: Servicio atrasado.', Icon: AlertTriangle };
+    if (isOverdue) return { className: 'bg-red-50 dark:bg-red-900/20', tooltip: 'Alerta: Servicio atrasado.', Icon: AlertTriangle };
     const isUnassigned = !service.assignedMovilId;
     const isTodayOrPastUnassigned = serviceDate <= endOfDay(now) && isUnassigned;
-    if (isTodayOrPastUnassigned) return { className: 'bg-orange-800/40 hover:bg-orange-800/60', tooltip: 'Alerta: Servicio sin móvil asignado.', Icon: AlertTriangle };
+    if (isTodayOrPastUnassigned) return { className: 'bg-orange-50 dark:bg-orange-900/20', tooltip: 'Alerta: Servicio sin móvil asignado.', Icon: AlertTriangle };
     return null;
   };
   
   return (
     <>
-        <div className="flex flex-col gap-6">
-            <header className="flex justify-between items-center">
-                 <div className="flex items-center gap-4">
-                    <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="Yotesalvo Logo" width={180} height={48} />
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight">Centro de Control de Taxis</h1>
-                        <p className="text-muted-foreground">{isAdminView ? "Vista de administrador" : "Bienvenida, ANA KARELYS"}</p>
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50">
+            <header className="bg-card border-b sticky top-0 z-10 px-6 py-4">
+                <div className="flex justify-between items-center">
+                    <div className="flex items-center gap-4">
+                        <Image src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="Yotesalvo Logo" width={180} height={48} />
+                        <div>
+                            <h1 className="text-2xl font-bold tracking-tight">Centro de Control de Taxis</h1>
+                            <p className="text-muted-foreground text-sm">{isAdminView ? "Vista de administrador" : "Bienvenida, ANA KARELYS"}</p>
+                        </div>
                     </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button asChild variant="outline"><Link href="/admin/internal-service"><Briefcase className="mr-2 h-4 w-4" />Servicio Interno</Link></Button>
-                    <Button asChild variant="outline"><Link href="/admin/taxi-production"><DollarSign className="mr-2 h-4 w-4" />Producción</Link></Button>
-                    <Button variant="outline" onClick={() => setIsMovilManagementOpen(true)}>Gestionar Móviles</Button>
-                    {!isAdminView && (<Button variant="outline" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" />Cerrar Sesión</Button>)}
+                    <div className="flex items-center gap-2">
+                        <Button asChild variant="outline"><Link href="/admin/internal-service"><Briefcase className="mr-2 h-4 w-4" />Servicio Interno</Link></Button>
+                        <Button asChild variant="outline"><Link href="/admin/taxi-production"><DollarSign className="mr-2 h-4 w-4" />Producción</Link></Button>
+                        <Button variant="outline" onClick={() => setIsMovilManagementOpen(true)}>Gestionar Móviles</Button>
+                        {!isAdminView && (<Button variant="outline" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" />Cerrar Sesión</Button>)}
+                    </div>
                 </div>
             </header>
-            <Card>
-                <CardHeader><CardTitle>Monitor de asignaciones</CardTitle></CardHeader>
-                <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                        <DatePicker date={dateFrom} setDate={setDateFrom} />
-                        <DatePicker date={dateTo} setDate={setDateTo} />
-                        <Input placeholder="Buscar por cliente, patente, etc..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="lg:col-span-2" />
-                    </div>
-                    <Table>
-                        <TableHeader><TableRow><TableHead>Hora</TableHead><TableHead>Empresa</TableHead><TableHead>ID</TableHead><TableHead>Cliente</TableHead><TableHead>Origen</TableHead><TableHead>Patente</TableHead><TableHead>Marca</TableHead><TableHead>Modelo</TableHead><TableHead>Estado Móvil</TableHead><TableHead className="text-right">Acciones</TableHead></TableRow></TableHeader>
-                        <TableBody>
-                            {isLoading ? Array.from({ length: 5 }).map((_, i) => (<TableRow key={i}><TableCell colSpan={10}><Skeleton className="h-6 w-full" /></TableCell></TableRow>))
-                             : servicesByDay.length > 0 ? servicesByDay.map(([day, servicesInDay]) => (
-                                <React.Fragment key={day}>
-                                    <TableRow className="bg-muted/30 hover:bg-muted/30"><TableCell colSpan={10} className="py-3"><h3 className="font-semibold text-base capitalize">{format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}</h3></TableCell></TableRow>
-                                    {servicesInDay.map((service) => {
-                                        const highlight = getRowHighlight(service);
-                                        return (
-                                            <TableRow key={service.id} className={cn(highlight?.className)}>
-                                                <TableCell>{highlight ? (<TooltipProvider><Tooltip><TooltipTrigger asChild><span className="inline-flex items-center"><highlight.Icon className="h-4 w-4 mr-2 -ml-1" />{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</span></TooltipTrigger><TooltipContent><p>{highlight.tooltip}</p></TooltipContent></Tooltip></TooltipProvider>) : (format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es }))}</TableCell>
-                                                <TableCell>{service.companyName}</TableCell><TableCell className="font-mono text-xs">{service.prestacionIdentifier}</TableCell><TableCell>{service.clientName}</TableCell>
-                                                <TableCell className="max-w-[200px]"><AddressMapTooltip origin={service.origin} destination={service.destination} /></TableCell>
-                                                <TableCell>{service.vehiclePlateNumber}</TableCell><TableCell>{service.vehicleManufacturerName}</TableCell><TableCell>{service.vehicleModelName}</TableCell>
-                                                <TableCell>{service.assignedMovilId ? (<Badge variant={movilStatusVariant[service.movilStatus!] || 'secondary'}>{service.movilStatus || 'PENDIENTE'}</Badge>) : (<Badge variant="outline">Sin Asignar</Badge>)}</TableCell>
-                                                <TableCell className="text-right">
-                                                    <TooltipProvider>
-                                                        <div className="flex items-center justify-end gap-1">
-                                                             <Tooltip>
-                                                                <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/10" onClick={() => openDialog('summary', service)}>
-                                                                        <FileText className="h-4 w-4" />
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent><p>Ver Detalle y Gestionar</p></TooltipContent>
-                                                            </Tooltip>
-                                                            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
-                                                            <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar Cliente</p></TooltipContent></Tooltip>
-                                                            <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
-                                                            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => openDialog('anular', service)}><AlertTriangle className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Terminar Servicio</p></TooltipContent></Tooltip>
-                                                        </div>
-                                                    </TooltipProvider>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })}
-                                </React.Fragment>
-                            )) : (<TableRow><TableCell colSpan={10} className="text-center text-muted-foreground h-24">No hay servicios que coincidan.</TableCell></TableRow>)}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
+
+            <main className="p-6 grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <aside className="lg:col-span-1 space-y-6">
+                    <Card className="shadow-sm">
+                        <CardHeader><CardTitle>Filtros</CardTitle></CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="space-y-2"><Label>Fecha Inicio</Label><DatePicker date={dateFrom} setDate={setDateFrom} /></div>
+                            <div className="space-y-2"><Label>Fecha Fin</Label><DatePicker date={dateTo} setDate={setDateTo} /></div>
+                            <div className="space-y-2"><Label>Buscar</Label><Input placeholder="Cliente, patente..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+                        </CardContent>
+                    </Card>
+                     <Card className="shadow-sm">
+                        <CardHeader><CardTitle>Estadísticas</CardTitle></CardHeader>
+                        <CardContent className="space-y-4">
+                           <div className="flex justify-between items-center"><span className="text-muted-foreground">Móviles Activos</span>{isLoadingMoviles ? <Skeleton className="h-6 w-8"/> : <span className="font-bold text-lg">{activeMoviles.length}</span>}</div>
+                           <div className="flex justify-between items-center"><span className="text-muted-foreground">Servicios en Vista</span>{isLoadingServices ? <Skeleton className="h-6 w-8"/> : <span className="font-bold text-lg">{filteredAndSortedServices.length}</span>}</div>
+                        </CardContent>
+                    </Card>
+                </aside>
+
+                <div className="lg:col-span-3 space-y-6">
+                    {isLoading ? Array.from({ length: 3 }).map((_, i) => (<Skeleton key={i} className="h-48 w-full rounded-lg" />))
+                     : servicesByDay.length > 0 ? servicesByDay.map(([day, servicesInDay]) => (
+                        <div key={day} className="space-y-4">
+                            <h3 className="font-semibold text-lg capitalize">{format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}</h3>
+                            {servicesInDay.map((service) => {
+                                const highlight = getRowHighlight(service);
+                                return (
+                                    <Card key={service.id} className={cn("shadow-sm transition-shadow hover:shadow-md", highlight?.className)}>
+                                         <CardHeader className="flex flex-row justify-between items-start pb-2">
+                                            <div>
+                                                <CardDescription className="font-mono text-xs">#{service.prestacionIdentifier || service.id.substring(0,7)}</CardDescription>
+                                                <CardTitle className="text-xl">{service.serviceTypeName}</CardTitle>
+                                            </div>
+                                            <Badge variant={movilStatusVariant[service.movilStatus!] || 'outline'}>
+                                                {service.assignedMovilId ? service.movilStatus || 'PENDIENTE' : 'Sin Asignar'}
+                                            </Badge>
+                                        </CardHeader>
+                                        <CardContent className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-3 text-sm pt-2">
+                                            <div className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4 text-muted-foreground"/>{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</div>
+                                            <div className="flex items-center gap-2"><User className="h-4 w-4 text-muted-foreground"/><span className="font-medium">{service.clientName}</span></div>
+                                            <div className="flex items-center gap-2"><CarTaxiFront className="h-4 w-4 text-muted-foreground"/><span className="font-medium">{service.vehiclePlateNumber}</span></div>
+                                            <div className="col-span-full flex items-start gap-2 pt-2">
+                                                <MapPin className="h-4 w-4 text-green-600 mt-0.5 shrink-0"/>
+                                                <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                            </div>
+                                        </CardContent>
+                                        <CardFooter className="bg-slate-50 dark:bg-slate-800/50 p-2 flex justify-end gap-1">
+                                             <TooltipProvider>
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/10" onClick={() => openDialog('summary', service)}><FileText className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Ver Detalle y Gestionar</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar Cliente</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
+                                                    <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => openDialog('anular', service)}><AlertTriangle className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Terminar Servicio</p></TooltipContent></Tooltip>
+                                                </div>
+                                            </TooltipProvider>
+                                        </CardFooter>
+                                    </Card>
+                                );
+                            })}
+                        </div>
+                     )) : <Card className="lg:col-span-3"><CardContent className="p-12 text-center text-muted-foreground">No hay servicios que coincidan con los filtros seleccionados.</CardContent></Card>}
+                </div>
+            </main>
         </div>
         
         {coordinatorId && <MovilManagementDialog isOpen={isMovilManagementOpen} setIsOpen={setIsMovilManagementOpen} coordinatorId={coordinatorId} />}
-        <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.id || null} />
+        <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.expedienteId || selectedService?.id || null} />
         <ServiceSummaryDialog isOpen={isSummaryOpen} setIsOpen={setIsSummaryOpen} service={selectedService} moviles={activeMoviles} />
         <AnularServicioDialog isOpen={isAnularDialogOpen} setIsOpen={setIsAnularDialogOpen} serviceIds={serviceToAnular ? [serviceToAnular.id] : []} onSuccess={() => setServiceToAnular(null)} />
     </>
