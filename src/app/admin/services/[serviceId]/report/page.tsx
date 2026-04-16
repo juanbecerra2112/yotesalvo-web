@@ -30,6 +30,28 @@ const CONFORMITY_TEXTS = {
     rejected: `"He revisado mi vehículo y NO acepto la entrega conforme debido a los motivos detallados en este formulario."`
 };
 
+const carParts = [
+    { id: 'front-bumper', name: 'Parachoque Delantero' },
+    { id: 'hood', name: 'Capó' },
+    { id: 'windshield', name: 'Parabrisas' },
+    { id: 'roof', name: 'Techo' },
+    { id: 'rear-windshield', name: 'Luneta Trasera' },
+    { id: 'trunk', name: 'Maletero' },
+    { id: 'rear-bumper', name: 'Parachoque Trasero' },
+    { id: 'fender-front-left', name: 'Tapabarro Delantero Izquierdo' },
+    { id: 'door-front-left', name: 'Puerta Delantera Izquierda' },
+    { id: 'door-rear-left', name: 'Puerta Trasera Izquierda' },
+    { id: 'fender-rear-left', name: 'Tapabarro Trasero Izquierdo' },
+    { id: 'fender-front-right', name: 'Tapabarro Delantero Derecho' },
+    { id: 'door-front-right', name: 'Puerta Delantera Derecha' },
+    { id: 'door-rear-right', name: 'Puerta Trasera Derecha' },
+    { id: 'fender-rear-right', name: 'Tapabarro Trasero Derecho' },
+    { id: 'tire-front-left', name: 'Neumático Delantero Izquierdo' },
+    { id: 'tire-front-right', name: 'Neumático Delantero Derecho' },
+    { id: 'tire-rear-left', name: 'Neumático Trasero Izquierdo' },
+    { id: 'tire-rear-right', name: 'Neumático Trasero Derecho' },
+];
+
 
 export default function ServiceReportPage() {
     const params = useParams();
