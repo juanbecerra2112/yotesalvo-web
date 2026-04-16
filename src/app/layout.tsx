@@ -14,8 +14,11 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'Ruta Segura',
-  description: 'ERP para gestión de servicios de conductor y custodia vehicular.',
+  title: 'App YoTeSalvo',
+  description: 'Gestión inteligente de servicios vehiculares - yotesalvo.cl',
+  icons: {
+    icon: '/favicon.ico',
+  },
 };
 
 export default function RootLayout({
