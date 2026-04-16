@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -128,7 +129,7 @@ export default function TaxiServiceReportPage() {
                 const downloadUrl = await getDownloadURL(storageRef);
 
                 setGenerationMessage('Actualizando servicio...');
-                await updateDoc(serviceRef, { reportUrl: downloadUrl });
+                await updateDoc(doc(firestore, 'services', serviceId), { reportUrl: downloadUrl });
 
                 toast({ title: "Comprobante Guardado", description: "El PDF se ha guardado en el servicio." });
 
@@ -168,19 +169,36 @@ export default function TaxiServiceReportPage() {
         const timer = setTimeout(generateAndUpload, 500);
         return () => clearTimeout(timer);
 
-    }, [isFinalizing, service, formEntry, movil, allImagesLoaded, firebaseApp, serviceRef, router, toast, serviceId]);
+    }, [isFinalizing, service, formEntry, movil, allImagesLoaded, firebaseApp, router, toast, serviceId]);
     
     const safeFormat = (dateInput: any, formatString: string) => {
         try {
             if (!dateInput) return '---';
-            const date = dateInput.toDate ? dateInput.toDate() : new Date(dateInput);
-            if (!isValid(date)) {
-                return 'Fecha Inválida';
+    
+            let date: Date;
+    
+            if (typeof dateInput.toDate === 'function') {
+                // Firestore Timestamp
+                date = dateInput.toDate();
+            } else if (dateInput instanceof Date) {
+                // JavaScript Date object
+                date = dateInput;
+            } else if (typeof dateInput === 'string' && !isNaN(Date.parse(dateInput))) {
+                // ISO string or other parseable string
+                date = new Date(dateInput);
+            } else {
+                console.warn("safeFormat received an unparseable date value:", dateInput);
+                return 'Fecha inválida';
             }
+            
+            if (!isValid(date)) {
+                return 'Fecha inválida';
+            }
+    
             return format(date, formatString, { locale: es });
         } catch (e) {
-            console.error("Date formatting error:", e);
-            return 'Fecha Inválida';
+            console.error("Date formatting error caught in safeFormat:", e);
+            return 'Error de fecha';
         }
     };
 
@@ -290,10 +308,10 @@ export default function TaxiServiceReportPage() {
                 <SectionTitle>CIERRE Y FIRMA</SectionTitle>
                 <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px' }}>
                     <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}><ConformityStatement /></p>
-                    {formEntry.conformityStatus === 'observaciones' && formEntry.conformityNotes && (
+                    {formEntry.conformityStatus === 'observaciones' && (
                         <div style={{ padding: '8px', backgroundColor: '#f8f8f8', borderRadius: '4px', marginBottom: '10px' }}>
                             <p style={{ fontSize: '11px', margin: 0, fontWeight: 'bold' }}>Observaciones del Cliente:</p>
-                            <p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{formEntry.conformityNotes}</p>
+                            <p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{formEntry.conformityNotes || ''}</p>
                         </div>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingTop: '8px' }}>
