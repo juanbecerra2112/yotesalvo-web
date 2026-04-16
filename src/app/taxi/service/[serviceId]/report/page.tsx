@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -280,11 +279,11 @@ export default function TaxiServiceReportPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
                     <div>
                         <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Inicio</p>
-                        {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Mapa no disponible</div>}
+                        {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
                     </div>
                     <div>
                         <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Término</p>
-                        {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Mapa no disponible</div>}
+                        {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
                     </div>
                 </div>
                 

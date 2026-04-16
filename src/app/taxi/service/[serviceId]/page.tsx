@@ -1,4 +1,3 @@
-
 'use client';
 
 import Link from 'next/link';
@@ -21,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
-import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save, FileText, Shield, MessageCircle } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save, FileText, Shield, MessageCircle, X } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { StatusBar } from '@/components/ui/status-bar';
@@ -50,6 +49,12 @@ export default function TaxiServiceDetailPage() {
     const [odometerStart, setOdometerStart] = useState<number | undefined>();
     const [odometerEnd, setOdometerEnd] = useState<number | undefined>();
     const signatureRef = useRef<SignaturePadRef>(null);
+
+    // Photo states
+    const [odometerStartPhoto, setOdometerStartPhoto] = useState<File | null>(null);
+    const [odometerStartPhotoPreview, setOdometerStartPhotoPreview] = useState<string | null>(null);
+    const [odometerEndPhoto, setOdometerEndPhoto] = useState<File | null>(null);
+    const [odometerEndPhotoPreview, setOdometerEndPhotoPreview] = useState<string | null>(null);
 
     // New state for conformity
     const [conformityStatus, setConformityStatus] = useState<'conforme' | 'observaciones' | null>(null);
@@ -90,7 +95,6 @@ export default function TaxiServiceDetailPage() {
         try {
             const batch = writeBatch(firestore);
             
-            // Get user's location
             let startLocation: GeoPoint | null = null;
             try {
                 const position = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true }));
@@ -100,7 +104,6 @@ export default function TaxiServiceDetailPage() {
                 toast({ variant: 'destructive', title: 'Advertencia de Ubicación', description: 'No se pudo obtener la ubicación de inicio. El servicio comenzará sin ella.'});
             }
 
-            // Create form entry
             const formEntryData: Partial<ServiceFormEntry> = {
                 serviceId: service.id,
                 odometerStart: odometerStart || 0,
@@ -109,10 +112,15 @@ export default function TaxiServiceDetailPage() {
                 formEntryData.startLocation = startLocation;
             }
 
+            if (odometerStartPhoto) {
+                const photoRef = ref(storage, `services/${serviceId}/odometer_start.jpg`);
+                await uploadBytes(photoRef, odometerStartPhoto);
+                formEntryData.odometerStartPhotoUrl = await getDownloadURL(photoRef);
+            }
+
             const newFormEntryRef = doc(collection(firestore, 'services', serviceId, 'formEntries'));
             batch.set(newFormEntryRef, formEntryData);
             
-            // Update service status
             const serviceRef = doc(firestore, 'services', serviceId);
             batch.update(serviceRef, { status: 'EN CURSO', serviceFormEntryId: newFormEntryRef.id, actualStartTime: serverTimestamp() });
             
@@ -173,13 +181,12 @@ export default function TaxiServiceDetailPage() {
             let endKmNum = Number(odometerEnd);
 
             if (isNaN(endKmNum) || endKmNum <= 0 || endKmNum < startKmNum) {
-                if (endKmNum < startKmNum && endKmNum > 0) {
+                if (endKmNum > 0 && endKmNum < startKmNum) {
                      toast({ variant: 'destructive', title: 'Odómetro Final Inválido', description: 'El valor final no puede ser menor al inicial. Se guardará el valor de inicio.' });
                 }
                 endKmNum = startKmNum;
             }
 
-            // Get end location
             let endLocation: GeoPoint | null = null;
             try {
                 const position = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true }));
@@ -194,7 +201,6 @@ export default function TaxiServiceDetailPage() {
             await uploadString(signatureRefStorage, signatureDataUrl, 'data_url');
             const signatureUrl = await getDownloadURL(signatureRefStorage);
             
-            // Update form entry
             const formEntryDocRef = doc(firestore, 'services', serviceId, 'formEntries', formEntry.id);
             const formUpdateData: Partial<ServiceFormEntry> = {
                 odometerEnd: endKmNum,
@@ -206,9 +212,15 @@ export default function TaxiServiceDetailPage() {
             if (endLocation) {
                 formUpdateData.endLocation = endLocation;
             }
+
+            if (odometerEndPhoto) {
+                const photoRef = ref(storage, `services/${serviceId}/odometer_end.jpg`);
+                await uploadBytes(photoRef, odometerEndPhoto);
+                formUpdateData.odometerEndPhotoUrl = await getDownloadURL(photoRef);
+            }
+
             batch.update(formEntryDocRef, formUpdateData);
             
-            // Update service status
             const serviceRef = doc(firestore, 'services', serviceId);
             batch.update(serviceRef, { status: 'FINALIZADO', actualEndTime: serverTimestamp() });
             
@@ -221,6 +233,25 @@ export default function TaxiServiceDetailPage() {
         } finally {
             setIsSubmitting(false);
         }
+    };
+    
+    const handlePhotoChange = (setter: (file: File | null) => void, previewSetter: (url: string | null) => void) => async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (file) {
+            try {
+                const resized = await resizeImage(file);
+                setter(resized);
+                previewSetter(URL.createObjectURL(resized));
+            } catch (error) {
+                toast({ variant: 'destructive', title: 'Error', description: 'No se pudo procesar la imagen.' });
+            }
+        }
+    };
+    
+    const removePhoto = (setter: (file: File | null) => void, previewSetter: (url: string | null) => void, previewUrl: string | null) => () => {
+        setter(null);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewSetter(null);
     };
 
     const safeFormat = (dateInput: any, formatString: string) => {
@@ -314,22 +345,17 @@ export default function TaxiServiceDetailPage() {
             {status === 'ASIGNADO' && (
                 <PhaseCard title="Iniciar Servicio">
                     <div className="space-y-4">
-                        <div className="space-y-2">
+                         <div className="space-y-2">
                             <Label htmlFor="odometerStart">Odómetro Inicial</Label>
-                            <Input
-                                id="odometerStart"
-                                type="text"
-                                inputMode="numeric"
-                                pattern="[0-9]*"
-                                value={odometerStart ?? ''}
-                                onChange={(e) => {
-                                    const val = e.target.value.replace(/\D/g, '');
-                                    const numVal = val === '' ? undefined : parseInt(val, 10);
-                                    setOdometerStart(numVal);
-                                    setOdometerEnd(numVal); // Mirror to end odometer
-                                }}
-                                placeholder="12345"
-                            />
+                            <Input id="odometerStart" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerStart ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); const numVal = val === '' ? undefined : parseInt(val, 10); setOdometerStart(numVal); setOdometerEnd(numVal); }} placeholder="12345" />
+                        </div>
+                        <div className="space-y-2">
+                             <Label>Fotografía del Tablero (Inicio)</Label>
+                            {odometerStartPhotoPreview ? (
+                                <div className="relative group w-full"><Image src={odometerStartPhotoPreview} alt="Odómetro inicio" width={400} height={200} className="rounded-md object-contain w-full max-h-64 border bg-muted" /><Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6" onClick={removePhoto(setOdometerStartPhoto, setOdometerStartPhotoPreview, odometerStartPhotoPreview)}><X className="h-4 w-4" /></Button></div>
+                            ) : null}
+                            <Button type="button" variant="outline" asChild className="w-full"><label htmlFor="odometerStartPhoto" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label></Button>
+                            <Input id="odometerStartPhoto" type="file" accept="image/*" className="hidden" onChange={handlePhotoChange(setOdometerStartPhoto, setOdometerStartPhotoPreview)} />
                         </div>
                         <Button onClick={handleStartService} disabled={isSubmitting || odometerStart === undefined} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Car className="mr-2 h-5 w-5"/>}
@@ -341,7 +367,12 @@ export default function TaxiServiceDetailPage() {
 
             {isStarted && (
                 <PhaseCard title="Registro de Inicio" defaultOpen={!isStarted}>
-                    <InfoRow label="Odómetro Inicial" value={formEntry?.odometerStart?.toLocaleString('es-CL') + ' km'} icon={Car} />
+                    <div className="space-y-4">
+                        <InfoRow label="Odómetro Inicial" value={`${formEntry?.odometerStart?.toLocaleString('es-CL') || 'N/A'} km`} icon={Car} />
+                        {formEntry?.odometerStartPhotoUrl && (
+                             <div><Label>Foto Tablero (Inicio)</Label><Image src={formEntry.odometerStartPhotoUrl} alt="Odómetro inicio guardado" width={400} height={200} className="rounded-md object-contain w-full max-h-64 mt-2 border" /></div>
+                        )}
+                    </div>
                 </PhaseCard>
             )}
 
@@ -350,68 +381,44 @@ export default function TaxiServiceDetailPage() {
                     <form onSubmit={handleEndService} className="space-y-6">
                         <div className="space-y-2">
                             <Label htmlFor="odometerEnd">Odómetro Final</Label>
-                            <Input
-                                id="odometerEnd"
-                                type="text"
-                                inputMode="numeric"
-                                pattern="[0-9]*"
-                                value={odometerEnd ?? ''}
-                                onChange={(e) => {
-                                    const val = e.target.value.replace(/\D/g, '');
-                                    setOdometerEnd(val === '' ? undefined : parseInt(val, 10));
-                                }}
-                                placeholder={String(odometerStart || "")}
-                            />
+                            <Input id="odometerEnd" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerEnd ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerEnd(val === '' ? undefined : parseInt(val, 10)); }} placeholder={String(odometerStart || "")} />
                         </div>
-
+                        <div className="space-y-2">
+                             <Label>Fotografía del Tablero (Término)</Label>
+                            {odometerEndPhotoPreview ? (
+                                <div className="relative group w-full"><Image src={odometerEndPhotoPreview} alt="Odómetro término" width={400} height={200} className="rounded-md object-contain w-full max-h-64 border bg-muted" /><Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6" onClick={removePhoto(setOdometerEndPhoto, setOdometerEndPhotoPreview, odometerEndPhotoPreview)}><X className="h-4 w-4" /></Button></div>
+                            ) : null}
+                            <Button type="button" variant="outline" asChild className="w-full"><label htmlFor="odometerEndPhoto" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label></Button>
+                            <Input id="odometerEndPhoto" type="file" accept="image/*" className="hidden" onChange={handlePhotoChange(setOdometerEndPhoto, setOdometerEndPhotoPreview)} />
+                        </div>
                         <div className="space-y-4 p-4 border rounded-md">
                             <h4 className="font-medium flex items-center gap-2"><MessageCircle className="h-4 w-4" />Conformidad del Cliente</h4>
                              <RadioGroup value={conformityStatus || ''} onValueChange={(value) => setConformityStatus(value as 'conforme' | 'observaciones')} className="flex flex-col gap-4 pt-2">
-                                <div className="flex items-center space-x-3">
-                                    <RadioGroupItem value="conforme" id="conformity-conforme" />
-                                    <Label htmlFor="conformity-conforme" className="font-normal text-sm leading-snug">"Declaro que el servicio de traslado ha sido ejecutado en los tiempos establecidos y de manera satisfactoria, cumpliendo con el recorrido acordado y sin incidencias que reportar."</Label>
-                                </div>
-                                <div className="flex items-center space-x-3">
-                                    <RadioGroupItem value="observaciones" id="conformity-observaciones" />
-                                    <Label htmlFor="conformity-observaciones" className="font-normal text-sm leading-snug">"Servicio con observaciones"</Label>
-                                </div>
+                                <div className="flex items-center space-x-3"><RadioGroupItem value="conforme" id="conformity-conforme" /><Label htmlFor="conformity-conforme" className="font-normal text-sm leading-snug">"Declaro que el servicio de traslado ha sido ejecutado en los tiempos establecidos y de manera satisfactoria, cumpliendo con el recorrido acordado y sin incidencias que reportar."</Label></div>
+                                <div className="flex items-center space-x-3"><RadioGroupItem value="observaciones" id="conformity-observaciones" /><Label htmlFor="conformity-observaciones" className="font-normal text-sm leading-snug">"Servicio con observaciones"</Label></div>
                             </RadioGroup>
-
-                            {conformityStatus === 'observaciones' && (
-                                <div className="space-y-2 pt-2 animate-in fade-in-50">
-                                    <Label htmlFor="conformity-notes">Detalle de las observaciones:</Label>
-                                    <Textarea id="conformity-notes" value={conformityNotes} onChange={(e) => setConformityNotes(e.target.value)} placeholder="Ej: El conductor tomó una ruta más larga..." required />
-                                </div>
-                            )}
+                            {conformityStatus === 'observaciones' && (<div className="space-y-2 pt-2 animate-in fade-in-50"><Label htmlFor="conformity-notes">Detalle de las observaciones:</Label><Textarea id="conformity-notes" value={conformityNotes} onChange={(e) => setConformityNotes(e.target.value)} placeholder="Ej: El conductor tomó una ruta más larga..." required /></div>)}
                         </div>
-                        
-                        <div className="space-y-2">
-                            <Label>Firma del Cliente</Label>
-                            <SignaturePad ref={signatureRef} />
-                        </div>
-
-                        <Button type="submit" disabled={isSubmitting} className="w-full h-12 text-lg">
-                            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-5 w-5"/>}
-                           Completar y Firmar
-                        </Button>
+                        <div className="space-y-2"><Label>Firma del Cliente</Label><SignaturePad ref={signatureRef} /></div>
+                        <Button type="submit" disabled={isSubmitting} className="w-full h-12 text-lg"><CheckCircle className="mr-2 h-5 w-5"/>Completar y Firmar</Button>
                     </form>
                 </PhaseCard>
             )}
             
             {isCompleted && formEntry && !service.reportUrl && (
                  <PhaseCard title="Registro de Finalización">
-                    <InfoRow label="Odómetro Final" value={formEntry.odometerEnd?.toLocaleString('es-CL') + ' km'} icon={Car} />
-                    <Separator className="my-4" />
-                    <InfoRow label="Firma" value={<Image src={formEntry.signatureUri!} alt="Firma Cliente" width={300} height={150} className="rounded-md mt-2 border" />} icon={Fingerprint} />
+                    <div className="space-y-4">
+                        <InfoRow label="Odómetro Final" value={`${formEntry.odometerEnd?.toLocaleString('es-CL') || 'N/A'} km`} icon={Car} />
+                        {formEntry.odometerEndPhotoUrl && (
+                             <div><Label>Foto Tablero (Término)</Label><Image src={formEntry.odometerEndPhotoUrl} alt="Odómetro término guardado" width={400} height={200} className="rounded-md object-contain w-full max-h-64 mt-2 border" /></div>
+                        )}
+                        <Separator className="my-4" />
+                        <InfoRow label="Firma" value={<Image src={formEntry.signatureUri!} alt="Firma Cliente" width={300} height={150} className="rounded-md mt-2 border" />} icon={Fingerprint} />
+                    </div>
                 </PhaseCard>
             )}
             
-             {error && (
-                <Alert variant="destructive">
-                    <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                </Alert>
-            )}
+             {error && (<Alert variant="destructive"><AlertTitle>Error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>)}
         </div>
     );
 }
@@ -432,11 +439,7 @@ const InfoRow = ({ icon: Icon, label, value, isLink }: { icon: React.ElementType
 
 const PhaseCard = ({ title, children, defaultOpen = true }: { title: string, children: React.ReactNode, defaultOpen?: boolean }) => (
     <Card>
-        <CardHeader>
-            <CardTitle>{title}</CardTitle>
-        </CardHeader>
-        <CardContent>
-            {children}
-        </CardContent>
+        <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
+        <CardContent>{children}</CardContent>
     </Card>
 );
