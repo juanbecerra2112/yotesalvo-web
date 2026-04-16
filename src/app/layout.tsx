@@ -14,7 +14,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'App YoTeSalvo',
+  title: 'App yotesalvo.cl',
   description: 'Gestión inteligente de servicios vehiculares - yotesalvo.cl',
   icons: {
     icon: 'https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31',
