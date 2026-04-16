@@ -626,8 +626,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         </form>
          <DamageReportDrawer isOpen={isDamageDrawerOpen} onOpenChange={setIsDamageDrawerOpen} serviceId={service.id} part={selectedPart} damageType={selectedDamageType} onDamageReported={handleDamageReported} />
          <Dialog open={isFailedServiceDialogOpen} onOpenChange={setIsFailedServiceDialogOpen}>
-            <form onSubmit={handleFailedService}>
-                <DialogContent>
+            <DialogContent>
+                <form onSubmit={handleFailedService}>
                     <DialogHeader>
                         <DialogTitle>Reportar Servicio Fallido</DialogTitle>
                         <DialogDescription>Explica por qué no se pudo realizar el servicio. Esta información se guardará en la bitácora.</DialogDescription>
