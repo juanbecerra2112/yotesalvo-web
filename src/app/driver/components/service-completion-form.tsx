@@ -192,19 +192,22 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             const url = await getDownloadURL(photoRef);
             photoUrls.push(url);
         }
+        
+        const finalOdometerStart = odometerStart || 0;
 
         const formEntryData = {
             serviceId: service.id,
             damageLog,
             photos: photoUrls,
-            odometerStart: odometerStart,
-            fuelLevel,
+            odometerStart: finalOdometerStart,
+            fuelLevel: fuelLevel || '',
             submissionDateTime: serverTimestamp(),
             // Set initial non-completed state for finalization fields
             isCompleted: false,
-            odometerEnd: 0,
+            odometerEnd: finalOdometerStart,
             conformityAccepted: null,
         };
+
         const formEntryRef = doc(collection(firestore, 'services', service.id, 'formEntries'));
         batch.set(formEntryRef, formEntryData);
         
@@ -322,6 +325,14 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         const signatureDataUrl = signatureRef.current?.getSignature();
         if (!signatureDataUrl) throw new Error('La firma del cliente es requerida.');
 
+        let finalOdometerEnd = odometerEnd;
+        if (finalOdometerEnd === undefined || finalOdometerEnd < (odometerStart || 0)) {
+            finalOdometerEnd = odometerStart || 0;
+            if (odometerEnd !== undefined) {
+                 toast({ variant: 'destructive', title: 'Odómetro Final Inválido', description: 'El valor final no puede ser menor al inicial. Se guardará el valor inicial.' });
+            }
+        }
+
         let nonConformityPhotoUrls: string[] = [];
         if (conformityStatus === 'rejected') {
             for (const photo of nonConformityPhotos) {
@@ -335,10 +346,10 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         const formEntryRef = doc(firestore, 'services', service.id, 'formEntries', service.serviceFormEntryId);
 
         const formUpdateData: any = {
-            odometerEnd: odometerEnd || 0,
-            clientNameAtService: clientName,
-            clientRutAtService: clientRut,
-            clientEmailAtService: clientEmail,
+            odometerEnd: finalOdometerEnd,
+            clientNameAtService: clientName || '',
+            clientRutAtService: clientRut || '',
+            clientEmailAtService: clientEmail || '',
             conformityAccepted: conformityStatus === 'accepted' ? true : conformityStatus === 'rejected' ? false : null,
             nonConformityReason: conformityStatus === 'rejected' ? nonConformityReason.trim() : '',
             nonConformityPhotos: nonConformityPhotoUrls,
@@ -346,6 +357,10 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             isCompleted: true,
             finalSubmissionDateTime: serverTimestamp(),
         };
+
+        // Clean up undefined values before sending to Firestore
+        Object.keys(formUpdateData).forEach(key => formUpdateData[key] === undefined && delete formUpdateData[key]);
+
 
         const batch = writeBatch(firestore);
         batch.update(formEntryRef, formUpdateData);
@@ -535,7 +550,21 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="odometerStart" className="flex items-center gap-2"><Car className="h-4 w-4" />Kilometraje Inicial</Label>
-                            <Input id="odometerStart" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerStart ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerStart(val === '' ? undefined : parseInt(val, 10)); }} placeholder="12345" disabled={isReadOnly} />
+                            <Input
+                                id="odometerStart"
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={odometerStart ?? ''}
+                                onChange={(e) => {
+                                    const val = e.target.value.replace(/\D/g, '');
+                                    const numVal = val === '' ? undefined : parseInt(val, 10);
+                                    setOdometerStart(numVal);
+                                    setOdometerEnd(numVal); // Mirror to end odometer
+                                }}
+                                placeholder="12345"
+                                disabled={isReadOnly}
+                            />
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="fuelLevel" className="flex items-center gap-2"><Droplet className="h-4 w-4" />Combustible</Label>
@@ -566,7 +595,18 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                  <CardContent className="space-y-6">
                     <div className="space-y-2">
                         <Label htmlFor="odometerEnd" className="flex items-center gap-2"><Car className="h-4 w-4" />Kilometraje de Término</Label>
-                        <Input id="odometerEnd" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerEnd ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerEnd(val === '' ? undefined : parseInt(val, 10)); }} placeholder={String(odometerStart) || "12380"}/>
+                        <Input
+                            id="odometerEnd"
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            value={odometerEnd ?? ''}
+                            onChange={(e) => {
+                                const val = e.target.value.replace(/\D/g, '');
+                                setOdometerEnd(val === '' ? undefined : parseInt(val, 10));
+                            }}
+                            placeholder={String(odometerStart) || "12380"}
+                        />
                     </div>
                      <div className="space-y-4 p-4 border rounded-md">
                         <h4 className="font-medium flex items-center gap-2"><User className="h-4 w-4" />Datos de Quien Recibe</h4>

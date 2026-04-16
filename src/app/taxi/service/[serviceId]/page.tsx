@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import Link from 'next/link';
@@ -13,7 +11,7 @@ import { ref, uploadBytes, getDownloadURL, uploadString } from 'firebase/storage
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import type { Service, ServiceFormEntry } from '@/lib/types';
+import type { Service, ServiceFormEntry, TaxiMovil } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { resizeImage } from '@/lib/image-utils';
 
@@ -101,7 +99,7 @@ export default function TaxiServiceDetailPage() {
             // Create form entry
             const formEntryData = {
                 serviceId: service.id,
-                odometerStart: odometerStart,
+                odometerStart: odometerStart || 0,
                 odometerStartPhotoUrl: startPhotoUrl,
             };
             const newFormEntryRef = doc(collection(firestore, 'services', serviceId, 'formEntries'));
@@ -131,16 +129,20 @@ export default function TaxiServiceDetailPage() {
             return;
         }
         
-        if (odometerEnd <= (odometerStart || 0)) {
-            setError('El odómetro final debe ser mayor que el inicial.');
-            return;
-        }
-
         const signatureDataUrl = signatureRef.current?.getSignature();
         if (!signatureDataUrl) {
             setError('La firma del cliente es requerida para finalizar.');
             return;
         }
+
+        let finalOdometerEnd = odometerEnd;
+        if (finalOdometerEnd === undefined || finalOdometerEnd < (formEntry.odometerStart || 0)) {
+            finalOdometerEnd = formEntry.odometerStart || 0;
+            if (odometerEnd !== undefined) {
+                 toast({ variant: 'destructive', title: 'Odómetro Final Inválido', description: 'El valor final no puede ser menor al inicial. Se guardará el valor inicial.' });
+            }
+        }
+
 
         setIsSubmitting(true);
         setError(null);
@@ -160,7 +162,7 @@ export default function TaxiServiceDetailPage() {
             // Update form entry
             const formEntryDocRef = doc(firestore, 'services', serviceId, 'formEntries', formEntry.id);
             batch.update(formEntryDocRef, {
-                odometerEnd: odometerEnd,
+                odometerEnd: finalOdometerEnd,
                 odometerEndPhotoUrl: endPhotoUrl,
                 signatureUri: signatureUrl,
                 submissionDateTime: serverTimestamp(),
@@ -189,20 +191,18 @@ export default function TaxiServiceDetailPage() {
         return <div className="p-4 text-center">Servicio no encontrado.</div>
     }
 
-    // --- PROTECCIÓN DE RUTA ---
-    if (movilId !== service.assignedMovilId) {
+    if (movilId && movilId !== service.assignedMovilId) {
         return (
              <div className="flex flex-col items-center justify-center text-center h-[80vh]">
                 <Shield className="h-16 w-16 text-destructive mb-4" />
                 <h1 className="text-2xl font-bold">Acceso Denegado</h1>
-                <p className="text-muted-foreground mt-2">Esta es una vista de ejecución exclusiva para el móvil asignado al servicio.</p>
+                <p className="text-muted-foreground mt-2">Este servicio está asignado a otro móvil.</p>
                 <Button asChild className="mt-6">
-                    <Link href="/admin/taxi-management">Volver al Monitor de Taxis</Link>
+                    <Link href="/taxi">Volver a Mi Agenda</Link>
                 </Button>
             </div>
         );
     }
-    // --- FIN PROTECCIÓN ---
 
     const { status, clientName, clientPhone, clientEmail, origin, destination, serviceTypeName } = service;
     const isStarted = status === 'EN CURSO' || status === 'FINALIZADO' || status === 'CERRADO';
@@ -263,7 +263,20 @@ export default function TaxiServiceDetailPage() {
                         <PhotoUpload id="start-photo" label="Foto del Tablero (Inicio)" photoFile={startPhoto} photoPreview={startPhotoPreview} onPhotoChange={handlePhotoChange(setStartPhoto, setStartPhotoPreview)} />
                         <div className="space-y-2">
                             <Label htmlFor="odometerStart">Odómetro Inicial</Label>
-                            <Input id="odometerStart" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerStart ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerStart(val === '' ? undefined : parseInt(val, 10)); }} placeholder="12345" />
+                            <Input
+                                id="odometerStart"
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={odometerStart ?? ''}
+                                onChange={(e) => {
+                                    const val = e.target.value.replace(/\D/g, '');
+                                    const numVal = val === '' ? undefined : parseInt(val, 10);
+                                    setOdometerStart(numVal);
+                                    setOdometerEnd(numVal);
+                                }}
+                                placeholder="12345"
+                            />
                         </div>
                         <Button onClick={handleStartService} disabled={isSubmitting || odometerStart === undefined || !startPhoto} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Car className="mr-2 h-5 w-5"/>}
@@ -286,7 +299,18 @@ export default function TaxiServiceDetailPage() {
                          <PhotoUpload id="end-photo" label="Foto del Tablero (Final)" photoFile={endPhoto} photoPreview={endPhotoPreview} onPhotoChange={handlePhotoChange(setEndPhoto, setEndPhotoPreview)} />
                         <div className="space-y-2">
                             <Label htmlFor="odometerEnd">Odómetro Final</Label>
-                            <Input id="odometerEnd" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerEnd ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerEnd(val === '' ? undefined : parseInt(val, 10)); }} placeholder={String(odometerStart || "")}/>
+                            <Input
+                                id="odometerEnd"
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={odometerEnd ?? ''}
+                                onChange={(e) => {
+                                    const val = e.target.value.replace(/\D/g, '');
+                                    setOdometerEnd(val === '' ? undefined : parseInt(val, 10));
+                                }}
+                                placeholder={String(odometerStart || "")}
+                            />
                         </div>
                         <div className="space-y-2">
                             <Label>Firma del Cliente</Label>
