@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -163,13 +164,17 @@ export default function TaxiServiceDetailPage() {
         setError(null);
 
         try {
-            let finalOdometerEnd = odometerEnd;
-            if (finalOdometerEnd === undefined || finalOdometerEnd < (formEntry.odometerStart || 0)) {
-                finalOdometerEnd = formEntry.odometerStart || 0;
-                if (odometerEnd !== undefined) {
-                    toast({ variant: 'destructive', title: 'Odómetro Final Inválido', description: 'El valor final no puede ser menor al inicial. Se guardará el valor de inicio.' });
+            // --- START OF FIX ---
+            const startKmNum = Number(formEntry.odometerStart) || 0;
+            let endKmNum = Number(odometerEnd);
+
+            if (isNaN(endKmNum) || endKmNum <= 0 || endKmNum < startKmNum) {
+                if (endKmNum < startKmNum && endKmNum > 0) {
+                     toast({ variant: 'destructive', title: 'Odómetro Final Inválido', description: 'El valor final no puede ser menor al inicial. Se guardará el valor de inicio.' });
                 }
+                endKmNum = startKmNum;
             }
+            // --- END OF FIX ---
 
             const batch = writeBatch(firestore);
 
@@ -185,7 +190,7 @@ export default function TaxiServiceDetailPage() {
             // Update form entry
             const formEntryDocRef = doc(firestore, 'services', serviceId, 'formEntries', formEntry.id);
             const formUpdateData: any = {
-                odometerEnd: finalOdometerEnd || 0,
+                odometerEnd: endKmNum, // Use the validated and corrected numeric value
                 odometerEndPhotoUrl: endPhotoUrl,
                 signatureUri: signatureUrl,
                 submissionDateTime: serverTimestamp(),
@@ -297,6 +302,7 @@ export default function TaxiServiceDetailPage() {
                                     const val = e.target.value.replace(/\D/g, '');
                                     const numVal = val === '' ? undefined : parseInt(val, 10);
                                     setOdometerStart(numVal);
+                                    setOdometerEnd(numVal); // Mirror to end odometer
                                 }}
                                 placeholder="12345"
                             />
