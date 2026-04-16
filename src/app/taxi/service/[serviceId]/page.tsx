@@ -124,8 +124,8 @@ export default function TaxiServiceDetailPage() {
 
     const handleEndService = async (e: FormEvent) => {
         e.preventDefault();
-        if (!user || !firestore || !storage || !service || !formEntry || odometerEnd === undefined || !endPhoto) {
-            setError('Debes ingresar el odómetro final y la foto del tablero.');
+        if (!user || !firestore || !storage || !service || !formEntry || !endPhoto) {
+            setError('Debes adjuntar la foto del tablero para finalizar.');
             return;
         }
         
@@ -135,19 +135,19 @@ export default function TaxiServiceDetailPage() {
             return;
         }
 
-        let finalOdometerEnd = odometerEnd;
-        if (finalOdometerEnd === undefined || finalOdometerEnd < (formEntry.odometerStart || 0)) {
-            finalOdometerEnd = formEntry.odometerStart || 0;
-            if (odometerEnd !== undefined) {
-                 toast({ variant: 'destructive', title: 'Odómetro Final Inválido', description: 'El valor final no puede ser menor al inicial. Se guardará el valor inicial.' });
-            }
-        }
-
-
         setIsSubmitting(true);
         setError(null);
 
         try {
+            let finalOdometerEnd = odometerEnd;
+            // Si el odómetro final no fue ingresado o es menor al inicial, se usa el inicial.
+            if (finalOdometerEnd === undefined || finalOdometerEnd < (formEntry.odometerStart || 0)) {
+                finalOdometerEnd = formEntry.odometerStart || 0;
+                if (odometerEnd !== undefined) {
+                    toast({ variant: 'destructive', title: 'Odómetro Final Inválido', description: 'El valor final no puede ser menor al inicial. Se guardará el valor de inicio.' });
+                }
+            }
+
             const batch = writeBatch(firestore);
 
             // Upload end photo and signature
@@ -273,7 +273,7 @@ export default function TaxiServiceDetailPage() {
                                     const val = e.target.value.replace(/\D/g, '');
                                     const numVal = val === '' ? undefined : parseInt(val, 10);
                                     setOdometerStart(numVal);
-                                    setOdometerEnd(numVal);
+                                    setOdometerEnd(numVal); // Mirror to end odometer
                                 }}
                                 placeholder="12345"
                             />
@@ -316,7 +316,7 @@ export default function TaxiServiceDetailPage() {
                             <Label>Firma del Cliente</Label>
                             <SignaturePad ref={signatureRef} />
                         </div>
-                        <Button type="submit" disabled={isSubmitting || odometerEnd === undefined || !endPhoto} className="w-full h-12 text-lg">
+                        <Button type="submit" disabled={isSubmitting || !endPhoto} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-5 w-5"/>}
                            Completar y Firmar
                         </Button>
