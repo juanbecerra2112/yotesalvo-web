@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import Link from 'next/link';
@@ -29,7 +30,6 @@ import ServiceMap from '@/app/driver/components/service-map';
 import SignaturePad, { type SignaturePadRef } from '@/app/driver/components/signature-pad';
 import { useTaxiAuth } from '../../layout';
 import { Input } from '@/components/ui/input';
-import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 
 
 export default function TaxiServiceDetailPage() {
@@ -263,7 +263,7 @@ export default function TaxiServiceDetailPage() {
                         <PhotoUpload id="start-photo" label="Foto del Tablero (Inicio)" photoFile={startPhoto} photoPreview={startPhotoPreview} onPhotoChange={handlePhotoChange(setStartPhoto, setStartPhotoPreview)} />
                         <div className="space-y-2">
                             <Label htmlFor="odometerStart">Odómetro Inicial</Label>
-                            <FormattedNumberInput id="odometerStart" value={odometerStart} onValueChange={setOdometerStart} placeholder="12345" />
+                            <Input id="odometerStart" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerStart ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerStart(val === '' ? undefined : parseInt(val, 10)); }} placeholder="12345" />
                         </div>
                         <Button onClick={handleStartService} disabled={isSubmitting || odometerStart === undefined || !startPhoto} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Car className="mr-2 h-5 w-5"/>}
@@ -286,7 +286,7 @@ export default function TaxiServiceDetailPage() {
                          <PhotoUpload id="end-photo" label="Foto del Tablero (Final)" photoFile={endPhoto} photoPreview={endPhotoPreview} onPhotoChange={handlePhotoChange(setEndPhoto, setEndPhotoPreview)} />
                         <div className="space-y-2">
                             <Label htmlFor="odometerEnd">Odómetro Final</Label>
-                            <FormattedNumberInput id="odometerEnd" value={odometerEnd} onValueChange={setOdometerEnd} placeholder={String(odometerStart || "")}/>
+                            <Input id="odometerEnd" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerEnd ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerEnd(val === '' ? undefined : parseInt(val, 10)); }} placeholder={String(odometerStart || "")}/>
                         </div>
                         <div className="space-y-2">
                             <Label>Firma del Cliente</Label>

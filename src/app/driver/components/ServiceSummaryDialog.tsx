@@ -12,7 +12,6 @@ import { useFirestore } from '@/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import type { Service, TaxiMovil } from '@/lib/types';
 import { Combobox } from '@/components/ui/combobox';
-import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 import { Separator } from '@/components/ui/separator';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -125,7 +124,7 @@ export default function ServiceSummaryDialog({ isOpen, setIsOpen, service, movil
               </div>
                <div className="space-y-2">
                     <Label htmlFor="valorColaborador">Valor del servicio</Label>
-                    <FormattedNumberInput id="valorColaborador" value={valorColaborador} onValueChange={(val) => setValorColaborador(val || 0)} />
+                    <Input id="valorColaborador" type="text" inputMode="numeric" pattern="[0-9]*" value={valorColaborador ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setValorColaborador(val === '' ? 0 : parseInt(val, 10)); }} />
                 </div>
               <div className="space-y-2">
                   <Label htmlFor="movil">Móvil Asignado</Label>

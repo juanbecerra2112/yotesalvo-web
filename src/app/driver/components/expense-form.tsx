@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, FormEvent, ChangeEvent } from 'react';
@@ -11,12 +10,11 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Loader2, Camera, X, AlertTriangle } from 'lucide-react';
+import { Loader2, Camera, X, AlertTriangle, Paperclip } from 'lucide-react';
 import Image from 'next/image';
 import type { Service } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { resizeImage } from '@/lib/image-utils';
-import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 import { Input } from '@/components/ui/input';
 
 interface ExpenseFormDialogProps {
@@ -158,7 +156,7 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="amount">Monto</Label>
-                    <FormattedNumberInput id="amount" value={amount} onValueChange={setAmount} placeholder="5000" required />
+                    <Input id="amount" type="text" inputMode="numeric" pattern="[0-9]*" value={amount ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setAmount(val === '' ? undefined : parseInt(val, 10)); }} placeholder="5000" required />
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="description">Descripción (opcional)</Label>

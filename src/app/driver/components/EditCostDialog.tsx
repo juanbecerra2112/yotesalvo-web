@@ -11,7 +11,6 @@ import { useToast } from '@/hooks/use-toast';
 import { useFirestore } from '@/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import type { Service } from '@/lib/types';
-import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 
 interface EditCostDialogProps {
   isOpen: boolean;
@@ -55,7 +54,7 @@ export default function EditCostDialog({ isOpen, setIsOpen, service }: EditCostD
                 </DialogHeader>
                  <div className="py-4 space-y-2">
                     <Label htmlFor="costoCoordinador">Valor del servicio</Label>
-                    <FormattedNumberInput id="costoCoordinador" value={costo} onValueChange={(val) => setCosto(val || 0)} />
+                    <Input id="costoCoordinador" type="text" inputMode="numeric" pattern="[0-9]*" value={costo ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setCosto(val === '' ? 0 : parseInt(val, 10)); }} />
                 </div>
                 <DialogFooter>
                     <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>

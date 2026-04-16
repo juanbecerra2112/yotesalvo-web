@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
@@ -26,7 +25,6 @@ import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp
 import DamageReportDrawer from '@/components/ui/damage-report-drawer';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
-import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
@@ -520,7 +518,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="odometerStart" className="flex items-center gap-2"><Car className="h-4 w-4" />Kilometraje Inicial</Label>
-                            <FormattedNumberInput id="odometerStart" value={odometerStart} onValueChange={setOdometerStart} placeholder="12345" disabled={isReadOnly} />
+                            <Input id="odometerStart" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerStart ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerStart(val === '' ? undefined : parseInt(val, 10)); }} placeholder="12345" disabled={isReadOnly} />
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="fuelLevel" className="flex items-center gap-2"><Droplet className="h-4 w-4" />Combustible</Label>
@@ -551,7 +549,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                  <CardContent className="space-y-6">
                     <div className="space-y-2">
                         <Label htmlFor="odometerEnd" className="flex items-center gap-2"><Car className="h-4 w-4" />Kilometraje de Término</Label>
-                        <FormattedNumberInput id="odometerEnd" value={odometerEnd} onValueChange={setOdometerEnd} placeholder={String(odometerStart) || "12380"}/>
+                        <Input id="odometerEnd" type="text" inputMode="numeric" pattern="[0-9]*" value={odometerEnd ?? ''} onChange={(e) => { const val = e.target.value.replace(/\D/g, ''); setOdometerEnd(val === '' ? undefined : parseInt(val, 10)); }} placeholder={String(odometerStart) || "12380"}/>
                     </div>
                      <div className="space-y-4 p-4 border rounded-md">
                         <h4 className="font-medium flex items-center gap-2"><User className="h-4 w-4" />Datos de Quien Recibe</h4>
