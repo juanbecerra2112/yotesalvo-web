@@ -4,7 +4,7 @@
 import React, { useState, useMemo, useEffect, ChangeEvent } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useFirestore, useCollection, useMemoFirebase, useAuth, useDoc, useStorage } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useAuth, useDoc } from '@/firebase';
 import { collection, addDoc, doc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useForm } from 'react-hook-form';
@@ -32,12 +32,12 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ServiceLogDialog from './ServiceLogDialog';
-import EditContactDialog from './EditContactDialog';
 import { AddressMapTooltip } from '../../admin/monitor/components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
+import ServiceSummaryDialog from './ServiceSummaryDialog';
 
 
 const movilSchema = z.object({
@@ -254,102 +254,6 @@ const MovilManagementDialog = ({ isOpen, setIsOpen, coordinatorId }: { isOpen: b
     );
 };
 
-const EditCostDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null }) => {
-    const firestore = useFirestore();
-    const { toast } = useToast();
-    const [costo, setCosto] = useState<number | undefined>(0);
-    const [isSaving, setIsSaving] = useState(false);
-
-    useEffect(() => {
-        if (service) {
-            setCosto(service.valorColaborador || 0);
-        }
-    }, [service]);
-
-    const handleSave = async () => {
-        if (!firestore || !service) return;
-        setIsSaving(true);
-        try {
-            const serviceRef = doc(firestore, 'services', service.id);
-            await updateDoc(serviceRef, { valorColaborador: Number(costo) });
-            toast({ title: "Valor actualizado" });
-            setIsOpen(false);
-        } catch (error: any) {
-            toast({ variant: 'destructive', title: 'Error', description: `No se pudo guardar el costo: ${error.message}` });
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Actualizar valor del servicio</DialogTitle>
-                    <DialogDescription>Servicio #{service?.prestacionIdentifier || service?.id.substring(0, 7)}</DialogDescription>
-                </DialogHeader>
-                 <div className="py-4 space-y-2">
-                    <Label htmlFor="costoCoordinador">Valor del servicio</Label>
-                    <FormattedNumberInput id="costoCoordinador" value={costo} onValueChange={(val) => setCosto(val || 0)} />
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={isSaving}>
-                        {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Guardar
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-};
-
-const AssignMovilDialog = ({ isOpen, setIsOpen, service, moviles }: { isOpen: boolean; setIsOpen: (open: boolean) => void; service: Service | null; moviles: TaxiMovil[] }) => {
-    const firestore = useFirestore();
-    const { toast } = useToast();
-    const [selectedMovilId, setSelectedMovilId] = useState('');
-    const [isSaving, setIsSaving] = useState(false);
-
-    useEffect(() => { if (service) { setSelectedMovilId(service.assignedMovilId || ''); } }, [service]);
-
-    const handleSave = async () => {
-        if (!firestore || !service || !selectedMovilId) return;
-        setIsSaving(true);
-        try {
-            const serviceRef = doc(firestore, 'services', service.id);
-            await updateDoc(serviceRef, { assignedMovilId: selectedMovilId, movilStatus: 'PENDIENTE' });
-            toast({ title: "Móvil Asignado" });
-            setIsOpen(false);
-        } catch (error: any) {
-            toast({ variant: 'destructive', title: 'Error de Asignación', description: error.message });
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Asignar Móvil</DialogTitle>
-                    <DialogDescription>Servicio de {service?.clientName}.</DialogDescription>
-                </DialogHeader>
-                 <div className="py-4">
-                    <Select value={selectedMovilId} onValueChange={setSelectedMovilId}>
-                        <SelectTrigger><SelectValue placeholder="Seleccionar móvil..." /></SelectTrigger>
-                        <SelectContent>{moviles.map(movil => (<SelectItem key={movil.id} value={movil.id}>{movil.nombreMovil} - {movil.nombreConductor}</SelectItem>))}</SelectContent>
-                    </Select>
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={isSaving || !selectedMovilId}>{isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Asignar</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-};
-
-
 export default function CoordinatorDashboard({ coordinatorId, isAdminView = false }: CoordinatorDashboardProps) {
   const firestore = useFirestore();
   const auth = useAuth();
@@ -362,9 +266,7 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
   const [isMovilManagementOpen, setIsMovilManagementOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [isLogOpen, setIsLogOpen] = useState(false);
-  const [isCostOpen, setIsCostOpen] = useState(false);
-  const [isAssignOpen, setIsAssignOpen] = useState(false);
-  const [isEditContactOpen, setIsEditContactOpen] = useState(false);
+  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
   const [serviceToAnular, setServiceToAnular] = useState<Service | null>(null);
 
@@ -445,12 +347,10 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
   
   const handleLogout = async () => { await signOut(auth); router.push('/login'); };
 
-  const openDialog = (dialog: 'log' | 'cost' | 'assign' | 'anular' | 'contact', service: Service) => {
+  const openDialog = (dialog: 'log' | 'anular' | 'summary', service: Service) => {
     setSelectedService(service);
     if (dialog === 'log') setIsLogOpen(true);
-    if (dialog === 'cost') setIsCostOpen(true);
-    if (dialog === 'assign') setIsAssignOpen(true);
-    if (dialog === 'contact') setIsEditContactOpen(true);
+    if (dialog === 'summary') setIsSummaryOpen(true);
     if (dialog === 'anular') { setServiceToAnular(service); setIsAnularDialogOpen(true); }
   };
 
@@ -501,7 +401,6 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                                     <TableRow className="bg-muted/30 hover:bg-muted/30"><TableCell colSpan={10} className="py-3"><h3 className="font-semibold text-base capitalize">{format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}</h3></TableCell></TableRow>
                                     {servicesInDay.map((service) => {
                                         const highlight = getRowHighlight(service);
-                                        const isCompleted = service.status === 'FINALIZADO' || service.status === 'CERRADO';
                                         return (
                                             <TableRow key={service.id} className={cn(highlight?.className)}>
                                                 <TableCell>{highlight ? (<TooltipProvider><Tooltip><TooltipTrigger asChild><span className="inline-flex items-center"><highlight.Icon className="h-4 w-4 mr-2 -ml-1" />{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</span></TooltipTrigger><TooltipContent><p>{highlight.tooltip}</p></TooltipContent></Tooltip></TooltipProvider>) : (format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es }))}</TableCell>
@@ -514,20 +413,15 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                                                         <div className="flex items-center justify-end gap-1">
                                                              <Tooltip>
                                                                 <TooltipTrigger asChild>
-                                                                    <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10">
-                                                                        <Link href={`/admin/services/${service.id}`}>
-                                                                            <FileText className="h-4 w-4" />
-                                                                        </Link>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:bg-primary/10" onClick={() => openDialog('summary', service)}>
+                                                                        <FileText className="h-4 w-4" />
                                                                     </Button>
                                                                 </TooltipTrigger>
-                                                                <TooltipContent><p>Ver Detalle y Reporte</p></TooltipContent>
+                                                                <TooltipContent><p>Ver Detalle y Gestionar</p></TooltipContent>
                                                             </Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('log', service)}><History className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Bitácora</p></TooltipContent></Tooltip>
-                                                            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('cost', service)}><DollarSign className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Editar Costo</p></TooltipContent></Tooltip>
-                                                            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('contact', service)}><Pencil className="h-4 w-4"/></Button></TooltipTrigger><TooltipContent><p>Editar Contacto</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button as="a" href={`tel:${service.clientPhone}`} disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><Phone className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Llamar Cliente</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button as="a" href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" disabled={!service.clientPhone} variant="ghost" size="icon" className="h-8 w-8"><MessageSquare className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>WhatsApp Cliente</p></TooltipContent></Tooltip>
-                                                            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('assign', service)}><CarTaxiFront className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Asignar Móvil</p></TooltipContent></Tooltip>
                                                             <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => openDialog('anular', service)}><AlertTriangle className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent><p>Terminar Servicio</p></TooltipContent></Tooltip>
                                                         </div>
                                                     </TooltipProvider>
@@ -545,10 +439,8 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
         
         {coordinatorId && <MovilManagementDialog isOpen={isMovilManagementOpen} setIsOpen={setIsMovilManagementOpen} coordinatorId={coordinatorId} />}
         <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={selectedService?.id || null} />
-        <EditCostDialog isOpen={isCostOpen} setIsOpen={setIsCostOpen} service={selectedService} />
-        <AssignMovilDialog isOpen={isAssignOpen} setIsOpen={setIsAssignOpen} service={selectedService} moviles={activeMoviles} />
+        <ServiceSummaryDialog isOpen={isSummaryOpen} setIsOpen={setIsSummaryOpen} service={selectedService} moviles={activeMoviles} />
         <AnularServicioDialog isOpen={isAnularDialogOpen} setIsOpen={setIsAnularDialogOpen} serviceIds={serviceToAnular ? [serviceToAnular.id] : []} onSuccess={() => setServiceToAnular(null)} />
-        {selectedService && <EditContactDialog isOpen={isEditContactOpen} setIsOpen={setIsEditContactOpen} service={selectedService} />}
     </>
   )
 }
