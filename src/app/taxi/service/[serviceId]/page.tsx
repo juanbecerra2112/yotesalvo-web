@@ -9,7 +9,7 @@ import Image from 'next/image';
 import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage, useFirebaseApp } from '@/firebase';
 import { doc, collection, addDoc, updateDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, uploadString } from 'firebase/storage';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import type { Service, ServiceFormEntry, TaxiMovil } from '@/lib/types';
@@ -212,6 +212,20 @@ export default function TaxiServiceDetailPage() {
         }
     };
 
+    const safeFormat = (dateInput: any, formatString: string) => {
+        try {
+            if (!dateInput) return '---';
+            const date = dateInput.toDate ? dateInput.toDate() : new Date(dateInput);
+            if (!isValid(date)) {
+                return 'Fecha Inválida';
+            }
+            return format(date, formatString, { locale: es });
+        } catch (e) {
+            console.error("Date formatting error:", e);
+            return 'Fecha Inválida';
+        }
+    };
+
     if (isLoading) {
         return <div className="p-4"><Skeleton className="h-screen w-full" /></div>
     }
@@ -233,7 +247,7 @@ export default function TaxiServiceDetailPage() {
         );
     }
 
-    const { status, clientName, clientPhone, clientEmail, origin, destination, serviceTypeName } = service;
+    const { status, clientName, clientPhone, clientEmail, origin, destination, serviceTypeName, scheduledStartTime } = service;
     const isStarted = status === 'EN CURSO' || status === 'FINALIZADO' || status === 'CERRADO';
     const isCompleted = status === 'FINALIZADO' || status === 'CERRADO';
     
@@ -271,7 +285,7 @@ export default function TaxiServiceDetailPage() {
                         <Badge>{status}</Badge>
                     </CardTitle>
                     <CardDescription>
-                        {format(parseISO(service.scheduledStartTime), "EEEE, d 'de' MMMM, HH:mm 'hrs.'", { locale: es })}
+                        {safeFormat(scheduledStartTime, "EEEE, d 'de' MMMM, HH:mm 'hrs.'")}
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">

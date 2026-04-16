@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -5,7 +6,7 @@ import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { useFirestore, useDoc, useMemoFirebase, useFirebaseApp } from '@/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
-import { format } from 'date-fns';
+import { format, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -159,6 +160,21 @@ export default function TaxiServiceReportPage() {
         return () => clearTimeout(timer);
 
     }, [isFinalizing, service, formEntry, movil, allImagesLoaded, firebaseApp, serviceRef, router, toast, serviceId]);
+    
+    const safeFormat = (dateInput: any, formatString: string) => {
+        try {
+            if (!dateInput) return '---';
+            const date = dateInput.toDate ? dateInput.toDate() : new Date(dateInput);
+            if (!isValid(date)) {
+                return 'Fecha Inválida';
+            }
+            return format(date, formatString, { locale: es });
+        } catch (e) {
+            console.error("Date formatting error:", e);
+            return 'Fecha Inválida';
+        }
+    };
+
 
     if (isLoading) {
        return (
@@ -211,8 +227,8 @@ export default function TaxiServiceReportPage() {
 
                 <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Fecha Servicio" value={format(new Date(service.scheduledStartTime), 'dd-MM-yyyy', { locale: es })} />
-                    <ReportField label="Hora" value={format(new Date(service.scheduledStartTime), 'HH:mm', { locale: es })} />
+                    <ReportField label="Fecha Servicio" value={safeFormat(service.scheduledStartTime, 'dd-MM-yyyy')} />
+                    <ReportField label="Hora" value={safeFormat(service.scheduledStartTime, 'HH:mm')} />
                     <ReportField label="Contrato" value={service.contract} />
                     <ReportField label="Tipo Prestación" value={service.serviceTypeName} />
                 </div>
@@ -231,8 +247,8 @@ export default function TaxiServiceReportPage() {
                 
                 <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Hora Inicio" value={service.actualStartTime ? format(new Date(service.actualStartTime), 'HH:mm', { locale: es }) : 'N/A'} />
-                    <ReportField label="Hora Término" value={service.actualEndTime ? format(new Date(service.actualEndTime), 'HH:mm', { locale: es }) : 'N/A'} />
+                    <ReportField label="Hora Inicio" value={safeFormat(service.actualStartTime, 'HH:mm')} />
+                    <ReportField label="Hora Término" value={safeFormat(service.actualEndTime, 'HH:mm')} />
                     <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
                     <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
                     <ReportField label="Origen" value={service.origin} />
