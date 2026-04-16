@@ -7,7 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 
 import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage, useFirebaseApp } from '@/firebase';
-import { doc, collection, addDoc, updateDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, addDoc, updateDoc, writeBatch, serverTimestamp, GeoPoint } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, uploadString } from 'firebase/storage';
 import { format, parseISO, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
-import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save, FileText, Shield } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Flag, Car, Clock, Loader2, Camera, ArrowLeft, CheckCircle, Fingerprint, Save, FileText, Shield, MessageCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { StatusBar } from '@/components/ui/status-bar';
@@ -30,6 +30,8 @@ import SignaturePad, { type SignaturePadRef } from '@/app/driver/components/sign
 import { useTaxiAuth } from '../../layout';
 import { Input } from '@/components/ui/input';
 import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp-flow';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Textarea } from '@/components/ui/textarea';
 
 
 export default function TaxiServiceDetailPage() {
@@ -47,11 +49,11 @@ export default function TaxiServiceDetailPage() {
     const [error, setError] = useState<string | null>(null);
     const [odometerStart, setOdometerStart] = useState<number | undefined>();
     const [odometerEnd, setOdometerEnd] = useState<number | undefined>();
-    const [startPhoto, setStartPhoto] = useState<File | null>(null);
-    const [startPhotoPreview, setStartPhotoPreview] = useState<string | null>(null);
-    const [endPhoto, setEndPhoto] = useState<File | null>(null);
-    const [endPhotoPreview, setEndPhotoPreview] = useState<string | null>(null);
     const signatureRef = useRef<SignaturePadRef>(null);
+
+    // New state for conformity
+    const [conformityStatus, setConformityStatus] = useState<'conforme' | 'observaciones' | null>(null);
+    const [conformityNotes, setConformityNotes] = useState('');
 
     const serviceRef = useMemoFirebase(() => (firestore && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
     const { data: service, isLoading: isLoadingService } = useDoc<Service>(serviceRef);
@@ -67,7 +69,6 @@ export default function TaxiServiceDetailPage() {
     useEffect(() => {
         if (formEntry) {
             setOdometerStart(formEntry.odometerStart);
-            setStartPhotoPreview(formEntry.odometerStartPhotoUrl || null);
         }
     }, [formEntry]);
     
@@ -77,22 +78,9 @@ export default function TaxiServiceDetailPage() {
         }
     }, [odometerStart]);
 
-    const handlePhotoChange = (setter: React.Dispatch<React.SetStateAction<File | null>>, previewSetter: React.Dispatch<React.SetStateAction<string | null>>) => async (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        if (file) {
-            try {
-                const resized = await resizeImage(file);
-                setter(resized);
-                previewSetter(URL.createObjectURL(resized));
-            } catch (err) {
-                toast({ variant: 'destructive', title: 'Error', description: 'No se pudo procesar la imagen.' });
-            }
-        }
-    };
-    
     const handleStartService = async () => {
-        if (!user || !firestore || !storage || !service || odometerStart === undefined || !startPhoto) {
-            setError('Debes ingresar el odómetro inicial y adjuntar la foto del tablero.');
+        if (!user || !firestore || !storage || !service || odometerStart === undefined) {
+            setError('Debes ingresar el odómetro inicial para comenzar.');
             return;
         }
 
@@ -102,17 +90,25 @@ export default function TaxiServiceDetailPage() {
         try {
             const batch = writeBatch(firestore);
             
-            // Upload start photo
-            const startPhotoRef = ref(storage, `services/${serviceId}/km_inicio.jpg`);
-            await uploadBytes(startPhotoRef, startPhoto);
-            const startPhotoUrl = await getDownloadURL(startPhotoRef);
+            // Get user's location
+            let startLocation: GeoPoint | null = null;
+            try {
+                const position = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true }));
+                startLocation = new GeoPoint(position.coords.latitude, position.coords.longitude);
+            } catch (locError) {
+                console.warn("Could not get start location", locError);
+                toast({ variant: 'destructive', title: 'Advertencia de Ubicación', description: 'No se pudo obtener la ubicación de inicio. El servicio comenzará sin ella.'});
+            }
 
             // Create form entry
-            const formEntryData = {
+            const formEntryData: Partial<ServiceFormEntry> = {
                 serviceId: service.id,
                 odometerStart: odometerStart || 0,
-                odometerStartPhotoUrl: startPhotoUrl,
             };
+            if (startLocation) {
+                formEntryData.startLocation = startLocation;
+            }
+
             const newFormEntryRef = doc(collection(firestore, 'services', serviceId, 'formEntries'));
             batch.set(newFormEntryRef, formEntryData);
             
@@ -149,8 +145,8 @@ export default function TaxiServiceDetailPage() {
 
     const handleEndService = async (e: FormEvent) => {
         e.preventDefault();
-        if (!user || !firestore || !storage || !service || !formEntry || !endPhoto) {
-            setError('Debes adjuntar la foto del tablero para finalizar.');
+        if (!user || !firestore || !storage || !service || !formEntry) {
+            setError('Faltan datos del formulario. No se puede finalizar.');
             return;
         }
         
@@ -160,11 +156,19 @@ export default function TaxiServiceDetailPage() {
             return;
         }
 
+        if (!conformityStatus) {
+            setError('Debe seleccionar el estado de conformidad del servicio.');
+            return;
+        }
+        if (conformityStatus === 'observaciones' && !conformityNotes.trim()) {
+            setError('Debe especificar las observaciones para la disconformidad.');
+            return;
+        }
+
         setIsSubmitting(true);
         setError(null);
 
         try {
-            // --- START OF FIX ---
             const startKmNum = Number(formEntry.odometerStart) || 0;
             let endKmNum = Number(odometerEnd);
 
@@ -174,14 +178,17 @@ export default function TaxiServiceDetailPage() {
                 }
                 endKmNum = startKmNum;
             }
-            // --- END OF FIX ---
+
+            // Get end location
+            let endLocation: GeoPoint | null = null;
+            try {
+                const position = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true }));
+                endLocation = new GeoPoint(position.coords.latitude, position.coords.longitude);
+            } catch (locError) {
+                console.warn("Could not get end location", locError);
+            }
 
             const batch = writeBatch(firestore);
-
-            // Upload end photo and signature
-            const endPhotoRef = ref(storage, `services/${serviceId}/km_fin.jpg`);
-            await uploadBytes(endPhotoRef, endPhoto);
-            const endPhotoUrl = await getDownloadURL(endPhotoRef);
 
             const signatureRefStorage = ref(storage, `services/${serviceId}/signature.png`);
             await uploadString(signatureRefStorage, signatureDataUrl, 'data_url');
@@ -189,12 +196,16 @@ export default function TaxiServiceDetailPage() {
             
             // Update form entry
             const formEntryDocRef = doc(firestore, 'services', serviceId, 'formEntries', formEntry.id);
-            const formUpdateData: any = {
-                odometerEnd: endKmNum, // Use the validated and corrected numeric value
-                odometerEndPhotoUrl: endPhotoUrl,
+            const formUpdateData: Partial<ServiceFormEntry> = {
+                odometerEnd: endKmNum,
                 signatureUri: signatureUrl,
                 submissionDateTime: serverTimestamp(),
+                conformityStatus: conformityStatus,
+                conformityNotes: conformityStatus === 'observaciones' ? conformityNotes.trim() : '',
             };
+            if (endLocation) {
+                formUpdateData.endLocation = endLocation;
+            }
             batch.update(formEntryDocRef, formUpdateData);
             
             // Update service status
@@ -303,7 +314,6 @@ export default function TaxiServiceDetailPage() {
             {status === 'ASIGNADO' && (
                 <PhaseCard title="Iniciar Servicio">
                     <div className="space-y-4">
-                        <PhotoUpload id="start-photo" label="Foto del Tablero (Inicio)" photoFile={startPhoto} photoPreview={startPhotoPreview} onPhotoChange={handlePhotoChange(setStartPhoto, setStartPhotoPreview)} />
                         <div className="space-y-2">
                             <Label htmlFor="odometerStart">Odómetro Inicial</Label>
                             <Input
@@ -321,7 +331,7 @@ export default function TaxiServiceDetailPage() {
                                 placeholder="12345"
                             />
                         </div>
-                        <Button onClick={handleStartService} disabled={isSubmitting || odometerStart === undefined || !startPhoto} className="w-full h-12 text-lg">
+                        <Button onClick={handleStartService} disabled={isSubmitting || odometerStart === undefined} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Car className="mr-2 h-5 w-5"/>}
                             Comenzar Viaje
                         </Button>
@@ -332,14 +342,12 @@ export default function TaxiServiceDetailPage() {
             {isStarted && (
                 <PhaseCard title="Registro de Inicio" defaultOpen={!isStarted}>
                     <InfoRow label="Odómetro Inicial" value={formEntry?.odometerStart?.toLocaleString('es-CL') + ' km'} icon={Car} />
-                    {formEntry?.odometerStartPhotoUrl && <Image src={formEntry.odometerStartPhotoUrl} alt="Foto Odómetro Inicial" width={400} height={300} className="rounded-md mt-2" />}
                 </PhaseCard>
             )}
 
             {status === 'EN CURSO' && (
                  <PhaseCard title="Finalizar Servicio">
-                    <form onSubmit={handleEndService} className="space-y-4">
-                         <PhotoUpload id="end-photo" label="Foto del Tablero (Final)" photoFile={endPhoto} photoPreview={endPhotoPreview} onPhotoChange={handlePhotoChange(setEndPhoto, setEndPhotoPreview)} />
+                    <form onSubmit={handleEndService} className="space-y-6">
                         <div className="space-y-2">
                             <Label htmlFor="odometerEnd">Odómetro Final</Label>
                             <Input
@@ -355,11 +363,34 @@ export default function TaxiServiceDetailPage() {
                                 placeholder={String(odometerStart || "")}
                             />
                         </div>
+
+                        <div className="space-y-4 p-4 border rounded-md">
+                            <h4 className="font-medium flex items-center gap-2"><MessageCircle className="h-4 w-4" />Conformidad del Cliente</h4>
+                             <RadioGroup value={conformityStatus || ''} onValueChange={(value) => setConformityStatus(value as 'conforme' | 'observaciones')} className="flex flex-col gap-4 pt-2">
+                                <div className="flex items-center space-x-3">
+                                    <RadioGroupItem value="conforme" id="conformity-conforme" />
+                                    <Label htmlFor="conformity-conforme" className="font-normal text-sm leading-snug">"Declaro que el servicio de traslado ha sido ejecutado en los tiempos establecidos y de manera satisfactoria, cumpliendo con el recorrido acordado y sin incidencias que reportar."</Label>
+                                </div>
+                                <div className="flex items-center space-x-3">
+                                    <RadioGroupItem value="observaciones" id="conformity-observaciones" />
+                                    <Label htmlFor="conformity-observaciones" className="font-normal text-sm leading-snug">"Servicio con observaciones"</Label>
+                                </div>
+                            </RadioGroup>
+
+                            {conformityStatus === 'observaciones' && (
+                                <div className="space-y-2 pt-2 animate-in fade-in-50">
+                                    <Label htmlFor="conformity-notes">Detalle de las observaciones:</Label>
+                                    <Textarea id="conformity-notes" value={conformityNotes} onChange={(e) => setConformityNotes(e.target.value)} placeholder="Ej: El conductor tomó una ruta más larga..." required />
+                                </div>
+                            )}
+                        </div>
+                        
                         <div className="space-y-2">
                             <Label>Firma del Cliente</Label>
                             <SignaturePad ref={signatureRef} />
                         </div>
-                        <Button type="submit" disabled={isSubmitting || !endPhoto} className="w-full h-12 text-lg">
+
+                        <Button type="submit" disabled={isSubmitting} className="w-full h-12 text-lg">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-5 w-5"/>}
                            Completar y Firmar
                         </Button>
@@ -370,7 +401,6 @@ export default function TaxiServiceDetailPage() {
             {isCompleted && formEntry && !service.reportUrl && (
                  <PhaseCard title="Registro de Finalización">
                     <InfoRow label="Odómetro Final" value={formEntry.odometerEnd?.toLocaleString('es-CL') + ' km'} icon={Car} />
-                    {formEntry.odometerEndPhotoUrl && <Image src={formEntry.odometerEndPhotoUrl} alt="Foto Odómetro Final" width={400} height={300} className="rounded-md mt-2" />}
                     <Separator className="my-4" />
                     <InfoRow label="Firma" value={<Image src={formEntry.signatureUri!} alt="Firma Cliente" width={300} height={150} className="rounded-md mt-2 border" />} icon={Fingerprint} />
                 </PhaseCard>
@@ -409,22 +439,4 @@ const PhaseCard = ({ title, children, defaultOpen = true }: { title: string, chi
             {children}
         </CardContent>
     </Card>
-);
-
-const PhotoUpload = ({ id, label, photoFile, photoPreview, onPhotoChange }: { id: string, label: string, photoFile: File | null, photoPreview: string | null, onPhotoChange: (e: ChangeEvent<HTMLInputElement>) => void }) => (
-    <div className="space-y-2">
-        <Label htmlFor={id}>{label}</Label>
-        {photoPreview && (
-            <div className="relative w-full max-w-sm mx-auto">
-                <Image src={photoPreview} alt={`Preview ${label}`} width={400} height={300} className="rounded-md object-contain border" />
-            </div>
-        )}
-        <Button asChild variant="outline" className="w-full">
-            <label>
-                <Camera className="mr-2 h-4 w-4" />
-                {photoFile ? 'Cambiar Foto' : 'Tomar Foto'}
-                <Input id={id} type="file" accept="image/*" capture className="hidden" onChange={onPhotoChange} />
-            </label>
-        </Button>
-    </div>
 );

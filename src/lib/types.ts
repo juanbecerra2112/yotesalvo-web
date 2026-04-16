@@ -101,6 +101,10 @@ export interface ServiceFormEntry {
     nonConformityReason?: string;
     nonConformityPhotos?: string[];
     damageLog?: DamageLogEntry[];
+    startLocation?: GeoPoint;
+    endLocation?: GeoPoint;
+    conformityStatus?: 'conforme' | 'observaciones';
+    conformityNotes?: string;
 }
 
 

@@ -34,8 +34,8 @@ export default function TaxiServiceReportPage() {
     const [generationMessage, setGenerationMessage] = useState('Finalizando y generando comprobante PDF...');
     const [logoDataUri, setLogoDataUri] = useState<string | null>(null);
     const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
-    const [startPhotoDataUri, setStartPhotoDataUri] = useState<string | null>(null);
-    const [endPhotoDataUri, setEndPhotoDataUri] = useState<string | null>(null);
+    const [startMapDataUri, setStartMapDataUri] = useState<string | null>(null);
+    const [endMapDataUri, setEndMapDataUri] = useState<string | null>(null);
     
     const [totalImages, setTotalImages] = useState(0);
     const [loadedImages, setLoadedImages] = useState(0);
@@ -69,11 +69,21 @@ export default function TaxiServiceReportPage() {
         if (!formEntry) return;
 
         const proxyImages = async () => {
+            const googleMapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+            
+            const startLocationUrl = (formEntry.startLocation && googleMapsApiKey) 
+                ? `https://maps.googleapis.com/maps/api/staticmap?center=${formEntry.startLocation.latitude},${formEntry.startLocation.longitude}&zoom=15&size=400x300&maptype=roadmap&markers=color:green%7Clabel:I%7C${formEntry.startLocation.latitude},${formEntry.startLocation.longitude}&key=${googleMapsApiKey}`
+                : null;
+            
+            const endLocationUrl = (formEntry.endLocation && googleMapsApiKey)
+                ? `https://maps.googleapis.com/maps/api/staticmap?center=${formEntry.endLocation.latitude},${formEntry.endLocation.longitude}&zoom=15&size=400x300&maptype=roadmap&markers=color:red%7Clabel:F%7C${formEntry.endLocation.latitude},${formEntry.endLocation.longitude}&key=${googleMapsApiKey}`
+                : null;
+
             const urlsToProxy = [
                 { url: "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31", setter: setLogoDataUri },
                 { url: formEntry.signatureUri, setter: setSignatureDataUri },
-                { url: formEntry.odometerStartPhotoUrl, setter: setStartPhotoDataUri },
-                { url: formEntry.odometerEndPhotoUrl, setter: setEndPhotoDataUri },
+                { url: startLocationUrl, setter: setStartMapDataUri },
+                { url: endLocationUrl, setter: setEndMapDataUri },
             ].filter(item => item.url);
             
             setTotalImages(urlsToProxy.length);
@@ -104,7 +114,7 @@ export default function TaxiServiceReportPage() {
                 const element = document.getElementById('pdf-content');
                 if (!element) throw new Error("Elemento de contenido no encontrado.");
 
-                const canvas = await html2canvas(element, { scale: 2, useCORS: true });
+                const canvas = await html2canvas(element, { scale: 2, useCORS: true, allowTaint: true });
                 const imgData = canvas.toDataURL('image/jpeg', 0.8);
                 const pdf = new jsPDF('p', 'mm', 'a4');
                 const pdfWidth = pdf.internal.pageSize.getWidth();
@@ -190,6 +200,16 @@ export default function TaxiServiceReportPage() {
     if (!service || !formEntry || !movil) {
         return <div className="p-8 text-center bg-white text-black">Datos insuficientes para generar el comprobante.</div>
     }
+    
+    const ConformityStatement = () => {
+        if (formEntry.conformityStatus === 'conforme') {
+            return `"Declaro que el servicio de traslado ha sido ejecutado en los tiempos establecidos y de manera satisfactoria, cumpliendo con el recorrido acordado y sin incidencias que reportar."`;
+        }
+        if (formEntry.conformityStatus === 'observaciones') {
+            return `"Servicio con observaciones"`;
+        }
+        return 'Estado de conformidad no registrado.';
+    };
 
     const ReportField = ({ label, value }: { label: string, value: React.ReactNode }) => (
         <div>
@@ -256,22 +276,33 @@ export default function TaxiServiceReportPage() {
                     <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
                 </div>
 
-                <SectionTitle>RESPALDO FOTOGRÁFICO</SectionTitle>
+                <SectionTitle>UBICACIONES DEL SERVICIO</SectionTitle>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
                     <div>
-                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Tablero Inicial</p>
-                        {startPhotoDataUri ? <img src={startPhotoDataUri} alt="Odómetro Inicial" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0'}}></div>}
+                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Inicio</p>
+                        {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Mapa no disponible</div>}
                     </div>
                     <div>
-                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Tablero Final</p>
-                        {endPhotoDataUri ? <img src={endPhotoDataUri} alt="Odómetro Final" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0'}}></div>}
+                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Término</p>
+                        {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Mapa no disponible</div>}
                     </div>
                 </div>
                 
                 <SectionTitle>CIERRE Y FIRMA</SectionTitle>
-                <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px', textAlign: 'center' }}>
-                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma del cliente" style={{ maxHeight: '120px', margin: '0 auto' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <p>Firma no disponible</p>}
-                    <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', width: '250px', margin: '15px auto 0' }}>
+                <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px' }}>
+                    <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}><ConformityStatement /></p>
+                    {formEntry.conformityStatus === 'observaciones' && formEntry.conformityNotes && (
+                        <div style={{ padding: '8px', backgroundColor: '#f8f8f8', borderRadius: '4px', marginBottom: '10px' }}>
+                            <p style={{ fontSize: '11px', margin: 0, fontWeight: 'bold' }}>Observaciones del Cliente:</p>
+                            <p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{formEntry.conformityNotes}</p>
+                        </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingTop: '8px' }}>
+                        <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            {signatureDataUri ? <img src={signatureDataUri} alt="Firma del cliente" style={{ maxHeight: '120px', margin: '0 auto' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <p>Firma no disponible</p>}
+                        </div>
+                    </div>
+                    <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', width: '250px', marginLeft: 'auto', marginRight: '0', textAlign: 'center' }}>
                         <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
                     </div>
                 </div>
