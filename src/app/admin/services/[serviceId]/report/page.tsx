@@ -442,19 +442,20 @@ export default function ServiceReportPage() {
                     </div>
                     
                     <SectionTitle>PERITAJE DE DAÑOS</SectionTitle>
-                    <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
-                        <VehicleDamageMap damagedParts={damageLog?.map(d => d.part) || []} onPartClick={() => {}} />
-                        {damageLog && damageLog.length > 0 && (
-                            <div style={{marginTop: '10px'}}>
-                                {damageLog.map(d => {
-                                     const partName = carParts.find(p => p.id === d.part)?.name || d.part;
+                    <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', fontSize: '12px' }}>
+                        {damageLog && damageLog.length > 0 ? (
+                            <ul style={{ margin: 0, paddingLeft: '20px', listStyleType: 'disc' }}>
+                                {damageLog.map((log, index) => {
+                                    const partName = carParts.find(p => p.id === log.part)?.name || log.part;
                                     return (
-                                        <div key={d.part} style={{ fontSize: '10px', paddingBottom: '4px', marginBottom: '4px', borderBottom: '1px solid #f0f0f0' }}>
-                                            <strong>{partName}:</strong> {d.type} {d.photoUrl ? '(con foto)' : '(sin foto)'}
-                                        </div>
-                                    )
+                                        <li key={index} style={{ marginBottom: '4px' }}>
+                                            <strong>{partName}:</strong> {log.type}
+                                        </li>
+                                    );
                                 })}
-                            </div>
+                            </ul>
+                        ) : (
+                            <p style={{ margin: 0, color: '#666' }}>Vehículo recepcionado sin daños registrados en la inspección visual.</p>
                         )}
                     </div>
 
