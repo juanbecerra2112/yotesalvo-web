@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -82,6 +83,25 @@ export default function TaxiServiceDetailPage() {
             setOdometerEnd(odometerStart);
         }
     }, [odometerStart]);
+     
+    const handlePhotoChange = (setter: (file: File | null) => void, previewSetter: (url: string | null) => void) => async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (file) {
+            try {
+                const resized = await resizeImage(file);
+                setter(resized);
+                previewSetter(URL.createObjectURL(resized));
+            } catch (error) {
+                toast({ variant: 'destructive', title: 'Error', description: 'No se pudo procesar la imagen.' });
+            }
+        }
+    };
+    
+    const removePhoto = (setter: (file: File | null) => void, previewSetter: (url: string | null) => void, previewUrl: string | null) => () => {
+        setter(null);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewSetter(null);
+    };
 
     const handleStartService = async () => {
         if (!user || !firestore || !storage || !service || odometerStart === undefined) {
@@ -235,25 +255,6 @@ export default function TaxiServiceDetailPage() {
         }
     };
     
-    const handlePhotoChange = (setter: (file: File | null) => void, previewSetter: (url: string | null) => void) => async (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        if (file) {
-            try {
-                const resized = await resizeImage(file);
-                setter(resized);
-                previewSetter(URL.createObjectURL(resized));
-            } catch (error) {
-                toast({ variant: 'destructive', title: 'Error', description: 'No se pudo procesar la imagen.' });
-            }
-        }
-    };
-    
-    const removePhoto = (setter: (file: File | null) => void, previewSetter: (url: string | null) => void, previewUrl: string | null) => () => {
-        setter(null);
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        previewSetter(null);
-    };
-
     const safeFormat = (dateInput: any, formatString: string) => {
         try {
             if (!dateInput) return '---';
@@ -405,7 +406,7 @@ export default function TaxiServiceDetailPage() {
                 </PhaseCard>
             )}
             
-            {isCompleted && formEntry && !service.reportUrl && (
+             {isCompleted && formEntry && !service.reportUrl && (
                  <PhaseCard title="Registro de Finalización">
                     <div className="space-y-4">
                         <InfoRow label="Odómetro Final" value={`${formEntry.odometerEnd?.toLocaleString('es-CL') || 'N/A'} km`} icon={Car} />
@@ -443,3 +444,5 @@ const PhaseCard = ({ title, children, defaultOpen = true }: { title: string, chi
         <CardContent>{children}</CardContent>
     </Card>
 );
+
+    
