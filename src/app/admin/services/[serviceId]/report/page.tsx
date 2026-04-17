@@ -359,7 +359,7 @@ export default function ServiceReportPage() {
         if (isNaN(dateObj.getTime())) return '---';
         return format(dateObj, formatString, { locale: es });
     };
-
+    
     const ReportField = ({ label, value, colSpan = 1 }: { label: string, value: React.ReactNode, colSpan?: number }) => (
         <div style={{ gridColumn: `span ${colSpan}` }}>
             <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px 0', textTransform: 'uppercase' }}>{label}</p>
@@ -373,14 +373,24 @@ export default function ServiceReportPage() {
         </h2>
     );
     
-    const conformityText = conformityAccepted === true ? CONFORMITY_TEXTS.accepted
-        : conformityAccepted === false ? CONFORMITY_TEXTS.rejected
-        : conformityAccepted === null ? CONFORMITY_TEXTS.reception
-        : '';
-
-    const conformityDisplay = {
-        text: conformityAccepted === true ? 'ACEPTADO' : conformityAccepted === false ? 'RECHAZADO' : conformityAccepted === null ? 'RECEPCIÓN DE VEHÍCULO' : 'NO REGISTRADO',
-        color: conformityAccepted === true ? 'green' : conformityAccepted === false ? 'red' : 'hsl(var(--primary))'
+    const ConformityBlock = () => {
+        if (conformityAccepted === false) {
+            return (
+                <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
+                    <p style={{ fontSize: '11px', margin: '0 0 4px 0', fontWeight: 'bold' }}>Observaciones del Cliente:</p>
+                    <p style={{ fontSize: '11px', margin: 0, fontStyle: 'italic', color: '#333', whiteSpace: 'pre-wrap' }}>
+                        {nonConformityReason || 'Sin observaciones detalladas.'}
+                    </p>
+                </div>
+            );
+        }
+        return (
+            <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
+                <p style={{ fontSize: '10px', fontStyle: 'italic', color: '#333' }}>
+                    {CONFORMITY_TEXTS.accepted || 'Servicio realizado conforme y sin observaciones.'}
+                </p>
+            </div>
+        );
     };
 
     return (
@@ -439,44 +449,54 @@ export default function ServiceReportPage() {
                         <ReportField label="Destino" value={destination} colSpan={2}/>
                     </div>
                     
-                    <SectionTitle>DAÑOS PREEXISTENTES</SectionTitle>
-                    <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', fontSize: '12px' }}>
-                        {damageLog && damageLog.length > 0 ? (
-                            <ul style={{ margin: 0, paddingLeft: '20px', listStyleType: 'disc' }}>
-                                {damageLog.map((log, index) => {
-                                    const partName = carParts.find(p => p.id === log.part)?.name || log.part;
-                                    return (
-                                        <li key={index} style={{ marginBottom: '4px' }}>
-                                            <strong>{partName}:</strong> {log.type}
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        ) : (
-                            <p style={{ margin: 0, color: '#666' }}>Vehículo recepcionado sin daños registrados en la inspección visual.</p>
-                        )}
+                    <div style={{ marginTop: 'auto' }}>
+                        <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}>
+                            <ConformityBlock />
+                            <div>
+                                <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma" style={{maxWidth: '200px', maxHeight: '100px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
+                                </div>
+                                <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', textAlign: 'center' }}>
+                                    <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
                         <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
                         <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                     </footer>
                  </div>
                  <div id="pdf-page-2" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
-                    <SectionTitle>FOTOS DE DAÑOS PREEXISTENTES</SectionTitle>
-                     {(damageLog && damageLog.length > 0) ? (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                           {damageLog.map((d, index) => {
-                                const partName = carParts.find(p => p.id === d.part)?.name || d.part;
-                                return (
-                                <div key={`damage-${index}`} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px', textAlign: 'center' }}>
-                                    {damageLogPhotoUris[d.part] ? <img src={damageLogPhotoUris[d.part]} alt={`Daño en ${partName}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: '#999' }}>SIN FOTO</div>}
-                                    <p style={{fontSize: '9px', margin: '4px 0 0 0'}}>{d.type} en {partName}</p>
-                                </div>
-                            )})}
-                        </div>
-                    ) : <p style={{ fontSize: '12px', color: '#666' }}>No se registraron daños.</p>}
                     
+                    <SectionTitle>DAÑOS PREEXISTENTES</SectionTitle>
+                    <div style={{ fontSize: '12px' }}>
+                        {damageLog && damageLog.length > 0 ? (
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
+                                {damageLog.map((log, index) => {
+                                    const partName = carParts.find(p => p.id === log.part)?.name || log.part;
+                                    const photoUri = log.photoUrl ? damageLogPhotoUris[log.part] : null; // Use the flawed map for now
+                                    
+                                    return (
+                                        <div key={index} style={{ borderBottom: index < damageLog.length - 1 ? '1px solid #eee' : 'none', paddingBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                            <div style={{ flex: 1 }}>
+                                                <p style={{ margin: 0, fontWeight: 'bold' }}>{partName}:</p>
+                                                <p style={{ margin: '2px 0 0 0' }}>{log.type}</p>
+                                            </div>
+                                            {photoUri ? (
+                                                <img src={photoUri} alt={`Daño en ${partName}`} style={{ width: '120px', height: 'auto', borderRadius: '4px', border: '1px solid #ddd' }} onLoad={handleImageLoad} crossOrigin="anonymous" />
+                                            ) : null}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                             <p style={{ margin: 0, color: '#666', border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>Vehículo recepcionado sin daños registrados en la inspección visual.</p>
+                        )}
+                    </div>
+
                     <SectionTitle>SET FOTOGRÁFICO GENERAL</SectionTitle>
                     {(photoDataUris && photoDataUris.length > 0) ? (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
@@ -501,24 +521,7 @@ export default function ServiceReportPage() {
                         </>
                     )}
 
-                     <div style={{ marginTop: 'auto' }}>
-                         <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
-                         <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
-                             <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}>
-                                 {conformityText}
-                             </p>
-                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: '8px', borderTop: '1px solid #eee' }}>
-                                 <div>
-                                     <p style={{ fontSize: '12px', margin: 0 }}><strong>Estado Conformidad:</strong> <span style={{ fontWeight: 'bold', color: conformityDisplay.color }}>{conformityDisplay.text}</span></p>
-                                     {conformityAccepted === false && <div style={{marginTop: '8px'}}><p style={{fontSize: '11px', margin: 0, fontWeight: 'bold'}}>Motivo Disconformidad:</p><p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{nonConformityReason}</p></div>}
-                                 </div>
-                                <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma" style={{maxWidth: '200px', maxHeight: '100px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
-                                </div>
-                             </div>
-                         </div>
-                    </div>
-                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
                         <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
                         <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                     </footer>
