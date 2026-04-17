@@ -270,26 +270,24 @@ function EditServiceDialog({
 
     useEffect(() => {
         if (service) {
-            const serviceDateRaw = service.scheduledStartTime;
-            let serviceDate;
-            
-            // Robust date parsing
-            if (serviceDateRaw && typeof (serviceDateRaw as any).toDate === 'function') {
+            let serviceDate: Date;
+    
+            if (service.scheduledStartTime && typeof (service.scheduledStartTime as any).toDate === 'function') {
                 // Handle Firestore Timestamp
-                serviceDate = (serviceDateRaw as any).toDate();
-            } else if (typeof serviceDateRaw === 'string') {
-                // Handle ISO string
-                serviceDate = parseISO(serviceDateRaw);
+                serviceDate = (service.scheduledStartTime as any).toDate();
+            } else if (typeof service.scheduledStartTime === 'string') {
+                // Handle ISO string or other string formats
+                serviceDate = parseISO(service.scheduledStartTime);
             } else {
-                // Fallback for invalid or missing data
-                serviceDate = new Date();
-            }
-            
-            // Final check to ensure it's not an Invalid Date object
-            if (isNaN(serviceDate.getTime())) {
+                // Fallback for unexpected types
                 serviceDate = new Date();
             }
 
+            // Ensure the date is valid before setting it
+            if (isNaN(serviceDate.getTime())) {
+                serviceDate = new Date(); // Fallback to current date if parsing failed
+            }
+            
             reset({
                 status: service.status,
                 serviceTypeId: service.serviceTypeId,
@@ -321,32 +319,25 @@ function EditServiceDialog({
     
             const { scheduledDate, scheduledTime, clientRut, clientPhone, clientEmail, ...restOfData } = data;
             
-            let finalDate;
+            let finalDate: Date;
     
-            // Check if the service is a Taxi service to apply the specific fix.
-            const isTaxiService = service.serviceType.name?.toUpperCase().includes('TAXI') || service.serviceType.name?.toUpperCase().includes('SERVICIO YOTESALVO');
-    
-            if (isTaxiService) {
-                // --- Defensive date handling for TAXI FLOW ---
-                let dateObject: Date;
-                if (scheduledDate instanceof Date && !isNaN(scheduledDate.getTime())) {
-                    dateObject = scheduledDate;
-                } else if (typeof scheduledDate === 'string') {
-                    dateObject = parseISO(scheduledDate);
-                } else {
-                    toast({ variant: 'destructive', title: 'Error de Fecha', description: 'Formato de fecha inválido.' });
-                    return; // Stop submission
-                }
-    
-                if (isNaN(dateObject.getTime())) {
-                    toast({ variant: 'destructive', title: 'Error de Fecha', description: 'La fecha seleccionada no es válida.' });
-                    return; // Stop submission
-                }
-                finalDate = new Date(dateObject);
+            // --- Defensive date handling ---
+            let dateObject: Date;
+            if (scheduledDate instanceof Date && !isNaN(scheduledDate.getTime())) {
+                dateObject = scheduledDate;
+            } else if (typeof scheduledDate === 'string') {
+                // Attempt to parse string, which might be ISO
+                dateObject = parseISO(scheduledDate);
             } else {
-                // --- Original, untouched logic for Conductor services ---
-                finalDate = new Date(scheduledDate);
+                toast({ variant: 'destructive', title: 'Error de Fecha', description: 'Formato de fecha de entrada inválido. No se puede guardar.' });
+                return; // Stop submission
             }
+
+            if (isNaN(dateObject.getTime())) {
+                toast({ variant: 'destructive', title: 'Error de Fecha', description: 'La fecha seleccionada no es válida. Por favor, vuelve a seleccionarla.' });
+                return; // Stop submission
+            }
+            finalDate = new Date(dateObject);
             
             const [hours, minutes] = scheduledTime.split(':');
             finalDate.setHours(parseInt(hours, 10));
