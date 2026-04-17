@@ -88,18 +88,16 @@ export default function TaxiServiceReportPage() {
             
             setTotalImages(urlsToProxy.length);
 
-            // This logic ensures that if one image fails to load, the others can still proceed.
             const proxyPromises = urlsToProxy.map(async ({ url, setter }) => {
                 try {
                     const result = await getImageAsDataUri({ imageUrl: url! });
                     setter(result.dataUri);
                 } catch (error) {
                     console.error(`Failed to proxy image for PDF: ${url}`, error);
-                    setter(null); // Set to null on failure to prevent crashing the PDF renderer
+                    setter(null);
                 }
             });
 
-            // Wait for all proxy attempts to settle, regardless of success or failure.
             await Promise.all(proxyPromises);
         };
 
@@ -177,35 +175,40 @@ export default function TaxiServiceReportPage() {
     
     const safeFormat = (dateInput: any, formatString: string) => {
         try {
-            if (!dateInput) return '---';
-    
+            if (!dateInput) {
+                return '---';
+            }
+
             let date: Date;
-    
-            if (typeof dateInput.toDate === 'function') {
-                // Firestore Timestamp
+
+            if (dateInput && typeof dateInput.toDate === 'function') {
                 date = dateInput.toDate();
-            } else if (dateInput instanceof Date) {
-                // JavaScript Date object
+            }
+            else if (dateInput instanceof Date) {
                 date = dateInput;
-            } else if (typeof dateInput === 'string' && !isNaN(Date.parse(dateInput))) {
-                // ISO string or other parseable string
+            }
+            else if (typeof dateInput === 'string') {
                 date = new Date(dateInput);
-            } else {
-                console.warn("safeFormat received an unparseable date value:", dateInput);
-                return 'Fecha inválida';
+            }
+            else if (typeof dateInput === 'object') {
+                 console.warn("safeFormat received an invalid object:", dateInput);
+                 return 'Fecha Inválida (Objeto)';
+            }
+            else {
+                date = new Date(dateInput);
             }
             
             if (!isValid(date)) {
-                return 'Fecha inválida';
+                console.warn("safeFormat resulted in an invalid date for input:", dateInput);
+                return 'Fecha Inválida';
             }
     
             return format(date, formatString, { locale: es });
         } catch (e) {
-            console.error("Date formatting error caught in safeFormat:", e);
-            return 'Error de fecha';
+            console.error("A critical error occurred in safeFormat:", e, "with input:", dateInput);
+            return 'Error de Fecha';
         }
     };
-
 
     if (isLoading) {
        return (
@@ -245,7 +248,7 @@ export default function TaxiServiceReportPage() {
         </h2>
     );
 
-    const kmRecorridos = (formEntry.odometerEnd && formEntry.odometerStart) ? formEntry.odometerEnd - formEntry.odometerStart : 'N/A';
+    const kmRecorridos = (typeof formEntry.odometerEnd === 'number' && typeof formEntry.odometerStart === 'number') ? formEntry.odometerEnd - formEntry.odometerStart : 'N/A';
 
     return (
         <div className="bg-white text-gray-900 font-sans">
