@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -430,41 +431,26 @@ export default function ServiceReportPage() {
                     </div>
 
                     <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px 12px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
                         <ReportField label="Patente" value={vehicle?.plateNumber} />
                         <ReportField label="Marca" value={vehicle?.model.manufacturer.name} />
                         <ReportField label="Modelo" value={vehicle?.model.name} />
                         <ReportField label="Color" value={vehicle?.color} />
                         <ReportField label="KM Inicio" value={odometerStart?.toLocaleString('es-CL')} />
+                        <ReportField label="KM Término" value={odometerEnd?.toLocaleString('es-CL')} />
+                        <ReportField label="KM Recorridos" value={totalKms} />
                         <ReportField label="Nivel Combustible" value={fuelLevel} />
                     </div>
 
                     <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
                         <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'HH:mm')} />
                         <ReportField label="Hora Término" value={safeFormat(actualEndTime, 'HH:mm')} />
-                        <ReportField label="KM Término" value={odometerEnd?.toLocaleString('es-CL')} />
-                        <ReportField label="KM Recorridos" value={totalKms} />
                         <ReportField label="Origen" value={origin} colSpan={2}/>
                         <ReportField label="Destino" value={destination} colSpan={2}/>
                     </div>
                     
-                    <div style={{ marginTop: 'auto' }}>
-                        <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
-                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}>
-                            <ConformityBlock />
-                            <div>
-                                <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma" style={{maxWidth: '200px', maxHeight: '100px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
-                                </div>
-                                <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', textAlign: 'center' }}>
-                                    <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
                         <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
                         <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                     </footer>
@@ -521,7 +507,22 @@ export default function ServiceReportPage() {
                         </>
                     )}
 
-                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                    <div style={{ marginTop: 'auto' }}>
+                        <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}>
+                            <ConformityBlock />
+                            <div>
+                                <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma" style={{maxWidth: '200px', maxHeight: '100px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
+                                </div>
+                                <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', textAlign: 'center' }}>
+                                    <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
                         <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
                         <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                     </footer>
