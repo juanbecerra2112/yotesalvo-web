@@ -4,29 +4,27 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
-import { doc, collection, query, addDoc, orderBy, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
-import { useForm, Controller } from 'react-hook-form';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { doc, collection, query, addDoc, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch, deleteDoc } from 'firebase/firestore';
+import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { format, formatDistanceToNow, parseISO } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from '@/components/ui/skeleton';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
-import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail, FilePenLine, MapPin, Plane } from 'lucide-react';
-import Image from 'next/image';
-import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
+import { ChevronLeft, Loader2, FilePenLine, Trash2, PlusCircle, Mail, FileText } from 'lucide-react';
 
-import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus, ServiceLog } from '@/lib/types';
+import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
+import { sendReportByEmail } from '@/ai/flows/send-report-flow';
+
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -35,7 +33,8 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { sendReportByEmail } from '@/ai/flows/send-report-flow';
+import { Textarea } from '@/components/ui/textarea';
+
 
 // Define the raw types as they are in Firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; };
@@ -48,14 +47,11 @@ const serviceStatuses: ServiceStatus[] = [
   'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
 ];
 
-const editServiceSchema = z.object({
+const prestacionSchema = z.object({
+  id: z.string().optional(),
   status: z.enum(serviceStatuses),
   serviceTypeId: z.string().min(1, 'La prestación es requerida.'),
   prestacionIdentifier: z.string().optional(),
-  clientId: z.string().min(1, 'El cliente es requerido.'),
-  clientRut: z.string().optional(),
-  clientPhone: z.string().optional(),
-  clientEmail: z.string().email('Email no válido').optional().or(z.literal('')),
   driverId: z.string().optional(),
   flightNumber: z.string().optional(),
   origin: z.string().optional(),
@@ -65,141 +61,91 @@ const editServiceSchema = z.object({
   totalPrice: z.coerce.number().optional(),
   valorColaborador: z.coerce.number().optional(),
   notes: z.string().optional(),
+  // Add fields that are not directly edited but needed for context
+  clientId: z.string(),
+  vehicleId: z.string(),
+  clientName: z.string(),
+  driverName: z.string().optional(),
+  serviceTypeName: z.string(),
 });
 
-type EditServiceFormData = z.infer<typeof editServiceSchema>;
+const expedienteSchema = z.object({
+  clientName: z.string().min(1, "El nombre del cliente es requerido."),
+  clientRut: z.string().optional(),
+  clientCompany: z.string().optional(),
+  clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
+  clientPhoneCode: z.string().optional(),
+  clientPhoneNumber: z.string().optional(),
+  clientInternalId: z.string().optional(),
+  contract: z.string().optional(),
+  plateNumber: z.string().min(1, "La patente es requerida."),
+  color: z.string().optional(),
+  manufacturerId: z.string().min(1, "La marca es requerida."),
+  modelId: z.string().min(1, "El modelo es requerido."),
+  prestaciones: z.array(prestacionSchema)
+});
 
-function EditServiceDialog({
+type ExpedienteFormData = z.infer<typeof expedienteSchema>;
+
+
+function EditPrestacionDialog({
   isOpen,
   setIsOpen,
-  service,
-  clients,
+  prestacion,
+  onSave,
   drivers,
   serviceTypes,
 }: {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  service: any | null;
-  clients: Client[];
+  prestacion: any | null; // This will be a prestacion from the form state
+  onSave: (data: any) => void;
   drivers: Driver[];
   serviceTypes: ServiceType[];
 }) {
-    const firestore = useFirestore();
     const { toast } = useToast();
-    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
-        resolver: zodResolver(editServiceSchema),
+    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
+        resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true})),
     });
 
-    // Prepare options for Combobox
-    const clientOptions = useMemo(() => clients.map(c => ({ value: c.id, label: c.name })), [clients]);
-    const driverOptions = useMemo(() => drivers.map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
     const serviceTypeOptions = useMemo(() => serviceTypes.map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
-
-    const watchedClientId = watch('clientId');
-    const selectedClient = useMemo(() => {
-        if (!watchedClientId || !clients) return null;
-        return clients.find(c => c.id === watchedClientId);
-    }, [watchedClientId, clients]);
-
+    const driverOptions = useMemo(() => drivers.map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
     const watchedServiceTypeId = watch('serviceTypeId');
     const serviceTypeName = useMemo(() => serviceTypes?.find(st => st.id === watchedServiceTypeId)?.name || '', [watchedServiceTypeId, serviceTypes]);
     const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
 
     useEffect(() => {
-        if (service) {
-            const serviceDate = parseISO(service.scheduledStartTime);
+        if (prestacion) {
+            const serviceDate = prestacion.scheduledDate ? new Date(prestacion.scheduledDate) : new Date();
             reset({
-                status: service.status,
-                serviceTypeId: service.serviceTypeId,
-                prestacionIdentifier: service.prestacionIdentifier || '',
-                clientId: service.clientId,
-                clientRut: service.client.rut || '',
-                clientPhone: service.client.phone || '',
-                clientEmail: service.client.email || '',
-                driverId: service.driverId || '',
-                flightNumber: service.flightNumber || '',
-                origin: service.origin,
-                destination: service.destination || '',
+                ...prestacion,
                 scheduledDate: serviceDate,
-                scheduledTime: format(serviceDate, 'HH:mm'),
-                totalPrice: service.totalPrice || 0,
-                valorColaborador: service.valorColaborador || 0,
-                notes: service.notes || '',
+                scheduledTime: prestacion.scheduledTime || format(serviceDate, 'HH:mm'),
             });
         }
-    }, [service, reset]);
+    }, [prestacion, reset]);
 
-    const onSubmit = async (data: EditServiceFormData) => {
-        if (!service || !firestore) return;
-
-        try {
-            const batch = writeBatch(firestore);
-    
-            const serviceRef = doc(firestore, 'services', service.id);
-    
-            const { scheduledDate, scheduledTime, clientRut, clientPhone, clientEmail, ...restOfData } = data;
-            const finalDate = new Date(scheduledDate);
-            const [hours, minutes] = scheduledTime.split(':');
-            finalDate.setHours(parseInt(hours, 10));
-            finalDate.setMinutes(parseInt(minutes, 10));
-            const scheduledStartTimeISO = finalDate.toISOString();
-    
-            const newClient = clients.find(c => c.id === data.clientId);
-            const newDriver = drivers.find(d => d.id === data.driverId);
-            const newServiceType = serviceTypes.find(st => st.id === data.serviceTypeId);
-    
-            const serviceTypeName = newServiceType?.name || '';
-            
-            const dataToUpdate: any = {
-                ...restOfData,
-                driverId: data.driverId || null,
-                scheduledStartTime: scheduledStartTimeISO,
-                clientName: newClient?.name.toUpperCase() || '',
-                companyName: newClient?.company || '',
-                driverName: newDriver ? `${newDriver.name} ${newDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-                serviceTypeName: serviceTypeName,
-                clientPhone: clientPhone || '',
-                clientEmail: data.clientEmail.toLowerCase() || '',
-                updatedAt: new Date().toISOString(),
-            };
-    
-            if (isAirportService) {
-                dataToUpdate.flightNumber = data.flightNumber || null;
-            }
-    
-            batch.update(serviceRef, dataToUpdate);
-            
-            const originalClient = clients.find(c => c.id === data.clientId);
-            if (originalClient) {
-                 const clientUpdates: {[key: string]: any} = {};
-                 if (clientRut && originalClient.rut !== clientRut.toUpperCase()) clientUpdates.rut = clientRut.toUpperCase();
-                 if (clientPhone && originalClient.phone !== clientPhone) clientUpdates.phone = clientPhone;
-                 if (clientEmail !== undefined && originalClient.email !== clientEmail) clientUpdates.email = clientEmail;
-    
-                 if(Object.keys(clientUpdates).length > 0) {
-                    const clientRef = doc(firestore, 'clients', data.clientId);
-                    batch.update(clientRef, clientUpdates);
-                 }
-            }
-    
-            await batch.commit();
-
-            toast({ title: "Servicio Actualizado", description: "Los cambios han sido guardados con éxito." });
-            setIsOpen(false);
-        } catch (error: any) {
-            console.error("Error updating service:", error);
-            toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el servicio: ${error.message}` });
-        }
+    const onSubmit = (data: any) => {
+        onSave(data);
+        setIsOpen(false);
     };
 
-    if (!service) return null;
+    if (!prestacion) return null;
 
     return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen} modal={false}>
-            <DialogContent className="max-w-3xl">
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent 
+              className="max-w-3xl"
+              onPointerDownOutside={(e) => {
+                const target = e.target as HTMLElement;
+                if (target.closest('.pac-container')) {
+                    e.preventDefault();
+                }
+            }}
+            >
                 <DialogHeader>
-                    <DialogTitle>Editar Servicio</DialogTitle>
-                    <DialogDescription>ID: {service.id}</DialogDescription>
+                    <DialogTitle>Editar Prestación</DialogTitle>
+                    <DialogDescription>ID: {prestacion.id || 'Nueva Prestación'}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <ScrollArea className="max-h-[70vh] p-1">
@@ -243,106 +189,46 @@ function EditServiceDialog({
                                     <Input {...register('flightNumber')} />
                                 </div>
                             )}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label>Cliente</Label>
-                                    <Controller
-                                        name="clientId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Combobox
-                                                options={clientOptions}
-                                                value={field.value}
-                                                onChange={field.onChange}
-                                                placeholder="Seleccionar cliente..."
-                                                searchPlaceholder="Buscar cliente..."
-                                            />
-                                        )}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Empresa</Label>
-                                    <Input value={selectedClient?.company || ''} readOnly className="bg-muted/50" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>RUT Cliente</Label>
-                                     <Input
-                                        {...register('clientRut')}
-                                        readOnly={!!selectedClient?.rut}
-                                        className={cn(!!selectedClient?.rut && "bg-muted/50")}
-                                        placeholder={selectedClient && !selectedClient.rut ? "Ingresar RUT manual" : ""}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Teléfono Cliente</Label>
-                                    <Input {...register('clientPhone')} />
-                                </div>
-                                <div className="space-y-2 md:col-span-2">
-                                    <Label>Email Cliente</Label>
-                                    <Input type="email" {...register('clientEmail')} className="normal-case"/>
-                                    {errors.clientEmail && <p className="text-sm font-medium text-destructive">{errors.clientEmail.message}</p>}
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Colaborador</Label>
-                                    <Controller
-                                        name="driverId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Combobox
-                                                options={driverOptions}
-                                                value={field.value}
-                                                onChange={field.onChange}
-                                                placeholder="-- Por Asignar --"
-                                                searchPlaceholder="Buscar colaborador..."
-                                            />
-                                        )}
-                                    />
-                                </div>
+                            <div className="space-y-2">
+                                <Label>Colaborador</Label>
+                                <Controller
+                                    name="driverId"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Combobox
+                                            options={driverOptions}
+                                            value={field.value}
+                                            onChange={field.onChange}
+                                            placeholder="-- Por Asignar --"
+                                            searchPlaceholder="Buscar colaborador..."
+                                        />
+                                    )}
+                                />
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                               <div className="space-y-2">
+                                <div className="space-y-2">
                                     <Label>Fecha</Label>
                                     <Controller name="scheduledDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
                                 </div>
-                                 <div className="space-y-2">
+                                <div className="space-y-2">
                                     <Label>Hora</Label>
                                     <Input type="time" {...register('scheduledTime')} />
                                 </div>
                             </div>
-                             <div className="space-y-2">
+                            <div className="space-y-2">
                                 <Label>Origen</Label>
-                                <Controller
-                                    name="origin"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <PlacesAutocomplete
-                                            value={field.value || ''}
-                                            onChange={field.onChange}
-                                            placeholder="Ingresar dirección de origen..."
-                                        />
-                                    )}
-                                />
+                                <Controller name="origin" control={control} render={({ field }) => <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Ingresar dirección de origen..." />} />
                             </div>
-                             <div className="space-y-2">
+                            <div className="space-y-2">
                                 <Label>Destino</Label>
-                                <Controller
-                                    name="destination"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <PlacesAutocomplete
-                                            value={field.value || ''}
-                                            onChange={field.onChange}
-                                            placeholder="Ingresar dirección de destino..."
-                                        />
-                                    )}
-                                />
+                                <Controller name="destination" control={control} render={({ field }) => <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Ingresar dirección de destino..." />} />
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                               <div className="space-y-2">
+                                <div className="space-y-2">
                                     <Label>Valor Cliente (Neto)</Label>
                                     <Input type="number" {...register('totalPrice')} />
                                 </div>
-                                 <div className="space-y-2">
+                                <div className="space-y-2">
                                     <Label>Valor Colaborador</Label>
                                     <Input type="number" {...register('valorColaborador')} />
                                 </div>
@@ -363,26 +249,8 @@ function EditServiceDialog({
                 </form>
             </DialogContent>
         </Dialog>
-    )
+    );
 }
-
-const expedienteSchema = z.object({
-  clientName: z.string().min(1, "El nombre del cliente es requerido."),
-  clientRut: z.string().optional(),
-  clientCompany: z.string().optional(),
-  clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
-  clientPhoneCode: z.string().optional(),
-  clientPhoneNumber: z.string().optional(),
-  clientInternalId: z.string().optional(),
-  contract: z.string().optional(),
-  plateNumber: z.string().min(1, "La patente es requerida."),
-  color: z.string().optional(),
-  manufacturerId: z.string().min(1, "La marca es requerida."),
-  modelId: z.string().min(1, "El modelo es requerido."),
-});
-
-type ExpedienteFormData = z.infer<typeof expedienteSchema>;
-
 
 export default function ServiceDetailsPage() {
     const params = useParams();
@@ -392,15 +260,18 @@ export default function ServiceDetailsPage() {
     const router = useRouter();
     const { toast } = useToast();
 
+    // Dialog state
     const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
     const [selectedPrestacionForEmail, setSelectedPrestacionForEmail] = useState<any>(null);
     const [newClientEmail, setNewClientEmail] = useState('');
     const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
     const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-    const [selectedServiceForEdit, setSelectedServiceForEdit] = useState<any>(null);
+    const [selectedPrestacionForEdit, setSelectedPrestacionForEdit] = useState<{prestacion: any, index: number} | null>(null);
     const [isSendingEmail, setIsSendingEmail] = useState(false);
+    
+    // Store initial IDs for deletion detection
+    const [initialServiceIds, setInitialServiceIds] = useState<string[]>([]);
 
-    // Memoize references
     const serviceRef = useMemoFirebase(() => (firestore && user && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
     const { data: service, isLoading: isLoadingService } = useDoc<RawService>(serviceRef);
     const expedienteId = service?.expedienteId;
@@ -425,9 +296,15 @@ export default function ServiceDetailsPage() {
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const { register, handleSubmit, control, setValue, watch, formState: { isSubmitting, errors } } = useForm<ExpedienteFormData>({
+    const { register, handleSubmit, control, setValue, watch, getValues, formState: { isSubmitting, errors } } = useForm<ExpedienteFormData>({
         resolver: zodResolver(expedienteSchema),
+        defaultValues: { prestaciones: [] }
     });
+     const { fields, append, remove, update, replace } = useFieldArray({
+        control,
+        name: "prestaciones"
+    });
+
     const selectedManufacturerId = watch('manufacturerId');
     const filteredModels = useMemo(() => {
         if (!models || !selectedManufacturerId) return [];
@@ -438,204 +315,113 @@ export default function ServiceDetailsPage() {
 
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
     const driverMap = useMemo(() => new Map(drivers?.map(d => [d.id, d])), [drivers]);
-    const vehicleMap = useMemo(() => new Map(vehicles?.map(v => [v.id, v])), [vehicles]);
-    const modelMap = useMemo(() => new Map(models?.map(m => [m.id, m])), [models]);
-    const manufacturerMap = useMemo(() => new Map(manufacturers?.map(m => [m.id, m])), [manufacturers]);
     const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map(st => [st.id, st])), [serviceTypes]);
-
-    const fullExpedienteServices = useMemo(() => {
-        if (!expedienteServices) return [];
-        return expedienteServices.map(s => {
-            const client = clientMap.get(s.clientId);
-            const driver = driverMap.get(s.driverId);
-            const serviceType = serviceTypeMap.get(s.serviceTypeId);
-            const vehicleRaw = vehicleMap.get(s.vehicleId);
-            const modelRaw = vehicleRaw ? modelMap.get(vehicleRaw.modelId) : undefined;
-            const manufacturer = modelRaw ? manufacturerMap.get(modelRaw.manufacturerId) : undefined;
-            let vehicle: (Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer }}) | undefined;
-            if (vehicleRaw && modelRaw && manufacturer) {
-                const model: VehicleModel = { ...modelRaw, manufacturer };
-                vehicle = { ...vehicleRaw, model } as (Vehicle & { model: VehicleModel & { manufacturer: VehicleManufacturer }});
-            }
-            return { ...s, client, driver, serviceType, vehicle };
-        });
-    }, [expedienteServices, clientMap, driverMap, serviceTypeMap, vehicleMap, modelMap, manufacturerMap]);
     
+    // This effect runs once when all data is loaded to populate the form
+    useEffect(() => {
+        if (isLoading || !expedienteServices || !clients || !vehicles || !models) return;
+        
+        const mainService = expedienteServices[0];
+        if (!mainService) return;
+
+        const client = clientMap.get(mainService.clientId);
+        const vehicle = vehicles.find(v => v.id === mainService.vehicleId);
+        const model = vehicle ? models.find(m => m.id === vehicle.modelId) : undefined;
+        
+        // Set main form values
+        setValue('clientName', client?.name || '');
+        setValue('clientRut', client?.rut || '');
+        setValue('clientCompany', client?.company || '');
+        setValue('clientEmail', client?.email || '');
+        
+        const phone = client?.phone || '';
+        const phoneParts = phone.split(' ');
+        setValue('clientPhoneCode', phoneParts.length > 1 ? phoneParts[0] : '+56');
+        setValue('clientPhoneNumber', phoneParts.length > 1 ? phoneParts.slice(1).join(' ') : phone);
+        
+        setValue('clientInternalId', mainService.clientInternalId || '');
+        setValue('contract', mainService.contract || '');
+        setValue('plateNumber', vehicle?.plateNumber || '');
+        setValue('color', vehicle?.color || '');
+        if (model) {
+            setValue('manufacturerId', model.manufacturerId || '');
+            setTimeout(() => setValue('modelId', vehicle?.modelId || ''), 100);
+        }
+
+        // Set prestaciones array
+        const prestacionesData = expedienteServices.map(s => {
+            const serviceDate = parseISO(s.scheduledStartTime);
+            return {
+                ...s,
+                scheduledDate,
+                scheduledTime: format(serviceDate, 'HH:mm'),
+            };
+        });
+        replace(prestacionesData);
+        setInitialServiceIds(expedienteServices.map(s => s.id));
+
+    }, [isLoading, expedienteServices, clients, vehicles, models, setValue, replace]);
+
     const expedienteTotals = useMemo(() => {
-        return fullExpedienteServices.reduce((acc, s) => {
-            acc.totalPrice += s?.totalPrice || 0;
-            acc.totalCost += s?.valorColaborador || 0;
-            acc.totalProfit += (s?.totalPrice || 0) - (s?.valorColaborador || 0);
+        return fields.reduce((acc, s: any) => {
+            const price = Number(s.totalPrice) || 0;
+            const cost = Number(s.valorColaborador) || 0;
+            acc.totalPrice += price;
+            acc.totalCost += cost;
+            acc.totalProfit += price - cost;
             return acc;
         }, { totalPrice: 0, totalCost: 0, totalProfit: 0 });
-    }, [fullExpedienteServices]);
-
-    const initialServiceData = useMemo(() => {
-        if (!service) return null;
-
-        const client = clientMap.get(service.clientId);
-        const vehicleRaw = vehicleMap.get(service.vehicleId);
-        const modelRaw = vehicleRaw ? modelMap.get(vehicleRaw.modelId) : undefined;
-        const manufacturer = modelRaw ? manufacturerMap.get(modelRaw.manufacturerId) : undefined;
-        let vehicle: (Vehicle & { model: VehicleModel }) | undefined;
-        if (vehicleRaw && modelRaw) {
-            const model: VehicleModel = { ...modelRaw };
-            vehicle = { ...vehicleRaw, model } as (Vehicle & { model: VehicleModel });
-        }
-        
-        return { client, vehicle, contract: service.contract };
-    }, [service, clientMap, vehicleMap, modelMap, manufacturerMap]);
-
-     useEffect(() => {
-        if (initialServiceData && models) {
-            const { client, vehicle, contract } = initialServiceData;
-            const serviceData = service;
-            
-            setValue('clientName', client?.name || '');
-            setValue('clientRut', client?.rut || '');
-            setValue('clientCompany', client?.company || '');
-            setValue('clientEmail', client?.email || '');
-
-            const phone = client?.phone || '';
-            let phoneCode = '+56';
-            let phoneNumber = phone;
-            if (phone.startsWith('+')) {
-                const parts = phone.split(' ');
-                if (parts.length > 1) {
-                    phoneCode = parts[0];
-                    phoneNumber = parts.slice(1).join(' ');
-                } else {
-                    const codeMatch = phone.match(/^\+\d+/);
-                    if (codeMatch) {
-                        phoneCode = codeMatch[0];
-                        phoneNumber = phone.substring(codeMatch[0].length);
-                    }
-                }
-            }
-            setValue('clientPhoneCode', phoneCode);
-            setValue('clientPhoneNumber', phoneNumber.trim());
-            
-            setValue('clientInternalId', serviceData?.clientInternalId || '');
-            setValue('contract', contract || '');
-            setValue('plateNumber', vehicle?.plateNumber || '');
-            setValue('color', vehicle?.color || '');
-            if (vehicle) {
-                const model = models.find(m => m.id === vehicle.modelId);
-                if (model) {
-                    setValue('manufacturerId', model.manufacturerId || '');
-                    // Use a short timeout to ensure the model list is filtered before setting the modelId
-                    setTimeout(() => setValue('modelId', vehicle.modelId || ''), 100);
-                }
-            }
-        }
-    }, [initialServiceData, models, setValue, service]);
-
-    const handleSendReport = async (prestacion: any) => {
-        const client = clientMap.get(prestacion.clientId);
-        if (!client) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Cliente no encontrado.' });
-            return;
-        }
-
-        if (!client.email) {
-            setSelectedPrestacionForEmail(prestacion);
-            setNewClientEmail('');
-            setIsEmailModalOpen(true);
-            return;
-        }
-        
-        setIsSendingEmail(true);
-        try {
-            const result = await sendReportByEmail({ 
-              serviceId: prestacion.id, 
-              reportUrl: prestacion.reportUrl, 
-              clientEmail: client.email, 
-              clientName: client.name, 
-              serviceTypeName: prestacion.serviceTypeName, 
-              clientId: prestacion.clientId 
-            });
-            if (result.success) {
-                toast({ title: 'Correo Enviado', description: result.message });
-            } else {
-                toast({ variant: 'destructive', title: 'Error de Envío', description: result.message });
-            }
-        } catch (error: any) {
-             toast({ variant: 'destructive', title: 'Error de Red', description: `No se pudo conectar con el servicio de envío: ${error.message}` });
-        } finally {
-            setIsSendingEmail(false);
-        }
-    };
-    
-    const handleUpdateAndSendEmail = async () => {
-        if (!selectedPrestacionForEmail || !newClientEmail || !firestore) return;
-
-        if (!/\S+@\S+\.\S+/.test(newClientEmail)) {
-            toast({ variant: 'destructive', title: 'Email inválido', description: 'Por favor, ingresa un correo electrónico válido.' });
-            return;
-        }
-
-        setIsUpdatingEmail(true);
-        const client = clientMap.get(selectedPrestacionForEmail.clientId);
-        if (!client) {
-             toast({ variant: 'destructive', title: 'Error', description: 'Cliente no encontrado.' });
-             setIsUpdatingEmail(false);
-             return;
-        }
-        
-        try {
-            const clientRef = doc(firestore, 'clients', client.id);
-            await updateDoc(clientRef, { email: newClientEmail });
-            
-            toast({ title: 'Email Actualizado', description: `El email para ${client.name} ha sido guardado.` });
-            
-            setIsEmailModalOpen(false);
-            
-            // Now that email is saved, trigger the send flow
-            await handleSendReport({ ...selectedPrestacionForEmail, client: { ...client, email: newClientEmail } });
-
-        } catch (error: any) {
-             toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar o enviar el correo: ${error.message}` });
-        } finally {
-            setIsUpdatingEmail(false);
-            setSelectedPrestacionForEmail(null);
-        }
-    };
+    }, [fields]);
 
     const onExpedienteSubmit = async (data: ExpedienteFormData) => {
-        if (!firestore || !service || !initialServiceData?.client || !initialServiceData?.vehicle) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Datos insuficientes para guardar. Refresca la página.' });
-            return;
-        }
-
+        if (!firestore || !service || !user) return;
+        
         try {
             const batch = writeBatch(firestore);
+            
+            // --- 1. Client & Vehicle data ---
+            const mainService = expedienteServices?.[0];
+            if (!mainService) throw new Error("No hay servicio principal en el expediente.");
+            
+            const clientId = mainService.clientId;
+            const vehicleId = mainService.vehicleId;
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
-
-            // 1. Update Client document
-            const clientRef = doc(firestore, 'clients', initialServiceData.client.id);
-            batch.update(clientRef, {
-                name: data.clientName.toUpperCase(),
-                rut: data.clientRut?.toUpperCase() || '',
-                company: data.clientCompany?.toUpperCase() || '',
-                email: data.clientEmail || '',
-                phone: fullPhoneNumber,
-            });
-
-            // 2. Update Vehicle document
-            const vehicleRef = doc(firestore, 'vehicles', initialServiceData.vehicle.id);
-            batch.update(vehicleRef, {
-                plateNumber: data.plateNumber.toUpperCase(),
-                color: data.color?.toUpperCase() || '',
-                modelId: data.modelId,
-            });
-
-            // 3. Update all related service documents
+            
+            batch.update(doc(firestore, 'clients', clientId), { name: data.clientName.toUpperCase(), rut: data.clientRut?.toUpperCase() || '', company: data.clientCompany?.toUpperCase() || '', email: data.clientEmail || '', phone: fullPhoneNumber, });
+            batch.update(doc(firestore, 'vehicles', vehicleId), { plateNumber: data.plateNumber.toUpperCase(), color: data.color?.toUpperCase() || '', modelId: data.modelId, });
+            
+            // --- 2. Handle Prestaciones (CRUD) ---
+            const currentIds = data.prestaciones.map(p => p.id).filter(Boolean);
+            const deletedIds = initialServiceIds.filter(id => !currentIds.includes(id));
+            
+            for (const id of deletedIds) {
+                batch.delete(doc(firestore, 'services', id));
+            }
+            
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
             const modelName = models?.find(m => m.id === data.modelId)?.name || '';
-
-            fullExpedienteServices.forEach(s => {
-                const serviceDocRef = doc(firestore, 'services', s.id);
-                batch.update(serviceDocRef, {
+            
+            for (const prestacion of data.prestaciones) {
+                const { scheduledDate, scheduledTime, ...prestacionData } = prestacion;
+                const finalDate = new Date(scheduledDate);
+                const [hours, minutes] = scheduledTime.split(':');
+                finalDate.setHours(parseInt(hours, 10));
+                finalDate.setMinutes(parseInt(minutes, 10));
+                const scheduledStartTimeISO = finalDate.toISOString();
+                
+                const driver = drivers?.find(d => d.id === prestacion.driverId);
+                const serviceType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
+                
+                const serviceDocData = {
+                    ...prestacionData,
+                    expedienteId: expedienteId,
+                    clientId,
+                    vehicleId,
+                    scheduledStartTime: scheduledStartTimeISO,
+                    totalPrice: Number(prestacion.totalPrice) || 0,
+                    valorColaborador: Number(prestacion.valorColaborador) || 0,
+                    updatedAt: new Date().toISOString(),
+                    // Update denormalized fields
                     contract: data.contract?.toUpperCase() || '',
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     clientName: data.clientName.toUpperCase(),
@@ -644,11 +430,20 @@ export default function ServiceDetailsPage() {
                     vehiclePlateNumber: data.plateNumber.toUpperCase(),
                     vehicleManufacturerName: manufacturerName,
                     vehicleModelName: modelName,
-                });
-            });
+                    driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+                    serviceTypeName: serviceType?.name || '',
+                };
 
+                if (prestacion.id) { // Existing service
+                    batch.update(doc(firestore, 'services', prestacion.id), serviceDocData);
+                } else { // New service
+                    const newServiceRef = doc(collection(firestore, 'services'));
+                    batch.set(newServiceRef, { ...serviceDocData, id: newServiceRef.id, createdAt: new Date().toISOString() });
+                }
+            }
+            
             await batch.commit();
-            toast({ title: "Expediente Actualizado", description: "Los datos generales se han guardado exitosamente." });
+            toast({ title: "Expediente Actualizado", description: "Los cambios se han guardado exitosamente." });
             router.refresh();
 
         } catch (error: any) {
@@ -656,7 +451,7 @@ export default function ServiceDetailsPage() {
             toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el expediente: ${error.message}` });
         }
     };
-
+    
     if (isLoading) {
         return (
              <div className="flex flex-col gap-6">
@@ -670,247 +465,204 @@ export default function ServiceDetailsPage() {
                     <h1 className="text-xl font-semibold md:text-2xl">Cargando Expediente...</h1>
                 </header>
                 <Card><CardContent className="pt-6"><Skeleton className="h-24 w-full" /></CardContent></Card>
-                <Card><CardContent className="pt-6"><Skeleton className="h-24 w-full" /></CardContent></Card>
                 <Card><CardContent className="pt-6"><Skeleton className="h-48 w-full" /></CardContent></Card>
                 <Card><CardContent className="pt-6"><Skeleton className="h-24 w-full" /></CardContent></Card>
             </div>
         )
     }
     
-    if (!service || !initialServiceData) {
-        return <div>Servicio no encontrado.</div>;
-    }
+    if (!service) return <div>Servicio no encontrado.</div>;
     
     return (
-      <form onSubmit={handleSubmit(onExpedienteSubmit)}>
-        <div className="flex flex-col gap-6">
-            <header className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <Button asChild variant="outline" size="icon" className="h-7 w-7">
-                        <Link href="/admin/services">
-                            <ChevronLeft className="h-4 w-4" />
-                            <span className="sr-only">Volver</span>
-                        </Link>
-                    </Button>
-                    <div>
-                        <h1 className="text-xl font-semibold md:text-2xl">Expediente</h1>
-                        <p className="text-sm text-muted-foreground">ID: {expedienteId}</p>
+      <>
+        <form onSubmit={handleSubmit(onExpedienteSubmit)}>
+            <div className="flex flex-col gap-6">
+                <header className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Button asChild variant="outline" size="icon" className="h-7 w-7">
+                            <Link href="/admin/services">
+                                <ChevronLeft className="h-4 w-4" />
+                                <span className="sr-only">Volver</span>
+                            </Link>
+                        </Button>
+                        <div>
+                            <h1 className="text-xl font-semibold md:text-2xl">Expediente</h1>
+                            <p className="text-sm text-muted-foreground">ID: {expedienteId}</p>
+                        </div>
                     </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Guardar Cambios
-                    </Button>
-                </div>
-            </header>
+                    <div className="flex items-center gap-2">
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Guardar Cambios
+                        </Button>
+                    </div>
+                </header>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Datos Generales del Expediente</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="space-y-2">
-                            <Label>Cliente</Label>
-                            <Input {...register('clientName')} />
-                            {errors.clientName && <p className="text-sm font-medium text-destructive">{errors.clientName.message}</p>}
-                        </div>
-                        <div className="space-y-2">
-                            <Label>RUT</Label>
-                            <Input {...register('clientRut')} />
-                        </div>
-                         <div className="space-y-2 lg:col-span-2">
-                            <Label>Teléfono</Label>
-                            <div className="flex gap-2">
-                                <Input {...register('clientPhoneCode')} className="w-20" />
-                                <Input {...register('clientPhoneNumber')} className="flex-1" />
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Datos Generales del Expediente</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="space-y-2">
+                                <Label>Cliente</Label>
+                                <Input {...register('clientName')} />
+                                {errors.clientName && <p className="text-sm font-medium text-destructive">{errors.clientName.message}</p>}
+                            </div>
+                            <div className="space-y-2">
+                                <Label>RUT</Label>
+                                <Input {...register('clientRut')} />
+                            </div>
+                            <div className="space-y-2 lg:col-span-2">
+                                <Label>Teléfono</Label>
+                                <div className="flex gap-2">
+                                    <Input {...register('clientPhoneCode')} className="w-20" />
+                                    <Input {...register('clientPhoneNumber')} className="flex-1" />
+                                </div>
+                            </div>
+                            <div className="space-y-2 lg:col-span-2">
+                                <Label>Correo Electrónico</Label>
+                                <Input type="email" {...register('clientEmail')} className="normal-case"/>
+                                {errors.clientEmail && <p className="text-sm font-medium text-destructive">{errors.clientEmail.message}</p>}
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Empresa</Label>
+                                <Input {...register('clientCompany')} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>ID Interno Cliente</Label>
+                                <Input {...register('clientInternalId')} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Contrato</Label>
+                                <Input {...register('contract')} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Patente</Label>
+                                <Input {...register('plateNumber')} />
+                                {errors.plateNumber && <p className="text-sm font-medium text-destructive">{errors.plateNumber.message}</p>}
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Color</Label>
+                                <Input {...register('color')} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Marca</Label>
+                                <Controller
+                                    name="manufacturerId"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={value => { field.onChange(value); setValue('modelId', ''); }} value={field.value}>
+                                            <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                                            <SelectContent>
+                                                {manufacturers?.map(man => <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                                {errors.manufacturerId && <p className="text-sm font-medium text-destructive">{errors.manufacturerId.message}</p>}
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Modelo</Label>
+                                <Controller
+                                    name="modelId"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value} disabled={!selectedManufacturerId}>
+                                            <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                                            <SelectContent>
+                                                {filteredModels.map(model => <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                                {errors.modelId && <p className="text-sm font-medium text-destructive">{errors.modelId.message}</p>}
                             </div>
                         </div>
-                        <div className="space-y-2 lg:col-span-2">
-                            <Label>Correo Electrónico</Label>
-                            <Input type="email" {...register('clientEmail')} className="normal-case"/>
-                            {errors.clientEmail && <p className="text-sm font-medium text-destructive">{errors.clientEmail.message}</p>}
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Empresa</Label>
-                            <Input {...register('clientCompany')} />
-                        </div>
-                        <div className="space-y-2">
-                             <Label>ID Interno Cliente</Label>
-                             <Input {...register('clientInternalId')} />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Contrato</Label>
-                            <Input {...register('contract')} />
-                        </div>
-                         <div className="space-y-2">
-                            <Label>Patente</Label>
-                            <Input {...register('plateNumber')} />
-                            {errors.plateNumber && <p className="text-sm font-medium text-destructive">{errors.plateNumber.message}</p>}
-                        </div>
-                         <div className="space-y-2">
-                            <Label>Color</Label>
-                            <Input {...register('color')} />
-                        </div>
-                         <div className="space-y-2">
-                            <Label>Marca</Label>
-                             <Controller
-                                name="manufacturerId"
-                                control={control}
-                                render={({ field }) => (
-                                    <Select onValueChange={value => {
-                                        field.onChange(value);
-                                        setValue('modelId', '');
-                                    }} value={field.value}>
-                                        <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
-                                        <SelectContent>
-                                            {manufacturers?.map(man => <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
-                                )}
-                            />
-                            {errors.manufacturerId && <p className="text-sm font-medium text-destructive">{errors.manufacturerId.message}</p>}
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Modelo</Label>
-                            <Controller
-                                name="modelId"
-                                control={control}
-                                render={({ field }) => (
-                                    <Select onValueChange={field.onChange} value={field.value} disabled={!selectedManufacturerId}>
-                                        <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
-                                        <SelectContent>
-                                            {filteredModels.map(model => <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
-                                )}
-                            />
-                            {errors.modelId && <p className="text-sm font-medium text-destructive">{errors.modelId.message}</p>}
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+                    </CardContent>
+                </Card>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Prestaciones del Expediente</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Prestación</TableHead>
-                                <TableHead>Estado</TableHead>
-                                <TableHead>Colaborador</TableHead>
-                                <TableHead className="text-right">Valor Cliente</TableHead>
-                                <TableHead className="text-right">Valor Colaborador</TableHead>
-                                <TableHead className="text-right">Rentabilidad</TableHead>
-                                <TableHead>Acciones</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {fullExpedienteServices.map(s => (
-                                <TableRow key={s.id}>
-                                    <TableCell className="font-medium">{s.serviceType?.name || 'N/A'}</TableCell>
-                                    <TableCell>{s.status}</TableCell>
-                                    <TableCell>{s.driver?.name || 'No asignado'}</TableCell>
-                                    <TableCell className="text-right font-mono">{s.totalPrice?.toLocaleString('es-CL') || '$0'}</TableCell>
-                                    <TableCell className="text-right font-mono">{s.valorColaborador?.toLocaleString('es-CL') || '$0'}</TableCell>
-                                    <TableCell className="text-right font-mono text-primary font-semibold">{(s.totalPrice || 0) - (s.valorColaborador || 0)}</TableCell>
-                                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                                        <div className="flex items-center justify-end gap-2">
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => {
-                                                    setSelectedServiceForEdit(s);
-                                                    setIsEditDialogOpen(true);
-                                                }}
-                                            >
-                                                <FilePenLine className="mr-2 h-4 w-4" />
-                                                Editar
-                                            </Button>
-                                            {s.reportUrl && (
-                                                <>
-                                                    <Button asChild variant="outline" size="sm">
-                                                        <a href={s.reportUrl} target="_blank" rel="noopener noreferrer">
-                                                            <FileText className="mr-2 h-4 w-4" />
-                                                            Reporte
-                                                        </a>
-                                                    </Button>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        disabled={isSendingEmail}
-                                                        onClick={() => handleSendReport(s)}
-                                                    >
-                                                        {isSendingEmail ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
-                                                        Enviar
-                                                    </Button>
-                                                </>
-                                            )}
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                         <tfoot className="border-t">
-                            <TableRow>
-                                <TableCell colSpan={3} className="font-bold text-right">TOTALES</TableCell>
-                                <TableCell className="text-right font-bold font-mono">{expedienteTotals.totalPrice.toLocaleString('es-CL')}</TableCell>
-                                <TableCell className="text-right font-bold font-mono">{expedienteTotals.totalCost.toLocaleString('es-CL')}</TableCell>
-                                <TableCell className="text-right font-bold font-mono text-primary">{expedienteTotals.totalProfit.toLocaleString('es-CL')}</TableCell>
-                                <TableCell />
-                            </TableRow>
-                        </tfoot>
-                    </Table>
-                </CardContent>
-            </Card>
-
-            <ServiceLogDialog serviceId={serviceId} inline />
-
-             <Dialog open={isEmailModalOpen} onOpenChange={setIsEmailModalOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Correo electrónico faltante</DialogTitle>
-                        <DialogDescription>
-                            El cliente '{clientMap.get(selectedPrestacionForEmail?.clientId)?.name}' no tiene un correo registrado.
-                            Ingrésalo para enviarle el reporte. El correo se guardará en su perfil.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="py-4 space-y-2">
-                        <Label htmlFor="new-email">Correo Electrónico del Cliente</Label>
-                        <Input
-                            id="new-email"
-                            type="email"
-                            value={newClientEmail}
-                            onChange={(e) => setNewClientEmail(e.target.value)}
-                            placeholder="ejemplo@correo.com"
-                            autoFocus
-                        />
-                    </div>
-                    <DialogFooter>
-                        <DialogClose asChild>
-                            <Button variant="outline" type="button">Cancelar</Button>
-                        </DialogClose>
-                        <Button onClick={handleUpdateAndSendEmail} disabled={isUpdatingEmail}>
-                            {isUpdatingEmail ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                            Guardar y Enviar
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                        <CardTitle>Prestaciones del Expediente</CardTitle>
+                        <Button type="button" variant="outline" size="sm" onClick={() => append({ ...service, status: 'POR ASIGNAR', id: undefined } as any)}>
+                            <PlusCircle className="mr-2 h-4 w-4" />
+                            Añadir Prestación
                         </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                    </CardHeader>
+                    <CardContent>
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Prestación</TableHead>
+                                    <TableHead>Estado</TableHead>
+                                    <TableHead>Colaborador</TableHead>
+                                    <TableHead className="text-right">Valor Cliente</TableHead>
+                                    <TableHead className="text-right">Valor Colaborador</TableHead>
+                                    <TableHead>Acciones</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {fields.map((field, index) => {
+                                    const prestacion = field as any;
+                                    return (
+                                    <TableRow key={field.id}>
+                                        <TableCell className="font-medium">{serviceTypeMap.get(prestacion.serviceTypeId)?.name || 'N/A'}</TableCell>
+                                        <TableCell>{prestacion.status}</TableCell>
+                                        <TableCell>{driverMap.get(prestacion.driverId)?.name || 'No asignado'}</TableCell>
+                                        <TableCell className="text-right font-mono">{prestacion.totalPrice?.toLocaleString('es-CL') || '$0'}</TableCell>
+                                        <TableCell className="text-right font-mono">{prestacion.valorColaborador?.toLocaleString('es-CL') || '$0'}</TableCell>
+                                        <TableCell className="text-right">
+                                            <div className="flex items-center justify-end gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => {
+                                                        setSelectedPrestacionForEdit({prestacion: getValues(`prestaciones.${index}`), index});
+                                                        setIsEditDialogOpen(true);
+                                                    }}
+                                                >
+                                                    <FilePenLine className="mr-2 h-4 w-4" />
+                                                    Editar
+                                                </Button>
+                                                 <Button type="button" variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10" onClick={() => remove(index)}>
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                )})}
+                            </TableBody>
+                             <tfoot className="border-t">
+                                <TableRow>
+                                    <TableCell colSpan={3} className="font-bold text-right">TOTALES</TableCell>
+                                    <TableCell className="text-right font-bold font-mono">{expedienteTotals.totalPrice.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</TableCell>
+                                    <TableCell className="text-right font-bold font-mono">{expedienteTotals.totalCost.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</TableCell>
+                                    <TableCell colSpan={2} />
+                                </TableRow>
+                            </tfoot>
+                        </Table>
+                    </CardContent>
+                </Card>
 
-            <EditServiceDialog
+                <ServiceLogDialog serviceId={serviceId} inline />
+            </div>
+        </form>
+        
+        {selectedPrestacionForEdit && (
+             <EditPrestacionDialog
                 isOpen={isEditDialogOpen}
                 setIsOpen={setIsEditDialogOpen}
-                service={selectedServiceForEdit}
-                clients={clients ?? []}
+                prestacion={selectedPrestacionForEdit.prestacion}
+                onSave={(data) => {
+                    const originalPrestacion = getValues(`prestaciones.${selectedPrestacionForEdit.index}`);
+                    update(selectedPrestacionForEdit.index, {...originalPrestacion, ...data});
+                }}
                 drivers={drivers ?? []}
                 serviceTypes={serviceTypes ?? []}
             />
-        </div>
-      </form>
+        )}
+      </>
     )
 }

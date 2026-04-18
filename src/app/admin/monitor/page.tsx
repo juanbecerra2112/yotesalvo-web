@@ -396,7 +396,15 @@ function EditServiceDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen} modal={false}>
-            <DialogContent className="max-w-3xl">
+            <DialogContent 
+                className="max-w-3xl"
+                onPointerDownOutside={(e) => {
+                    const target = e.target as HTMLElement;
+                    if (target.closest('.pac-container')) {
+                        e.preventDefault();
+                    }
+                }}
+            >
                 <DialogHeader>
                     <DialogTitle>Editar Servicio</DialogTitle>
                     <DialogDescription>ID: {service.id}</DialogDescription>
