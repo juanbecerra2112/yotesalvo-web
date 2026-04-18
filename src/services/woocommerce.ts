@@ -30,8 +30,8 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
         const response = await fetch(`${WC_API_URL}/wp-json/wc/v3/${path}`, {
             ...options,
             headers,
-            // Revalidate cache every 60 seconds to get fresh order data
-            next: { revalidate: 60 } 
+            // Force dynamic fetching to avoid caching issues.
+            cache: 'no-store'
         });
 
         if (!response.ok) {
