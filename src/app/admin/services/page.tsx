@@ -37,6 +37,7 @@ type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'servic
     vehicleId: string;
     companyName?: string;
     expedienteId?: string;
+    clientInternalId?: string;
     prestacionIdentifier?: string;
     contract?: string;
     status: ServiceStatus;
@@ -217,7 +218,7 @@ export default function ServicesPage() {
         <Table>
             <TableHeader>
                 <TableRow>
-                    <TableHead>ID Expediente</TableHead>
+                    <TableHead>ID Interno Cliente</TableHead>
                     <TableHead>Cliente</TableHead>
                     <TableHead>Patente</TableHead>
                     <TableHead>Prestaciones</TableHead>
@@ -236,7 +237,7 @@ export default function ServicesPage() {
                 ) : (
                     expedientesToRender.map((expediente) => (
                         <TableRow key={expediente.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${expediente.mainService.id}`)}>
-                            <TableCell className="font-mono text-xs">{expediente.id.substring(0, 7)}</TableCell>
+                            <TableCell className="font-mono text-xs">{expediente.mainService.clientInternalId || 'N/A'}</TableCell>
                             <TableCell>{expediente.mainService.client.name}</TableCell>
                             <TableCell>{expediente.mainService.vehicle.plateNumber}</TableCell>
                             <TableCell>{expediente.prestacionesCount}</TableCell>
