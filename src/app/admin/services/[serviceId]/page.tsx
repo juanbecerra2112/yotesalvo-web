@@ -619,6 +619,7 @@ export default function ServiceDetailsPage() {
                             <TableBody>
                                 {fields.map((field, index) => {
                                     const prestacion = field as any;
+                                    const isFinalizado = prestacion.status === 'FINALIZADO' || prestacion.status === 'CERRADO';
                                     return (
                                     <TableRow key={field.id}>
                                         <TableCell className="font-medium">{serviceTypeMap.get(prestacion.serviceTypeId)?.name || 'N/A'}</TableCell>
@@ -628,6 +629,14 @@ export default function ServiceDetailsPage() {
                                         <TableCell className="text-right font-mono">{prestacion.valorColaborador?.toLocaleString('es-CL') || '$0'}</TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-2">
+                                                {isFinalizado && prestacion.reportUrl && (
+                                                    <Button asChild variant="secondary" size="sm">
+                                                        <a href={prestacion.reportUrl} target="_blank" rel="noopener noreferrer">
+                                                            <FileText className="mr-2 h-4 w-4" />
+                                                            Ver Reporte
+                                                        </a>
+                                                    </Button>
+                                                )}
                                                 <Button
                                                     type="button"
                                                     variant="outline"
