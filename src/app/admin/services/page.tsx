@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, query, orderBy, doc } from 'firebase/firestore';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus, Driver } from '@/lib/types';
@@ -13,7 +13,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MoreHorizontal, PlusCircle, Trash2 } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -27,6 +27,15 @@ import Link from 'next/link';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { cn } from '@/lib/utils';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter,
+    DialogClose,
+} from '@/components/ui/dialog';
 
 
 // Raw types to match Firestore structure to avoid breaking changes in lib/types.ts
@@ -50,6 +59,7 @@ type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer'> & { id: string,
 type FullService = RawService & {
     client: Client;
     driver?: Driver;
+    serviceTypeName?: string;
     vehicle: {
         id: string;
         plateNumber: string;
@@ -82,6 +92,50 @@ const expedienteStatusColors: Record<ExpedienteStatus, string> = {
     'PENDIENTE REALIZAR': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300 border border-transparent',
 };
 
+function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: FullService | null }) {
+    if (!service) return null;
+  
+    return (
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
+            <DialogDescription>
+              ID: {service.prestacionIdentifier || service.id}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+              <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Estado</span>
+                  <Badge>{service.status}</Badge>
+              </div>
+              <div className="flex items-center gap-3">
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  <span>{format(parseISO(service.scheduledStartTime), "d 'de' MMMM, yyyy HH:mm 'hrs.'", { locale: es })}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                  <User className="h-4 w-4 text-muted-foreground" />
+                  <span>{service.driver?.name ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</span>
+              </div>
+              <div className="flex items-start gap-3">
+                  <MapPin className="h-4 w-4 text-muted-foreground mt-1" />
+                  <span>{service.origin || 'Origen no especificado'}</span>
+              </div>
+              <div className="flex items-start gap-3">
+                  <Flag className="h-4 w-4 text-muted-foreground mt-1" />
+                  <span>{service.destination || 'Destino no especificado'}</span>
+              </div>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Cerrar</Button>
+            </DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+}
+
 export default function ServicesPage() {
     const router = useRouter();
     const firestore = useFirestore();
@@ -90,6 +144,9 @@ export default function ServicesPage() {
     
     const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
     const [expedienteToAnular, setExpedienteToAnular] = useState<Expediente | null>(null);
+
+    const [isDetailOpen, setIsDetailOpen] = useState(false);
+    const [selectedService, setSelectedService] = useState<FullService | null>(null);
 
     const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
@@ -240,7 +297,25 @@ export default function ServicesPage() {
                             <TableCell className="font-mono text-xs">{expediente.mainService.clientInternalId || 'N/A'}</TableCell>
                             <TableCell>{expediente.mainService.client.name}</TableCell>
                             <TableCell>{expediente.mainService.vehicle.plateNumber}</TableCell>
-                            <TableCell>{expediente.prestacionesCount}</TableCell>
+                            <TableCell>
+                                <div className="flex flex-col items-start gap-1">
+                                    {expediente.services.map(service => (
+                                        <Button
+                                            key={service.id}
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-auto px-2 py-0.5 text-xs font-normal"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setSelectedService(service);
+                                                setIsDetailOpen(true);
+                                            }}
+                                        >
+                                            {service.serviceTypeName || 'Servicio'}
+                                        </Button>
+                                    ))}
+                                </div>
+                            </TableCell>
                             <TableCell>
                                 <Badge className={cn(isAnnulledTab ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300 border border-transparent' : expedienteStatusColors[expediente.expedienteStatus])}>
                                     {isAnnulledTab ? 'ANULADO' : expediente.expedienteStatus}
@@ -346,6 +421,11 @@ export default function ServicesPage() {
                 onSuccess={() => {
                     setExpedienteToAnular(null);
                 }}
+            />
+             <ServiceDetailDialog
+                isOpen={isDetailOpen}
+                setIsOpen={setIsDetailOpen}
+                service={selectedService}
             />
         </>
     );
