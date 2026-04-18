@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link'; // Import Link
+import Link from 'next/link';
 import {
   Card,
   CardContent,
@@ -27,29 +27,29 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Eye, Loader2, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
+import { Eye, Loader2, Sparkles, ArrowRight, RefreshCw, Save } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { createServiceFromBooking, type WCOrderInput } from '@/ai/flows/create-service-from-booking-flow';
-import { FirestorePermissionError } from '@/firebase/errors';
+import { fetchWooCommerceOrders, updateWooCommerceOrderStatus } from '@/services/woocommerce';
 import { cn } from '@/lib/utils';
 
 
-// Mock data structure based on WooCommerce API and image
+// Interfaces to match WooCommerce API response
 interface WCMetaData {
   key: string;
   value: string;
 }
 
 interface WCLineItem {
-  id: number;
   name: string;
-  quantity: number;
-  total: string;
   meta_data: WCMetaData[];
+  total?: string;
 }
 
 interface WCOrder extends WCOrderInput {
@@ -59,151 +59,51 @@ interface WCOrder extends WCOrderInput {
   customer_ip_address: string;
   shipping: {
     address_1: string;
-    note: string; // customer_note
+    note: string;
   };
-  line_items: (Omit<WCLineItem, 'id' | 'quantity' | 'total'> & {id?: number, quantity?: number, total?: string})[];
+  line_items: WCLineItem[];
 }
-
-const tenHoursAgo = new Date();
-tenHoursAgo.setHours(tenHoursAgo.getHours() - 10);
-
-const sixteenHoursAgo = new Date();
-sixteenHoursAgo.setHours(sixteenHoursAgo.getHours() - 16);
-
-
-// Updated placeholder data reflecting the provided image
-const mockOrders: WCOrder[] = [
-  {
-    id: 907,
-    date_created: tenHoursAgo.toISOString(),
-    status: 'processing',
-    total: '67830',
-    billing: {
-      first_name: 'Javiera',
-      last_name: 'Verdugo Oyarzún',
-      email: 'j.verdugo@example.com',
-      phone: '+56987654321',
-      rut: '20.123.456-K',
-      company: '',
-    },
-    shipping: { address_1: '', note: '' },
-    line_items: [ { name: 'Servicio de Traslado + Lavado', meta_data: [ { key: 'Origen', value: 'Orgánico: Google' } ] } ],
-    payment_method_title: 'Webpay',
-    customer_ip_address: '181.1.2.3',
-  },
-  {
-    id: 906,
-    date_created: sixteenHoursAgo.toISOString(),
-    status: 'processing',
-    total: '61880',
-    billing: {
-      first_name: 'Guillermo',
-      last_name: 'Cerda Bugueño',
-      email: 'cerdab2000@gmail.com',
-      phone: '+56944769525',
-      rut: '10.580.218-8',
-      company: 'RUT Persona o Empresa: 10.580.218-8',
-    },
-    shipping: { address_1: '', note: 'Llamar antes' },
-    line_items: [ { name: 'Servicio Yotesalvo', meta_data: [ { key: 'Origen', value: 'Referido: Bing.com' } ] } ],
-    payment_method_title: 'Flow',
-    customer_ip_address: '149.20.193.180',
-  },
-  {
-    id: 905,
-    date_created: '2026-04-11T14:30:00',
-    status: 'processing',
-    total: '17990',
-    billing: {
-      first_name: 'Joaquin',
-      last_name: 'Villegas Egaña',
-      email: 'j.villegas@example.com',
-      phone: '+56911223344',
-      rut: '18.123.456-7',
-      company: '',
-    },
-    shipping: { address_1: '', note: '' },
-    line_items: [ { name: 'Lavado Full', meta_data: [ { key: 'Origen', value: 'Orgánico: Google' } ] } ],
-    payment_method_title: 'Webpay',
-    customer_ip_address: '200.10.20.30',
-  },
-  {
-    id: 900,
-    date_created: '2026-04-08T10:00:00',
-    status: 'cancelled',
-    total: '17990',
-    billing: { first_name: 'Fernando', last_name: 'Parra', email: 'f.parra1@example.com', phone: '' },
-    shipping: { address_1: '', note: '' },
-    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
-    payment_method_title: 'N/A',
-    customer_ip_address: 'N/A',
-  },
-  {
-    id: 892,
-    date_created: '2026-04-08T09:00:00',
-    status: 'cancelled',
-    total: '85680',
-    billing: { first_name: 'Juan Ignacio', last_name: 'Becerra Díaz', email: 'ji.becerra@example.com', phone: '' },
-    shipping: { address_1: '', note: '' },
-    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
-    payment_method_title: 'N/A',
-    customer_ip_address: 'N/A',
-  },
-  {
-    id: 848,
-    date_created: '2026-04-01T12:00:00',
-    status: 'cancelled',
-    total: '69020',
-    billing: { first_name: 'Juan Ignacio', last_name: 'Becerra Díaz', email: 'ji.becerra@example.com', phone: '' },
-    shipping: { address_1: '', note: '' },
-    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
-    payment_method_title: 'N/A',
-    customer_ip_address: 'N/A',
-  },
-  {
-    id: 844,
-    date_created: '2026-03-31T18:00:00',
-    status: 'cancelled',
-    total: '17990',
-    billing: { first_name: 'Fernando', last_name: 'Parra', email: 'f.parra2@example.com', phone: '' },
-    shipping: { address_1: '', note: '' },
-    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
-    payment_method_title: 'N/A',
-    customer_ip_address: 'N/A',
-  },
-   {
-    id: 843,
-    date_created: '2026-03-31T17:00:00',
-    status: 'cancelled',
-    total: '17990',
-    billing: { first_name: 'Fernando', last_name: 'Parra', email: 'f.parra3@example.com', phone: '' },
-    shipping: { address_1: '', note: '' },
-    line_items: [ { name: 'Servicio', meta_data: [ { key: 'Origen', value: 'Directo' } ] } ],
-    payment_method_title: 'N/A',
-    customer_ip_address: 'N/A',
-  },
-];
 
 export default function OnlineBookingsPage() {
   const [orders, setOrders] = useState<WCOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<WCOrder | null>(null);
   const { toast } = useToast();
+  
+  // State for AI service creation
   const [isCreatingService, setIsCreatingService] = useState(false);
   const [createdExpedientes, setCreatedExpedientes] = useState<Record<number, { expedienteId: string, mainServiceId: string }>>({});
+  
+  // State for status updates
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState('');
 
-
-  const fetchOrders = useCallback(async () => {
+  const getOrders = useCallback(async () => {
     setIsLoading(true);
-    // TODO: Replace with a server action or API route to fetch from WooCommerce
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setOrders(mockOrders);
-    setIsLoading(false);
-  }, []);
+    try {
+        const fetchedOrders = await fetchWooCommerceOrders();
+        setOrders(fetchedOrders);
+    } catch(e: any) {
+        toast({
+            variant: "destructive",
+            title: "Error de Sincronización",
+            description: `No se pudieron cargar los pedidos: ${e.message}`,
+        });
+    } finally {
+        setIsLoading(false);
+    }
+  }, [toast]);
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    getOrders();
+  }, [getOrders]);
+  
+  // Update the status in the dialog when an order is selected
+  useEffect(() => {
+    if (selectedOrder) {
+        setSelectedStatus(selectedOrder.status);
+    }
+  }, [selectedOrder]);
 
   const getStatusVariant = (status: string) => {
     switch (status.toLowerCase()) {
@@ -222,7 +122,8 @@ export default function OnlineBookingsPage() {
         'on-hold': 'En Espera',
         'cancelled': 'Cancelado',
         'failed': 'Fallido',
-        'refunded': 'Reembolsado'
+        'refunded': 'Reembolsado',
+        'pending': 'Pendiente de Pago',
     };
     return statusMap[status.toLowerCase()] || status;
   }
@@ -243,7 +144,6 @@ export default function OnlineBookingsPage() {
         });
     } catch (error: any) {
         console.error("Error creating service from booking:", error);
-        
         toast({
             variant: "destructive",
             title: "Error al crear servicio",
@@ -253,6 +153,41 @@ export default function OnlineBookingsPage() {
         setIsCreatingService(false);
     }
   };
+  
+  const handleUpdateStatus = async () => {
+    if (!selectedOrder || !selectedStatus || selectedStatus === selectedOrder.status) return;
+
+    setIsUpdatingStatus(true);
+    const result = await updateWooCommerceOrderStatus(selectedOrder.id, selectedStatus);
+    setIsUpdatingStatus(false);
+
+    if (result.success) {
+        toast({
+            title: "Estado Actualizado",
+            description: `El pedido #${selectedOrder.id} ahora está "${getStatusText(selectedStatus)}".`,
+        });
+        setOrders(prevOrders => prevOrders.map(order => 
+            order.id === selectedOrder.id ? { ...order, status: selectedStatus } : order
+        ));
+        setSelectedOrder(prev => prev ? { ...prev, status: selectedStatus } : null);
+    } else {
+        toast({
+            variant: "destructive",
+            title: "Error al Actualizar",
+            description: result.message || "No se pudo actualizar el estado del pedido en WooCommerce.",
+        });
+    }
+  };
+
+  const wcOrderStatuses = [
+    { value: 'pending', label: 'Pendiente de pago' },
+    { value: 'processing', label: 'Procesando' },
+    { value: 'on-hold', label: 'En espera' },
+    { value: 'completed', label: 'Completado' },
+    { value: 'cancelled', label: 'Cancelado' },
+    { value: 'refunded', label: 'Reembolsado' },
+    { value: 'failed', label: 'Fallido' },
+  ];
 
 
   return (
@@ -265,7 +200,7 @@ export default function OnlineBookingsPage() {
               Pedidos recibidos desde la tienda online de WooCommerce.
             </p>
           </div>
-          <Button onClick={fetchOrders} disabled={isLoading}>
+          <Button onClick={getOrders} disabled={isLoading}>
             <RefreshCw className={cn("mr-2 h-4 w-4", isLoading && "animate-spin")} />
             Actualizar
           </Button>
@@ -301,7 +236,7 @@ export default function OnlineBookingsPage() {
                   ))
                 ) : orders.length > 0 ? (
                   orders.map((order) => (
-                    <TableRow key={order.id} className="cursor-pointer" onClick={() => setSelectedOrder(order)}>
+                    <TableRow key={order.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedOrder(order)}>
                       <TableCell className="font-medium">#{order.id}</TableCell>
                       <TableCell>{format(new Date(order.date_created), "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
                       <TableCell>
@@ -342,72 +277,68 @@ export default function OnlineBookingsPage() {
                         Pagado a través de {selectedOrder.payment_method_title}. Pagado el {format(new Date(selectedOrder.date_created), "dd/MM/yyyy '@' h:mm a", { locale: es })}. IP del cliente: {selectedOrder.customer_ip_address}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="max-h-[70vh] overflow-y-auto p-4 space-y-6">
+                <div className="max-h-[60vh] overflow-y-auto p-4 space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {/* General */}
                         <div className="space-y-4">
                             <h3 className="font-semibold">General</h3>
                             <div className="text-sm space-y-2">
-                                <p><strong>Fecha de creación:</strong> {format(new Date(selectedOrder.date_created), "yyyy-MM-dd @ HH:mm", { locale: es })}</p>
+                                <p><strong>Fecha:</strong> {format(new Date(selectedOrder.date_created), "yyyy-MM-dd @ HH:mm", { locale: es })}</p>
                                 <p><strong>Estado:</strong> {getStatusText(selectedOrder.status)}</p>
-                                <p><strong>Cliente:</strong> {selectedOrder.billing.first_name} {selectedOrder.billing.last_name}</p>
                             </div>
                         </div>
-                        {/* Facturación */}
                         <div className="space-y-4">
                             <h3 className="font-semibold">Facturación</h3>
                              <div className="text-sm space-y-1 text-muted-foreground">
-                                <p>{selectedOrder.billing.rut}</p>
                                 <p>{selectedOrder.billing.first_name} {selectedOrder.billing.last_name}</p>
+                                <p>{selectedOrder.billing.rut}</p>
                                 <p><strong>Correo:</strong> <a href={`mailto:${selectedOrder.billing.email}`} className="text-primary">{selectedOrder.billing.email}</a></p>
                                 <p><strong>Teléfono:</strong> <a href={`tel:${selectedOrder.billing.phone}`} className="text-primary">{selectedOrder.billing.phone}</a></p>
                              </div>
                         </div>
-                         {/* Envío */}
                         <div className="space-y-4">
                             <h3 className="font-semibold">Envío</h3>
                             <div className="text-sm space-y-1 text-muted-foreground">
-                                <p><strong>Dirección:</strong> {selectedOrder.shipping.address_1}</p>
-                                <p><strong>Nota:</strong> {selectedOrder.shipping.note}</p>
+                                <p><strong>Dirección:</strong> {selectedOrder.shipping.address_1 || 'No especificada'}</p>
+                                <p><strong>Nota:</strong> {selectedOrder.shipping.note || 'Sin notas'}</p>
                             </div>
                         </div>
                     </div>
                     <Separator />
-                    {/* Items */}
                     <div>
                         <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Artículo</TableHead>
-                                    <TableHead className="text-right">Total</TableHead>
-                                </TableRow>
-                            </TableHeader>
+                            <TableHeader><TableRow><TableHead>Artículo</TableHead><TableHead className="text-right">Total</TableHead></TableRow></TableHeader>
                             <TableBody>
                                 {selectedOrder.line_items.map((item, index) => (
                                     <TableRow key={index}>
                                         <TableCell>
                                             <p className="font-medium">{item.name}</p>
                                             <div className="text-xs text-muted-foreground space-y-1 mt-2">
-                                                {item.meta_data.map(meta => (
-                                                    <p key={meta.key}><strong>{meta.key}:</strong> {meta.value}</p>
-                                                ))}
+                                                {item.meta_data.map(meta => (<p key={meta.key}><strong>{meta.key}:</strong> {meta.value}</p>))}
                                             </div>
                                         </TableCell>
                                         <TableCell className="text-right font-mono">${Number(item.total).toLocaleString('es-CL')}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
-                            <tfoot className="border-t">
-                                <TableRow>
-                                    <TableCell className="text-right font-medium">Subtotal de artículos:</TableCell>
-                                    <TableCell className="text-right font-mono">${Number(selectedOrder.total).toLocaleString('es-CL')}</TableCell>
-                                </TableRow>
-                                 <TableRow>
-                                    <TableCell className="text-right font-medium">Total del pedido:</TableCell>
-                                    <TableCell className="text-right font-mono font-bold">${Number(selectedOrder.total).toLocaleString('es-CL')}</TableCell>
-                                </TableRow>
-                            </tfoot>
+                            <tfoot className="border-t"><TableRow><TableCell className="text-right font-medium">Total:</TableCell><TableCell className="text-right font-mono font-bold">${Number(selectedOrder.total).toLocaleString('es-CL')}</TableCell></TableRow></tfoot>
                         </Table>
+                    </div>
+                     <Separator />
+                    <div className="p-1 space-y-4">
+                        <h3 className="font-semibold">Actualizar Estado del Pedido</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                            <div className="space-y-2">
+                                <Label htmlFor="status-select">Nuevo estado</Label>
+                                <Select value={selectedStatus} onValueChange={setSelectedStatus}>
+                                    <SelectTrigger id="status-select"><SelectValue /></SelectTrigger>
+                                    <SelectContent>{wcOrderStatuses.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
+                                </Select>
+                            </div>
+                            <Button onClick={handleUpdateStatus} disabled={isUpdatingStatus || selectedStatus === selectedOrder.status}>
+                                {isUpdatingStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                Guardar Estado
+                            </Button>
+                        </div>
                     </div>
                 </div>
                  <DialogFooter className="pt-4 pr-4">
