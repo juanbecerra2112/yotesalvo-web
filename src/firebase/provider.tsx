@@ -1,11 +1,13 @@
 'use client';
 
 import React, { DependencyList, createContext, useContext, ReactNode, useMemo, useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { FirebaseApp } from 'firebase/app';
 import { Firestore } from 'firebase/firestore';
-import { Auth, User, onAuthStateChanged } from 'firebase/auth';
+import { Auth, User, onAuthStateChanged, setPersistence, browserSessionPersistence, signOut, getIdTokenResult } from 'firebase/auth';
 import { FirebaseStorage } from 'firebase/storage';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
+import { useToast } from '@/hooks/use-toast';
 
 interface FirebaseProviderProps {
   children: ReactNode;
@@ -65,28 +67,76 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     isUserLoading: true,
     userError: null,
   });
+  const router = useRouter();
+  const { toast } = useToast();
 
-  // Suscripción al estado de autenticación
+  // 1. Set Auth Persistence to SESSION
+  useEffect(() => {
+    if (auth) {
+      setPersistence(auth, browserSessionPersistence)
+        .catch((error) => {
+          console.error("FirebaseProvider: Error setting auth persistence", error);
+        });
+    }
+  }, [auth]);
+
+  // 2. Manage user state and session timeout
   useEffect(() => {
     if (!auth) {
       setUserAuthState({ user: null, isUserLoading: false, userError: new Error("Auth service not provided.") });
       return;
     }
 
-    setUserAuthState({ user: null, isUserLoading: true, userError: null });
+    let sessionCheckInterval: NodeJS.Timeout | undefined;
 
     const unsubscribe = onAuthStateChanged(
       auth,
       (firebaseUser) => {
         setUserAuthState({ user: firebaseUser, isUserLoading: false, userError: null });
+        
+        if (sessionCheckInterval) {
+          clearInterval(sessionCheckInterval);
+        }
+
+        if (firebaseUser) {
+          sessionCheckInterval = setInterval(async () => {
+            try {
+              const idTokenResult = await getIdTokenResult(firebaseUser, true); // Force refresh
+              const authTime = new Date(idTokenResult.authTime).getTime();
+              const twoHoursInMillis = 2 * 60 * 60 * 1000;
+              const currentTime = new Date().getTime();
+
+              if (currentTime - authTime > twoHoursInMillis) {
+                console.log("Session expired due to 2-hour limit. Signing out.");
+                toast({
+                  variant: "destructive",
+                  title: "Sesión Expirada",
+                  description: "Su sesión ha expirado por seguridad. Por favor, inicie sesión de nuevo.",
+                });
+                await signOut(auth);
+                router.push('/login');
+              }
+            } catch (error) {
+              console.error("Error checking session expiration, signing out as a precaution:", error);
+              await signOut(auth);
+              router.push('/login');
+            }
+          }, 60 * 1000); // Check every minute
+        }
       },
       (error) => {
         console.error("FirebaseProvider: onAuthStateChanged error:", error);
         setUserAuthState({ user: null, isUserLoading: false, userError: error });
       }
     );
-    return () => unsubscribe();
-  }, [auth]);
+
+    return () => {
+      unsubscribe();
+      if (sessionCheckInterval) {
+        clearInterval(sessionCheckInterval);
+      }
+    };
+  }, [auth, router, toast]);
 
   const contextValue = useMemo((): FirebaseContextState => {
     const servicesAvailable = !!(firebaseApp && firestore && auth && storage);
