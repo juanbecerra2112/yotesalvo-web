@@ -353,7 +353,7 @@ export default function ServiceDetailsPage() {
             const serviceDate = parseISO(s.scheduledStartTime);
             return {
                 ...s,
-                scheduledDate,
+                scheduledDate: serviceDate,
                 scheduledTime: format(serviceDate, 'HH:mm'),
             };
         });
