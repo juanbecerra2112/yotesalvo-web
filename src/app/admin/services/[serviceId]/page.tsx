@@ -15,7 +15,7 @@ import { es } from 'date-fns/locale';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,8 +24,9 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { ChevronLeft, History, Paperclip, Send, Loader2, File as FileIcon, Image as ImageIcon, X, FileText, Mail, FilePenLine, MapPin, Plane } from 'lucide-react';
 import Image from 'next/image';
+import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
 
-import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus } from '@/lib/types';
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus, ServiceLog } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -40,207 +41,7 @@ import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
-type RawServiceLog = Omit<ServiceLog, 'timestamp'> & { timestamp: Timestamp };
 
-
-const ServiceLogSection: React.FC<{ serviceId: string }> = ({ serviceId }) => {
-    const firestore = useFirestore();
-    const storage = useStorage();
-    const { user, isUserLoading: isAuthLoading } = useUser();
-    const { toast } = useToast();
-
-    const [message, setMessage] = useState('');
-    const [files, setFiles] = useState<File[]>([]);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const logsQuery = useMemoFirebase(() =>
-        (firestore && user) ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null
-    , [firestore, user, serviceId]);
-    const { data: logs, isLoading: isLoadingLogs } = useCollection<RawServiceLog>(logsQuery);
-    
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            setFiles(prev => [...prev, ...Array.from(e.target.files!)]);
-        }
-    };
-    
-    const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-        const items = e.clipboardData.items;
-        const imageFiles: File[] = [];
-        for (let i = 0; i < items.length; i++) {
-            if (items[i].type.indexOf('image') !== -1) {
-                const blob = items[i].getAsFile();
-                if (blob) {
-                    const file = new File([blob], `pasted-image-${Date.now()}.${blob.type.split('/')[1] || 'png'}`, { type: blob.type });
-                    imageFiles.push(file);
-                }
-            }
-        }
-        if (imageFiles.length > 0) {
-            setFiles(prev => [...prev, ...imageFiles]);
-            e.preventDefault();
-        }
-    };
-
-    const removeFile = (indexToRemove: number) => {
-        setFiles(prev => prev.filter((_, index) => index !== indexToRemove));
-    };
-
-    const handleSubmit = async () => {
-        if (!message.trim() && files.length === 0) return;
-        if (!user || !firestore || !storage) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No estás autenticado o los servicios de Firebase no están disponibles.' });
-            return;
-        }
-
-        setIsSubmitting(true);
-        try {
-            const attachmentUrls: { url: string, name: string, type: string }[] = [];
-            for (const file of files) {
-                const storageRef = ref(storage, `services/${serviceId}/logs/${Date.now()}_${file.name}`);
-                await uploadBytes(storageRef, file);
-                const url = await getDownloadURL(storageRef);
-                attachmentUrls.push({ url, name: file.name, type: file.type });
-            }
-            
-            const logData = {
-                serviceId,
-                userId: user.uid,
-                userName: user.displayName || user.email || 'Usuario Anónimo',
-                userAvatar: user.photoURL,
-                timestamp: serverTimestamp(),
-                eventType: 'COMENTARIO',
-                description: message,
-                attachments: attachmentUrls,
-            };
-
-            await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
-
-            setMessage('');
-            setFiles([]);
-            toast({ title: 'Éxito', description: 'Tu comentario ha sido añadido a la bitácora.' });
-
-        } catch (error) {
-            console.error("Error adding log:", error);
-            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo añadir el comentario a la bitácora.' });
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-    
-    return (
-        <Card id="log">
-            <CardHeader>
-                <CardTitle>Bitácora del Servicio</CardTitle>
-                <CardDescription>Historial de eventos y documentos de la prestación (ID: {serviceId}).</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="space-y-6">
-                    {(isAuthLoading || isLoadingLogs) ? (
-                        <div className="space-y-4">
-                            <Skeleton className="h-16 w-full" />
-                            <Skeleton className="h-16 w-full" />
-                        </div>
-                    ) : logs && logs.length > 0 ? (
-                        logs.map(log => (
-                            <div key={log.id} className="flex items-start gap-3 sm:gap-4">
-                                <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
-                                    <AvatarImage src={log.userAvatar || undefined} />
-                                    <AvatarFallback>{log.userName.charAt(0)}</AvatarFallback>
-                                </Avatar>
-                                <div className="rounded-lg border bg-background p-3 flex-1">
-                                    <div className="flex justify-between items-center mb-1">
-                                        <p className="font-semibold text-sm">{log.userName}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : 'justo ahora'}
-                                        </p>
-                                    </div>
-                                    <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
-                                    {log.location && (
-                                        <div className="mt-2">
-                                            <a href={log.location} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition-colors">
-                                                <MapPin className="h-3 w-3" />
-                                                Ver Ubicación del Evento
-                                            </a>
-                                        </div>
-                                    )}
-                                    {log.attachments && log.attachments.length > 0 && (
-                                        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                                            {log.attachments.map((att, index) => (
-                                                <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
-                                                    {att.type.startsWith('image/') ? (
-                                                        <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
-                                                    ) : (
-                                                        <div className="flex flex-col items-center justify-center gap-2 p-2 border rounded-md aspect-square bg-muted/50">
-                                                            <FileIcon className="h-8 w-8 text-muted-foreground" />
-                                                            <span className="text-xs text-center text-muted-foreground truncate w-full">{att.name}</span>
-                                                        </div>
-                                                    )}
-                                                </a>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        ))
-                    ) : (
-                        <div className="text-center text-muted-foreground py-8">
-                            <p>La bitácora de este servicio está vacía.</p>
-                            <p className="text-xs mt-2">Añade el primer comentario para iniciar el historial.</p>
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex items-start gap-3 sm:gap-4 pt-6 mt-6 border-t">
-                    <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
-                        <AvatarImage src={user?.photoURL || undefined} />
-                        <AvatarFallback>{(user?.displayName || user?.email || 'U').charAt(0)}</AvatarFallback>
-                    </Avatar>
-                    <div className="w-full space-y-3">
-                        <Textarea
-                            value={message}
-                            onChange={(e) => setMessage(e.target.value)}
-                            onPaste={handlePaste}
-                            placeholder="Escribe un comentario o pega una imagen... Se notificará al equipo."
-                            className="min-h-[100px]"
-                        />
-                        {files.length > 0 && (
-                             <div className="space-y-2">
-                                {files.map((file, index) => (
-                                    <div key={index} className="flex items-center justify-between text-sm p-2 rounded-md border bg-muted/50">
-                                        <span className="truncate">{file.name}</span>
-                                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeFile(index)}>
-                                            <X className="h-4 w-4" />
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                        <div className="flex justify-between items-center">
-                            <div>
-                                <Button type="button" variant="ghost" size="sm" asChild>
-                                    <label htmlFor="log-file-upload" className="cursor-pointer flex items-center gap-2">
-                                        <Paperclip className="h-4 w-4" />
-                                        Adjuntar archivo
-                                    </label>
-                                </Button>
-                                <Input id="log-file-upload" type="file" multiple onChange={handleFileChange} className="hidden" />
-                            </div>
-                            <Button onClick={handleSubmit} disabled={isSubmitting || (!message.trim() && files.length === 0)}>
-                                {isSubmitting ? (
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                    <Send className="mr-2 h-4 w-4" />
-                                )}
-                                Enviar
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            </CardContent>
-        </Card>
-    );
-};
 
 const serviceStatuses: ServiceStatus[] = [
   'POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO',
@@ -745,7 +546,14 @@ export default function ServiceDetailsPage() {
         
         setIsSendingEmail(true);
         try {
-            const result = await sendReportByEmail({ serviceId: prestacion.id });
+            const result = await sendReportByEmail({ 
+              serviceId: prestacion.id, 
+              reportUrl: prestacion.reportUrl, 
+              clientEmail: client.email, 
+              clientName: client.name, 
+              serviceTypeName: prestacion.serviceTypeName, 
+              clientId: prestacion.clientId 
+            });
             if (result.success) {
                 toast({ title: 'Correo Enviado', description: result.message });
             } else {
@@ -1060,7 +868,7 @@ export default function ServiceDetailsPage() {
                 </CardContent>
             </Card>
 
-            <ServiceLogSection serviceId={serviceId} />
+            <ServiceLogDialog serviceId={serviceId} inline />
 
              <Dialog open={isEmailModalOpen} onOpenChange={setIsEmailModalOpen}>
                 <DialogContent>

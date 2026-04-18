@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useMemo, useState } from 'react';
@@ -15,11 +16,12 @@ import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin, Clock, Flag } from 'lucide-react';
+import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin, Clock, Flag, History } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
 import { StatusBar } from '@/components/ui/status-bar';
+import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
 
 
 // The generic UID for the moviles@yotesalvo.cl user
@@ -32,7 +34,8 @@ export default function TaxiDashboardPage() {
     const auth = useAuth();
     
     const [isEditContactOpen, setIsEditContactOpen] = useState(false);
-    const [selectedServiceForEdit, setSelectedServiceForEdit] = useState<Service | null>(null);
+    const [isLogOpen, setIsLogOpen] = useState(false);
+    const [selectedService, setSelectedService] = useState<Service | null>(null);
 
     const movilesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'taxi_moviles'), where('activo', '==', true)) : null, [firestore]);
     const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
@@ -213,14 +216,14 @@ export default function TaxiDashboardPage() {
                                                             onClick={(e) => {
                                                                 e.preventDefault();
                                                                 e.stopPropagation();
-                                                                setSelectedServiceForEdit(service);
-                                                                setIsEditContactOpen(true);
+                                                                setSelectedService(service);
+                                                                setIsLogOpen(true);
                                                             }}
                                                         >
-                                                            <Edit className="h-4 w-4" />
+                                                            <History className="h-4 w-4" />
                                                         </Button>
                                                     </TooltipTrigger>
-                                                    <TooltipContent><p>Editar Contacto</p></TooltipContent>
+                                                    <TooltipContent><p>Ver Bitácora</p></TooltipContent>
                                                 </Tooltip>
                                             </TooltipProvider>
                                         </CardHeader>
@@ -236,7 +239,7 @@ export default function TaxiDashboardPage() {
                                                     <AddressTooltip address={service.origin || ''} />
                                                 </div>
                                                 <div className="flex items-start gap-3">
-                                                    <Flag className="h-5 w-5 text-orange-600 dark:text-orange-500 mt-0.5 flex-shrink-0" />
+                                                    <Flag className="h-5 w-5 text-red-600 dark:text-orange-500 mt-0.5 flex-shrink-0" />
                                                     <AddressTooltip address={service.destination || ''} isDestination />
                                                 </div>
                                             </div>
@@ -272,7 +275,12 @@ export default function TaxiDashboardPage() {
              <EditContactDialog
                 isOpen={isEditContactOpen}
                 setIsOpen={setIsEditContactOpen}
-                service={selectedServiceForEdit}
+                service={selectedService}
+            />
+            <ServiceLogDialog 
+                isOpen={isLogOpen}
+                setIsOpen={setIsLogOpen}
+                serviceId={selectedService?.expedienteId || selectedService?.id || null}
             />
         </>
     );

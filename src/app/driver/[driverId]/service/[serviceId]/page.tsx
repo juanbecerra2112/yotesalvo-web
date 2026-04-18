@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -41,7 +42,6 @@ export default function DriverServiceDetailPage() {
     const driverId = params.driverId as string;
     const firestore = useFirestore();
 
-    const [isLogOpen, setIsLogOpen] = useState(false);
     const [isEditContactOpen, setIsEditContactOpen] = useState(false);
 
     const serviceRef = useMemoFirebase(() => (firestore && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, serviceId]);
@@ -125,17 +125,14 @@ export default function DriverServiceDetailPage() {
                             {infoItems.map((item, index) => (
                                 <InfoRow key={index} icon={item.icon} label={item.label} value={item.value} isLink={item.isLink} />
                             ))}
-                             <Button variant="outline" className="w-full" onClick={() => setIsLogOpen(true)}>
-                                <History className="mr-2 h-4 w-4" />
-                                Ver Bitácora del Expediente
-                            </Button>
                         </CardContent>
                     </Card>
                     
                     <ServiceCompletionForm service={service} driverId={driverId} />
+
+                    <ServiceLogDialog serviceId={service.expedienteId || serviceId} inline />
                 </div>
             </main>
-            <ServiceLogDialog isOpen={isLogOpen} setIsOpen={setIsLogOpen} serviceId={service.expedienteId || serviceId} />
             <EditContactDialog isOpen={isEditContactOpen} setIsOpen={setIsEditContactOpen} service={service} />
         </>
     );
