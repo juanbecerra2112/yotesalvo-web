@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useMemo, useState } from 'react';
@@ -13,7 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -36,6 +37,7 @@ import {
     DialogFooter,
     DialogClose,
 } from '@/components/ui/dialog';
+import { Separator } from '@/components/ui/separator';
 
 
 // Raw types to match Firestore structure to avoid breaking changes in lib/types.ts
@@ -94,45 +96,96 @@ const expedienteStatusColors: Record<ExpedienteStatus, string> = {
 
 function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: FullService | null }) {
     if (!service) return null;
+
+    const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType, label: string, value: string | React.ReactNode }) => (
+        <div className="flex items-start gap-3 text-sm">
+            <Icon className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+            <div className="flex flex-col">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="font-medium break-words">{value || 'N/A'}</span>
+            </div>
+        </div>
+    );
   
+    const formatCurrency = (value?: number) => {
+        if (typeof value !== 'number') return '$0';
+        return value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' });
+    };
+
     return (
-      <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
-            <DialogDescription>
-              ID: {service.prestacionIdentifier || service.id}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4 space-y-4">
-              <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">Estado</span>
-                  <Badge>{service.status}</Badge>
-              </div>
-              <div className="flex items-center gap-3">
-                  <Clock className="h-4 w-4 text-muted-foreground" />
-                  <span>{format(parseISO(service.scheduledStartTime), "d 'de' MMMM, yyyy HH:mm 'hrs.'", { locale: es })}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                  <User className="h-4 w-4 text-muted-foreground" />
-                  <span>{service.driver?.name ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'}</span>
-              </div>
-              <div className="flex items-start gap-3">
-                  <MapPin className="h-4 w-4 text-muted-foreground mt-1" />
-                  <span>{service.origin || 'Origen no especificado'}</span>
-              </div>
-              <div className="flex items-start gap-3">
-                  <Flag className="h-4 w-4 text-muted-foreground mt-1" />
-                  <span>{service.destination || 'Destino no especificado'}</span>
-              </div>
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">Cerrar</Button>
-            </DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent className="max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
+                    <DialogDescription>
+                        ID: {service.prestacionIdentifier || service.id}
+                    </DialogDescription>
+                </DialogHeader>
+                 <div className="py-4 space-y-6 max-h-[70vh] overflow-y-auto pr-4">
+                    {/* Main Section */}
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm text-muted-foreground">Estado</span>
+                            <Badge>{service.status}</Badge>
+                        </div>
+                        <InfoRow icon={Clock} label="Fecha y Hora" value={format(parseISO(service.scheduledStartTime), "d 'de' MMMM, yyyy HH:mm 'hrs.'", { locale: es })} />
+                        <InfoRow icon={User} label="Colaborador Asignado" value={service.driver?.name ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'} />
+                        <InfoRow icon={MapPin} label="Origen" value={service.origin || 'No especificado'} />
+                        <InfoRow icon={Flag} label="Destino" value={service.destination || 'No especificado'} />
+                    </div>
+
+                    <Separator />
+
+                    {/* Client Section */}
+                    <div className="space-y-4">
+                        <h4 className="font-semibold text-base">Cliente</h4>
+                        <InfoRow icon={User} label="Nombre" value={service.client.name} />
+                        <InfoRow icon={Phone} label="Teléfono" value={service.client.phone} />
+                        <InfoRow icon={Mail} label="Email" value={service.client.email} />
+                    </div>
+
+                    <Separator />
+
+                    {/* Vehicle Section */}
+                    <div className="space-y-4">
+                        <h4 className="font-semibold text-base">Vehículo</h4>
+                        <InfoRow icon={Car} label="Patente" value={service.vehicle.plateNumber} />
+                        <InfoRow icon={Wrench} label="Marca / Modelo" value={`${service.vehicle.model.manufacturer.name} ${service.vehicle.model.name}`} />
+                    </div>
+
+                    <Separator />
+
+                    {/* Financial Section */}
+                    <div className="space-y-4">
+                        <h4 className="font-semibold text-base">Valores</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <InfoRow icon={DollarSign} label="Valor Cliente" value={formatCurrency(service.totalPrice)} />
+                            <InfoRow icon={DollarSign} label="Valor Colaborador" value={formatCurrency(service.valorColaborador)} />
+                        </div>
+                    </div>
+
+                </div>
+                <DialogFooter className="gap-2 sm:justify-end">
+                    <Button asChild variant="secondary">
+                        <Link href={`/admin/services/${service.id}#log`} onClick={() => setIsOpen(false)}>
+                            <History className="mr-2 h-4 w-4" />
+                            Ver Bitácora
+                        </Link>
+                    </Button>
+                    {(service.status === 'FINALIZADO' || service.status === 'CERRADO') && service.reportUrl && (
+                        <Button asChild>
+                            <a href={service.reportUrl} target="_blank" rel="noopener noreferrer">
+                                <FileText className="mr-2 h-4 w-4" />
+                                Ver Formulario
+                            </a>
+                        </Button>
+                    )}
+                    <DialogClose asChild>
+                        <Button variant="outline">Cerrar</Button>
+                    </DialogClose>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }
 
