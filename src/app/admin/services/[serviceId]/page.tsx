@@ -133,7 +133,7 @@ function EditPrestacionDialog({
     if (!prestacion) return null;
 
     return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <Dialog open={isOpen} onOpenChange={setIsOpen} modal={false}>
             <DialogContent 
               className="max-w-3xl"
               onPointerDownOutside={(e) => {
@@ -585,7 +585,21 @@ export default function ServiceDetailsPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
                         <CardTitle>Prestaciones del Expediente</CardTitle>
-                        <Button type="button" variant="outline" size="sm" onClick={() => append({ ...service, status: 'POR ASIGNAR', id: undefined } as any)}>
+                        <Button type="button" variant="outline" size="sm" onClick={() => append({ 
+                            id: undefined, 
+                            status: 'POR ASIGNAR',
+                            serviceTypeId: '',
+                            prestacionIdentifier: '',
+                            driverId: '',
+                            flightNumber: '',
+                            origin: '',
+                            destination: '',
+                            scheduledDate: new Date(),
+                            scheduledTime: '',
+                            totalPrice: 0,
+                            valorColaborador: 0,
+                            notes: '',
+                        } as any)}>
                             <PlusCircle className="mr-2 h-4 w-4" />
                             Añadir Prestación
                         </Button>
