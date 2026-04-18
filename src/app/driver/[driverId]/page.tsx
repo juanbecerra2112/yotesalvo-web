@@ -273,6 +273,7 @@ export default function DriverDashboard() {
             {services.map(service => {
                 const { status, clientName, clientPhone, scheduledStartTime, vehiclePlateNumber, origin, destination } = service;
                 const dateToFormat = isClient && scheduledStartTime ? safeGetDate(scheduledStartTime) : null;
+                const isAirportService = service.serviceTypeName?.toUpperCase().includes('AEROPUERTO');
                 
                 return (
                 <Card key={service.id} className={cn(
@@ -316,10 +317,25 @@ export default function DriverDashboard() {
                                 <Clock className="h-4 w-4 text-muted-foreground" />
                                 <span>{isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs.'", { locale: es }) : "..."}</span>
                             </div>
+                            {isAirportService && service.flightNumber && (
+                                <>
+                                    <Separator />
+                                    <div className="flex items-center gap-3 !mt-4">
+                                        <Plane className="h-4 w-4 text-muted-foreground" />
+                                        <div className="flex flex-col">
+                                            <span className="text-sm text-muted-foreground">Vuelo</span>
+                                            <span className="font-medium">{service.flightNumber}</span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </CardContent>
 
                     <CardFooter className="p-2 pt-0 flex-col items-stretch gap-2">
+                         {isAirportService && service.flightNumber && (
+                            <BotonRastrearVuelo flightNumber={service.flightNumber} />
+                        )}
                         <Button className="h-12 text-base" asChild>
                             <Link href={`/driver/${service.driverId || driverId}/service/${service.id}`}>
                                {isPending ? 'Ir al servicio' : 'Ver Detalle'}
