@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useMemo, useState } from 'react';
@@ -94,6 +95,20 @@ const expedienteStatusColors: Record<ExpedienteStatus, string> = {
     'PENDIENTE REALIZAR': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300 border border-transparent',
 };
 
+const statusColors: Record<ServiceStatus, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'CERRADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-700',
+    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700',
+    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700',
+    'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'FALLIDO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+};
+
+
 function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: FullService | null }) {
     if (!service) return null;
 
@@ -126,7 +141,7 @@ function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, 
                     <div className="space-y-4">
                         <div className="flex items-center justify-between">
                             <span className="text-sm text-muted-foreground">Estado</span>
-                            <Badge>{service.status}</Badge>
+                            <Badge className={cn('border font-normal', statusColors[service.status])}>{service.status}</Badge>
                         </div>
                         <InfoRow icon={Clock} label="Fecha y Hora" value={format(parseISO(service.scheduledStartTime), "d 'de' MMMM, yyyy HH:mm 'hrs.'", { locale: es })} />
                         <InfoRow icon={User} label="Colaborador Asignado" value={service.driver?.name ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'POR ASIGNAR'} />
@@ -357,7 +372,10 @@ export default function ServicesPage() {
                                             key={service.id}
                                             variant="outline"
                                             size="sm"
-                                            className="h-auto px-2 py-0.5 text-xs font-normal"
+                                            className={cn(
+                                                "h-auto px-2 py-0.5 text-xs font-normal",
+                                                statusColors[service.status]
+                                            )}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 setSelectedService(service);
