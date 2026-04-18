@@ -41,6 +41,7 @@ import {
   Droplet,
   CarTaxiFront,
   Shield,
+  BarChart,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,6 +58,7 @@ import { StatusBar } from '@/components/ui/status-bar';
 
 const navItems = [
     { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
+    { href: '/admin/dashboard-pro', icon: BarChart, label: 'Dashboard PRO' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
     { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
