@@ -22,7 +22,6 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import {
-  LayoutDashboard,
   Users,
   Car,
   Wrench,
@@ -57,8 +56,7 @@ import { StatusBar } from '@/components/ui/status-bar';
 
 
 const navItems = [
-    { href: '/admin', icon: LayoutDashboard, label: 'Panel de Control' },
-    { href: '/admin/dashboard-pro', icon: BarChart, label: 'Dashboard PRO' },
+    { href: '/admin', icon: BarChart, label: 'Dashboard' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
     { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
@@ -188,7 +186,7 @@ export default function AdminLayout({
               <SidebarMenuItem key={item.label}>
                   <SidebarMenuButton
                     asChild
-                    isActive={pathname.startsWith(item.href) && item.href !== '/admin' || pathname === '/admin' && item.href === '/admin'}
+                    isActive={pathname.startsWith(item.href) && (item.href === '/admin' ? pathname === '/admin' : true)}
                     tooltip={item.label}
                   >
                     <Link href={item.href}>

@@ -1,322 +1,267 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query } from 'firebase/firestore';
-import { format, startOfMonth, endOfMonth, getYear, getMonth, setYear, setMonth, parseISO } from 'date-fns';
+import { collection } from 'firebase/firestore';
+import { 
+    startOfMonth, endOfMonth, subYears, getYear, getMonth, setYear, setMonth, 
+    format, getDaysInMonth, eachDayOfInterval, parseISO, isWithinInterval 
+} from 'date-fns';
 import { es } from 'date-fns/locale';
-import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import type { Service, Driver, Company, ServiceType } from '@/lib/types';
+import { 
+    LineChart, BarChart, ResponsiveContainer, XAxis, YAxis, CartesianGrid, 
+    Tooltip, Legend, Line, Bar 
+} from 'recharts';
+import { TrendingUp, TrendingDown, DollarSign, Wrench, Users, BarChart as BarChartIcon } from 'lucide-react';
+import type { Service, ServiceType } from '@/lib/types';
+import { cn } from '@/lib/utils';
+
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const COLORS = ['#1755CC', '#FF8042', '#44CCEB', '#FFBB28', '#0088FE', '#00C49F', '#FF00FF', '#FF5733'];
-
+// Helper function to format currency
 const formatCurrency = (value: number) => {
-    if (typeof value !== 'number' || isNaN(value)) {
-        return '$0';
-    }
+    if (isNaN(value)) return '$0';
     return value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' });
 };
 
-const CustomTooltip = ({ active, payload }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-background border border-border p-2 rounded-md shadow-lg z-10">
-        <p className="font-bold">{`${payload[0].name}`}</p>
-        <p className="text-sm">{`Servicios: ${payload[0].value}`}</p>
-        <p className="text-sm">{`Valor: ${formatCurrency(payload[0].payload.totalValue)}`}</p>
-      </div>
-    );
+// Helper function to calculate percentage change
+const getPercentageChange = (current: number, previous: number) => {
+  if (previous === 0) {
+    return current > 0 ? 100 : 0;
   }
-  return null;
+  return ((current - previous) / previous) * 100;
 };
 
-function DashboardLoader() {
-  return (
-    <div className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight">Panel de Control</h1>
-        <p className="text-muted-foreground">Analíticas de rendimiento y participación.</p>
-      </header>
-       <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-32" />
+// --- Sub-Components for the Dashboard ---
+
+const KpiCard = ({ title, value, previousValue, formatAsCurrency, icon: Icon }: { title: string, value: number, previousValue: number, formatAsCurrency?: boolean, icon: React.ElementType }) => {
+    const change = getPercentageChange(value, previousValue);
+    const isPositive = change >= 0;
+    const TrendIcon = isPositive ? TrendingUp : TrendingDown;
+  
+    return (
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">{title}</CardTitle>
+          <Icon className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
-        <CardContent className="flex gap-4">
-            <Skeleton className="h-10 w-48" />
-            <Skeleton className="h-10 w-32" />
+        <CardContent>
+          <div className="text-2xl font-bold">
+            {formatAsCurrency ? formatCurrency(value) : value.toLocaleString('es-CL')}
+          </div>
+          <p className={cn("text-xs", isPositive ? "text-green-600" : "text-destructive")}>
+            <span className="flex items-center gap-1">
+              <TrendIcon className="h-4 w-4"/>
+              {change.toFixed(1)}% vs año anterior
+            </span>
+          </p>
         </CardContent>
       </Card>
-      <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-3">
-        {[...Array(3)].map((_, i) => (
-            <Card key={i}>
-                <CardHeader><Skeleton className="h-6 w-40 mb-2" /></CardHeader>
-                <CardContent className="flex flex-col items-center gap-4">
-                    <Skeleton className="h-48 w-48 rounded-full" />
-                    <Skeleton className="h-32 w-full" />
-                </CardContent>
-            </Card>
-        ))}
-      </div>
-    </div>
-  )
-}
+    );
+};
 
+const MainChart = ({ data }: { data: any[] }) => (
+    <Card className="col-span-1 lg:col-span-2">
+        <CardHeader>
+            <CardTitle>Rendimiento Diario</CardTitle>
+            <CardDescription>Comparativa de ingresos diarios del mes actual vs el mismo mes del año anterior.</CardDescription>
+        </CardHeader>
+        <CardContent>
+            <ResponsiveContainer width="100%" height={350}>
+                <LineChart data={data}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="day" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `$${(value / 1000).toLocaleString('es-CL')}k`} />
+                    <Tooltip content={<CustomTooltip formatAsCurrency />} />
+                    <Legend />
+                    <Line type="monotone" dataKey="current" name="Este Mes" stroke="hsl(var(--primary))" strokeWidth={2} />
+                    <Line type="monotone" dataKey="previous" name="Año Anterior" stroke="hsl(var(--muted-foreground))" strokeWidth={2} strokeDasharray="5 5" />
+                </LineChart>
+            </ResponsiveContainer>
+        </CardContent>
+    </Card>
+);
+
+const ComparisonBars = ({ data }: { data: any[] }) => (
+    <Card className="col-span-1 lg:col-span-1">
+        <CardHeader>
+            <CardTitle>Ingresos por Prestación</CardTitle>
+            <CardDescription>Comparativa de ingresos por tipo de servicio.</CardDescription>
+        </CardHeader>
+        <CardContent>
+             <ResponsiveContainer width="100%" height={350}>
+                <BarChart data={data} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `$${(value / 1000)}k`} />
+                    <YAxis type="category" width={110} dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
+                    <Tooltip content={<CustomTooltip formatAsCurrency />} />
+                    <Legend />
+                    <Bar dataKey="current" name="Este Mes" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="previous" name="Año Anterior" fill="hsl(var(--muted))" radius={[0, 4, 4, 0]} />
+                </BarChart>
+            </ResponsiveContainer>
+        </CardContent>
+    </Card>
+);
+
+const CustomTooltip = ({ active, payload, label, formatAsCurrency }: any) => {
+    if (active && payload && payload.length) {
+      return (
+        <div className="rounded-lg border bg-background p-2 shadow-sm">
+            <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col space-y-1">
+                    <span className="text-[0.70rem] uppercase text-muted-foreground">
+                        {payload[0].name === 'current' ? 'Este Mes' : payload[0].name}
+                    </span>
+                    <span className="font-bold text-primary">
+                        {formatAsCurrency ? formatCurrency(payload[0].value) : payload[0].value.toLocaleString('es-CL')}
+                    </span>
+                </div>
+                {payload[1] && (
+                    <div className="flex flex-col space-y-1">
+                        <span className="text-[0.70rem] uppercase text-muted-foreground">
+                            {payload[1].name === 'previous' ? 'Año Anterior' : payload[1].name}
+                        </span>
+                        <span className="font-bold text-muted-foreground">
+                            {formatAsCurrency ? formatCurrency(payload[1].value) : payload[1].value.toLocaleString('es-CL')}
+                        </span>
+                    </div>
+                )}
+            </div>
+            <p className="text-sm text-muted-foreground mt-2">{label}</p>
+        </div>
+      );
+    }
+    return null;
+};
+
+// --- Main Page Component ---
 export default function DashboardPage() {
-  const firestore = useFirestore();
-  const [currentDate, setCurrentDate] = useState(new Date());
+    const firestore = useFirestore();
+    const [currentDate, setCurrentDate] = useState(new Date());
 
-  const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services')) : null, [firestore]);
-  const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
-  const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
-  
-  const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
-  const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
-  const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
+    const servicesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'services') : null, [firestore]);
+    const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-  const isLoading = isLoadingServices || isLoadingDrivers || isLoadingCompanies;
+    const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-  const monthOptions = Array.from({ length: 12 }, (_, i) => ({
-    value: i,
-    label: format(setMonth(new Date(), i), 'MMMM', { locale: es }),
-  }));
+    const isLoading = isLoadingServices || isLoadingServiceTypes;
 
-  const yearOptions = Array.from({ length: 5 }, (_, i) => getYear(new Date()) - i);
+    const monthOptions = Array.from({ length: 12 }, (_, i) => ({ value: i, label: format(setMonth(new Date(), i), 'MMMM', { locale: es }) }));
+    const yearOptions = Array.from({ length: 5 }, (_, i) => getYear(new Date()) - i);
 
-  const filteredServices = useMemo(() => {
-    if (!services) return [];
-    const monthStart = startOfMonth(currentDate);
-    const monthEnd = endOfMonth(currentDate);
-    return services.filter(service => {
-        const serviceDate = parseISO(service.scheduledStartTime);
-        return serviceDate >= monthStart && serviceDate <= monthEnd;
-    });
-  }, [services, currentDate]);
+    const processPeriodData = (periodServices: Service[]) => {
+        const totalRevenue = periodServices.reduce((sum, s) => sum + (s.totalPrice || 0), 0);
+        const totalCost = periodServices.reduce((sum, s) => sum + (s.valorColaborador || 0), 0);
+        const serviceCount = periodServices.length;
+        const avgTicket = serviceCount > 0 ? totalRevenue / serviceCount : 0;
+        const profit = totalRevenue - totalCost;
 
-  const { driverStats, companyStats, serviceTypeStats } = useMemo(() => {
-    const driverStats: { [key: string]: { name: string; count: number; totalValue: number } } = {};
-    const companyStats: { [key: string]: { name: string; count: number; totalValue: number } } = {};
-    const serviceTypeStats: { [key: string]: { name: string; count: number; totalValue: number } } = {};
+        return { totalRevenue, serviceCount, avgTicket, profit, services: periodServices };
+    };
 
-    for (const service of filteredServices) {
-        // Driver Stats
-        const driverName = service.driverName || 'POR ASIGNAR';
-        if (!driverStats[driverName]) driverStats[driverName] = { name: driverName, count: 0, totalValue: 0 };
-        driverStats[driverName].count++;
-        driverStats[driverName].totalValue += service.valorColaborador || 0;
+    const { currentPeriodData, previousPeriodData } = useMemo(() => {
+        if (!services) return { currentPeriodData: null, previousPeriodData: null };
 
-        // Company Stats
-        const companyName = service.companyName || 'YOTESALVO.CL';
-        if (!companyStats[companyName]) companyStats[companyName] = { name: companyName, count: 0, totalValue: 0 };
-        companyStats[companyName].count++;
-        companyStats[companyName].totalValue += service.totalPrice || 0;
+        const currentStart = startOfMonth(currentDate);
+        const currentEnd = endOfMonth(currentDate);
+        const previousDate = subYears(currentDate, 1);
+        const previousStart = startOfMonth(previousDate);
+        const previousEnd = endOfMonth(previousDate);
+        
+        const currentServices = services.filter(s => {
+            const serviceDate = parseISO(s.scheduledStartTime);
+            return isWithinInterval(serviceDate, { start: currentStart, end: currentEnd });
+        });
+        
+        const previousServices = services.filter(s => {
+            const serviceDate = parseISO(s.scheduledStartTime);
+            return isWithinInterval(serviceDate, { start: previousStart, end: previousEnd });
+        });
 
-        // Service Type Stats
-        const serviceTypeName = service.serviceTypeName || 'Sin Tipo';
-        if (!serviceTypeStats[serviceTypeName]) serviceTypeStats[serviceTypeName] = { name: serviceTypeName, count: 0, totalValue: 0 };
-        serviceTypeStats[serviceTypeName].count++;
-        serviceTypeStats[serviceTypeName].totalValue += service.totalPrice || 0;
+        return {
+            currentPeriodData: processPeriodData(currentServices),
+            previousPeriodData: processPeriodData(previousServices)
+        };
+    }, [services, currentDate]);
+
+    const dailyChartData = useMemo(() => {
+        if (!currentPeriodData || !previousPeriodData) return [];
+        const daysInMonth = eachDayOfInterval({ start: startOfMonth(currentDate), end: endOfMonth(currentDate) });
+        
+        return daysInMonth.map(day => {
+            const dayOfMonth = format(day, 'd');
+            const currentDayServices = currentPeriodData.services.filter(s => format(parseISO(s.scheduledStartTime), 'd') === dayOfMonth);
+            const prevDayServices = previousPeriodData.services.filter(s => format(parseISO(s.scheduledStartTime), 'd') === dayOfMonth);
+            return {
+                day: dayOfMonth,
+                current: currentDayServices.reduce((sum, s) => sum + (s.totalPrice || 0), 0),
+                previous: prevDayServices.reduce((sum, s) => sum + (s.totalPrice || 0), 0),
+            };
+        });
+    }, [currentDate, currentPeriodData, previousPeriodData]);
+
+    const serviceTypeChartData = useMemo(() => {
+        if (!serviceTypes || !currentPeriodData || !previousPeriodData) return [];
+        return serviceTypes.map(st => {
+            const currentRevenue = currentPeriodData.services
+                .filter(s => s.serviceTypeId === st.id)
+                .reduce((sum, s) => sum + (s.totalPrice || 0), 0);
+            const previousRevenue = previousPeriodData.services
+                .filter(s => s.serviceTypeId === st.id)
+                .reduce((sum, s) => sum + (s.totalPrice || 0), 0);
+            
+            if (currentRevenue === 0 && previousRevenue === 0) return null;
+
+            return { name: st.name, current: currentRevenue, previous: previousRevenue };
+        }).filter(Boolean).sort((a,b) => (b!.current + b!.previous) - (a!.current + a!.previous));
+    }, [serviceTypes, currentPeriodData, previousPeriodData]);
+
+    if (isLoading) {
+        return (
+            <div className="space-y-6">
+                <Skeleton className="h-10 w-64" />
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6"><Skeleton className="lg:col-span-2 h-96" /><Skeleton className="h-96" /></div>
+            </div>
+        );
     }
 
-    return { 
-        driverStats: Object.values(driverStats).sort((a,b) => b.count - a.count),
-        companyStats: Object.values(companyStats).sort((a,b) => b.count - a.count),
-        serviceTypeStats: Object.values(serviceTypeStats).sort((a,b) => b.count - a.count),
-    };
-  }, [filteredServices]);
+    return (
+        <div className="flex flex-col gap-6">
+            <header>
+                <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+                <p className="text-muted-foreground">Análisis de rendimiento histórico y comparativas.</p>
+            </header>
 
-  const totalDriverValue = useMemo(() => driverStats.reduce((sum, item) => sum + item.totalValue, 0), [driverStats]);
-  const totalCompanyValue = useMemo(() => companyStats.reduce((sum, item) => sum + item.totalValue, 0), [companyStats]);
-  const totalServiceTypeValue = useMemo(() => serviceTypeStats.reduce((sum, item) => sum + item.totalValue, 0), [serviceTypeStats]);
-
-  const totalDriverServices = useMemo(() => driverStats.reduce((sum, item) => sum + item.count, 0), [driverStats]);
-  const totalCompanyServices = useMemo(() => companyStats.reduce((sum, item) => sum + item.count, 0), [companyStats]);
-  const totalServiceTypeServices = useMemo(() => serviceTypeStats.reduce((sum, item) => sum + item.count, 0), [serviceTypeStats]);
-
-  if (isLoading) {
-    return <DashboardLoader />;
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight">Panel de Control</h1>
-        <p className="text-muted-foreground">Analíticas de rendimiento y participación.</p>
-      </header>
-      
-      <Card>
-        <CardHeader><CardTitle>Filtro de Fecha</CardTitle></CardHeader>
-        <CardContent className="flex gap-4">
-            <Select
-                value={String(getMonth(currentDate))}
-                onValueChange={(value) => setCurrentDate(setMonth(currentDate, Number(value)))}
-            >
-                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                    {monthOptions.map(option => (
-                        <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-            <Select
-                 value={String(getYear(currentDate))}
-                 onValueChange={(value) => setCurrentDate(setYear(currentDate, Number(value)))}
-            >
-                <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                    {yearOptions.map(year => (
-                        <SelectItem key={year} value={String(year)}>{year}</SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Driver Stats */}
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle>Asignación Colaboradores</CardTitle>
-            <CardDescription>{format(currentDate, "MMMM yyyy", { locale: es })}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex-grow flex flex-col">
-            <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                    <Pie data={driverStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80}>
-                         {driverStats.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'hsl(var(--muted))' }} />
-                </PieChart>
-            </ResponsiveContainer>
-             <div className="mt-4 flex-1 overflow-auto">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Colaborador</TableHead>
-                            <TableHead className="text-right">Servicios</TableHead>
-                            <TableHead className="text-right">Valor Ganado</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {driverStats.map((item, index) => (
-                            <TableRow key={index}>
-                                <TableCell className="font-medium">{item.name}</TableCell>
-                                <TableCell className="text-right">{item.count}</TableCell>
-                                <TableCell className="text-right">{formatCurrency(item.totalValue)}</TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                    <TableFooter>
-                        <TableRow>
-                            <TableHead>Total</TableHead>
-                            <TableHead className="text-right">{totalDriverServices}</TableHead>
-                            <TableHead className="text-right">{formatCurrency(totalDriverValue)}</TableHead>
-                        </TableRow>
-                    </TableFooter>
-                </Table>
+            <Card>
+                <CardHeader><CardTitle>Filtro de Fecha</CardTitle></CardHeader>
+                <CardContent className="flex gap-4">
+                    <Select value={String(getMonth(currentDate))} onValueChange={(v) => setCurrentDate(setMonth(currentDate, Number(v)))}>
+                        <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+                        <SelectContent>{monthOptions.map(o => <SelectItem key={o.value} value={String(o.value)}>{o.label}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <Select value={String(getYear(currentDate))} onValueChange={(v) => setCurrentDate(setYear(currentDate, Number(v)))}>
+                        <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                        <SelectContent>{yearOptions.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
+                    </Select>
+                </CardContent>
+            </Card>
+            
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <KpiCard title="Ingresos Totales" value={currentPeriodData?.totalRevenue || 0} previousValue={previousPeriodData?.totalRevenue || 0} icon={DollarSign} formatAsCurrency />
+                <KpiCard title="Servicios Totales" value={currentPeriodData?.serviceCount || 0} previousValue={previousPeriodData?.serviceCount || 0} icon={Wrench} />
+                <KpiCard title="Ticket Promedio" value={currentPeriodData?.avgTicket || 0} previousValue={previousPeriodData?.avgTicket || 0} icon={Users} formatAsCurrency />
+                <KpiCard title="Beneficio Neto" value={currentPeriodData?.profit || 0} previousValue={previousPeriodData?.profit || 0} icon={BarChartIcon} formatAsCurrency />
             </div>
-          </CardContent>
-        </Card>
 
-        {/* Company Stats */}
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle>Participación Empresas</CardTitle>
-            <CardDescription>{format(currentDate, "MMMM yyyy", { locale: es })}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex-grow flex flex-col">
-             <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                    <Pie data={companyStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80}>
-                         {companyStats.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'hsl(var(--muted))' }} />
-                </PieChart>
-            </ResponsiveContainer>
-             <div className="mt-4 flex-1 overflow-auto">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Empresa</TableHead>
-                            <TableHead className="text-right">Servicios</TableHead>
-                            <TableHead className="text-right">Valor Venta</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {companyStats.map((item, index) => (
-                            <TableRow key={index}>
-                                <TableCell className="font-medium">{item.name}</TableCell>
-                                <TableCell className="text-right">{item.count}</TableCell>
-                                <TableCell className="text-right">{formatCurrency(item.totalValue)}</TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                     <TableFooter>
-                        <TableRow>
-                            <TableHead>Total</TableHead>
-                            <TableHead className="text-right">{totalCompanyServices}</TableHead>
-                            <TableHead className="text-right">{formatCurrency(totalCompanyValue)}</TableHead>
-                        </TableRow>
-                    </TableFooter>
-                </Table>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <MainChart data={dailyChartData} />
+                <ComparisonBars data={serviceTypeChartData} />
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Service Type Stats */}
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle>Participación Servicios</CardTitle>
-             <CardDescription>{format(currentDate, "MMMM yyyy", { locale: es })}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex-grow flex flex-col">
-             <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                    <Pie data={serviceTypeStats} dataKey="count" nameKey="name" cx="50%" cy="50%" outerRadius={80}>
-                         {serviceTypeStats.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'hsl(var(--muted))' }} />
-                </PieChart>
-            </ResponsiveContainer>
-            <div className="mt-4 flex-1 overflow-auto">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Prestación</TableHead>
-                            <TableHead className="text-right">Cantidad</TableHead>
-                            <TableHead className="text-right">Valor Venta</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {serviceTypeStats.map((item, index) => (
-                            <TableRow key={index}>
-                                <TableCell className="font-medium">{item.name}</TableCell>
-                                <TableCell className="text-right">{item.count}</TableCell>
-                                <TableCell className="text-right">{formatCurrency(item.totalValue)}</TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                     <TableFooter>
-                        <TableRow>
-                            <TableHead>Total</TableHead>
-                            <TableHead className="text-right">{totalServiceTypeServices}</TableHead>
-                            <TableHead className="text-right">{formatCurrency(totalServiceTypeValue)}</TableHead>
-                        </TableRow>
-                    </TableFooter>
-                </Table>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
+        </div>
+    );
 }
