@@ -8,8 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles } from 'lucide-react'
-import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
-import { collection, doc, query, where, getDocs, writeBatch, addDoc } from "firebase/firestore";
+import { useFirestore, useCollection, useMemoFirebase, useUser } from "@/firebase";
+import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { useEffect, useState, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format, parseISO } from "date-fns";
@@ -165,6 +165,7 @@ function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manuf
 
 export default function NewServicePage() {
     const firestore = useFirestore();
+    const { user } = useUser();
     const { toast } = useToast();
     const router = useRouter();
 
@@ -456,8 +457,8 @@ export default function NewServicePage() {
 
 
     const onSubmit = async (data: any) => {
-        if (!firestore) {
-            toast({ variant: 'destructive', title: "Error", description: "La base de datos no está disponible." });
+        if (!firestore || !user) {
+            toast({ variant: "destructive", title: "Error", description: "La base de datos no está disponible." });
             return;
         }
     
@@ -580,6 +581,17 @@ export default function NewServicePage() {
                 };
     
                 batch.set(newServiceRef, serviceData);
+                
+                // Add Creation Log
+                const logRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
+                batch.set(logRef, {
+                    serviceId: newServiceRef.id,
+                    userId: user.uid,
+                    userName: user.displayName || user.email,
+                    timestamp: serverTimestamp(),
+                    eventType: 'CREACION',
+                    description: 'Expediente Creado Manualmente',
+                });
             }
     
             await batch.commit();

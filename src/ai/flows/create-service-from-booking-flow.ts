@@ -169,6 +169,15 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 origin: `AEROPUERTO SCL`, // Hardcoded assumption
                 destination: `DOMICILIO CLIENTE`,
             });
+            const idaLogRef = doc(collection(firestore, 'services', idaServiceRef.id, 'logs'));
+            batch.set(idaLogRef, {
+                serviceId: idaServiceRef.id,
+                userId: 'SISTEMA_IA',
+                userName: 'WooCommerce Bot',
+                timestamp: serverTimestamp(),
+                eventType: 'CREACION',
+                description: `Servicio creado desde reserva online WC#${order.id}.`,
+            });
             
             // "Vuelta" service
             const vueltaServiceRef = doc(collection(firestore, 'services'));
@@ -179,6 +188,15 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 scheduledStartTime: vueltaDate?.toISOString() || serverTimestamp(),
                 origin: `DOMICILIO CLIENTE`,
                 destination: `AEROPUERTO SCL`,
+            });
+             const vueltaLogRef = doc(collection(firestore, 'services', vueltaServiceRef.id, 'logs'));
+            batch.set(vueltaLogRef, {
+                serviceId: vueltaServiceRef.id,
+                userId: 'SISTEMA_IA',
+                userName: 'WooCommerce Bot',
+                timestamp: serverTimestamp(),
+                eventType: 'CREACION',
+                description: `Servicio creado desde reserva online WC#${order.id}.`,
             });
 
         } else { // Create one service
@@ -193,6 +211,15 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 origin: 'N/A',
                 destination: 'N/A',
              });
+             const logRef = doc(collection(firestore, 'services', serviceRef.id, 'logs'));
+             batch.set(logRef, {
+                serviceId: serviceRef.id,
+                userId: 'SISTEMA_IA',
+                userName: 'WooCommerce Bot',
+                timestamp: serverTimestamp(),
+                eventType: 'CREACION',
+                description: `Servicio creado desde reserva online WC#${order.id}.`,
+            });
         }
     }
 
