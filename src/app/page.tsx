@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,6 +24,7 @@ export default function HomePage() {
   const firestore = useFirestore();
   const auth = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   // Fetch all potential roles in parallel to avoid sequential dependencies
   const adminRoleRef = useMemoFirebase(
@@ -44,48 +45,49 @@ export default function HomePage() {
     if (isLoading) {
       return;
     }
-    if (!user) {
-      router.push('/login');
-      return;
-    }
-
-    // Redirect if a role is found
-    if (adminRole) {
-      router.push('/admin');
-      return;
-    }
     
-    // Special case for the generic taxi user, should be redirected to the taxi portal
-    if (user.email === 'moviles@yotesalvo.cl') {
-      router.push('/taxi');
-      return;
-    }
-
-    if (driverRole) {
-      router.push(`/driver/${user.uid}`);
-      return;
-    }
-
-    // If we get here, user is logged in but has no role. The useEffect ends,
-    // and the component will proceed to render the "Access Denied" message below.
+    // This component's logic should only run if the user is on the root path.
+    // Other layouts (e.g., /admin/layout.tsx) handle their own auth checks.
+    if (pathname === '/') {
+        if (!user) {
+          router.push('/login');
+          return;
+        }
     
-  }, [user, isLoading, adminRole, driverRole, router]);
+        // Redirect if a role is found
+        if (adminRole) {
+          router.push('/admin');
+          return;
+        }
+        
+        // Special case for the generic taxi user, should be redirected to the taxi portal
+        if (user.email === 'moviles@yotesalvo.cl') {
+          router.push('/taxi');
+          return;
+        }
+
+        if (driverRole) {
+          router.push(`/driver/${user.uid}`);
+          return;
+        }
+    }
+
+  }, [user, isLoading, adminRole, driverRole, router, pathname]);
 
   const handleLogout = async () => {
     try {
       await auth.signOut();
-      // The main useEffect will trigger a redirect to /login when user becomes null
+      router.push('/login');
     } catch (error) {
       console.error("Error during sign out:", error);
     }
   };
 
-  if (isLoading) {
+  if (isLoading || pathname !== '/') {
     return <FullPageLoader />;
   }
   
-  // This part only renders if the useEffect completes without a redirect,
-  // which means the user is authenticated but has no assigned role.
+  // This part only renders if the user is on the root path '/' AND has no role.
   if (user && !adminRole && !driverRole) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-4">
@@ -107,6 +109,5 @@ export default function HomePage() {
     );
   }
   
-  // Render a loader as a fallback while initial checks and redirects are happening.
   return <FullPageLoader />;
 }
