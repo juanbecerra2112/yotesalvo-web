@@ -17,7 +17,15 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { extractServiceFromImage } from '@/ai/flows/extract-service-from-image-flow';
 import type { Company, ServiceType } from '@/lib/types';
-import { mockEmails } from './mock-emails';
+import { fetchEmails } from './actions';
+
+interface GmailMessage {
+    id: string;
+    from: string;
+    subject: string;
+    date: string;
+    body: string;
+}
 
 export default function CorreoAuxiliaPage() {
     const firestore = useFirestore();
@@ -25,8 +33,8 @@ export default function CorreoAuxiliaPage() {
     const { toast } = useToast();
     
     // State
-    const [emails, setEmails] = useState<typeof mockEmails>([]);
-    const [selectedEmail, setSelectedEmail] = useState<(typeof mockEmails)[0] | null>(null);
+    const [emails, setEmails] = useState<GmailMessage[]>([]);
+    const [selectedEmail, setSelectedEmail] = useState<GmailMessage | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -38,33 +46,42 @@ export default function CorreoAuxiliaPage() {
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
     const { data: serviceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const fetchAndSortEmails = useCallback(() => {
+    const getAndSetEmails = useCallback(async () => {
         setIsLoading(true);
-        // Simulate API fetch delay
-        setTimeout(() => {
-            const sorted = [...mockEmails].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        try {
+            const fetchedEmails = await fetchEmails();
+            // The API should already return them sorted, but we can re-sort just in case.
+            const sorted = [...fetchedEmails].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
             setEmails(sorted);
+            
+            // If nothing is selected, or the selected email is not in the new list, select the first one.
             if (!selectedEmail || !sorted.some(e => e.id === selectedEmail.id)) {
                 setSelectedEmail(sorted[0] || null);
             }
+        } catch (e: any) {
+            toast({
+                variant: 'destructive',
+                title: "Error al cargar correos",
+                description: e.message || "No se pudo conectar con Gmail."
+            });
+            setEmails([]);
+        } finally {
             setIsLoading(false);
             setIsRefreshing(false);
-        }, 500);
-    }, [selectedEmail]);
+        }
+    }, [toast, selectedEmail]);
 
     useEffect(() => {
-        fetchAndSortEmails();
-    }, []); // Removed dependency to only run on mount
+        getAndSetEmails();
+        // We only want this to run once on mount. getAndSetEmails is memoized.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-    const handleRefresh = () => {
+    const handleRefresh = async () => {
         setIsRefreshing(true);
-        // Simulate API call
-        setTimeout(() => {
-            const sorted = [...mockEmails].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-            setEmails(sorted);
-            toast({ title: 'Bandeja de entrada actualizada.' });
-            setIsRefreshing(false);
-        }, 800);
+        toast({ title: 'Actualizando bandeja de entrada...' });
+        await getAndSetEmails();
+        toast({ title: 'Bandeja de entrada actualizada.' });
     };
 
     const handleGenerateWithAI = async () => {
