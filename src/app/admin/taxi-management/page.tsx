@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -877,16 +878,9 @@ export default function TaxiManagementPage() {
   }, [serviceTypes]);
 
   const servicesQuery = useMemoFirebase(() => {
-    if (!firestore || isAuthLoading || isLoadingRole || !isAdmin || taxiServiceTypeIds === null) return null;
-    if (taxiServiceTypeIds.length === 0) {
-        return query(collection(firestore, 'services'), where('__name__', '==', 'dummy-id'));
-    }
-    
-    return query(collection(firestore, 'services'), 
-        where('serviceTypeId', 'in', taxiServiceTypeIds),
-        orderBy('scheduledStartTime')
-    );
-  }, [firestore, isAdmin, isAuthLoading, isLoadingRole, taxiServiceTypeIds]);
+    if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
+    return query(collection(firestore, 'services'), orderBy('scheduledStartTime'));
+  }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
   
   const notificationsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'notifications') : null, [firestore, isAdmin]);
   const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
@@ -955,8 +949,9 @@ export default function TaxiManagementPage() {
   }, [vehicles, models, manufacturers, modelMap, manufacturerMap]);
 
   const processedServices = useMemo(() => {
-    if (!services) return [];
+    if (!services || !taxiServiceTypeIds) return [];
     return services
+      .filter(service => taxiServiceTypeIds.includes(service.serviceTypeId))
       .map((service) => {
         const client = clientMap.get(service.clientId);
         const driver = driverMap.get(service.driverId);
@@ -976,7 +971,7 @@ export default function TaxiManagementPage() {
         return null;
       })
       .filter((s): s is FullService => s !== null);
-  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, notificationStatusMap]);
+  }, [services, taxiServiceTypeIds, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, notificationStatusMap]);
 
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices || !dateFrom) return [];
