@@ -23,48 +23,43 @@ function base64UrlDecode(input: string): string {
     return Buffer.from(base64, 'base64').toString('utf8');
 }
 
-async function getGmailClient() {
-    const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-    if (!serviceAccountJson) {
-        throw new Error("La variable de entorno GOOGLE_SERVICE_ACCOUNT_JSON no está configurada.");
-    }
-    
-    let credentials;
-    try {
-        credentials = JSON.parse(serviceAccountJson);
-    } catch (error) {
-        console.error("Error al parsear las credenciales de la cuenta de servicio:", error);
-        throw new Error("Las credenciales de la cuenta de servicio (GOOGLE_SERVICE_ACCOUNT_JSON) no son un JSON válido.");
-    }
-
-    const auth = new google.auth.JWT(
-        credentials.client_email,
-        undefined,
-        credentials.private_key,
-        ['https://www.googleapis.com/auth/gmail.readonly'],
-        GMAIL_USER
-    );
-
-    try {
-        await auth.authorize();
-    } catch(e: any) {
-        console.error("Gmail Auth Error:", e.message);
-        throw new Error("No se pudo autenticar con Google. Revisa los permisos de la cuenta de servicio y la delegación de dominio.");
-    }
-
-    return google.gmail({ version: 'v1', auth });
-}
-
-
 export async function fetchEmails(): Promise<any[]> {
     try {
-        const gmail = await getGmailClient();
+        // 1. Validar que la variable de entorno exista.
+        const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+        if (!serviceAccountJson) {
+            throw new Error("La variable de entorno GOOGLE_SERVICE_ACCOUNT_JSON no está configurada.");
+        }
+
+        // 2. Parsear las credenciales de forma segura.
+        let credentials;
+        try {
+            credentials = JSON.parse(serviceAccountJson);
+        } catch (error) {
+            console.error("Error al parsear las credenciales de la cuenta de servicio:", error);
+            throw new Error("Las credenciales de la cuenta de servicio (GOOGLE_SERVICE_ACCOUNT_JSON) no son un JSON válido.");
+        }
         
-        // 1. List recent messages
+        // 3. Instanciar el cliente de autenticación de Google.
+        const auth = new google.auth.JWT(
+            credentials.client_email,
+            undefined,
+            // Reemplazar los escapes de \n por saltos de línea reales.
+            credentials.private_key.replace(/\\n/g, '\n'),
+            ['https://www.googleapis.com/auth/gmail.readonly'],
+            GMAIL_USER // Impersonation
+        );
+
+        // 4. Autorizar y crear el cliente de Gmail.
+        await auth.authorize();
+        const gmail = google.gmail({ version: 'v1', auth });
+        
+        // 5. Listar los mensajes más recientes.
         const res = await gmail.users.messages.list({
             userId: 'me',
             maxResults: 25,
             q: 'in:inbox',
+            orderBy: 'internalDate',
         });
         
         const messages = res.data.messages;
@@ -72,7 +67,7 @@ export async function fetchEmails(): Promise<any[]> {
             return [];
         }
         
-        // 2. Fetch full details for each message
+        // 6. Obtener el detalle de cada mensaje.
         const emailPromises = messages.map(async (message) => {
             if (!message.id) return null;
             
@@ -92,7 +87,7 @@ export async function fetchEmails(): Promise<any[]> {
             
             let body = '';
             
-            // Find the HTML part of the email body
+            // Lógica robusta para encontrar el cuerpo HTML del correo.
             if (payload.parts) {
                 const findHtmlPart = (parts: any[]): any => {
                     let found = parts.find(part => part.mimeType === 'text/html');
@@ -128,7 +123,9 @@ export async function fetchEmails(): Promise<any[]> {
         return emails as any[];
         
     } catch (error: any) {
+        // 7. Captura y logueo de cualquier error en el proceso.
         console.error("ERROR REAL DE GMAIL:", error);
+        // Lanzar un nuevo error para que el frontend lo capture y muestre al usuario.
         throw new Error(`No se pudo conectar con la API de Gmail: ${error.message}`);
     }
 }
