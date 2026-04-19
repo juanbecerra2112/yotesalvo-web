@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
@@ -12,33 +12,63 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Sparkles, Loader2, Inbox, MailOpen } from 'lucide-react';
+import { Sparkles, Loader2, Inbox, MailOpen, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { extractServiceFromImage } from '@/ai/flows/extract-service-from-image-flow';
 import type { Company, ServiceType } from '@/lib/types';
-import { mockEmails } from './mock-emails'; // Using mock data as per plan
+import { mockEmails } from './mock-emails';
 
 export default function CorreoAuxiliaPage() {
     const firestore = useFirestore();
     const router = useRouter();
     const { toast } = useToast();
     
-    // For now, we use mock data. In a real scenario, this would be a useEffect fetching from a server action.
-    const [emails, setEmails] = useState(mockEmails);
-    const [selectedEmail, setSelectedEmail] = useState(mockEmails[0] || null);
-    const [isLoading, setIsLoading] = useState(false);
+    // State
+    const [emails, setEmails] = useState<typeof mockEmails>([]);
+    const [selectedEmail, setSelectedEmail] = useState<(typeof mockEmails)[0] | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isRefreshing, setIsRefreshing] = useState(false);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const emailContentRef = useRef<HTMLDivElement>(null);
+    const emailRenderRef = useRef<HTMLDivElement>(null); // For html2canvas
 
+    // Firestore data
     const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
     const { data: companies } = useCollection<Company>(companiesQuery);
-
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
     const { data: serviceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
+    const fetchAndSortEmails = useCallback(() => {
+        setIsLoading(true);
+        // Simulate API fetch delay
+        setTimeout(() => {
+            const sorted = [...mockEmails].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+            setEmails(sorted);
+            if (!selectedEmail || !sorted.some(e => e.id === selectedEmail.id)) {
+                setSelectedEmail(sorted[0] || null);
+            }
+            setIsLoading(false);
+            setIsRefreshing(false);
+        }, 500);
+    }, [selectedEmail]);
+
+    useEffect(() => {
+        fetchAndSortEmails();
+    }, []); // Removed dependency to only run on mount
+
+    const handleRefresh = () => {
+        setIsRefreshing(true);
+        // Simulate API call
+        setTimeout(() => {
+            const sorted = [...mockEmails].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+            setEmails(sorted);
+            toast({ title: 'Bandeja de entrada actualizada.' });
+            setIsRefreshing(false);
+        }, 800);
+    };
+
     const handleGenerateWithAI = async () => {
-        if (!emailContentRef.current || !serviceTypes || !companies) {
+        if (!emailRenderRef.current || !serviceTypes || !companies) {
             toast({ variant: 'destructive', title: 'Error', description: 'No se puede procesar el correo o faltan datos maestros.' });
             return;
         }
@@ -47,9 +77,11 @@ export default function CorreoAuxiliaPage() {
         toast({ title: 'Análisis en progreso', description: 'Generando imagen del correo y enviando a la IA...' });
 
         try {
-            const canvas = await html2canvas(emailContentRef.current, { 
+            // Using the hidden div for a stable canvas capture
+            const canvas = await html2canvas(emailRenderRef.current, { 
                 useCORS: true,
-                backgroundColor: '#ffffff'
+                backgroundColor: '#ffffff',
+                windowWidth: 800, // Fixed width for consistency
             });
             const photoDataUri = canvas.toDataURL('image/jpeg', 0.9);
 
@@ -61,7 +93,6 @@ export default function CorreoAuxiliaPage() {
             
             const result = await extractServiceFromImage(aiInput);
             
-            // Store result in session storage and redirect
             sessionStorage.setItem('aiExpedienteData', JSON.stringify(result));
             router.push('/admin/services/new');
 
@@ -85,13 +116,17 @@ export default function CorreoAuxiliaPage() {
             
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-1 min-h-0">
                 <Card className="md:col-span-1 flex flex-col">
-                    <CardHeader>
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
                         <CardTitle>Bandeja de Entrada</CardTitle>
+                        <Button variant="ghost" size="icon" onClick={handleRefresh} disabled={isRefreshing || isLoading}>
+                            <RefreshCw className={cn("h-4 w-4", (isRefreshing || isLoading) && "animate-spin")} />
+                        </Button>
                     </CardHeader>
                     <CardContent className="p-2 flex-1 min-h-0">
                         <ScrollArea className="h-full">
                             {isLoading ? (
                                 <div className="space-y-2 p-2">
+                                    <Skeleton className="h-16 w-full" />
                                     <Skeleton className="h-16 w-full" />
                                     <Skeleton className="h-16 w-full" />
                                     <Skeleton className="h-16 w-full" />
@@ -121,6 +156,11 @@ export default function CorreoAuxiliaPage() {
                 <Card className="md:col-span-3 flex flex-col">
                     {selectedEmail ? (
                         <>
+                            {/* Hidden element for html2canvas to capture */}
+                            <div style={{ position: 'fixed', left: '-9999px', top: 0, width: '800px', backgroundColor: 'white', padding: '16px' }} ref={emailRenderRef}>
+                                <div dangerouslySetInnerHTML={{ __html: selectedEmail.body }} />
+                            </div>
+
                             <CardHeader className="border-b">
                                 <CardTitle className="text-xl">{selectedEmail.subject}</CardTitle>
                                 <CardDescription>De: {selectedEmail.from} | {format(new Date(selectedEmail.date), 'PPpp', { locale: es })}</CardDescription>
@@ -131,22 +171,49 @@ export default function CorreoAuxiliaPage() {
                                     </Button>
                                 </div>
                             </CardHeader>
-                            <CardContent className="p-0 flex-1 min-h-0">
-                                <ScrollArea className="h-full">
-                                    <div ref={emailContentRef} className="p-6">
-                                         <div dangerouslySetInnerHTML={{ __html: selectedEmail.body }} />
-                                    </div>
-                                </ScrollArea>
+                            <CardContent className="p-0 flex-1 min-h-0 relative">
+                                <iframe
+                                    srcDoc={`
+                                        <!DOCTYPE html>
+                                        <html>
+                                            <head>
+                                                <base target="_blank">
+                                                <style>
+                                                    body { 
+                                                        margin: 0; 
+                                                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                                                        background-color: transparent !important;
+                                                        color: hsl(var(--foreground));
+                                                    } 
+                                                    a { color: hsl(var(--primary)); }
+                                                </style>
+                                            </head>
+                                            <body>
+                                                <div style="padding: 1.5rem;">
+                                                    ${selectedEmail.body}
+                                                </div>
+                                            </body>
+                                        </html>
+                                    `}
+                                    title="Contenido del Correo"
+                                    className="absolute inset-0 w-full h-full border-none bg-transparent"
+                                    sandbox="allow-same-origin"
+                                />
                             </CardContent>
                         </>
                     ) : (
                         <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                             {isLoading ? (
                                 <Loader2 className="h-8 w-8 animate-spin" />
-                            ) : (
+                            ) : emails.length > 0 ? (
                                 <>
                                     <MailOpen className="h-12 w-12" />
                                     <p className="mt-4">Selecciona un correo para verlo.</p>
+                                </>
+                            ) : (
+                                <>
+                                     <Inbox className="h-12 w-12" />
+                                    <p className="mt-4">No se encontraron correos.</p>
                                 </>
                             )}
                         </div>
