@@ -41,6 +41,7 @@ import {
   CarTaxiFront,
   Shield,
   BarChart,
+  Mail,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -61,6 +62,7 @@ const navItems = [
     { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
     { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
     { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
+    { href: '/admin/correo-auxilia', icon: Mail, label: 'Correo Auxilia' },
     { href: '/admin/internal-service', icon: Briefcase, label: 'Servicios Internos' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },

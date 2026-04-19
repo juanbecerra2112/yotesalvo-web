@@ -188,7 +188,7 @@ export default function NewServicePage() {
     const [addRTcost, setAddRTcost] = useState(false);
 
     // React Hook Form setup
-    const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting } } = useForm({
+    const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting }, reset } = useForm({
         defaultValues: {
             status: 'POR ASIGNAR' as ServiceStatus,
             companyId: '',
@@ -267,7 +267,22 @@ export default function NewServicePage() {
             const period = format(now, 'MMMM yyyy', { locale: es });
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
-    }, [firestore]);
+
+        // Check for AI data on load
+        try {
+            const aiDataString = sessionStorage.getItem('aiExpedienteData');
+            if (aiDataString) {
+                const aiData = JSON.parse(aiDataString);
+                populateFormWithAI(aiData);
+                sessionStorage.removeItem('aiExpedienteData');
+                setMode('manual');
+                toast({ title: "Datos cargados con IA", description: "Revisa la información y guarda el expediente." });
+            }
+        } catch (error) {
+            console.error("Failed to parse AI data from session storage", error);
+        }
+
+    }, [firestore, toast]);
     
     useEffect(() => {
         if (!serviceTypes) return;
@@ -400,6 +415,7 @@ export default function NewServicePage() {
 
     const populateFormWithAI = (data: ExtractServiceOutput) => {
         // Populate client, vehicle, and general info
+        reset(); // Reset form to default values first
         if (data.clientName) {
             const nameParts = data.clientName.split(' ');
             setValue('clientName', nameParts.shift() || '');
@@ -409,7 +425,7 @@ export default function NewServicePage() {
         }
         if (data.clientEmail) setValue('clientEmail', data.clientEmail);
         if (data.clientPhone) setValue('clientPhoneNumber', data.clientPhone);
-        if (data.vehiclePlate) setValue('vehiclePlate', data.vehiclePlate);
+        if (data.vehiclePlate) setValue('vehiclePlate', data.vehiclePlate, { shouldDirty: true, shouldValidate: true });
         if (data.generalNotes) setValue('observations', data.generalNotes);
 
         // Match company
@@ -442,8 +458,8 @@ export default function NewServicePage() {
                     destination: p.destination || '',
                     notes: p.notes || '',
                     // We don't get these from AI, so they will be default empty
-                    valor: '', 
-                    valorColaborador: '',
+                    valor: foundServiceType?.basePrice?.toString() || '0', 
+                    valorColaborador: foundServiceType?.defaultCollaboratorCost?.toString() || '0',
                     driverId: '',
                     flightNumber: '',
                 };
