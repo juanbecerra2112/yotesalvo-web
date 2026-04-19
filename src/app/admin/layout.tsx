@@ -217,7 +217,7 @@ export default function AdminLayout({
           <StatusBar />
           <UserMenu />
         </header>
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="flex-1 p-4 sm:p-6 h-[calc(100vh-3.5rem)] overflow-y-auto">
             {children}
         </main>
       </SidebarInset>
