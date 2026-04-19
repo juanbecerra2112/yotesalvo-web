@@ -6,6 +6,10 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
+    function isDriver() {
+      return exists(/databases/$(database)/documents/roles_driver/$(request.auth.uid));
+    }
+
     // --- Catálogos y Roles ---
     match /serviceTypes/{document=**} { allow read: if request.auth != null; }
     match /vehicleManufacturers/{document=**} { allow read: if request.auth != null; }
@@ -31,7 +35,7 @@ service cloud.firestore {
     // --- Colecciones con Lógica de Conductor ---
     match /expenses/{expenseId} {
         allow read, write: if isAdmin();
-        allow create: if request.resource.data.driverId == request.auth.uid;
+        allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
     }
     
     match /driverLocations/{driverId} {
@@ -40,17 +44,27 @@ service cloud.firestore {
 
     // --- Colecciones de Servicios ---
     match /services/{serviceId} {
-      // Permitir leer y escribir a cualquier usuario autenticado.
-      // Esto permite a los administradores listar toda la colección y a los
-      // conductores consultar sus propios servicios con una query.
-      allow read, write: if request.auth != null;
+      // Allow any authenticated user to get a specific document
+      allow get: if request.auth != null;
+      
+      // Allow admins or the assigned driver to update a service
+      allow update: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+      
+      // Allow only admins to create or delete
+      allow create, delete: if isAdmin();
+    }
+    
+    match /services {
+        // Allow any authenticated user to list services.
+        // The client-side code is responsible for filtering what the user actually sees.
+        allow list: if request.auth != null;
     }
     
     match /services/{serviceId}/logs/{logId} {
       // Read access is open to any authenticated user, matching the parent service's read rule.
       allow read: if request.auth != null;
       // Only Admins or the assigned driver can create new log entries.
-      allow create: if isAdmin() || (get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
+      allow create: if isAdmin() || (isDriver() && get(/databases/$(database)/documents/services/$(serviceId)).data.driverId == request.auth.uid);
       // Only Admins can modify or delete existing log entries to maintain audit integrity.
       allow update, delete: if isAdmin();
     }
