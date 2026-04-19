@@ -18,11 +18,7 @@ let firestore: Firestore;
 
 // 1. Inicialización de la App (Singleton)
 if (!getApps().length) {
-    try {
-        firebaseApp = initializeApp();
-    } catch (e) {
-        firebaseApp = initializeApp(firebaseConfig);
-    }
+    firebaseApp = initializeApp(firebaseConfig);
 } else {
     firebaseApp = getApp();
 }
