@@ -59,7 +59,6 @@ export async function fetchEmails(): Promise<any[]> {
             userId: 'me',
             maxResults: 25,
             q: 'in:inbox',
-            orderBy: 'internalDate',
         });
         
         const messages = res.data.messages;
@@ -124,7 +123,7 @@ export async function fetchEmails(): Promise<any[]> {
         
     } catch (error: any) {
         // 7. Captura y logueo de cualquier error en el proceso.
-        console.error("ERROR REAL DE GMAIL:", error);
+        console.error("ERROR_TECNICO_GMAIL:", error.message, error.stack);
         // Lanzar un nuevo error para que el frontend lo capture y muestre al usuario.
         throw new Error(`No se pudo conectar con la API de Gmail: ${error.message}`);
     }
