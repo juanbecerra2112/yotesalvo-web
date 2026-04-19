@@ -23,14 +23,19 @@ function base64UrlDecode(input: string): string {
     return Buffer.from(base64, 'base64').toString('utf8');
 }
 
-
 async function getGmailClient() {
     const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
     if (!serviceAccountJson) {
         throw new Error("La variable de entorno GOOGLE_SERVICE_ACCOUNT_JSON no está configurada.");
     }
-
-    const credentials = JSON.parse(serviceAccountJson);
+    
+    let credentials;
+    try {
+        credentials = JSON.parse(serviceAccountJson);
+    } catch (error) {
+        console.error("Error al parsear las credenciales de la cuenta de servicio:", error);
+        throw new Error("Las credenciales de la cuenta de servicio (GOOGLE_SERVICE_ACCOUNT_JSON) no son un JSON válido.");
+    }
 
     const auth = new google.auth.JWT(
         credentials.client_email,
@@ -46,7 +51,6 @@ async function getGmailClient() {
         console.error("Gmail Auth Error:", e.message);
         throw new Error("No se pudo autenticar con Google. Revisa los permisos de la cuenta de servicio y la delegación de dominio.");
     }
-
 
     return google.gmail({ version: 'v1', auth });
 }
@@ -124,7 +128,7 @@ export async function fetchEmails(): Promise<any[]> {
         return emails as any[];
         
     } catch (error: any) {
-        console.error('Failed to fetch emails:', error);
+        console.error("ERROR REAL DE GMAIL:", error);
         throw new Error(`No se pudo conectar con la API de Gmail: ${error.message}`);
     }
 }
