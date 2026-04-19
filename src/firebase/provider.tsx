@@ -4,7 +4,7 @@ import React, { DependencyList, createContext, useContext, ReactNode, useMemo, u
 import { useRouter } from 'next/navigation';
 import { FirebaseApp } from 'firebase/app';
 import { Firestore } from 'firebase/firestore';
-import { Auth, User, onAuthStateChanged, setPersistence, browserSessionPersistence, signOut, getIdTokenResult } from 'firebase/auth';
+import { Auth, User, onAuthStateChanged, signOut, getIdTokenResult } from 'firebase/auth';
 import { FirebaseStorage } from 'firebase/storage';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
 import { useToast } from '@/hooks/use-toast';
@@ -70,17 +70,11 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
   const router = useRouter();
   const { toast } = useToast();
 
-  // 1. Set Auth Persistence to SESSION
-  useEffect(() => {
-    if (auth) {
-      setPersistence(auth, browserSessionPersistence)
-        .catch((error) => {
-          console.error("FirebaseProvider: Error setting auth persistence", error);
-        });
-    }
-  }, [auth]);
+  // NOTE: Persistence is now set to the default ('local') by removing the
+  // previous `setPersistence(auth, browserSessionPersistence)` call.
+  // This keeps the user signed in across browser sessions.
 
-  // 2. Manage user state and session timeout
+  // Manage user state and session timeout
   useEffect(() => {
     if (!auth) {
       setUserAuthState({ user: null, isUserLoading: false, userError: new Error("Auth service not provided.") });
