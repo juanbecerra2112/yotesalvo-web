@@ -77,6 +77,7 @@ import {
   Phone,
   Plane,
   Trash2,
+  Sparkles,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -88,7 +89,55 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { AddressMapTooltip } from './components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
+
+// +++ NEW HELPER FUNCTIONS AND DATA FOR PRT SUGGESTION +++
+const CONVENIO_PLANTS = [
+    { name: 'TÜV RHEINLAND - QUILICURA', address: 'Av. Cañaveral 500, Quilicura', coords: { lat: -33.3533, lng: -70.7225 } },
+    { name: 'TÜV RHEINLAND - LA PINTANA', address: 'Av. Gabriela 03470, La Pintana', coords: { lat: -33.5855, lng: -70.6108 } },
+    { name: 'TÜV RHEINLAND - SAN JOAQUIN', address: 'Av. Salesianos 143, San Joaquín', coords: { lat: -33.4862, lng: -70.6305 } },
+    { name: 'TÜV RHEINLAND - HUECHURABA', address: 'Av. Sta. Clara 523, Huechuraba', coords: { lat: -33.3768, lng: -70.6659 } },
+    { name: 'TÜV RHEINLAND - LA FLORIDA', address: 'Av. Vicuña Mackenna 7955, La Florida', coords: { lat: -33.5358, lng: -70.5898 } },
+    { name: 'TÜV RHEINLAND - RECOLETA', address: 'Av. Einstein 1010, Recoleta', coords: { lat: -33.3986, lng: -70.6385 } },
+    { name: 'TÜV RHEINLAND - PUDAHUEL', address: 'Av. Américo Vespucio 1393, Pudahuel', coords: { lat: -33.4475, lng: -70.7412 } },
+    { name: 'SAN DÁMASO - MAIPU', address: 'Cmo. a Melipilla 17600, Maipú', coords: { lat: -33.5245, lng: -70.7937 } },
+    { name: 'UVT - LA REINA', address: 'Av. Alcalde Fernando Castillo Velasco 8712, La Reina', coords: { lat: -33.4478, lng: -70.5408 } },
+    { name: 'UVT - LA FLORIDA', address: 'Av. La Florida 11573, La Florida', coords: { lat: -33.5658, lng: -70.5794 } },
+    { name: 'UVT - MAIPU', address: 'Caletera, Av. Américo Vespucio 2562, Maipú', coords: { lat: -33.5042, lng: -70.7601 } }
+];
+
+async function getCoordinates(address: string): Promise<{ lat: number; lng: number } | null> {
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!apiKey) {
+        console.error("Google Maps API key is not configured.");
+        return null;
+    }
+    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}, Chile&key=${apiKey}`;
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+        if (data.status === 'OK' && data.results[0]) {
+            return data.results[0].geometry.location;
+        }
+        return null;
+    } catch (error) {
+        console.error("Geocoding error:", error);
+        return null;
+    }
+}
+
+function haversineDistance(coords1: { lat: number; lng: number }, coords2: { lat: number; lng: number }): number {
+    const R = 6371; // Radius of the Earth in km
+    const dLat = (coords2.lat - coords1.lat) * (Math.PI / 180);
+    const dLon = (coords2.lng - coords1.lng) * (Math.PI / 180);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(coords1.lat * (Math.PI / 180)) * Math.cos(coords2.lat * (Math.PI / 180)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c; // Distance in km
+}
 
 type RawService = Omit<
   Service,
@@ -249,9 +298,12 @@ function EditServiceDialog({
 }) {
     const firestore = useFirestore();
     const { toast } = useToast();
-    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
+    const { register, handleSubmit, control, reset, watch, getValues, setValue, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
         resolver: zodResolver(editServiceSchema),
     });
+
+    const [isSuggesting, setIsSuggesting] = useState(false);
+    const [suggestion, setSuggestion] = useState<{ name: string; address: string; distance: number } | null>(null);
 
     // Prepare options for Combobox
     const clientOptions = useMemo(() => clients.map(c => ({ value: c.id, label: c.name })), [clients]);
@@ -267,6 +319,8 @@ function EditServiceDialog({
     const watchedServiceTypeId = watch('serviceTypeId');
     const serviceTypeName = useMemo(() => serviceTypes?.find(st => st.id === watchedServiceTypeId)?.name || '', [watchedServiceTypeId, serviceTypes]);
     const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
+    const isRTService = serviceTypeName.toUpperCase().includes('REVISIÓN TÉCNICA');
+
 
     useEffect(() => {
         if (service) {
@@ -308,6 +362,44 @@ function EditServiceDialog({
             });
         }
     }, [service, reset]);
+    
+    const handleSuggestPrt = async () => {
+        setIsSuggesting(true);
+        setSuggestion(null);
+        const originAddress = getValues('origin');
+        if (!originAddress) {
+            toast({
+                variant: 'destructive',
+                title: 'Falta Origen',
+                description: 'Por favor, ingresa una dirección de origen para poder sugerir una planta.',
+            });
+            setIsSuggesting(false);
+            return;
+        }
+
+        const originCoords = await getCoordinates(originAddress);
+        if (!originCoords) {
+            toast({
+                variant: 'destructive',
+                title: 'Error de Geocodificación',
+                description: 'No se pudo encontrar la dirección de origen. Intenta con una dirección más específica.',
+            });
+            setIsSuggesting(false);
+            return;
+        }
+
+        let closestPlant: { name: string; address: string; distance: number } | null = null;
+        
+        for (const plant of CONVENIO_PLANTS) {
+            const distance = haversineDistance(originCoords, plant.coords);
+            if (!closestPlant || distance < closestPlant.distance) {
+                closestPlant = { ...plant, distance };
+            }
+        }
+        
+        setSuggestion(closestPlant);
+        setIsSuggesting(false);
+    };
 
     const onSubmit = async (data: EditServiceFormData) => {
         if (!service || !firestore) return;
@@ -519,6 +611,27 @@ function EditServiceDialog({
                                     <Input type="time" {...register('scheduledTime')} />
                                 </div>
                             </div>
+                             {isRTService && (
+                                <div className="space-y-4 rounded-lg border p-4">
+                                    <Button type="button" onClick={handleSuggestPrt} disabled={isSuggesting}>
+                                        {isSuggesting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                                        Sugerir PRT más cercana
+                                    </Button>
+                                    {suggestion && (
+                                        <Alert>
+                                            <Sparkles className="h-4 w-4" />
+                                            <AlertTitle>Sugerencia</AlertTitle>
+                                            <AlertDescription>
+                                                La planta más cercana es <strong>{suggestion.name}</strong> a {suggestion.distance.toFixed(1)} km.
+                                                <p className="text-xs text-muted-foreground">{suggestion.address}</p>
+                                                <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => setValue('destination', suggestion.address, { shouldDirty: true })}>
+                                                    Usar esta dirección como destino
+                                                </Button>
+                                            </AlertDescription>
+                                        </Alert>
+                                    )}
+                                </div>
+                            )}
                              <div className="space-y-2">
                                 <Label>Origen</Label>
                                 <Controller
