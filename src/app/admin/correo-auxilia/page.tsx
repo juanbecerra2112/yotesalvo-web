@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -86,7 +87,6 @@ export default function CorreoAuxiliaPage() {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [permissionError, setPermissionError] = useState<string | null>(null);
-    const [replyBody, setReplyBody] = useState('');
     const [isSending, setIsSending] = useState(false);
     const [currentFolder, setCurrentFolder] = useState('INBOX');
     const [searchQuery, setSearchQuery] = useState('');
@@ -104,6 +104,7 @@ export default function CorreoAuxiliaPage() {
     const [replyTo, setReplyTo] = useState('');
     const [replyCc, setReplyCc] = useState('');
     const [replyBcc, setReplyBcc] = useState('');
+    const [replyBody, setReplyBody] = useState('');
     const [showCcBcc, setShowCcBcc] = useState(false);
     const [isReprocessDialogOpen, setIsReprocessDialogOpen] = useState(false);
 
@@ -701,7 +702,7 @@ export default function CorreoAuxiliaPage() {
                         </Button>
                     </div>
                      <Separator className="my-4" />
-                    {labels && labels.length > 0 && (
+                    {labels && labels.length > 0 ? (
                         <div className="space-y-1">
                             <h3 className="px-2 text-xs font-semibold text-muted-foreground tracking-wider">Etiquetas</h3>
                             {labels.filter(l => l.type === 'user').map(label => (
@@ -711,6 +712,8 @@ export default function CorreoAuxiliaPage() {
                                 </Button>
                             ))}
                         </div>
+                    ) : (
+                        <div className="text-xs text-muted-foreground px-2">Sin etiquetas personalizadas.</div>
                     )}
                 </div>
                 
@@ -731,7 +734,7 @@ export default function CorreoAuxiliaPage() {
                         </Button>
                     </CardHeader>
                     <CardContent className="relative flex-1 p-0 min-h-0">
-                        <div className="absolute inset-0 overflow-y-auto">
+                        <ScrollArea className="absolute inset-0">
                             {isLoading && (
                                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50 dark:bg-black/50">
                                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -777,7 +780,7 @@ export default function CorreoAuxiliaPage() {
                             ) : (
                                 <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
                             )}
-                        </div>
+                        </ScrollArea>
                     </CardContent>
                     <div className="flex items-center justify-center gap-2 border-t p-2">
                         <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
@@ -886,7 +889,7 @@ export default function CorreoAuxiliaPage() {
                          <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
                          <Button onClick={handleSendReply} disabled={isSending || !replyBody}>
                             {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                            Enviar Respuesta
+                            {isSending ? 'Enviando...' : 'Enviar Respuesta'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
