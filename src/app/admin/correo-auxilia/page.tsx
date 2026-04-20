@@ -172,7 +172,7 @@ export default function CorreoAuxiliaPage() {
             };
 
             for (const [labelName, setter] of Object.entries(labelsToEnsure)) {
-                let label = fetchedLabels.find((l: any) => l.name === labelName);
+                let label = fetchedLabels.find((l: any) => l.name.toLowerCase() === labelName.toLowerCase());
                 if (!label) {
                     console.log(`Etiqueta ${labelName} no encontrada, creando...`);
                     const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
@@ -598,8 +598,8 @@ export default function CorreoAuxiliaPage() {
 
             const dataUrl = combinedCanvas.toDataURL('image/png');
             
-            sessionStorage.setItem('aiExpedienteDataUrl', dataUrl);
-            sessionStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
+            localStorage.setItem('ia_combined_screenshot_handoff', dataUrl);
+            localStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
             
             await handleMarkAsProcessed(selectedEmail.id);
 
