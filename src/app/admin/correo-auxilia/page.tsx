@@ -8,7 +8,7 @@ import { collection, query, where } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight, Paperclip, CornerDownRight, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
@@ -22,6 +22,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from '@/components/ui/badge';
 import type { Service } from '@/lib/types';
 import { Separator } from '@/components/ui/separator';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+
 
 interface GmailMessage {
   id: string;
@@ -48,6 +51,8 @@ interface DecodedEmail {
   id: string;
   threadId: string;
   from: string;
+  to: string;
+  cc: string;
   subject: string;
   date: string;
   snippet: string;
@@ -80,7 +85,12 @@ export default function CorreoAuxiliaPage() {
 
     // Pagination state
     const [nextPageToken, setNextPageToken] = useState<string | null>(null);
-    const [pageTokenStack, setPageTokenStack] = useState<string[]>(['']); // Stack of tokens, first is empty for page 1
+    const [pageTokenStack, setPageTokenStack] = useState<string[]>(['']);
+
+    // Reply Modal State
+    const [isReplyOpen, setIsReplyOpen] = useState(false);
+    const [replyMode, setReplyMode] = useState<'reply' | 'reply-all'>('reply');
+
 
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
     const { data: allServices } = useCollection<Service & { gmailMessageId?: string }>(servicesQuery);
@@ -337,6 +347,8 @@ export default function CorreoAuxiliaPage() {
                         id: msg.id,
                         threadId: msg.threadId,
                         from: getHeader('From'),
+                        to: getHeader('To'),
+                        cc: getHeader('Cc'),
                         subject: getHeader('Subject'),
                         date: getHeader('Date'),
                         snippet: msg.snippet,
@@ -448,22 +460,47 @@ export default function CorreoAuxiliaPage() {
     const handleSendReply = async () => {
         if (!replyBody || !selectedEmail || !accessToken || !user?.email) return;
         setIsSending(true);
+        
+        let to = selectedEmail.from;
+        let cc = '';
 
-        const to = selectedEmail.from;
+        if (replyMode === 'reply-all') {
+            const originalTo = selectedEmail.to.split(',').map(e => e.trim());
+            const originalCc = selectedEmail.cc.split(',').map(e => e.trim()).filter(Boolean);
+            const allRecipients = new Set([selectedEmail.from, ...originalTo, ...originalCc]);
+            allRecipients.delete(user.email); // Remove self
+            
+            to = selectedEmail.from;
+            cc = Array.from(allRecipients).filter(r => r !== to).join(', ');
+        }
+        
         const subject = `Re: ${selectedEmail.subject}`;
         const inReplyTo = selectedEmail.messageId;
         const references = `${selectedEmail.references || ''} ${selectedEmail.messageId}`.trim();
+        
+        const emailBody = `
+            ${replyBody.replace(/\n/g, '<br>')}
+            <br><br>
+            <hr>
+            <div style="color: #666; font-size: 12px;">
+                <p>El ${format(new Date(selectedEmail.date), "d 'de' MMMM, yyyy", { locale: es })}, ${selectedEmail.from} escribió:</p>
+                <blockquote style="border-left: 1px solid #ccc; padding-left: 1em; margin-left: 0.5em;">
+                    ${selectedEmail.body}
+                </blockquote>
+            </div>
+        `;
 
         const emailLines = [
             `Content-Type: text/html; charset="UTF-8"`,
             `To: ${to}`,
+            cc ? `Cc: ${cc}` : '',
             `From: ${user.email}`,
             `Subject: ${subject}`,
             `In-Reply-To: ${inReplyTo}`,
             `References: ${references}`,
             '',
-            replyBody
-        ];
+            emailBody
+        ].filter(Boolean);
         const email = emailLines.join('\r\n');
         
         const base64EncodedEmail = btoa(unescape(encodeURIComponent(email))).replace(/\+/g, '-').replace(/\//g, '_');
@@ -488,6 +525,7 @@ export default function CorreoAuxiliaPage() {
 
             toast({ title: "Respuesta Enviada", description: `Correo enviado a ${to}.` });
             setReplyBody('');
+            setIsReplyOpen(false);
 
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Error al Enviar", description: e.message });
@@ -518,6 +556,11 @@ export default function CorreoAuxiliaPage() {
         const prevToken = newStack[newStack.length - 1];
         setPageTokenStack(newStack);
         fetchMessages(accessToken, currentFolder, searchQuery, prevToken);
+    };
+
+    const handleOpenReplyModal = (mode: 'reply' | 'reply-all') => {
+        setReplyMode(mode);
+        setIsReplyOpen(true);
     };
     
     if (permissionError) {
@@ -572,178 +615,214 @@ export default function CorreoAuxiliaPage() {
     }
     
     return (
-        <div className="h-[calc(100vh-8rem)] flex flex-col gap-6">
-            <header className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-xl font-semibold flex items-center gap-2"><Mail /> Correo Auxilia</h1>
-                    <p className="text-xs text-muted-foreground">
-                        Conectado como <span className="font-mono">{user?.email}</span>.
-                    </p>
-                </div>
-                 <Button variant="outline" onClick={() => handleDisconnect()} disabled={isLoading}>
-                    <LogOut className="mr-2 h-4 w-4" />
-                    Desconectar
-                </Button>
-            </header>
-
-            <div className="grid grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 flex-1 min-h-0">
-                <div className="border-r border-border pr-4">
-                    <div className="space-y-1">
-                        <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('INBOX')}>
-                            <Inbox className="mr-3 h-5 w-5" /> Recibidos
-                        </Button>
-                        <Button variant={currentFolder === 'SENT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('SENT')}>
-                            <Send className="mr-3 h-5 w-5" /> Enviados
-                        </Button>
-                        <Button variant={currentFolder === 'DRAFT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('DRAFT')}>
-                            <FileText className="mr-3 h-5 w-5" /> Borradores
-                        </Button>
-                        <Button variant={currentFolder === 'TRASH' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('TRASH')}>
-                            <Trash2 className="mr-3 h-5 w-5" /> Papelera
-                        </Button>
+        <>
+            <div className="h-[calc(100vh-8rem)] flex flex-col gap-6">
+                <header className="flex justify-between items-center">
+                    <div>
+                        <h1 className="text-xl font-semibold flex items-center gap-2"><Mail /> Correo Auxilia</h1>
+                        <p className="text-xs text-muted-foreground">
+                            Conectado como <span className="font-mono">{user?.email}</span>.
+                        </p>
                     </div>
-                     <Separator className="my-4" />
-                    <div className="p-2 text-xs font-semibold text-muted-foreground">Etiquetas</div>
-                    <div className="space-y-1">
-                        {labels && labels.length > 0 ? labels.filter(l => l.type === 'user').map(label => (
-                            <Button key={label.id} variant="ghost" className="w-full justify-start text-xs h-8">
-                                <div className="h-3 w-3 rounded-full mr-2" style={{ backgroundColor: label.color?.backgroundColor || '#ccc' }}></div>
-                                {label.name}
+                    <Button variant="outline" onClick={() => handleDisconnect()} disabled={isLoading}>
+                        <LogOut className="mr-2 h-4 w-4" />
+                        Desconectar
+                    </Button>
+                </header>
+
+                <div className="grid grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 flex-1 min-h-0">
+                    <div className="border-r border-border pr-4">
+                        <div className="space-y-1">
+                            <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('INBOX')}>
+                                <Inbox className="mr-3 h-5 w-5" /> Recibidos
                             </Button>
-                        )) : (
-                            <p className="px-2 text-xs text-muted-foreground">Sin etiquetas personalizadas.</p>
-                        )}
-                    </div>
-                </div>
-
-                <Card className="flex flex-col">
-                    <CardHeader className="p-2 border-b flex-row items-center gap-2">
-                        <div className="relative flex-1">
-                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder="Buscar en correos..."
-                                className="pl-8"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-                            />
+                            <Button variant={currentFolder === 'SENT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('SENT')}>
+                                <Send className="mr-3 h-5 w-5" /> Enviados
+                            </Button>
+                            <Button variant={currentFolder === 'DRAFT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('DRAFT')}>
+                                <FileText className="mr-3 h-5 w-5" /> Borradores
+                            </Button>
+                            <Button variant={currentFolder === 'TRASH' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('TRASH')}>
+                                <Trash2 className="mr-3 h-5 w-5" /> Papelera
+                            </Button>
                         </div>
-                        <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
-                            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
-                        </Button>
-                    </CardHeader>
-                    <div className="relative flex-1 min-h-0">
-                        {isLoading && (
-                            <div className="absolute inset-0 bg-white/50 dark:bg-black/50 flex items-center justify-center z-10">
-                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                            </div>
-                        )}
-                        <ScrollArea className="h-full">
-                            <CardContent className="p-0">
-                                {!emails ? (
-                                    <div className="space-y-2 p-2">
-                                        {Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}
-                                    </div>
-                                ) : error ? (
-                                    <div className="p-4 text-center text-destructive">
-                                        <AlertCircle className="mx-auto mb-2"/>
-                                        <p className="text-sm">{error}</p>
-                                    </div>
-                                ) : emails.length > 0 ? (
-                                    emails.map(email => {
-                                        const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
-                                        const isUnread = email.labelIds.includes('UNREAD');
-                                        return (
-                                            <div
-                                                key={email.id}
-                                                className={cn(
-                                                    "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
-                                                    selectedEmail?.id === email.id && "bg-muted"
-                                                )}
-                                                onClick={() => setSelectedEmail(email)}
-                                            >
-                                                <div className="flex justify-between items-start">
-                                                    <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
-                                                    <div className="flex items-center gap-2">
-                                                        {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
-                                                        <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
-                                                    </div>
-                                                </div>
-                                                 <div className="flex items-center gap-2">
-                                                    {isProcessed && (
-                                                        <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
-                                                            PROCESADO
-                                                        </Badge>
-                                                    )}
-                                                    <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
-                                                </div>
-                                                <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
-                                            </div>
-                                        )
-                                    })
-                                ) : (
-                                    <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
-                                )}
-                            </CardContent>
-                        </ScrollArea>
-                    </div>
-                    <div className="p-2 border-t flex justify-center items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
-                            <ChevronLeft className="mr-1 h-4 w-4" />
-                            Anterior
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={handleNextPage} disabled={!nextPageToken || isLoading}>
-                            Siguiente
-                            <ChevronRight className="ml-1 h-4 w-4" />
-                        </Button>
-                    </div>
-                </Card>
-
-                <div className="flex flex-col gap-6 min-h-0">
-                    {selectedEmail ? (
-                        <>
-                        <Card className="flex flex-col flex-1 min-h-0">
-                            <CardHeader className="p-4 border-b">
-                                 <div className="flex justify-between items-center">
-                                    <div className="flex-1 overflow-hidden">
-                                        <CardTitle className="text-base truncate">{selectedEmail.subject}</CardTitle>
-                                        <CardDescription className="text-xs truncate">De: {selectedEmail.from}</CardDescription>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <Button size="sm" onClick={handleGenerateExpediente}>
-                                          <Sparkles className="mr-2 h-4 w-4" />
-                                          Generar Expediente
-                                        </Button>
-                                    </div>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="flex-1 p-0 relative">
-                                <iframe
-                                    id="email-body-iframe"
-                                    srcDoc={selectedEmail.body}
-                                    className="w-full h-full border-0 absolute"
-                                    sandbox="allow-same-origin"
-                                />
-                            </CardContent>
-                        </Card>
-                        <div className="space-y-4">
-                             <Textarea value={replyBody} onChange={e => setReplyBody(e.target.value)} rows={5} placeholder="Escribe tu respuesta..." />
-                             <div className="flex justify-end">
-                                 <Button onClick={handleSendReply} disabled={isSending || !replyBody}>
-                                    {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                                    Enviar Respuesta
+                        <Separator className="my-4" />
+                        <div className="p-2 text-xs font-semibold text-muted-foreground">Etiquetas</div>
+                        <div className="space-y-1">
+                            {labels && labels.length > 0 ? labels.filter(l => l.type === 'user').map(label => (
+                                <Button key={label.id} variant="ghost" className="w-full justify-start text-xs h-8">
+                                    <div className="h-3 w-3 rounded-full mr-2" style={{ backgroundColor: label.color?.backgroundColor || '#ccc' }}></div>
+                                    {label.name}
                                 </Button>
-                             </div>
+                            )) : (
+                                <p className="px-2 text-xs text-muted-foreground">Sin etiquetas personalizadas.</p>
+                            )}
                         </div>
-                        </>
-                    ) : !isLoading && (
-                        <Card className="flex items-center justify-center flex-1">
-                            <p className="text-muted-foreground">Selecciona un correo para leerlo.</p>
-                        </Card>
-                    )}
+                    </div>
+
+                    <Card className="flex flex-col">
+                        <CardHeader className="p-2 border-b flex-row items-center gap-2">
+                            <div className="relative flex-1">
+                                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                                <Input
+                                    placeholder="Buscar en correos..."
+                                    className="pl-8"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+                                />
+                            </div>
+                            <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
+                                <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+                            </Button>
+                        </CardHeader>
+                        <div className="relative flex-1 min-h-0">
+                            {isLoading && (
+                                <div className="absolute inset-0 bg-white/50 dark:bg-black/50 flex items-center justify-center z-10">
+                                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                </div>
+                            )}
+                            <ScrollArea className="h-full">
+                                <CardContent className="p-0">
+                                    {error ? (
+                                        <div className="p-4 text-center text-destructive">
+                                            <AlertCircle className="mx-auto mb-2"/>
+                                            <p className="text-sm">{error}</p>
+                                        </div>
+                                    ) : emails.length > 0 ? (
+                                        emails.map(email => {
+                                            const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                            const isUnread = email.labelIds.includes('UNREAD');
+                                            return (
+                                                <div
+                                                    key={email.id}
+                                                    className={cn(
+                                                        "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
+                                                        selectedEmail?.id === email.id && "bg-muted"
+                                                    )}
+                                                    onClick={() => setSelectedEmail(email)}
+                                                >
+                                                    <div className="flex justify-between items-start">
+                                                        <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
+                                                        <div className="flex items-center gap-2">
+                                                            {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
+                                                            <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        {isProcessed && (
+                                                            <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
+                                                                PROCESADO
+                                                            </Badge>
+                                                        )}
+                                                        <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
+                                                </div>
+                                            )
+                                        })
+                                    ) : (
+                                        <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
+                                    )}
+                                </CardContent>
+                            </ScrollArea>
+                        </div>
+                        <div className="p-2 border-t flex justify-center items-center gap-2">
+                            <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
+                                <ChevronLeft className="mr-1 h-4 w-4" />
+                                Anterior
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={handleNextPage} disabled={!nextPageToken || isLoading}>
+                                Siguiente
+                                <ChevronRight className="ml-1 h-4 w-4" />
+                            </Button>
+                        </div>
+                    </Card>
+
+                    <div className="flex flex-col gap-6 min-h-0">
+                        {selectedEmail ? (
+                            <>
+                            <Card className="flex flex-col flex-1 min-h-0">
+                                <CardHeader className="p-4 border-b">
+                                    <div className="flex justify-between items-center">
+                                        <div className="flex-1 overflow-hidden">
+                                            <CardTitle className="text-base truncate">{selectedEmail.subject}</CardTitle>
+                                            <CardDescription className="text-xs truncate">De: {selectedEmail.from}</CardDescription>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button variant="secondary">
+                                                        <CornerDownRight className="mr-2 h-4 w-4" />
+                                                        Responder
+                                                    </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent>
+                                                    <DropdownMenuItem onSelect={() => handleOpenReplyModal('reply')}>
+                                                        <CornerDownRight className="mr-2 h-4 w-4" />
+                                                        Responder
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem onSelect={() => handleOpenReplyModal('reply-all')}>
+                                                        <Users className="mr-2 h-4 w-4" />
+                                                        Responder a todos
+                                                    </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                            <Button size="sm" onClick={handleGenerateExpediente}>
+                                            <Sparkles className="mr-2 h-4 w-4" />
+                                            Generar Expediente
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </CardHeader>
+                                <CardContent className="flex-1 p-0 relative">
+                                    <iframe
+                                        id="email-body-iframe"
+                                        srcDoc={selectedEmail.body}
+                                        className="w-full h-full border-0 absolute"
+                                        sandbox="allow-same-origin"
+                                    />
+                                </CardContent>
+                            </Card>
+                            </>
+                        ) : !isLoading && (
+                            <Card className="flex items-center justify-center flex-1">
+                                <p className="text-muted-foreground">Selecciona un correo para leerlo.</p>
+                            </Card>
+                        )}
+                    </div>
                 </div>
             </div>
-        </div>
+
+            <Dialog open={isReplyOpen} onOpenChange={setIsReplyOpen}>
+                <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
+                    <DialogHeader>
+                        <DialogTitle>Responder: {selectedEmail?.subject}</DialogTitle>
+                         <DialogDescription>
+                            Para: {replyMode === 'reply' ? selectedEmail?.from : [selectedEmail?.from, selectedEmail?.to, selectedEmail?.cc].filter(Boolean).join(', ')}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex-1 min-h-0">
+                        <Textarea
+                            value={replyBody}
+                            onChange={e => setReplyBody(e.target.value)}
+                            rows={20}
+                            placeholder="Escribe tu respuesta aquí. Puedes usar etiquetas HTML como <b> o <i>."
+                            className="h-full w-full resize-none"
+                        />
+                    </div>
+                    <DialogFooter>
+                         <Button variant="ghost"><Paperclip className="mr-2 h-4 w-4" />Adjuntar</Button>
+                         <div className="flex-grow" />
+                         <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
+                         <Button onClick={handleSendReply} disabled={isSending || !replyBody}>
+                            {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                            Enviar Respuesta
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }
 
