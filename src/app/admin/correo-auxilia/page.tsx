@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -75,6 +76,7 @@ export default function CorreoAuxiliaPage() {
     const [mailbox, setMailbox] = useState<'inbox' | 'sent'>('inbox');
     const [searchQuery, setSearchQuery] = useState('');
     const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
+    const [labels, setLabels] = useState<any[]>([]);
 
     const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
@@ -101,9 +103,10 @@ export default function CorreoAuxiliaPage() {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (!listRes.ok) throw new Error('Could not fetch labels.');
-            const { labels } = await listRes.json();
+            const { labels: fetchedLabels } = await listRes.json();
             
-            const existingLabel = labels.find((l: any) => l.name === GMAIL_LABEL_NAME);
+            setLabels(fetchedLabels || []);
+            const existingLabel = fetchedLabels.find((l: any) => l.name === GMAIL_LABEL_NAME);
 
             if (existingLabel) {
                 setProcessedLabelId(existingLabel.id);
