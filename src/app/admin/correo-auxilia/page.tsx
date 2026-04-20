@@ -135,6 +135,7 @@ export default function CorreoAuxiliaPage() {
 
             if (!res.ok) {
                 const errorData = await res.json();
+                console.error("Error al listar etiquetas:", errorData);
                 if (res.status === 403) {
                     setPermissionError("Tu sesión no tiene los permisos para gestionar etiquetas. Por favor, re-autoriza.");
                 }
@@ -147,7 +148,7 @@ export default function CorreoAuxiliaPage() {
             const existingLabel = fetchedLabels.find((l: any) => l.name === 'PROCESADO_AUXILIA');
 
             if (existingLabel) {
-                console.log("✅ Etiqueta 'PROCESADO_AUXILIA' ya existe. ID:", existingLabel.id);
+                console.log("✅ Etiqueta 'PROCESADO_AUXILIA' lista. ID:", existingLabel.id);
                 setProcessedLabelId(existingLabel.id);
             } else {
                 console.log("Etiqueta no encontrada, intentando crear...");
@@ -163,13 +164,14 @@ export default function CorreoAuxiliaPage() {
 
                 if (!createRes.ok) {
                     const errorData = await createRes.json();
+                    console.error("Error al crear etiqueta:", errorData);
                      if (createRes.status === 409) { // 409 Conflict
                         console.warn("Conflicto 409 al crear etiqueta, re-intentando búsqueda.");
                         const updatedLabelsRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
                         const updatedLabelsData = await updatedLabelsRes.json();
                         const finalLabel = updatedLabelsData.labels?.find((l: any) => l.name === 'PROCESADO_AUXILIA');
                         if (finalLabel) {
-                            console.log("✅ Etiqueta encontrada después del conflicto 409.");
+                            console.log("✅ Etiqueta 'PROCESADO_AUXILIA' encontrada después del conflicto 409.");
                             setProcessedLabelId(finalLabel.id);
                         } else {
                             throw new Error("No se pudo encontrar la etiqueta después de un conflicto 409.");
@@ -185,7 +187,7 @@ export default function CorreoAuxiliaPage() {
             }
 
         } catch (e: any) {
-            console.error("ERROR_TECNICO_GMAIL:", `Error en ensureAuxiliaLabel: ${e.message}`, e.stack);
+            console.error("ERROR_TECNICO_GMAIL: Error en ensureAuxiliaLabel:", e.message, e.stack);
             toast({ variant: 'destructive', title: "Error de Etiquetas de Gmail", description: e.message });
         }
     }, [toast]);
@@ -199,7 +201,6 @@ export default function CorreoAuxiliaPage() {
             const provider = new GoogleAuthProvider();
             provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
             provider.addScope('https://www.googleapis.com/auth/gmail.send');
-            provider.addScope('https://www.googleapis.com/auth/gmail.labels');
             provider.addScope('https://www.googleapis.com/auth/gmail.modify');
             provider.setCustomParameters({ prompt: 'select_account consent' });
             
@@ -277,13 +278,16 @@ export default function CorreoAuxiliaPage() {
             });
 
             if (res.status === 401 || res.status === 403) {
+                 const errorBody = await res.json();
+                 console.error("Google API Permission Error:", errorBody);
                  handleDisconnect();
                  setPermissionError("Permisos insuficientes. Por favor, vuelve a iniciar sesión marcando todas las casillas.");
                  throw new Error(`Token de acceso inválido.`);
             }
             if (!res.ok) {
                 const errorData = await res.json();
-                throw new Error(`Error ${res.status}: ${errorData?.error?.message || await res.text()}`);
+                console.error("Google API Error:", errorData);
+                throw new Error(`Error ${res.status}: ${errorData?.error?.message || 'Error desconocido'}`);
             }
 
             const data = await res.json();
@@ -591,9 +595,9 @@ export default function CorreoAuxiliaPage() {
     
     if (permissionError) {
         return (
-             <div className="flex flex-col items-center justify-center h-full text-center p-8">
-                 <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Mail /> Correo Auxilia</h1>
-                 <p className="text-muted-foreground mt-2 mb-6">
+             <div className="flex h-full flex-col items-center justify-center p-8 text-center">
+                 <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight"><Mail /> Correo Auxilia</h1>
+                 <p className="mt-2 mb-6 text-muted-foreground">
                     Conecta la bandeja de entrada de <span className="font-mono text-primary">agendamiento.auxilia@yotesalvo.cl</span>.
                 </p>
                 <Card className="w-full max-w-sm">
@@ -618,9 +622,9 @@ export default function CorreoAuxiliaPage() {
 
     if (!accessToken) {
         return (
-            <div className="flex flex-col items-center justify-center h-full text-center p-8">
-                 <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Mail /> Correo Auxilia</h1>
-                 <p className="text-muted-foreground mt-2 mb-6">
+            <div className="flex h-full flex-col items-center justify-center p-8 text-center">
+                 <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight"><Mail /> Correo Auxilia</h1>
+                 <p className="mt-2 mb-6 text-muted-foreground">
                     Conecta la bandeja de entrada de <span className="font-mono text-primary">agendamiento.auxilia@yotesalvo.cl</span>.
                 </p>
                 <Card className="w-full max-w-sm">
@@ -641,10 +645,10 @@ export default function CorreoAuxiliaPage() {
     }
     
     return (
-        <div className="h-full flex flex-col">
-             <header className="flex justify-between items-center px-1 py-4 border-b">
+        <div className="flex h-screen flex-col overflow-hidden">
+             <header className="flex items-center justify-between border-b px-1 py-4">
                 <div>
-                    <h1 className="text-xl font-semibold flex items-center gap-2"><Mail /> Correo Auxilia</h1>
+                    <h1 className="flex items-center gap-2 text-xl font-semibold"><Mail /> Correo Auxilia</h1>
                     <p className="text-xs text-muted-foreground">
                         Conectado como <span className="font-mono">{user?.email}</span>.
                     </p>
@@ -655,8 +659,8 @@ export default function CorreoAuxiliaPage() {
                 </Button>
             </header>
 
-            <div className="grid grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 flex-1 min-h-0">
-                <div className="border-r border-border pr-4 py-4 overflow-y-auto">
+            <div className="grid flex-1 grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 min-h-0">
+                <div className="overflow-y-auto border-r border-border pr-4 py-4">
                     <div className="space-y-1">
                         <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('INBOX')}>
                             <Inbox className="mr-3 h-5 w-5" /> Recibidos
@@ -673,8 +677,8 @@ export default function CorreoAuxiliaPage() {
                     </div>
                 </div>
                 
-                <Card className="flex flex-col mt-4 mb-4">
-                    <CardHeader className="p-2 border-b flex-row items-center gap-2">
+                <Card className="my-4 flex flex-col">
+                    <CardHeader className="flex-row items-center gap-2 border-b p-2">
                         <div className="relative flex-1">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                             <Input
@@ -689,9 +693,9 @@ export default function CorreoAuxiliaPage() {
                             <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
                         </Button>
                     </CardHeader>
-                    <CardContent className="p-0 flex-1 min-h-0 relative">
+                    <CardContent className="relative flex-1 p-0 min-h-0">
                         {isLoading && (
-                            <div className="absolute inset-0 bg-white/50 dark:bg-black/50 flex items-center justify-center z-10">
+                            <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50 dark:bg-black/50">
                                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
                             </div>
                         )}
@@ -709,27 +713,27 @@ export default function CorreoAuxiliaPage() {
                                         <div
                                             key={email.id}
                                             className={cn(
-                                                "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
+                                                "cursor-pointer border-b p-3 transition-colors hover:bg-muted/50",
                                                 selectedEmail?.id === email.id && "bg-muted"
                                             )}
                                             onClick={() => setSelectedEmail(email)}
                                         >
-                                            <div className="flex justify-between items-start">
-                                                <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
-                                                <div className="flex items-center gap-2">
-                                                    {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
-                                                    <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
+                                            <div className="flex items-start justify-between">
+                                                <p className={cn("truncate pr-2 text-sm", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
+                                                <div className="flex flex-shrink-0 items-center gap-2">
+                                                    {isUnread && <div className="h-2 w-2 flex-shrink-0 rounded-full bg-blue-500"></div>}
+                                                    <p className="flex-shrink-0 text-xs text-muted-foreground">{formatDate(email.date)}</p>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 {isProcessed && (
-                                                    <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
+                                                    <Badge variant="secondary" className="bg-green-100 px-1.5 py-0 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-300">
                                                         PROCESADO
                                                     </Badge>
                                                 )}
-                                                <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
+                                                <p className={cn("truncate text-sm", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
                                             </div>
-                                            <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
+                                            <p className="truncate text-xs text-muted-foreground">{email.snippet}</p>
                                         </div>
                                     )
                                 })
@@ -738,7 +742,7 @@ export default function CorreoAuxiliaPage() {
                             )}
                         </ScrollArea>
                     </CardContent>
-                    <div className="p-2 border-t flex justify-center items-center gap-2">
+                    <div className="flex items-center justify-center gap-2 border-t p-2">
                         <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
                             <ChevronLeft className="mr-1 h-4 w-4" />
                             Anterior
@@ -750,14 +754,14 @@ export default function CorreoAuxiliaPage() {
                     </div>
                 </Card>
 
-                <div className="flex flex-col gap-4 min-h-0 py-4">
+                <div className="flex min-h-0 flex-col gap-4 py-4">
                     {selectedEmail ? (
-                        <Card className="flex flex-col flex-1 min-h-0">
-                            <CardHeader className="p-4 border-b">
-                                <div className="flex justify-between items-center">
+                        <Card className="flex flex-1 flex-col min-h-0">
+                            <CardHeader className="border-b p-4">
+                                <div className="flex items-center justify-between">
                                     <div className="flex-1 overflow-hidden">
-                                        <CardTitle className="text-base truncate">{selectedEmail.subject}</CardTitle>
-                                        <CardDescription className="text-xs truncate">De: {selectedEmail.from}</CardDescription>
+                                        <CardTitle className="truncate text-base">{selectedEmail.subject}</CardTitle>
+                                        <CardDescription className="truncate text-xs">De: {selectedEmail.from}</CardDescription>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <DropdownMenu>
@@ -785,17 +789,17 @@ export default function CorreoAuxiliaPage() {
                                     </div>
                                 </div>
                             </CardHeader>
-                            <CardContent className="flex-1 p-0 relative">
+                            <CardContent className="relative flex-1 p-0">
                                 <iframe
                                     id="email-body-iframe"
                                     srcDoc={selectedEmail.body}
-                                    className="w-full h-full border-0"
+                                    className="h-full w-full border-0"
                                     sandbox="allow-same-origin"
                                 />
                             </CardContent>
                         </Card>
                     ) : !isLoading && (
-                        <Card className="flex items-center justify-center flex-1">
+                        <Card className="flex flex-1 items-center justify-center">
                             <p className="text-muted-foreground">Selecciona un correo para leerlo.</p>
                         </Card>
                     )}
@@ -803,16 +807,16 @@ export default function CorreoAuxiliaPage() {
             </div>
 
             <Dialog open={isReplyOpen} onOpenChange={setIsReplyOpen}>
-                <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
+                <DialogContent className="flex h-[80vh] max-w-4xl flex-col">
                     <DialogHeader>
                         <DialogTitle>Responder: {selectedEmail?.subject}</DialogTitle>
-                         <div className="text-sm text-muted-foreground flex items-center gap-4 pt-2">
+                         <div className="flex items-center gap-4 pt-2 text-sm text-muted-foreground">
                             <span>De: {user?.email}</span>
                             <button type="button" onClick={() => setShowCcBcc(!showCcBcc)} className="text-xs hover:underline">
                                 {showCcBcc ? '- Ocultar CC / CCO' : '+ CC / CCO'}
                             </button>
                         </div>
-                        <div className="space-y-2 text-sm mt-2">
+                        <div className="mt-2 space-y-2 text-sm">
                              <div className="flex items-center gap-2">
                                 <Label htmlFor="reply-to" className="w-12 text-right text-muted-foreground">Para:</Label>
                                 <Input id="reply-to" value={replyTo} onChange={e => setReplyTo(e.target.value)} className="h-8 normal-case"/>
@@ -831,7 +835,7 @@ export default function CorreoAuxiliaPage() {
                             )}
                         </div>
                     </DialogHeader>
-                    <div className="flex-1 min-h-0 pt-4">
+                    <div className="flex-1 pt-4 min-h-0">
                         <Textarea
                             value={replyBody}
                             onChange={e => setReplyBody(e.target.value)}
@@ -853,4 +857,3 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
-
