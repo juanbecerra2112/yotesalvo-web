@@ -110,9 +110,8 @@ export default function CorreoAuxiliaPage() {
     
     const ensureAuxiliaLabel = useCallback(async (token: string) => {
         if (!token) return;
-        console.log("Ensuring 'PROCESADO_AUXILIA' label exists...");
         setPermissionError(null); // Reset on new attempt
-
+    
         try {
             const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                 headers: { 'Authorization': `Bearer ${token}` }
@@ -125,17 +124,17 @@ export default function CorreoAuxiliaPage() {
                 return;
             }
             if (!listRes.ok) throw new Error(`Error al listar etiquetas: ${listRes.statusText}`);
-
+    
             const { labels: fetchedLabels } = await listRes.json();
-            setLabels(fetchedLabels || []);
+            setLabels(fetchedLabels || []); // Set labels state here
             const existingLabel = fetchedLabels.find((l: any) => l.name === GMAIL_LABEL_NAME);
-
+    
             if (existingLabel) {
-                console.log("'PROCESADO_AUXILIA' label found with ID:", existingLabel.id);
+                console.log("✅ Etiqueta PROCESADO_AUXILIA lista. ID:", existingLabel.id);
                 setProcessedLabelId(existingLabel.id);
                 return;
             }
-
+    
             console.log("'PROCESADO_AUXILIA' label not found, creating it...");
             const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                 method: 'POST',
@@ -154,20 +153,36 @@ export default function CorreoAuxiliaPage() {
                 }),
             });
             
+            if (createRes.status === 409) {
+                console.log("✅ Etiqueta PROCESADO_AUXILIA ya existe (detectado con 409). Refrescando lista...");
+                const newListRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
+                const { labels: newFetchedLabels } = await newListRes.json();
+                setLabels(newFetchedLabels || []);
+                const newExistingLabel = newFetchedLabels.find((l: any) => l.name === GMAIL_LABEL_NAME);
+                if (newExistingLabel) {
+                    setProcessedLabelId(newExistingLabel.id);
+                }
+                return;
+            }
+
             if (createRes.status === 403) {
                 console.error("ERROR_TECNICO_GMAIL: 403 Forbidden when creating label. Scopes might be missing.");
                 setPermissionError("Permisos insuficientes para crear etiquetas. Por favor, actualiza los permisos de Google.");
                 handleDisconnect(true); // silent disconnect
                 return;
             }
-            if (!createRes.ok) throw new Error(`Error al crear etiqueta: ${createRes.statusText}`);
+            if (!createRes.ok) {
+                const errorData = await createRes.json();
+                console.error("ERROR_TECNICO_GMAIL al crear etiqueta:", errorData);
+                throw new Error(errorData.error.message || 'No se pudo crear la etiqueta.');
+            }
             
             const newLabel = await createRes.json();
-            console.log("'PROCESADO_AUXILIA' label created successfully with ID:", newLabel.id);
+            console.log("✅ Etiqueta PROCESADO_AUXILIA creada exitosamente. ID:", newLabel.id);
             setProcessedLabelId(newLabel.id);
-
+    
         } catch (e: any) {
-            console.error("ERROR_TECNICO_GMAIL:", e.message, e.stack);
+            console.error("ERROR_TECNICO_GMAIL (catch block):", e.message, e.stack);
             toast({ variant: 'destructive', title: "Error de Etiquetas de Gmail", description: e.message });
         }
     }, [toast, handleDisconnect]);
