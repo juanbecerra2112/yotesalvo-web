@@ -107,6 +107,7 @@ export default function CorreoAuxiliaPage() {
     const [replyBody, setReplyBody] = useState('');
     const [showCcBcc, setShowCcBcc] = useState(false);
     const [isReprocessDialogOpen, setIsReprocessDialogOpen] = useState(false);
+    const [isCapturing, setIsCapturing] = useState(false);
 
 
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
@@ -445,35 +446,54 @@ export default function CorreoAuxiliaPage() {
     }, [accessToken, processedLabelId, toast]);
 
     const proceedWithGeneration = async () => {
-        const captureArea = document.getElementById('email-capture-area');
-
-        if (!captureArea || !selectedEmail) {
-            toast({ variant: "destructive", title: "Error", description: "No se pudo encontrar el contenido del correo para capturar." });
+        if (!selectedEmail) {
+            toast({ variant: "destructive", title: "Error", description: "No hay un correo seleccionado." });
             return;
         }
 
-        toast({ title: "Generando Imagen...", description: "Preparando el contenido del correo para el análisis de IA." });
+        setIsCapturing(true);
+        toast({ title: "Generando imagen combinada...", description: "Asunto + Cuerpo." });
         
         try {
-            const iframe = captureArea.querySelector('#email-body-iframe') as HTMLIFrameElement;
+            const headerEl = document.getElementById('email-header-capture-area');
+            const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
+            const bodyEl = iframe?.contentWindow?.document.body;
+
+            if (!headerEl || !bodyEl) {
+                throw new Error("No se pudo encontrar el contenido del correo para capturar.");
+            }
+
+            // Hide problematic images before capture
             if (iframe && iframe.contentWindow) {
-                // Find and hide images with 'cid:' src to prevent capture errors inside the iframe
-                 const doc = iframe.contentWindow.document;
+                const doc = iframe.contentWindow.document;
                 doc.body.querySelectorAll('img[src^="cid:"]').forEach(img => {
                     (img as HTMLImageElement).style.display = 'none';
                 });
             }
+
+            const headerCanvas = await html2canvas(headerEl, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' });
+            const bodyCanvas = await html2canvas(bodyEl, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' });
+
+            const combinedCanvas = document.createElement('canvas');
+            const ctx = combinedCanvas.getContext('2d');
+            if (!ctx) {
+                throw new Error("No se pudo crear el contexto del canvas para combinar imágenes.");
+            }
+
+            const padding = 20;
+            combinedCanvas.width = Math.max(headerCanvas.width, bodyCanvas.width) + padding * 2;
+            combinedCanvas.height = headerCanvas.height + bodyCanvas.height + padding * 3;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, combinedCanvas.width, combinedCanvas.height);
             
-            const canvas = await html2canvas(captureArea, { 
-                scale: 2,
-                useCORS: true,
-                logging: false,
-                backgroundColor: '#ffffff',
-            });
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+            ctx.drawImage(headerCanvas, padding, padding);
+            ctx.drawImage(bodyCanvas, padding, headerCanvas.height + padding * 2);
+
+            const dataUrl = combinedCanvas.toDataURL('image/jpeg', 0.9);
             
-            sessionStorage.setItem('aiExpedienteDataUrl', dataUrl);
-            sessionStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
+            localStorage.setItem('ia_combined_screenshot_handoff', dataUrl);
+            localStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
             
             await handleMarkAsProcessed(selectedEmail.id);
 
@@ -482,6 +502,8 @@ export default function CorreoAuxiliaPage() {
         } catch (error) {
             console.error("Error generating canvas:", error);
             toast({ variant: "destructive", title: "Error de Captura", description: "No se pudo generar la imagen del correo." });
+        } finally {
+            setIsCapturing(false);
         }
     };
     
@@ -719,7 +741,7 @@ export default function CorreoAuxiliaPage() {
                     )}
                 </div>
                 
-                <Card className="my-4 flex flex-col min-h-0">
+                 <Card className="my-4 flex flex-col min-h-0">
                     <CardHeader className="flex-row items-center gap-2 border-b p-2">
                         <div className="relative flex-1">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -798,8 +820,8 @@ export default function CorreoAuxiliaPage() {
 
                 <div className="flex min-h-0 flex-col gap-4 py-4">
                     {selectedEmail ? (
-                        <Card id="email-capture-area" className="flex flex-1 flex-col min-h-0">
-                            <CardHeader className="border-b p-4">
+                        <Card className="flex flex-1 flex-col min-h-0">
+                            <CardHeader id="email-header-capture-area" className="border-b p-4">
                                 <div className="flex items-center justify-between">
                                     <div className="flex-1 overflow-hidden">
                                         <CardTitle className="truncate text-base">{selectedEmail.subject}</CardTitle>
@@ -824,9 +846,9 @@ export default function CorreoAuxiliaPage() {
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>
-                                        <Button size="sm" onClick={handleGenerateExpediente}>
-                                        <Sparkles className="mr-2 h-4 w-4" />
-                                        Generar Expediente
+                                        <Button size="sm" onClick={handleGenerateExpediente} disabled={isCapturing}>
+                                            {isCapturing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                                            Generar Expediente
                                         </Button>
                                     </div>
                                 </div>

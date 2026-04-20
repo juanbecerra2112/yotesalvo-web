@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -268,10 +269,9 @@ export default function NewServicePage() {
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
 
-        // Check for AI screenshot handoff on load
         try {
-            const dataUrl = sessionStorage.getItem('aiExpedienteDataUrl');
-            const gmailId = sessionStorage.getItem('aiExpedienteGmailId');
+            const dataUrl = localStorage.getItem('ia_combined_screenshot_handoff');
+            const gmailId = localStorage.getItem('aiExpedienteGmailId');
 
             if (dataUrl) {
                 const dataUriToFile = (dataUrlString: string, filename: string): File => {
@@ -292,11 +292,10 @@ export default function NewServicePage() {
                 
                 setAiImageFile(imageFile);
                 setAiImagePreview(dataUrl);
-                setMode('ai'); // Switch to the AI tab
+                setMode('ai');
 
-                // CRUCIAL: Clean up sessionStorage
-                sessionStorage.removeItem('aiExpedienteDataUrl');
-                sessionStorage.removeItem('aiExpedienteGmailId');
+                localStorage.removeItem('ia_combined_screenshot_handoff');
+                localStorage.removeItem('aiExpedienteGmailId');
 
                 toast({
                     title: "Captura de Correo Cargada",
@@ -304,7 +303,7 @@ export default function NewServicePage() {
                 });
             }
         } catch (error) {
-            console.error("Error al procesar la captura desde sessionStorage:", error);
+            console.error("Error al procesar la captura desde localStorage:", error);
             toast({
                 variant: "destructive",
                 title: "Error de Carga",
