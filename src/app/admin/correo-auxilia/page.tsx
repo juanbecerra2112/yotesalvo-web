@@ -7,7 +7,7 @@ import { collection, query, where } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2 } from 'lucide-react';
+import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
@@ -77,6 +77,10 @@ export default function CorreoAuxiliaPage() {
     const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
     const [labels, setLabels] = useState<any[]>([]);
 
+    // Pagination state
+    const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+    const [pageTokenStack, setPageTokenStack] = useState<string[]>(['']); // Stack of tokens, first is empty for page 1
+
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
     const { data: allServices } = useCollection<Service & { gmailMessageId?: string }>(servicesQuery);
     
@@ -121,8 +125,9 @@ export default function CorreoAuxiliaPage() {
             }
             
             const data = await res.json();
-            setLabels(data.labels || []);
-            const existingLabel = data.labels?.find((l: any) => l.name === 'PROCESADO_AUXILIA');
+            const fetchedLabels = data.labels || [];
+            setLabels(fetchedLabels);
+            const existingLabel = fetchedLabels.find((l: any) => l.name === 'PROCESADO_AUXILIA');
 
             if (existingLabel) {
                 console.log("✅ Etiqueta 'PROCESADO_AUXILIA' ya existe. ID:", existingLabel.id);
@@ -132,11 +137,16 @@ export default function CorreoAuxiliaPage() {
                 const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: 'PROCESADO_AUXILIA', labelListVisibility: 'labelShow', messageListVisibility: 'show' })
+                    body: JSON.stringify({
+                        name: 'PROCESADO_AUXILIA',
+                        labelListVisibility: 'labelShow',
+                        messageListVisibility: 'show'
+                    })
                 });
 
                 if (!createRes.ok) {
-                    if (createRes.status === 409) {
+                    const errorData = await createRes.json();
+                     if (createRes.status === 409) {
                         console.warn("Conflicto 409 al crear etiqueta, re-intentando búsqueda.");
                         const updatedLabelsRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
                         const updatedLabelsData = await updatedLabelsRes.json();
@@ -148,7 +158,6 @@ export default function CorreoAuxiliaPage() {
                             throw new Error("No se pudo encontrar la etiqueta después de un conflicto 409.");
                         }
                     } else {
-                        const errorData = await createRes.json();
                         throw new Error(`Error al crear etiqueta: ${errorData.error.message}`);
                     }
                 } else {
@@ -229,7 +238,7 @@ export default function CorreoAuxiliaPage() {
         checkStoredToken();
     }, [auth, handleDisconnect, ensureAuxiliaLabel]);
 
-    const fetchMessages = useCallback(async (token: string, folder: string, customQuery: string) => {
+    const fetchMessages = useCallback(async (token: string, folder: string, customQuery: string, pageToken?: string) => {
         setIsLoading(true);
         setError(null);
         try {
@@ -239,7 +248,12 @@ export default function CorreoAuxiliaPage() {
             }
             const finalQuery = queryParts.join(' ');
             
-            const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q=${encodeURIComponent(finalQuery)}`, {
+            let url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=${encodeURIComponent(finalQuery)}`;
+            if (pageToken && pageToken !== '') {
+                url += `&pageToken=${pageToken}`;
+            }
+
+            const res = await fetch(url, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
 
@@ -254,6 +268,7 @@ export default function CorreoAuxiliaPage() {
             }
 
             const data = await res.json();
+            setNextPageToken(data.nextPageToken || null);
             const messageIds = data.messages?.map((msg: any) => msg.id) || [];
             
             const emailPromises = messageIds.map(async (id: string) => {
@@ -331,7 +346,6 @@ export default function CorreoAuxiliaPage() {
                     };
                 });
             
-            decodedEmails.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
             setEmails(decodedEmails);
 
             if (decodedEmails.length > 0 && !selectedEmail) {
@@ -348,13 +362,27 @@ export default function CorreoAuxiliaPage() {
         } finally {
             setIsLoading(false);
         }
-    }, [handleDisconnect, toast, selectedEmail]);
+    }, [handleDisconnect, toast, selectedEmail, processedLabelId]);
+
+    const handleSearch = () => {
+        if (!accessToken) return;
+        setPageTokenStack(['']);
+        setNextPageToken(null);
+        fetchMessages(accessToken, currentFolder, searchQuery, '');
+    }
+
+    const handleFolderChange = (folder: string) => {
+        setPageTokenStack(['']);
+        setNextPageToken(null);
+        setCurrentFolder(folder);
+    };
 
     useEffect(() => {
         if (accessToken && user) {
-            fetchMessages(accessToken, currentFolder, searchQuery);
+            fetchMessages(accessToken, currentFolder, searchQuery, pageTokenStack[pageTokenStack.length - 1]);
         }
-    }, [accessToken, user, currentFolder, fetchMessages]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [accessToken, user, currentFolder]);
     
     const handleMarkAsProcessed = useCallback(async (messageId: string) => {
         if (!accessToken || !processedLabelId) {
@@ -474,6 +502,22 @@ export default function CorreoAuxiliaPage() {
             return 'Fecha inválida';
         }
     };
+
+    const handleNextPage = () => {
+        if (nextPageToken && accessToken) {
+            setPageTokenStack(prev => [...prev, nextPageToken]);
+            fetchMessages(accessToken, currentFolder, searchQuery, nextPageToken);
+        }
+    };
+
+    const handlePrevPage = () => {
+        if (pageTokenStack.length <= 1 || !accessToken) return;
+
+        const newStack = pageTokenStack.slice(0, -1);
+        const prevToken = newStack[newStack.length - 1];
+        setPageTokenStack(newStack);
+        fetchMessages(accessToken, currentFolder, searchQuery, prevToken);
+    };
     
     if (permissionError) {
         return (
@@ -544,16 +588,16 @@ export default function CorreoAuxiliaPage() {
             <div className="grid grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 flex-1 min-h-0">
                 <div className="border-r border-border pr-4">
                     <div className="space-y-1">
-                        <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('INBOX')}>
+                        <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('INBOX')}>
                             <Inbox className="mr-3 h-5 w-5" /> Recibidos
                         </Button>
-                        <Button variant={currentFolder === 'SENT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('SENT')}>
+                        <Button variant={currentFolder === 'SENT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('SENT')}>
                             <Send className="mr-3 h-5 w-5" /> Enviados
                         </Button>
-                        <Button variant={currentFolder === 'DRAFT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('DRAFT')}>
+                        <Button variant={currentFolder === 'DRAFT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('DRAFT')}>
                             <FileText className="mr-3 h-5 w-5" /> Borradores
                         </Button>
-                        <Button variant={currentFolder === 'TRASH' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('TRASH')}>
+                        <Button variant={currentFolder === 'TRASH' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('TRASH')}>
                             <Trash2 className="mr-3 h-5 w-5" /> Papelera
                         </Button>
                     </div>
@@ -580,66 +624,78 @@ export default function CorreoAuxiliaPage() {
                                 className="pl-8"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && accessToken) {
-                                      e.preventDefault();
-                                      fetchMessages(accessToken, currentFolder, searchQuery);
-                                    }
-                                  }}
+                                onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
                             />
                         </div>
-                        <Button variant="ghost" size="icon" onClick={() => accessToken && fetchMessages(accessToken, currentFolder, searchQuery)} disabled={isLoading}>
+                        <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
                             <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
                         </Button>
                     </CardHeader>
-                    <ScrollArea className="flex-1">
-                        <CardContent className="p-0">
-                            {isLoading && emails.length === 0 ? (
-                                <div className="space-y-2 p-2">
-                                    {Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}
-                                </div>
-                            ) : error ? (
-                                <div className="p-4 text-center text-destructive">
-                                    <AlertCircle className="mx-auto mb-2"/>
-                                    <p className="text-sm">{error}</p>
-                                </div>
-                            ) : emails.length > 0 ? (
-                                emails.map(email => {
-                                    const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
-                                    const isUnread = email.labelIds.includes('UNREAD');
-                                    return (
-                                        <div
-                                            key={email.id}
-                                            className={cn(
-                                                "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
-                                                selectedEmail?.id === email.id && "bg-muted"
-                                            )}
-                                            onClick={() => setSelectedEmail(email)}
-                                        >
-                                            <div className="flex justify-between items-start">
-                                                <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
-                                                <div className="flex items-center gap-2">
-                                                    {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
-                                                    <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
-                                                </div>
-                                            </div>
-                                             <div className="flex items-center gap-2">
-                                                {isProcessed && (
-                                                    <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
-                                                        PROCESADO
-                                                    </Badge>
+                    <div className="relative flex-1 min-h-0">
+                        {isLoading && (
+                            <div className="absolute inset-0 bg-white/50 dark:bg-black/50 flex items-center justify-center z-10">
+                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                            </div>
+                        )}
+                        <ScrollArea className="h-full">
+                            <CardContent className="p-0">
+                                {!emails ? (
+                                    <div className="space-y-2 p-2">
+                                        {Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}
+                                    </div>
+                                ) : error ? (
+                                    <div className="p-4 text-center text-destructive">
+                                        <AlertCircle className="mx-auto mb-2"/>
+                                        <p className="text-sm">{error}</p>
+                                    </div>
+                                ) : emails.length > 0 ? (
+                                    emails.map(email => {
+                                        const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                        const isUnread = email.labelIds.includes('UNREAD');
+                                        return (
+                                            <div
+                                                key={email.id}
+                                                className={cn(
+                                                    "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
+                                                    selectedEmail?.id === email.id && "bg-muted"
                                                 )}
-                                                <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
+                                                onClick={() => setSelectedEmail(email)}
+                                            >
+                                                <div className="flex justify-between items-start">
+                                                    <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
+                                                    <div className="flex items-center gap-2">
+                                                        {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
+                                                        <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
+                                                    </div>
+                                                </div>
+                                                 <div className="flex items-center gap-2">
+                                                    {isProcessed && (
+                                                        <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
+                                                            PROCESADO
+                                                        </Badge>
+                                                    )}
+                                                    <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
+                                                </div>
+                                                <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
                                             </div>
-                                            <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
-                                        </div>
-                                    )
-                                })
-                            ) : (
-                                <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
-                            )}
-                        </CardContent>
-                    </ScrollArea>
+                                        )
+                                    })
+                                ) : (
+                                    <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
+                                )}
+                            </CardContent>
+                        </ScrollArea>
+                    </div>
+                    <div className="p-2 border-t flex justify-center items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
+                            <ChevronLeft className="mr-1 h-4 w-4" />
+                            Anterior
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={handleNextPage} disabled={!nextPageToken || isLoading}>
+                            Siguiente
+                            <ChevronRight className="ml-1 h-4 w-4" />
+                        </Button>
+                    </div>
                 </Card>
 
                 <div className="flex flex-col gap-6 min-h-0">
