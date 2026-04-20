@@ -12,7 +12,7 @@ import Link from 'next/link'
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
@@ -28,7 +28,54 @@ import { extractServiceFromImage, type ExtractServiceOutput } from "@/ai/flows/e
 import { Checkbox } from "@/components/ui/checkbox"
 import { resizeImage } from "@/lib/image-utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
+
+const CONVENIO_PLANTS = [
+    { name: 'TÜV RHEINLAND - QUILICURA', address: 'Av. Cañaveral 500, Quilicura', coords: { lat: -33.3533, lng: -70.7225 } },
+    { name: 'TÜV RHEINLAND - LA PINTANA', address: 'Av. Gabriela 03470, La Pintana', coords: { lat: -33.5855, lng: -70.6108 } },
+    { name: 'TÜV RHEINLAND - SAN JOAQUIN', address: 'Av. Salesianos 143, San Joaquín', coords: { lat: -33.4862, lng: -70.6305 } },
+    { name: 'TÜV RHEINLAND - HUECHURABA', address: 'Av. Sta. Clara 523, Huechuraba', coords: { lat: -33.3768, lng: -70.6659 } },
+    { name: 'TÜV RHEINLAND - LA FLORIDA', address: 'Av. Vicuña Mackenna 7955, La Florida', coords: { lat: -33.5358, lng: -70.5898 } },
+    { name: 'TÜV RHEINLAND - RECOLETA', address: 'Av. Einstein 1010, Recoleta', coords: { lat: -33.3986, lng: -70.6385 } },
+    { name: 'TÜV RHEINLAND - PUDAHUEL', address: 'Av. Américo Vespucio 1393, Pudahuel', coords: { lat: -33.4475, lng: -70.7412 } },
+    { name: 'SAN DÁMASO - MAIPU', address: 'Cmo. a Melipilla 17600, Maipú', coords: { lat: -33.5245, lng: -70.7937 } },
+    { name: 'UVT - LA REINA', address: 'Av. Alcalde Fernando Castillo Velasco 8712, La Reina', coords: { lat: -33.4478, lng: -70.5408 } },
+    { name: 'UVT - LA FLORIDA', address: 'Av. La Florida 11573, La Florida', coords: { lat: -33.5658, lng: -70.5794 } },
+    { name: 'UVT - MAIPU', address: 'Caletera, Av. Américo Vespucio 2562, Maipú', coords: { lat: -33.5042, lng: -70.7601 } }
+];
+
+async function getCoordinates(address: string): Promise<{ lat: number; lng: number } | null> {
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!apiKey) {
+        console.error("Google Maps API key is not configured.");
+        return null;
+    }
+    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}, Chile&key=${apiKey}`;
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+        if (data.status === 'OK' && data.results[0]) {
+            return data.results[0].geometry.location;
+        }
+        return null;
+    } catch (error) {
+        console.error("Geocoding error:", error);
+        return null;
+    }
+}
+
+function haversineDistance(coords1: { lat: number; lng: number }, coords2: { lat: number; lng: number }): number {
+    const R = 6371; // Radius of the Earth in km
+    const dLat = (coords2.lat - coords1.lat) * (Math.PI / 180);
+    const dLon = (coords2.lng - coords1.lng) * (Math.PI / 180);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(coords1.lat * (Math.PI / 180)) * Math.cos(coords2.lat * (Math.PI / 180)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c; // Distance in km
+}
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO', 'PENDIENTE REVISION'];
 
@@ -97,8 +144,7 @@ function CreateManufacturerDialog({ isOpen, setIsOpen, onSuccess }: { isOpen: bo
         <DialogFooter>
           <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
           <Button onClick={handleCreate} disabled={isCreating || !name.trim()}>
-            {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Crear
+            {isCreating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Crear'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -156,8 +202,7 @@ function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manuf
         <DialogFooter>
           <DialogClose asChild><Button variant="outline">Cancelar</Button></DialogClose>
           <Button onClick={handleCreate} disabled={isCreating || !name.trim()}>
-            {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Crear
+            {isCreating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Crear'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -188,6 +233,10 @@ export default function NewServicePage() {
     // Additional Services State
     const [addWash, setAddWash] = useState(false);
     const [addRTcost, setAddRTcost] = useState(false);
+    
+    // Suggestion State
+    const [suggestions, setSuggestions] = useState<Record<number, { name: string; address: string; distance: number } | null>>({});
+    const [isSuggesting, setIsSuggesting] = useState<Record<number, boolean>>({});
 
     // React Hook Form setup
     const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting }, reset } = useForm({
@@ -257,6 +306,42 @@ export default function NewServicePage() {
         if (!manufacturers || !selectedManufacturerId) return null;
         return manufacturers.find(m => m.id === selectedManufacturerId);
     }, [manufacturers, selectedManufacturerId]);
+    
+    const handleSuggestPrt = useCallback(async (index: number) => {
+        const prestacion = getValues(`prestaciones.${index}`);
+        const serviceTypeId = prestacion.serviceTypeId;
+        const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name.toUpperCase().includes('REVISION TECNICA');
+
+        if (!isRTService) return;
+
+        setIsSuggesting(prev => ({ ...prev, [index]: true }));
+        setSuggestions(prev => ({ ...prev, [index]: null }));
+
+        const originAddress = prestacion.origin;
+
+        if (!originAddress) {
+            setIsSuggesting(prev => ({ ...prev, [index]: false }));
+            return;
+        }
+
+        const originCoords = await getCoordinates(originAddress);
+        if (!originCoords) {
+            toast({ variant: 'destructive', title: 'Error de Geocodificación', description: 'No se pudo encontrar la dirección de origen.' });
+            setIsSuggesting(prev => ({ ...prev, [index]: false }));
+            return;
+        }
+        
+        let closestPlant: { name: string; address: string; distance: number } | null = null;
+        for (const plant of CONVENIO_PLANTS) {
+            const distance = haversineDistance(originCoords, plant.coords);
+            if (!closestPlant || distance < closestPlant.distance) {
+                closestPlant = { ...plant, distance };
+            }
+        }
+        
+        setSuggestions(prev => ({ ...prev, [index]: closestPlant }));
+        setIsSuggesting(prev => ({ ...prev, [index]: false }));
+    }, [getValues, serviceTypes, toast]);
 
     // Effects for initialization
     useEffect(() => {
@@ -443,9 +528,8 @@ export default function NewServicePage() {
         }
     };
 
-    const populateFormWithAI = (data: ExtractServiceOutput) => {
-        // Populate client, vehicle, and general info
-        reset(); // Reset form to default values first
+    const populateFormWithAI = useCallback((data: ExtractServiceOutput) => {
+        reset(); 
         if (data.clientName) {
             const nameParts = data.clientName.split(' ');
             setValue('clientName', nameParts.shift() || '');
@@ -455,22 +539,22 @@ export default function NewServicePage() {
         }
         if (data.clientEmail) setValue('clientEmail', data.clientEmail);
         if (data.clientPhone) setValue('clientPhoneNumber', data.clientPhone);
-        if (data.vehiclePlate) setValue('vehiclePlate', data.vehiclePlate, { shouldDirty: true, shouldValidate: true });
+        if (data.vehiclePlate) {
+            setValue('vehiclePlate', data.vehiclePlate, { shouldDirty: true, shouldValidate: true });
+            handlePlateBlur(); // Trigger vehicle data lookup
+        }
         if (data.generalNotes) setValue('observations', data.generalNotes);
 
-        // Match company
         if (data.companyName && companies) {
             const foundCompany = companies.find(c => c.name.toLowerCase() === data.companyName?.toLowerCase());
             if (foundCompany) setValue('companyId', foundCompany.id);
         }
         
-        // Handle multiple prestaciones
         if (data.prestaciones && data.prestaciones.length > 0) {
             const newPrestaciones = data.prestaciones.map(p => {
                 const foundServiceType = serviceTypes?.find(st => st.name.toLowerCase() === p.serviceTypeName?.toLowerCase());
                 let scheduledDate: Date | undefined = undefined;
                 try {
-                    // AI might return date in YYYY-MM-DD. parseISO handles this.
                     if (p.scheduledDate) {
                         scheduledDate = parseISO(p.scheduledDate);
                     }
@@ -480,26 +564,28 @@ export default function NewServicePage() {
 
                 return {
                     ...defaultPrestacion,
-                    prestacionIdentifier: '', // AI doesn't provide this, leave it empty
                     serviceTypeId: foundServiceType?.id || '',
                     scheduledDate: scheduledDate,
                     scheduledTime: p.scheduledTime || '',
                     origin: p.origin || '',
                     destination: p.destination || '',
                     notes: p.notes || '',
-                    // We don't get these from AI, so they will be default empty
                     valor: foundServiceType?.basePrice?.toString() || '0', 
                     valorColaborador: foundServiceType?.defaultCollaboratorCost?.toString() || '0',
-                    driverId: '',
-                    flightNumber: '',
                 };
             });
             replace(newPrestaciones);
+
+            newPrestaciones.forEach((p, index) => {
+                const isRT = serviceTypes?.find(st => st.id === p.serviceTypeId)?.name.toUpperCase().includes('REVISION TECNICA');
+                if (isRT && p.origin) {
+                    setTimeout(() => handleSuggestPrt(index), 500); 
+                }
+            });
         } else {
-            // If AI returns no prestaciones, just keep one empty one
             replace([defaultPrestacion]);
         }
-    };
+    }, [reset, setValue, companies, serviceTypes, replace, handleSuggestPrt]);
 
 
     const onSubmit = async (data: any) => {
@@ -882,8 +968,7 @@ export default function NewServicePage() {
                         <CardContent className="space-y-4">
                             {fields.map((field, index) => {
                                 const serviceTypeId = watch(`prestaciones.${index}.serviceTypeId`);
-                                const serviceTypeName = serviceTypes?.find(st => st.id === serviceTypeId)?.name || '';
-                                const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
+                                const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name.toUpperCase().includes('REVISION TECNICA');
                                 
                                 return (
                                 <div key={field.id} className="p-4 border rounded-lg space-y-4 relative">
@@ -926,7 +1011,7 @@ export default function NewServicePage() {
                                                 )}
                                             />
                                         </div>
-                                        {isAirportService && (
+                                        {serviceTypes?.find(st => st.id === serviceTypeId)?.name.toUpperCase().includes('AEROPUERTO') && (
                                             <div className="space-y-2">
                                                 <Label>Número de Vuelo</Label>
                                                 <Input {...register(`prestaciones.${index}.flightNumber`)} placeholder="Ej: LA530" />
@@ -980,6 +1065,28 @@ export default function NewServicePage() {
                                         <div className="space-y-2"><Label>Valor Colaborador</Label><Input type="number" placeholder="0" {...register(`prestaciones.${index}.valorColaborador`)} /></div>
                                     </div>
 
+                                    {isRTService && (
+                                         <div className="space-y-4 rounded-lg border p-4 mt-4 bg-muted/20">
+                                            <Button type="button" onClick={() => handleSuggestPrt(index)} disabled={isSuggesting[index]}>
+                                                {isSuggesting[index] ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                                                Sugerir PRT más cercana
+                                            </Button>
+                                            {suggestions[index] && (
+                                                <Alert>
+                                                    <Sparkles className="h-4 w-4" />
+                                                    <AlertTitle>Sugerencia</AlertTitle>
+                                                    <AlertDescription>
+                                                        La planta más cercana es <strong>{suggestions[index]!.name}</strong> a {suggestions[index]!.distance.toFixed(1)} km.
+                                                        <p className="text-xs text-muted-foreground">{suggestions[index]!.address}</p>
+                                                        <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => setValue(`prestaciones.${index}.destination`, suggestions[index]!.address, { shouldDirty: true })}>
+                                                            Usar esta dirección como destino
+                                                        </Button>
+                                                    </AlertDescription>
+                                                </Alert>
+                                            )}
+                                        </div>
+                                    )}
+
                                     <div className="space-y-2">
                                         <Label>Dirección Origen</Label>
                                         <div className="grid grid-cols-3 gap-4">
@@ -992,6 +1099,7 @@ export default function NewServicePage() {
                                                         onChange={field.onChange}
                                                         placeholder="Dirección"
                                                         className="col-span-2"
+                                                        onBlur={() => handleSuggestPrt(index)}
                                                     />
                                                 )}
                                             />

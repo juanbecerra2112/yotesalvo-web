@@ -364,6 +364,7 @@ function EditServiceDialog({
     }, [service, reset]);
     
     const handleSuggestPrt = async () => {
+        if (!isRTService) return;
         setIsSuggesting(true);
         setSuggestion(null);
         const originAddress = getValues('origin');
@@ -642,6 +643,7 @@ function EditServiceDialog({
                                             value={field.value || ''}
                                             onChange={field.onChange}
                                             placeholder="Ingresar dirección de origen..."
+                                            onBlur={handleSuggestPrt}
                                         />
                                     )}
                                 />

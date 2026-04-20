@@ -8,6 +8,7 @@ interface PlacesAutocompleteProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  onBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
 }
 
 export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
@@ -15,6 +16,7 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
   onChange,
   placeholder,
   className,
+  onBlur,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
@@ -60,6 +62,7 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
       onChange={handleChange}
       placeholder={placeholder}
       className={className}
+      onBlur={onBlur}
     />
   );
 };
