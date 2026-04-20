@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -137,7 +138,6 @@ export default function CorreoAuxiliaPage() {
     
     const ensureAuxiliaLabel = useCallback(async (token: string) => {
         try {
-            console.log("Verificando existencia de etiqueta 'PROCESADO_AUXILIA'...");
             const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
@@ -157,10 +157,9 @@ export default function CorreoAuxiliaPage() {
             const existingLabel = fetchedLabels.find((l: any) => l.name === 'PROCESADO_AUXILIA');
 
             if (existingLabel) {
-                console.log("✅ Etiqueta 'PROCESADO_AUXILIA' lista. ID:", existingLabel.id);
+                console.log("✅ Etiqueta PROCESADO_AUXILIA lista. ID:", existingLabel.id);
                 setProcessedLabelId(existingLabel.id);
             } else {
-                console.log("Etiqueta no encontrada, intentando crear...");
                 const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -171,27 +170,27 @@ export default function CorreoAuxiliaPage() {
                     })
                 });
 
+                const createResult = await createRes.json();
                 if (!createRes.ok) {
-                    const errorData = await createRes.json();
-                    console.error("Error al crear etiqueta:", errorData);
-                     if (createRes.status === 409) { // 409 Conflict
+                    // Handle 409 Conflict specifically
+                    if (createRes.status === 409) {
                         console.warn("Conflicto 409 al crear etiqueta, re-intentando búsqueda.");
                         const updatedLabelsRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
                         const updatedLabelsData = await updatedLabelsRes.json();
                         const finalLabel = updatedLabelsData.labels?.find((l: any) => l.name === 'PROCESADO_AUXILIA');
                         if (finalLabel) {
-                            console.log("✅ Etiqueta 'PROCESADO_AUXILIA' encontrada después del conflicto 409.");
+                            console.log("✅ Etiqueta PROCESADO_AUXILIA lista.");
                             setProcessedLabelId(finalLabel.id);
                         } else {
                             throw new Error("No se pudo encontrar la etiqueta después de un conflicto 409.");
                         }
                     } else {
-                        throw new Error(`Error al crear etiqueta: ${errorData.error.message}`);
+                        console.error("Error al crear etiqueta:", createResult);
+                        throw new Error(`Error al crear etiqueta: ${createResult.error.message}`);
                     }
                 } else {
-                    const newLabel = await createRes.json();
-                    console.log("✅ Etiqueta 'PROCESADO_AUXILIA' creada exitosamente. ID:", newLabel.id);
-                    setProcessedLabelId(newLabel.id);
+                    console.log("✅ Etiqueta PROCESADO_AUXILIA lista.");
+                    setProcessedLabelId(createResult.id);
                 }
             }
 
@@ -446,9 +445,9 @@ export default function CorreoAuxiliaPage() {
 
     const proceedWithGeneration = async () => {
         const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
-        const element = iframe?.contentWindow?.document.body;
+        const doc = iframe?.contentWindow?.document;
 
-        if (!element || !selectedEmail) {
+        if (!doc || !selectedEmail) {
             toast({ variant: "destructive", title: "Error", description: "No se pudo encontrar el contenido del correo para capturar." });
             return;
         }
@@ -456,12 +455,17 @@ export default function CorreoAuxiliaPage() {
         toast({ title: "Generando Imagen...", description: "Preparando el contenido del correo para el análisis de IA." });
         
         try {
-            const canvas = await html2canvas(element, { 
+            // Find and hide images with 'cid:' src to prevent capture errors
+            doc.body.querySelectorAll('img[src^="cid:"]').forEach(img => {
+                (img as HTMLImageElement).style.display = 'none';
+            });
+            
+            const canvas = await html2canvas(doc.body, { 
                 scale: 2,
                 useCORS: true,
                 backgroundColor: '#ffffff',
-                height: element.scrollHeight,
-                width: element.scrollWidth,
+                height: doc.body.scrollHeight,
+                width: doc.body.scrollWidth,
             });
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
             
@@ -907,3 +911,4 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
+
