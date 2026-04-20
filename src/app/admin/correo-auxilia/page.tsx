@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import html2canvas from 'html2canvas';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface GmailMessage {
   id: string;
