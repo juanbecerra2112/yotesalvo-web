@@ -9,7 +9,7 @@ import { collection, query, where } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight, Paperclip, CornerDownRight, Users } from 'lucide-react';
+import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight, Paperclip, CornerDownRight, Users, Check } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, parseISO, isToday } from 'date-fns';
@@ -91,7 +91,9 @@ export default function CorreoAuxiliaPage() {
     const [currentFolder, setCurrentFolder] = useState('INBOX');
     const [searchQuery, setSearchQuery] = useState('');
     const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
+    const [reviewedMessageIds, setReviewedMessageIds] = useState<Set<string>>(new Set());
     const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
+    const [reviewedLabelId, setReviewedLabelId] = useState<string | null>(null);
     const [labels, setLabels] = useState<any[]>([]);
     const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
@@ -149,66 +151,46 @@ export default function CorreoAuxiliaPage() {
         audioRef.current?.play().catch(error => console.error("Audio playback failed:", error));
     }, []);
     
-    const ensureAuxiliaLabel = useCallback(async (token: string) => {
+    const ensureLabels = useCallback(async (token: string) => {
         try {
             const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
-
             if (!res.ok) {
-                const errorData = await res.json();
-                console.error("Error al listar etiquetas:", errorData);
-                if (res.status === 403) {
-                    setPermissionError("Tu sesión no tiene los permisos para gestionar etiquetas. Por favor, re-autoriza.");
-                }
-                throw new Error(`Error al listar etiquetas: ${errorData.error.message}`);
+                 const errorData = await res.json();
+                 console.error("Error al listar etiquetas:", errorData);
+                 throw new Error(`Error al listar etiquetas: ${errorData.error.message}`);
             }
             
             const data = await res.json();
             const fetchedLabels = data.labels || [];
             setLabels(fetchedLabels);
-            const existingLabel = fetchedLabels.find((l: any) => l.name === 'PROCESADO_AUXILIA');
 
-            if (existingLabel) {
-                console.log("✅ Etiqueta PROCESADO_AUXILIA lista. ID:", existingLabel.id);
-                setProcessedLabelId(existingLabel.id);
-            } else {
-                const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: 'PROCESADO_AUXILIA',
-                        labelListVisibility: 'labelShow',
-                        messageListVisibility: 'show'
-                    })
-                });
+            const labelsToEnsure = {
+                'PROCESADO_AUXILIA': setProcessedLabelId,
+                'REVISADO_AUXILIA': setReviewedLabelId
+            };
 
-                const createResult = await createRes.json();
-                if (!createRes.ok) {
-                    // Handle 409 Conflict specifically
-                    if (createRes.status === 409) {
-                        console.warn("Conflicto 409 al crear etiqueta, re-intentando búsqueda.");
-                        const updatedLabelsRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
-                        const updatedLabelsData = await updatedLabelsRes.json();
-                        const finalLabel = updatedLabelsData.labels?.find((l: any) => l.name === 'PROCESADO_AUXILIA');
-                        if (finalLabel) {
-                            console.log("✅ Etiqueta PROCESADO_AUXILIA lista.");
-                            setProcessedLabelId(finalLabel.id);
-                        } else {
-                            throw new Error("No se pudo encontrar la etiqueta después de un conflicto 409.");
-                        }
-                    } else {
-                        console.error("Error al crear etiqueta:", createResult);
-                        throw new Error(`Error al crear etiqueta: ${createResult.error.message}`);
-                    }
+            for (const [labelName, setter] of Object.entries(labelsToEnsure)) {
+                let label = fetchedLabels.find((l: any) => l.name === labelName);
+                if (!label) {
+                    console.log(`Etiqueta ${labelName} no encontrada, creando...`);
+                    const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name: labelName, labelListVisibility: 'labelShow', messageListVisibility: 'show' })
+                    });
+                    const createData = await createRes.json();
+                    if (!createRes.ok) throw new Error(`Error al crear etiqueta ${labelName}: ${createData.error.message}`);
+                    label = createData;
+                    console.log(`✅ Etiqueta ${labelName} creada. ID:`, label.id);
                 } else {
-                    console.log("✅ Etiqueta PROCESADO_AUXILIA lista.");
-                    setProcessedLabelId(createResult.id);
+                    console.log(`✅ Etiqueta ${labelName} encontrada. ID:`, label.id);
                 }
+                setter(label.id);
             }
-
         } catch (e: any) {
-            console.error("ERROR_TECNICO_GMAIL: Error en ensureAuxiliaLabel:", e.message, e.stack);
+            console.error("ERROR_TECNICO_GMAIL: Error en ensureLabels:", e.message, e.stack);
             toast({ variant: 'destructive', title: "Error de Etiquetas de Gmail", description: e.message });
         }
     }, [toast]);
@@ -240,7 +222,7 @@ export default function CorreoAuxiliaPage() {
 
             toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
             
-            await ensureAuxiliaLabel(token);
+            await ensureLabels(token);
             await fetchMessages(token, currentFolder, searchQuery, '');
 
 
@@ -275,7 +257,7 @@ export default function CorreoAuxiliaPage() {
                     if (tokenAge < 3600 * 1000) { // 1 hour
                         setAccessToken(token);
                         setUser(auth.currentUser);
-                        await ensureAuxiliaLabel(token);
+                        await ensureLabels(token);
                     } else {
                         handleDisconnect();
                     }
@@ -285,7 +267,7 @@ export default function CorreoAuxiliaPage() {
             }
         };
         checkStoredToken();
-    }, [auth, handleDisconnect, ensureAuxiliaLabel]);
+    }, [auth, handleDisconnect, ensureLabels]);
 
     const fetchMessages = useCallback(async (token: string, folder: string, customQuery: string, pageToken?: string, isSilent = false) => {
         if (!isSilent) {
@@ -500,6 +482,47 @@ export default function CorreoAuxiliaPage() {
             toast({ variant: 'destructive', title: 'Error', description: e.message });
         }
     }, [accessToken, processedLabelId, toast]);
+    
+    const handleMarkAsReviewed = useCallback(async (messageId: string) => {
+        if (!accessToken || !reviewedLabelId) {
+            toast({ variant: 'destructive', title: 'Error', description: 'No se ha podido marcar como revisado. Falta el token o el ID de la etiqueta.' });
+            return;
+        }
+        try {
+            const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    addLabelIds: [reviewedLabelId],
+                    removeLabelIds: ['INBOX', 'UNREAD'] 
+                })
+            });
+
+            if (!res.ok) {
+                const errorData = await res.json();
+                throw new Error(`Error al marcar como revisado: ${errorData.error.message}`);
+            }
+            
+            setReviewedMessageIds(prev => new Set(prev).add(messageId));
+            setEmails(prev => prev.map(email => 
+                email.id === messageId 
+                    ? { ...email, labelIds: [...email.labelIds.filter(l => l !== 'INBOX' && l !== 'UNREAD'), reviewedLabelId] } 
+                    : email
+            ));
+
+            toast({ title: 'Correo Revisado', description: 'El correo ha sido archivado y marcado como revisado.' });
+            
+            const currentIndex = emails.findIndex(e => e.id === messageId);
+            if (currentIndex > -1 && currentIndex < emails.length - 1) {
+                setSelectedEmail(emails[currentIndex + 1]);
+            } else {
+                setSelectedEmail(null);
+            }
+
+        } catch(e: any) {
+            toast({ variant: 'destructive', title: 'Error', description: e.message });
+        }
+    }, [accessToken, reviewedLabelId, toast, emails]);
 
     const proceedWithGeneration = async () => {
         if (!selectedEmail) {
@@ -520,13 +543,13 @@ export default function CorreoAuxiliaPage() {
             }
 
             const canvasOptions = {
-                scale: 4, // 4x scale for high resolution
+                scale: 4,
                 useCORS: true,
                 logging: false,
                 backgroundColor: '#ffffff',
-                windowDevicePixelRatio: 1, // Standardize pixel ratio
-                width: 1200, // Force a fixed width
-                windowWidth: 1200, // Ensure the clone's viewport matches
+                windowDevicePixelRatio: 1,
+                width: 1200,
+                windowWidth: 1200,
             };
 
             const headerCanvas = await html2canvas(headerEl, {
@@ -546,12 +569,11 @@ export default function CorreoAuxiliaPage() {
                 ...canvasOptions,
                 onclone: (doc) => {
                     doc.body.style.width = '1200px';
-                    doc.body.style.fontSize = '20px'; // Larger font for readability
+                    doc.body.style.fontSize = '20px'; 
                     doc.body.style.margin = '0';
                     doc.body.style.padding = '20px';
                     doc.body.style.boxSizing = 'border-box';
                     doc.body.style.background = 'white';
-                    // Hide problematic inline images
                     doc.body.querySelectorAll('img[src^="cid:"]').forEach(img => {
                         (img as HTMLImageElement).style.display = 'none';
                     });
@@ -871,6 +893,7 @@ export default function CorreoAuxiliaPage() {
                             ) : emails.length > 0 ? (
                                 emails.map(email => {
                                     const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                    const isReviewed = reviewedMessageIds.has(email.id) || (reviewedLabelId && email.labelIds.includes(reviewedLabelId));
                                     const isUnread = email.labelIds.includes('UNREAD');
                                     return (
                                         <div
@@ -892,6 +915,11 @@ export default function CorreoAuxiliaPage() {
                                                 {isProcessed && (
                                                     <Badge variant="secondary" className="bg-green-100 px-1.5 py-0 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-300">
                                                         PROCESADO
+                                                    </Badge>
+                                                )}
+                                                 {isReviewed && !isProcessed && (
+                                                    <Badge variant="outline" className="px-1.5 py-0 text-xs border-blue-400 text-blue-600">
+                                                        REVISADO
                                                     </Badge>
                                                 )}
                                                 <p className={cn("truncate text-sm", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
@@ -929,7 +957,7 @@ export default function CorreoAuxiliaPage() {
                                     <div className="flex items-center gap-2">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
-                                                <Button variant="secondary">
+                                                <Button variant="secondary" size="sm">
                                                     <CornerDownRight className="mr-2 h-4 w-4" />
                                                     Responder
                                                 </Button>
@@ -945,6 +973,10 @@ export default function CorreoAuxiliaPage() {
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>
+                                        <Button size="sm" variant="secondary" onClick={() => selectedEmail && handleMarkAsReviewed(selectedEmail.id)}>
+                                            <Check className="mr-2 h-4 w-4" />
+                                            Marcar como Revisado
+                                        </Button>
                                         <Button size="sm" onClick={handleGenerateExpediente} disabled={isCapturing}>
                                             {isCapturing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
                                             Generar Expediente
