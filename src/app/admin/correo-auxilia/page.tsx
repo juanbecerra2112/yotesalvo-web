@@ -1,13 +1,14 @@
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { GoogleAuthProvider, signInWithPopup, type User } from 'firebase/auth';
-import { collection } from 'firebase/firestore';
+import { collection, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, AlertCircle, Sparkles, LogIn, LogOut, RefreshCw, Check } from 'lucide-react';
+import { Mail, Loader2, Send, AlertCircle, Sparkles, LogIn, LogOut, RefreshCw, Check, Inbox, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
@@ -25,6 +26,7 @@ interface GmailMessage {
   id: string;
   threadId: string;
   snippet: string;
+  labelIds: string[];
   payload: {
     headers: { name: string; value: string }[];
     body: {
@@ -51,7 +53,10 @@ interface DecodedEmail {
   body: string;
   messageId: string;
   references?: string;
+  labelIds: string[];
 }
+
+const GMAIL_LABEL_NAME = 'PROCESADO_AUXILIA';
 
 export default function CorreoAuxiliaPage() {
     const { toast } = useToast();
@@ -67,9 +72,12 @@ export default function CorreoAuxiliaPage() {
     const [error, setError] = useState<string | null>(null);
     const [replyBody, setReplyBody] = useState('');
     const [isSending, setIsSending] = useState(false);
+    const [mailbox, setMailbox] = useState<'inbox' | 'sent'>('inbox');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
 
     const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
-    const servicesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'services') : null, [firestore]);
+    const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
     const { data: allServices } = useCollection<Service & { gmailMessageId?: string }>(servicesQuery);
 
     useEffect(() => {
@@ -84,15 +92,58 @@ export default function CorreoAuxiliaPage() {
         }
     }, [allServices]);
 
+    const getOrCreateLabel = useCallback(async (token: string) => {
+        if (!token) return;
+
+        try {
+            // 1. List labels
+            const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!listRes.ok) throw new Error('Could not fetch labels.');
+            const { labels } = await listRes.json();
+            
+            const existingLabel = labels.find((l: any) => l.name === GMAIL_LABEL_NAME);
+
+            if (existingLabel) {
+                setProcessedLabelId(existingLabel.id);
+                return;
+            }
+
+            // 2. Create label if it doesn't exist
+            const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    name: GMAIL_LABEL_NAME,
+                    labelListVisibility: 'labelShow',
+                    messageListVisibility: 'show',
+                }),
+            });
+
+            if (!createRes.ok) throw new Error('Could not create label.');
+            const newLabel = await createRes.json();
+            setProcessedLabelId(newLabel.id);
+
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Error de Etiquetas de Gmail", description: e.message });
+        }
+    }, [toast]);
+
+
     useEffect(() => {
         try {
             const token = localStorage.getItem('google_access_token');
             const timestamp = localStorage.getItem('google_token_timestamp');
             if (token && timestamp) {
                 const tokenAge = Date.now() - parseInt(timestamp, 10);
-                if (tokenAge < 3600 * 1000) { // 1 hour in milliseconds
+                if (tokenAge < 3600 * 1000) { // 1 hour
                     setAccessToken(token);
                     setUser(auth.currentUser);
+                    getOrCreateLabel(token);
                 } else {
                     localStorage.removeItem('google_access_token');
                     localStorage.removeItem('google_token_timestamp');
@@ -101,18 +152,24 @@ export default function CorreoAuxiliaPage() {
         } catch(e) {
             console.error("Could not access localStorage:", e);
         }
-    }, [auth]);
+    }, [auth, getOrCreateLabel]);
 
-    const fetchAndSetEmails = useCallback(async (token: string) => {
+    const fetchAndSetEmails = useCallback(async (token: string, box: 'inbox' | 'sent', customQuery: string) => {
         setIsLoading(true);
         setError(null);
         try {
-            const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q=is:inbox', {
+            const queryParts = [`label:${box}`];
+            if (customQuery.trim()) {
+                queryParts.push(`(${customQuery.trim()})`);
+            }
+            const finalQuery = queryParts.join(' ');
+            
+            const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q=${encodeURIComponent(finalQuery)}`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
+
             if (!res.ok) {
                  if (res.status === 401) {
-                    // Token expired or invalid, clear it
                     localStorage.removeItem('google_access_token');
                     localStorage.removeItem('google_token_timestamp');
                     setAccessToken(null);
@@ -121,6 +178,7 @@ export default function CorreoAuxiliaPage() {
                 }
                 throw new Error(`Error ${res.status}: ${await res.text()}`);
             }
+
             const data = await res.json();
             const messageIds = data.messages?.map((msg: any) => msg.id) || [];
             
@@ -145,15 +203,19 @@ export default function CorreoAuxiliaPage() {
                     body: getEmailBody(msg),
                     messageId: getHeader('Message-ID'),
                     references: getHeader('References'),
+                    labelIds: msg.labelIds || [],
                 };
             });
             
             decodedEmails.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
             setEmails(decodedEmails);
+
             if (decodedEmails.length > 0 && !selectedEmail) {
                 setSelectedEmail(decodedEmails[0]);
+            } else if (decodedEmails.length === 0) {
+                setSelectedEmail(null);
             }
+
         } catch (e: any) {
             setError(`Error al cargar correos: ${e.message}`);
             toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
@@ -164,9 +226,10 @@ export default function CorreoAuxiliaPage() {
 
     useEffect(() => {
         if (accessToken && user) {
-            fetchAndSetEmails(accessToken);
+            fetchAndSetEmails(accessToken, mailbox, searchQuery);
         }
-    }, [accessToken, user, fetchAndSetEmails]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [accessToken, user, mailbox]);
 
 
     const handleConnect = useCallback(async () => {
@@ -176,6 +239,8 @@ export default function CorreoAuxiliaPage() {
             const provider = new GoogleAuthProvider();
             provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
             provider.addScope('https://www.googleapis.com/auth/gmail.send');
+            provider.addScope('https://www.googleapis.com/auth/gmail.labels');
+            provider.addScope('https://www.googleapis.com/auth/gmail.modify');
             
             const result = await signInWithPopup(auth, provider);
             const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -190,6 +255,7 @@ export default function CorreoAuxiliaPage() {
             localStorage.setItem('google_token_timestamp', Date.now().toString());
 
             toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
+            getOrCreateLabel(credential.accessToken);
         } catch (e: any) {
             console.error("Error de autenticación:", e);
             setError(`Error de conexión: ${e.message}`);
@@ -197,7 +263,7 @@ export default function CorreoAuxiliaPage() {
         } finally {
             setIsLoading(false);
         }
-    }, [auth, toast]);
+    }, [auth, toast, getOrCreateLabel]);
 
     const handleDisconnect = () => {
         setUser(null);
@@ -225,31 +291,78 @@ export default function CorreoAuxiliaPage() {
     
     const getEmailBody = (message: GmailMessage): string => {
         let encodedBody = '';
-        const htmlPart = message.payload.parts?.find(part => part.mimeType === 'text/html');
-        if (htmlPart?.body.data) {
-            encodedBody = htmlPart.body.data;
-        } else {
-            const plainPart = message.payload.parts?.find(part => part.mimeType === 'text/plain');
-            if (plainPart?.body.data) {
-                const decodedText = decodeBase64(plainPart.body.data);
-                return `<pre style="white-space: pre-wrap; font-family: sans-serif; font-size: 14px;">${decodedText}</pre>`;
-            } else if (message.payload.body.data) {
-                encodedBody = message.payload.body.data;
+        const findBody = (parts: any[]): string | undefined => {
+            for (const part of parts) {
+                if (part.mimeType === 'text/html' && part.body.data) {
+                    return part.body.data;
+                }
+                if (part.parts) {
+                    const nestedBody = findBody(part.parts);
+                    if (nestedBody) return nestedBody;
+                }
             }
+        };
+
+        if (message.payload.parts) {
+            encodedBody = findBody(message.payload.parts) || message.payload.body.data || '';
+        } else if (message.payload.body.data) {
+            encodedBody = message.payload.body.data;
         }
         
         if (encodedBody) {
             return decodeBase64(encodedBody);
         }
         
+        // Fallback for plain text
+        const plainPart = message.payload.parts?.find(part => part.mimeType === 'text/plain');
+        if (plainPart?.body.data) {
+            const decodedText = decodeBase64(plainPart.body.data);
+            return `<pre style="white-space: pre-wrap; font-family: sans-serif; font-size: 14px;">${decodedText}</pre>`;
+        }
+        
         return "Contenido no disponible.";
     };
+
+    const handleMarkAsProcessed = useCallback(async (messageId: string) => {
+        if (!accessToken || !processedLabelId || !messageId) return;
+
+        try {
+            const modifyRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    addLabelIds: [processedLabelId],
+                }),
+            });
+
+            if (!modifyRes.ok) {
+                throw new Error('Failed to apply label.');
+            }
+
+            toast({ title: 'Marcado como Procesado', description: 'La etiqueta se ha añadido en Gmail.'});
+            
+            setProcessedMessageIds(prev => new Set(prev).add(messageId));
+            
+            setEmails(prevEmails => prevEmails.map(email => {
+                if (email.id === messageId) {
+                    return { ...email, labelIds: [...(email.labelIds || []), processedLabelId] };
+                }
+                return email;
+            }));
+
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Error al Marcar", description: e.message });
+        }
+    }, [accessToken, processedLabelId, toast]);
     
     const handleGenerateExpediente = async () => {
         const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
         const element = iframe?.contentWindow?.document.body;
 
-        if (!element) {
+        if (!element || !selectedEmail) {
             toast({ variant: "destructive", title: "Error", description: "No se pudo encontrar el contenido del correo para capturar." });
             return;
         }
@@ -267,7 +380,9 @@ export default function CorreoAuxiliaPage() {
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
             
             sessionStorage.setItem('aiExpedienteDataUrl', dataUrl);
-            sessionStorage.setItem('aiExpedienteGmailId', selectedEmail?.id || '');
+            sessionStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
+
+            await handleMarkAsProcessed(selectedEmail.id);
             
             router.push('/admin/services/new?source=ai_email');
 
@@ -364,9 +479,9 @@ export default function CorreoAuxiliaPage() {
         <div className="h-[calc(100vh-8rem)] flex flex-col gap-6">
             <header className="flex justify-between items-center">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Mail /> Correo Auxilia</h1>
-                    <p className="text-muted-foreground">
-                        Bandeja de entrada de <span className="font-mono text-primary">{user?.email}</span>.
+                    <h1 className="text-xl font-semibold flex items-center gap-2"><Mail /> Correo Auxilia</h1>
+                    <p className="text-xs text-muted-foreground">
+                        Conectado como <span className="font-mono">{user?.email}</span>.
                     </p>
                 </div>
                  <Button variant="outline" onClick={handleDisconnect} disabled={isLoading}>
@@ -375,11 +490,31 @@ export default function CorreoAuxiliaPage() {
                 </Button>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 flex-1 min-h-0">
-                <Card className="md:col-span-1 lg:col-span-1 flex flex-col">
-                    <CardHeader className="p-4 border-b flex flex-row items-center justify-between">
-                        <CardTitle className="text-lg">Bandeja de Entrada</CardTitle>
-                        <Button variant="ghost" size="icon" onClick={() => accessToken && fetchAndSetEmails(accessToken)} disabled={isLoading}>
+            <div className="grid grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 flex-1 min-h-0">
+                <div className="border-r border-border pr-4">
+                    <div className="space-y-1">
+                        <Button variant={mailbox === 'inbox' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setMailbox('inbox')}>
+                            <Inbox className="mr-3 h-5 w-5" /> Recibidos
+                        </Button>
+                        <Button variant={mailbox === 'sent' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setMailbox('sent')}>
+                            <Send className="mr-3 h-5 w-5" /> Enviados
+                        </Button>
+                    </div>
+                </div>
+
+                <Card className="flex flex-col">
+                    <CardHeader className="p-2 border-b flex-row items-center gap-2">
+                        <div className="relative flex-1">
+                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <Input
+                                placeholder="Buscar en correos..."
+                                className="pl-8"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && accessToken && fetchAndSetEmails(accessToken, mailbox, searchQuery)}
+                            />
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={() => accessToken && fetchAndSetEmails(accessToken, mailbox, searchQuery)} disabled={isLoading}>
                             <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
                         </Button>
                     </CardHeader>
@@ -395,31 +530,34 @@ export default function CorreoAuxiliaPage() {
                                     <p className="text-sm">{error}</p>
                                 </div>
                             ) : emails.length > 0 ? (
-                                emails.map(email => (
-                                    <div
-                                        key={email.id}
-                                        className={cn(
-                                            "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
-                                            selectedEmail?.id === email.id && "bg-muted"
-                                        )}
-                                        onClick={() => setSelectedEmail(email)}
-                                    >
-                                        <div className="flex justify-between items-start">
-                                            <p className="font-semibold text-sm truncate pr-2">{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
-                                            <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
-                                        </div>
-                                         <div className="flex items-center gap-2">
-                                            {processedMessageIds.has(email.id) && (
-                                                <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
-                                                    <Check className="h-3 w-3 mr-1"/>
-                                                    PROCESADO
-                                                </Badge>
+                                emails.map(email => {
+                                    const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                    return (
+                                        <div
+                                            key={email.id}
+                                            className={cn(
+                                                "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
+                                                selectedEmail?.id === email.id && "bg-muted"
                                             )}
-                                            <p className="text-sm font-medium truncate">{email.subject}</p>
+                                            onClick={() => setSelectedEmail(email)}
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <p className="font-semibold text-sm truncate pr-2">{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
+                                                <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
+                                            </div>
+                                             <div className="flex items-center gap-2">
+                                                {isProcessed && (
+                                                    <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
+                                                        <Check className="h-3 w-3 mr-1"/>
+                                                        PROCESADO
+                                                    </Badge>
+                                                )}
+                                                <p className="text-sm font-medium truncate">{email.subject}</p>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
                                         </div>
-                                        <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
-                                    </div>
-                                ))
+                                    )
+                                })
                             ) : (
                                 <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
                             )}
@@ -427,20 +565,25 @@ export default function CorreoAuxiliaPage() {
                     </ScrollArea>
                 </Card>
 
-                <div className="md:col-span-2 lg:col-span-3 flex flex-col gap-6">
+                <div className="flex flex-col gap-6 min-h-0">
                     {selectedEmail ? (
                         <>
-                        <Card className="flex flex-col flex-1">
+                        <Card className="flex flex-col flex-1 min-h-0">
                             <CardHeader className="p-4 border-b">
                                  <div className="flex justify-between items-center">
                                     <div className="flex-1 overflow-hidden">
-                                        <CardTitle className="text-lg truncate">{selectedEmail.subject}</CardTitle>
+                                        <CardTitle className="text-base truncate">{selectedEmail.subject}</CardTitle>
                                         <CardDescription className="text-xs truncate">De: {selectedEmail.from}</CardDescription>
                                     </div>
-                                    <Button onClick={handleGenerateExpediente}>
-                                      <Sparkles className="mr-2 h-4 w-4" />
-                                      Generar Expediente con IA
-                                    </Button>
+                                    <div className="flex items-center gap-2">
+                                        <Button size="sm" variant="outline" onClick={() => handleMarkAsProcessed(selectedEmail.id)} disabled={!processedLabelId}>
+                                            <Check className="mr-2 h-4 w-4" /> Marcar como Procesado
+                                        </Button>
+                                        <Button size="sm" onClick={handleGenerateExpediente}>
+                                          <Sparkles className="mr-2 h-4 w-4" />
+                                          Generar Expediente
+                                        </Button>
+                                    </div>
                                 </div>
                             </CardHeader>
                             <CardContent className="flex-1 p-0 relative">
@@ -472,3 +615,4 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
+
