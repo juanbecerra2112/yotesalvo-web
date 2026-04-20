@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -288,21 +289,21 @@ export default function NewServicePage() {
                     return new File([u8arr], filename, { type: mime });
                 };
 
-                const imageFile = dataUriToFile(dataUrl, `captura-correo-${gmailId || 'actual'}.jpg`);
+                const imageFile = dataUriToFile(dataUrl, `captura-correo-${gmailId || 'actual'}.png`);
                 
                 setAiImageFile(imageFile);
                 setAiImagePreview(dataUrl);
                 setMode('ai');
 
                 localStorage.removeItem('ia_combined_screenshot_handoff');
-                localStorage.removeItem('aiExpedienteGmailId');
+                if (gmailId) localStorage.removeItem('aiExpedienteGmailId');
 
                 toast({
                     title: "Captura de Correo Cargada",
-                    description: "La imagen del correo está lista para ser analizada por la IA.",
+                    description: "La imagen está lista para ser analizada por la IA.",
                 });
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error al procesar la captura desde localStorage:", error);
             toast({
                 variant: "destructive",

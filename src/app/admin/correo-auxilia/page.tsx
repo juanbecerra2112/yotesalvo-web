@@ -452,7 +452,7 @@ export default function CorreoAuxiliaPage() {
         }
 
         setIsCapturing(true);
-        toast({ title: "Generando imagen combinada...", description: "Asunto + Cuerpo." });
+        toast({ title: "Generando imagen de alta resolución...", description: "Asunto + Cuerpo." });
         
         try {
             const headerEl = document.getElementById('email-header-capture-area');
@@ -463,16 +463,44 @@ export default function CorreoAuxiliaPage() {
                 throw new Error("No se pudo encontrar el contenido del correo para capturar.");
             }
 
-            // Hide problematic images before capture
-            if (iframe && iframe.contentWindow) {
-                const doc = iframe.contentWindow.document;
-                doc.body.querySelectorAll('img[src^="cid:"]').forEach(img => {
-                    (img as HTMLImageElement).style.display = 'none';
-                });
-            }
+            const canvasOptions = {
+                scale: 4, // 4x scale for high resolution
+                useCORS: true,
+                logging: false,
+                backgroundColor: '#ffffff',
+                windowDevicePixelRatio: 1, // Standardize pixel ratio
+                width: 1200, // Force a fixed width
+                windowWidth: 1200, // Ensure the clone's viewport matches
+            };
 
-            const headerCanvas = await html2canvas(headerEl, { scale: 3, useCORS: true, logging: false, backgroundColor: '#ffffff' });
-            const bodyCanvas = await html2canvas(bodyEl, { scale: 3, useCORS: true, logging: false, backgroundColor: '#ffffff' });
+            const headerCanvas = await html2canvas(headerEl, {
+                ...canvasOptions,
+                onclone: (doc) => {
+                    const clonedEl = doc.getElementById('email-header-capture-area');
+                    if (clonedEl) {
+                        clonedEl.style.width = '1200px';
+                        clonedEl.style.padding = '20px';
+                        clonedEl.style.boxSizing = 'border-box';
+                        clonedEl.style.background = 'white';
+                    }
+                }
+            });
+
+            const bodyCanvas = await html2canvas(bodyEl, {
+                ...canvasOptions,
+                onclone: (doc) => {
+                    doc.body.style.width = '1200px';
+                    doc.body.style.fontSize = '20px'; // Larger font for readability
+                    doc.body.style.margin = '0';
+                    doc.body.style.padding = '20px';
+                    doc.body.style.boxSizing = 'border-box';
+                    doc.body.style.background = 'white';
+                    // Hide problematic inline images
+                    doc.body.querySelectorAll('img[src^="cid:"]').forEach(img => {
+                        (img as HTMLImageElement).style.display = 'none';
+                    });
+                }
+            });
 
             const combinedCanvas = document.createElement('canvas');
             const ctx = combinedCanvas.getContext('2d');
@@ -481,8 +509,8 @@ export default function CorreoAuxiliaPage() {
             }
 
             const padding = 20;
-            combinedCanvas.width = Math.max(headerCanvas.width, bodyCanvas.width) + padding * 2;
-            combinedCanvas.height = headerCanvas.height + bodyCanvas.height + padding * 3;
+            combinedCanvas.width = headerCanvas.width + padding * 2;
+            combinedCanvas.height = headerCanvas.height + bodyCanvas.height + padding * 2;
 
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, combinedCanvas.width, combinedCanvas.height);
@@ -497,11 +525,11 @@ export default function CorreoAuxiliaPage() {
             
             await handleMarkAsProcessed(selectedEmail.id);
 
-            router.push('/admin/services/new?source=ai_email');
+            router.push('/admin/services/new');
 
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error generating canvas:", error);
-            toast({ variant: "destructive", title: "Error de Captura", description: "No se pudo generar la imagen del correo." });
+            toast({ variant: "destructive", title: "Error de Captura", description: `No se pudo generar la imagen del correo: ${error.message}` });
         } finally {
             setIsCapturing(false);
         }
