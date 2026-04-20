@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useAuth } from '@/firebase';
+import { useAuth, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { GoogleAuthProvider, signInWithPopup, type User } from 'firebase/auth';
+import { collection } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, AlertCircle, Sparkles, LogIn, LogOut } from 'lucide-react';
+import { Mail, Loader2, Send, AlertCircle, Sparkles, LogIn, LogOut, RefreshCw, Check } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
@@ -17,6 +18,8 @@ import html2canvas from 'html2canvas';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from '@/components/ui/badge';
+import type { Service } from '@/lib/types';
 
 interface GmailMessage {
   id: string;
@@ -54,6 +57,7 @@ export default function CorreoAuxiliaPage() {
     const { toast } = useToast();
     const router = useRouter();
     const auth = useAuth();
+    const firestore = useFirestore();
 
     const [user, setUser] = useState<User | null>(null);
     const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -63,6 +67,107 @@ export default function CorreoAuxiliaPage() {
     const [error, setError] = useState<string | null>(null);
     const [replyBody, setReplyBody] = useState('');
     const [isSending, setIsSending] = useState(false);
+
+    const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
+    const servicesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'services') : null, [firestore]);
+    const { data: allServices } = useCollection<Service & { gmailMessageId?: string }>(servicesQuery);
+
+    useEffect(() => {
+        if (allServices) {
+          const ids = new Set<string>();
+          allServices.forEach(service => {
+            if (service.gmailMessageId) {
+              ids.add(service.gmailMessageId);
+            }
+          });
+          setProcessedMessageIds(ids);
+        }
+    }, [allServices]);
+
+    useEffect(() => {
+        try {
+            const token = localStorage.getItem('google_access_token');
+            const timestamp = localStorage.getItem('google_token_timestamp');
+            if (token && timestamp) {
+                const tokenAge = Date.now() - parseInt(timestamp, 10);
+                if (tokenAge < 3600 * 1000) { // 1 hour in milliseconds
+                    setAccessToken(token);
+                    setUser(auth.currentUser);
+                } else {
+                    localStorage.removeItem('google_access_token');
+                    localStorage.removeItem('google_token_timestamp');
+                }
+            }
+        } catch(e) {
+            console.error("Could not access localStorage:", e);
+        }
+    }, [auth]);
+
+    const fetchAndSetEmails = useCallback(async (token: string) => {
+        setIsLoading(true);
+        setError(null);
+        try {
+            const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q=is:inbox', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!res.ok) {
+                 if (res.status === 401) {
+                    // Token expired or invalid, clear it
+                    localStorage.removeItem('google_access_token');
+                    localStorage.removeItem('google_token_timestamp');
+                    setAccessToken(null);
+                    setUser(null);
+                    throw new Error(`Token de acceso inválido. Por favor, vuelve a conectar.`);
+                }
+                throw new Error(`Error ${res.status}: ${await res.text()}`);
+            }
+            const data = await res.json();
+            const messageIds = data.messages?.map((msg: any) => msg.id) || [];
+            
+            const emailPromises = messageIds.map(async (id: string) => {
+                const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                return msgRes.json();
+            });
+
+            const fullMessages: GmailMessage[] = await Promise.all(emailPromises);
+
+            const decodedEmails = fullMessages.map(msg => {
+                const getHeader = (name: string) => msg.payload.headers.find(h => h.name.toLowerCase() === name.toLowerCase())?.value || '';
+                return {
+                    id: msg.id,
+                    threadId: msg.threadId,
+                    from: getHeader('From'),
+                    subject: getHeader('Subject'),
+                    date: getHeader('Date'),
+                    snippet: msg.snippet,
+                    body: getEmailBody(msg),
+                    messageId: getHeader('Message-ID'),
+                    references: getHeader('References'),
+                };
+            });
+            
+            decodedEmails.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+            setEmails(decodedEmails);
+            if (decodedEmails.length > 0 && !selectedEmail) {
+                setSelectedEmail(decodedEmails[0]);
+            }
+        } catch (e: any) {
+            setError(`Error al cargar correos: ${e.message}`);
+            toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
+        } finally {
+            setIsLoading(false);
+        }
+    }, [toast, selectedEmail]);
+
+    useEffect(() => {
+        if (accessToken && user) {
+            fetchAndSetEmails(accessToken);
+        }
+    }, [accessToken, user, fetchAndSetEmails]);
+
 
     const handleConnect = useCallback(async () => {
         setIsLoading(true);
@@ -81,6 +186,9 @@ export default function CorreoAuxiliaPage() {
 
             setUser(result.user);
             setAccessToken(credential.accessToken);
+            localStorage.setItem('google_access_token', credential.accessToken);
+            localStorage.setItem('google_token_timestamp', Date.now().toString());
+
             toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
         } catch (e: any) {
             console.error("Error de autenticación:", e);
@@ -96,83 +204,47 @@ export default function CorreoAuxiliaPage() {
         setAccessToken(null);
         setEmails([]);
         setSelectedEmail(null);
+        localStorage.removeItem('google_access_token');
+        localStorage.removeItem('google_token_timestamp');
         toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
     };
 
+    const decodeBase64Utf8 = (base64Str: string) => {
+        try {
+            const standardBase64 = base64Str.replace(/-/g, '+').replace(/_/g, '/');
+            const binaryString = atob(standardBase64);
+            const bytes = new Uint8Array(binaryString.length);
+            for (let i = 0; i < binaryString.length; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return new TextDecoder('utf-8').decode(bytes);
+        } catch (e) {
+            console.error("Base64 decoding error:", e);
+            return "Error al decodificar el contenido.";
+        }
+    };
+    
     const getEmailBody = (message: GmailMessage): string => {
         let encodedBody = '';
-        if (message.payload.body.data) {
-            encodedBody = message.payload.body.data;
-        } else if (message.payload.parts) {
-            const htmlPart = message.payload.parts.find(part => part.mimeType === 'text/html');
-            if (htmlPart && htmlPart.body.data) {
-                encodedBody = htmlPart.body.data;
-            } else {
-                 const plainPart = message.payload.parts.find(part => part.mimeType === 'text/plain');
-                 if(plainPart && plainPart.body.data) {
-                    // Basic conversion from plain text to HTML
-                    const decoded = atob(plainPart.body.data.replace(/-/g, '+').replace(/_/g, '/'));
-                    return `<pre style="white-space: pre-wrap; font-family: sans-serif;">${decoded}</pre>`;
-                 }
+        const htmlPart = message.payload.parts?.find(part => part.mimeType === 'text/html');
+        if (htmlPart?.body.data) {
+            encodedBody = htmlPart.body.data;
+        } else {
+            const plainPart = message.payload.parts?.find(part => part.mimeType === 'text/plain');
+            if (plainPart?.body.data) {
+                const decodedText = decodeBase64Utf8(plainPart.body.data);
+                return `<pre style="white-space: pre-wrap; font-family: sans-serif; font-size: 14px;">${decodedText}</pre>`;
+            } else if (message.payload.body.data) {
+                encodedBody = message.payload.body.data;
             }
         }
-        return atob(encodedBody.replace(/-/g, '+').replace(/_/g, '/'));
+        
+        if (encodedBody) {
+            return decodeBase64Utf8(encodedBody);
+        }
+        
+        return "Contenido no disponible.";
     };
-
-    const fetchAndSetEmails = useCallback(async (token: string) => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=25&q=is:inbox', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (!res.ok) throw new Error(`Error ${res.status}: ${await res.text()}`);
-            const data = await res.json();
-            const messageIds = data.messages?.map((msg: any) => msg.id) || [];
-            
-            const emailPromises = messageIds.map(async (id: string) => {
-                const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                return msgRes.json();
-            });
-
-            const fullMessages: GmailMessage[] = await Promise.all(emailPromises);
-
-            const decodedEmails = fullMessages.map(msg => {
-                const getHeader = (name: string) => msg.payload.headers.find(h => h.name === name)?.value || '';
-                return {
-                    id: msg.id,
-                    threadId: msg.threadId,
-                    from: getHeader('From'),
-                    subject: getHeader('Subject'),
-                    date: getHeader('Date'),
-                    snippet: msg.snippet,
-                    body: getEmailBody(msg),
-                    messageId: getHeader('Message-ID'),
-                    references: getHeader('References'),
-                };
-            });
-            
-             decodedEmails.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-            setEmails(decodedEmails);
-            if (decodedEmails.length > 0) {
-                setSelectedEmail(decodedEmails[0]);
-            }
-        } catch (e: any) {
-            setError(`Error al cargar correos: ${e.message}`);
-            toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
-        } finally {
-            setIsLoading(false);
-        }
-    }, [toast]);
-    
-    useEffect(() => {
-        if (accessToken) {
-            fetchAndSetEmails(accessToken);
-        }
-    }, [accessToken, fetchAndSetEmails]);
     
     const handleGenerateExpediente = async () => {
         const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
@@ -196,6 +268,7 @@ export default function CorreoAuxiliaPage() {
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
             
             sessionStorage.setItem('aiExpedienteDataUrl', dataUrl);
+            sessionStorage.setItem('aiExpedienteGmailId', selectedEmail?.id || '');
             
             router.push('/admin/services/new?source=ai_email');
 
@@ -226,7 +299,6 @@ export default function CorreoAuxiliaPage() {
         ];
         const email = emailLines.join('\r\n');
         
-        // URL-safe base64 encoding
         const base64EncodedEmail = btoa(unescape(encodeURIComponent(email))).replace(/\+/g, '-').replace(/\//g, '_');
 
         try {
@@ -306,12 +378,15 @@ export default function CorreoAuxiliaPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 flex-1 min-h-0">
                 <Card className="md:col-span-1 lg:col-span-1 flex flex-col">
-                    <CardHeader className="p-4 border-b">
+                    <CardHeader className="p-4 border-b flex flex-row items-center justify-between">
                         <CardTitle className="text-lg">Bandeja de Entrada</CardTitle>
+                        <Button variant="ghost" size="icon" onClick={() => accessToken && fetchAndSetEmails(accessToken)} disabled={isLoading}>
+                            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+                        </Button>
                     </CardHeader>
                     <ScrollArea className="flex-1">
                         <CardContent className="p-0">
-                            {isLoading ? (
+                            {isLoading && emails.length === 0 ? (
                                 <div className="space-y-2 p-2">
                                     {Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}
                                 </div>
@@ -325,7 +400,7 @@ export default function CorreoAuxiliaPage() {
                                     <div
                                         key={email.id}
                                         className={cn(
-                                            "cursor-pointer p-3 border-b hover:bg-muted/50",
+                                            "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
                                             selectedEmail?.id === email.id && "bg-muted"
                                         )}
                                         onClick={() => setSelectedEmail(email)}
@@ -334,7 +409,15 @@ export default function CorreoAuxiliaPage() {
                                             <p className="font-semibold text-sm truncate pr-2">{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
                                             <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
                                         </div>
-                                        <p className="text-sm font-medium truncate">{email.subject}</p>
+                                         <div className="flex items-center gap-2">
+                                            {processedMessageIds.has(email.id) && (
+                                                <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
+                                                    <Check className="h-3 w-3 mr-1"/>
+                                                    PROCESADO
+                                                </Badge>
+                                            )}
+                                            <p className="text-sm font-medium truncate">{email.subject}</p>
+                                        </div>
                                         <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
                                     </div>
                                 ))
