@@ -1,14 +1,13 @@
 'use client';
-import React, { useState, useEffect, useCallback } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
+
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useAuth } from '@/firebase';
+import { GoogleAuthProvider, signInWithPopup, type User } from 'firebase/auth';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, RefreshCcw, AlertCircle, Sparkles } from 'lucide-react';
+import { Mail, Loader2, Send, AlertCircle, Sparkles, LogIn, LogOut } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { sendComposedEmail, fetchEmails } from './actions';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -16,61 +15,164 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import html2canvas from 'html2canvas';
 import { useRouter } from 'next/navigation';
+import { Input } from '@/components/ui/input';
 
-interface Email {
-  id: string | null | undefined;
-  snippet: string | null | undefined;
-  subject: string;
-  from: string;
-  date: string;
-  body: string;
+interface GmailMessage {
+  id: string;
+  threadId: string;
+  snippet: string;
+  payload: {
+    headers: { name: string; value: string }[];
+    body: {
+      size: number;
+      data?: string;
+    };
+    parts?: {
+        mimeType: string;
+        body: {
+            size: number;
+            data?: string;
+        }
+    }[];
+  };
 }
 
-const replySchema = z.object({
-  body: z.string().min(1, 'El cuerpo de la respuesta es requerido.'),
-});
-type ReplyFormData = z.infer<typeof replySchema>;
+interface DecodedEmail {
+  id: string;
+  threadId: string;
+  from: string;
+  subject: string;
+  date: string;
+  snippet: string;
+  body: string;
+  messageId: string;
+  references?: string;
+}
 
 export default function CorreoAuxiliaPage() {
     const { toast } = useToast();
     const router = useRouter();
-    const { register, handleSubmit, formState: { errors, isSubmitting }, reset } = useForm<ReplyFormData>({
-        resolver: zodResolver(replySchema),
-    });
+    const auth = useAuth();
 
-    const [emails, setEmails] = useState<Email[]>([]);
-    const [selectedEmail, setSelectedEmail] = useState<Email | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
+    const [user, setUser] = useState<User | null>(null);
+    const [accessToken, setAccessToken] = useState<string | null>(null);
+    const [emails, setEmails] = useState<DecodedEmail[]>([]);
+    const [selectedEmail, setSelectedEmail] = useState<DecodedEmail | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [replyBody, setReplyBody] = useState('');
+    const [isSending, setIsSending] = useState(false);
 
-    const getEmails = useCallback(async () => {
+    const handleConnect = useCallback(async () => {
         setIsLoading(true);
         setError(null);
         try {
-            const result = await fetchEmails();
-            if (result.success) {
-                const sortedEmails = (result.emails || []).sort((a, b) => {
-                    return new Date(b.date).getTime() - new Date(a.date).getTime();
-                });
-                setEmails(sortedEmails);
-                if (sortedEmails.length > 0 && !selectedEmail) {
-                    setSelectedEmail(sortedEmails[0]);
-                }
+            const provider = new GoogleAuthProvider();
+            provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+            provider.addScope('https://www.googleapis.com/auth/gmail.send');
+            
+            const result = await signInWithPopup(auth, provider);
+            const credential = GoogleAuthProvider.credentialFromResult(result);
+            
+            if (!credential?.accessToken) {
+                throw new Error('No se pudo obtener el token de acceso de Google.');
+            }
+
+            setUser(result.user);
+            setAccessToken(credential.accessToken);
+            toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
+        } catch (e: any) {
+            console.error("Error de autenticación:", e);
+            setError(`Error de conexión: ${e.message}`);
+            toast({ variant: 'destructive', title: "Error de Conexión", description: e.message });
+        } finally {
+            setIsLoading(false);
+        }
+    }, [auth, toast]);
+
+    const handleDisconnect = () => {
+        setUser(null);
+        setAccessToken(null);
+        setEmails([]);
+        setSelectedEmail(null);
+        toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
+    };
+
+    const getEmailBody = (message: GmailMessage): string => {
+        let encodedBody = '';
+        if (message.payload.body.data) {
+            encodedBody = message.payload.body.data;
+        } else if (message.payload.parts) {
+            const htmlPart = message.payload.parts.find(part => part.mimeType === 'text/html');
+            if (htmlPart && htmlPart.body.data) {
+                encodedBody = htmlPart.body.data;
             } else {
-                throw new Error(result.error);
+                 const plainPart = message.payload.parts.find(part => part.mimeType === 'text/plain');
+                 if(plainPart && plainPart.body.data) {
+                    // Basic conversion from plain text to HTML
+                    const decoded = atob(plainPart.body.data.replace(/-/g, '+').replace(/_/g, '/'));
+                    return `<pre style="white-space: pre-wrap; font-family: sans-serif;">${decoded}</pre>`;
+                 }
+            }
+        }
+        return atob(encodedBody.replace(/-/g, '+').replace(/_/g, '/'));
+    };
+
+    const fetchAndSetEmails = useCallback(async (token: string) => {
+        setIsLoading(true);
+        setError(null);
+        try {
+            const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=25&q=is:inbox', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!res.ok) throw new Error(`Error ${res.status}: ${await res.text()}`);
+            const data = await res.json();
+            const messageIds = data.messages?.map((msg: any) => msg.id) || [];
+            
+            const emailPromises = messageIds.map(async (id: string) => {
+                const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                return msgRes.json();
+            });
+
+            const fullMessages: GmailMessage[] = await Promise.all(emailPromises);
+
+            const decodedEmails = fullMessages.map(msg => {
+                const getHeader = (name: string) => msg.payload.headers.find(h => h.name === name)?.value || '';
+                return {
+                    id: msg.id,
+                    threadId: msg.threadId,
+                    from: getHeader('From'),
+                    subject: getHeader('Subject'),
+                    date: getHeader('Date'),
+                    snippet: msg.snippet,
+                    body: getEmailBody(msg),
+                    messageId: getHeader('Message-ID'),
+                    references: getHeader('References'),
+                };
+            });
+            
+             decodedEmails.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+            setEmails(decodedEmails);
+            if (decodedEmails.length > 0) {
+                setSelectedEmail(decodedEmails[0]);
             }
         } catch (e: any) {
-            setError(e.message || 'Error desconocido al cargar correos.');
+            setError(`Error al cargar correos: ${e.message}`);
             toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
         } finally {
             setIsLoading(false);
         }
-    }, [toast, selectedEmail]);
-
+    }, [toast]);
+    
     useEffect(() => {
-        getEmails();
-    }, []);
-
+        if (accessToken) {
+            fetchAndSetEmails(accessToken);
+        }
+    }, [accessToken, fetchAndSetEmails]);
+    
     const handleGenerateExpediente = async () => {
         const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
         const element = iframe?.contentWindow?.document.body;
@@ -101,48 +203,110 @@ export default function CorreoAuxiliaPage() {
             toast({ variant: "destructive", title: "Error de Captura", description: "No se pudo generar la imagen del correo." });
         }
     };
+    
+    const handleSendReply = async () => {
+        if (!replyBody || !selectedEmail || !accessToken || !user?.email) return;
+        setIsSending(true);
 
-    const onReplySubmit = async (data: ReplyFormData) => {
-        if (!selectedEmail) return;
+        const to = selectedEmail.from;
+        const subject = `Re: ${selectedEmail.subject}`;
+        const inReplyTo = selectedEmail.messageId;
+        const references = `${selectedEmail.references || ''} ${selectedEmail.messageId}`.trim();
 
-        const result = await sendComposedEmail({
-            to: selectedEmail.from,
-            subject: `Re: ${selectedEmail.subject}`,
-            body: data.body.replace(/\n/g, '<br>'),
-        });
+        const emailLines = [
+            `Content-Type: text/plain; charset="UTF-8"`,
+            `To: ${to}`,
+            `From: ${user.email}`,
+            `Subject: ${subject}`,
+            `In-Reply-To: ${inReplyTo}`,
+            `References: ${references}`,
+            '',
+            replyBody
+        ];
+        const email = emailLines.join('\r\n');
+        
+        // URL-safe base64 encoding
+        const base64EncodedEmail = btoa(unescape(encodeURIComponent(email))).replace(/\+/g, '-').replace(/\//g, '_');
 
-        if (result.success) {
-            toast({ title: "Éxito", description: "Respuesta enviada." });
-            reset();
-        } else {
-            toast({ variant: 'destructive', title: "Error al Enviar", description: result.message });
+        try {
+            const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    raw: base64EncodedEmail,
+                    threadId: selectedEmail.threadId,
+                })
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error.message || 'Error desconocido al enviar.');
+            }
+
+            toast({ title: "Respuesta Enviada", description: `Correo enviado a ${to}.` });
+            setReplyBody('');
+
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: "Error al Enviar", description: e.message });
+        } finally {
+            setIsSending(false);
         }
     };
-    
+
     const formatDate = (dateString: string) => {
         try {
             return format(new Date(dateString), "d MMM", { locale: es });
         } catch {
             return 'Fecha inválida';
         }
-    }
+    };
 
-    return (
-        <div className="h-full flex flex-col gap-6">
-            <header>
-                <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Mail /> Correo Auxilia</h1>
-                <p className="text-muted-foreground">
-                    Bandeja de entrada de <span className="font-mono text-primary">agendamiento.auxilia@yotesalvo.cl</span>.
+    if (!accessToken) {
+        return (
+            <div className="flex flex-col items-center justify-center h-full text-center p-8">
+                 <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Mail /> Correo Auxilia</h1>
+                 <p className="text-muted-foreground mt-2 mb-6">
+                    Conecta la bandeja de entrada de <span className="font-mono text-primary">agendamiento.auxilia@yotesalvo.cl</span>.
                 </p>
+                <Card className="w-full max-w-sm">
+                    <CardHeader>
+                        <CardTitle>Conectar a Gmail</CardTitle>
+                        <CardDescription>Necesitas autorizar a la aplicación para leer y enviar correos en tu nombre.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        {error && <Alert variant="destructive" className="mb-4"><AlertCircle className="h-4 w-4" /><AlertTitle>Error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+                        <Button className="w-full" onClick={handleConnect} disabled={isLoading}>
+                            {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
+                            Conectar con Google
+                        </Button>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+    
+    return (
+        <div className="h-[calc(100vh-8rem)] flex flex-col gap-6">
+            <header className="flex justify-between items-center">
+                <div>
+                    <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Mail /> Correo Auxilia</h1>
+                    <p className="text-muted-foreground">
+                        Bandeja de entrada de <span className="font-mono text-primary">{user?.email}</span>.
+                    </p>
+                </div>
+                 <Button variant="outline" onClick={handleDisconnect} disabled={isLoading}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Desconectar
+                </Button>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 flex-1">
+            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 flex-1 min-h-0">
                 <Card className="md:col-span-1 lg:col-span-1 flex flex-col">
-                    <CardHeader className="flex flex-row items-center justify-between p-4 border-b">
+                    <CardHeader className="p-4 border-b">
                         <CardTitle className="text-lg">Bandeja de Entrada</CardTitle>
-                        <Button variant="ghost" size="icon" onClick={getEmails} disabled={isLoading}>
-                            <RefreshCcw className={cn("h-4 w-4", isLoading && "animate-spin")} />
-                        </Button>
                     </CardHeader>
                     <ScrollArea className="flex-1">
                         <CardContent className="p-0">
@@ -205,23 +369,15 @@ export default function CorreoAuxiliaPage() {
                                 />
                             </CardContent>
                         </Card>
-                        <form onSubmit={handleSubmit(onReplySubmit)}>
-                             <Card>
-                                <CardHeader>
-                                    <CardTitle className="text-lg">Responder</CardTitle>
-                                </CardHeader>
-                                <CardContent>
-                                    <Textarea {...register('body')} rows={5} placeholder="Escribe tu respuesta..." />
-                                    {errors.body && <p className="text-sm font-medium text-destructive mt-2">{errors.body.message}</p>}
-                                </CardContent>
-                                <CardContent className="flex justify-end">
-                                     <Button type="submit" disabled={isSubmitting}>
-                                        {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                                        Enviar Respuesta
-                                    </Button>
-                                </CardContent>
-                            </Card>
-                        </form>
+                        <div className="space-y-4">
+                             <Textarea value={replyBody} onChange={e => setReplyBody(e.target.value)} rows={5} placeholder="Escribe tu respuesta..." />
+                             <div className="flex justify-end">
+                                 <Button onClick={handleSendReply} disabled={isSending || !replyBody}>
+                                    {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                                    Enviar Respuesta
+                                </Button>
+                             </div>
+                        </div>
                         </>
                     ) : !isLoading && (
                         <Card className="flex items-center justify-center flex-1">
