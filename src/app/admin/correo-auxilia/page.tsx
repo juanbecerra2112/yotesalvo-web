@@ -640,7 +640,7 @@ export default function CorreoAuxiliaPage() {
     
     return (
         <>
-            <div className="h-[calc(100vh-8rem)] flex flex-col gap-4">
+            <div className="h-full flex flex-col gap-4">
                 <header className="flex justify-between items-center px-1">
                     <div>
                         <h1 className="text-xl font-semibold flex items-center gap-2"><Mail /> Correo Auxilia</h1>
@@ -655,7 +655,7 @@ export default function CorreoAuxiliaPage() {
                 </header>
 
                 <div className="grid grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 flex-1 min-h-0">
-                    <div className="border-r border-border pr-4">
+                    <div className="border-r border-border pr-4 overflow-y-auto">
                         <div className="space-y-1">
                             <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('INBOX')}>
                                 <Inbox className="mr-3 h-5 w-5" /> Recibidos
@@ -700,57 +700,53 @@ export default function CorreoAuxiliaPage() {
                                 <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
                             </Button>
                         </CardHeader>
-                        <div className="relative flex-1 min-h-0">
+                        <CardContent className="p-0 flex-1 min-h-0 overflow-y-auto">
                             {isLoading && (
                                 <div className="absolute inset-0 bg-white/50 dark:bg-black/50 flex items-center justify-center z-10">
                                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                                 </div>
                             )}
-                            <ScrollArea className="h-full">
-                                <CardContent className="p-0">
-                                    {error ? (
-                                        <div className="p-4 text-center text-destructive">
-                                            <AlertCircle className="mx-auto mb-2"/>
-                                            <p className="text-sm">{error}</p>
-                                        </div>
-                                    ) : emails.length > 0 ? (
-                                        emails.map(email => {
-                                            const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
-                                            const isUnread = email.labelIds.includes('UNREAD');
-                                            return (
-                                                <div
-                                                    key={email.id}
-                                                    className={cn(
-                                                        "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
-                                                        selectedEmail?.id === email.id && "bg-muted"
-                                                    )}
-                                                    onClick={() => setSelectedEmail(email)}
-                                                >
-                                                    <div className="flex justify-between items-start">
-                                                        <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
-                                                        <div className="flex items-center gap-2">
-                                                            {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
-                                                            <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex items-center gap-2">
-                                                        {isProcessed && (
-                                                            <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
-                                                                PROCESADO
-                                                            </Badge>
-                                                        )}
-                                                        <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
-                                                    </div>
-                                                    <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
+                            {error ? (
+                                <div className="p-4 text-center text-destructive">
+                                    <AlertCircle className="mx-auto mb-2"/>
+                                    <p className="text-sm">{error}</p>
+                                </div>
+                            ) : emails.length > 0 ? (
+                                emails.map(email => {
+                                    const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                    const isUnread = email.labelIds.includes('UNREAD');
+                                    return (
+                                        <div
+                                            key={email.id}
+                                            className={cn(
+                                                "cursor-pointer p-3 border-b hover:bg-muted/50 transition-colors",
+                                                selectedEmail?.id === email.id && "bg-muted"
+                                            )}
+                                            onClick={() => setSelectedEmail(email)}
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
+                                                <div className="flex items-center gap-2">
+                                                    {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
+                                                    <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
                                                 </div>
-                                            )
-                                        })
-                                    ) : (
-                                        <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
-                                    )}
-                                </CardContent>
-                            </ScrollArea>
-                        </div>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                {isProcessed && (
+                                                    <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
+                                                        PROCESADO
+                                                    </Badge>
+                                                )}
+                                                <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
+                                        </div>
+                                    )
+                                })
+                            ) : (
+                                <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
+                            )}
+                        </CardContent>
                         <div className="p-2 border-t flex justify-center items-center gap-2">
                             <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
                                 <ChevronLeft className="mr-1 h-4 w-4" />
@@ -802,7 +798,7 @@ export default function CorreoAuxiliaPage() {
                                     <iframe
                                         id="email-body-iframe"
                                         srcDoc={selectedEmail.body}
-                                        className="w-full h-full border-0 absolute"
+                                        className="w-full h-full border-0"
                                         sandbox="allow-same-origin"
                                     />
                                 </CardContent>
