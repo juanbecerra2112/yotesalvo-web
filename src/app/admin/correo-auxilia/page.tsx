@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -362,7 +363,7 @@ export default function CorreoAuxiliaPage() {
         } finally {
             setIsLoading(false);
         }
-    }, [handleDisconnect, toast, selectedEmail, processedLabelId]);
+    }, [handleDisconnect, toast, selectedEmail]);
 
     const handleSearch = () => {
         if (!accessToken) return;
