@@ -494,7 +494,7 @@ export default function CorreoAuxiliaPage() {
                 headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     addLabelIds: [reviewedLabelId],
-                    removeLabelIds: ['INBOX', 'UNREAD'] 
+                    removeLabelIds: ['UNREAD'] 
                 })
             });
 
@@ -506,11 +506,11 @@ export default function CorreoAuxiliaPage() {
             setReviewedMessageIds(prev => new Set(prev).add(messageId));
             setEmails(prev => prev.map(email => 
                 email.id === messageId 
-                    ? { ...email, labelIds: [...email.labelIds.filter(l => l !== 'INBOX' && l !== 'UNREAD'), reviewedLabelId] } 
+                    ? { ...email, labelIds: [...email.labelIds.filter(l => l !== 'UNREAD'), reviewedLabelId] } 
                     : email
             ));
 
-            toast({ title: 'Correo Revisado', description: 'El correo ha sido archivado y marcado como revisado.' });
+            toast({ title: 'Correo Revisado', description: 'El correo ha sido marcado como revisado.' });
             
             const currentIndex = emails.findIndex(e => e.id === messageId);
             if (currentIndex > -1 && currentIndex < emails.length - 1) {
