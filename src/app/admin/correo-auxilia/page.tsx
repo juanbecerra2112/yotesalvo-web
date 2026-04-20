@@ -2,7 +2,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { GoogleAuthProvider, signInWithPopup, type User } from 'firebase/auth';
 import { collection, query, where } from 'firebase/firestore';
@@ -95,6 +95,11 @@ export default function CorreoAuxiliaPage() {
     const [labels, setLabels] = useState<any[]>([]);
     const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
+    // Refs for new features
+    const lastEmailIdRef = useRef<string | null>(null);
+    const audioRef = useRef<HTMLAudioElement>(null);
+
+
     // Pagination state
     const [nextPageToken, setNextPageToken] = useState<string | null>(null);
     const [pageTokenStack, setPageTokenStack] = useState<string[]>(['']);
@@ -139,6 +144,10 @@ export default function CorreoAuxiliaPage() {
         }
         toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
     }, [toast]);
+
+    const playNotificationSound = useCallback(() => {
+        audioRef.current?.play().catch(error => console.error("Audio playback failed:", error));
+    }, []);
     
     const ensureAuxiliaLabel = useCallback(async (token: string) => {
         try {
@@ -247,6 +256,14 @@ export default function CorreoAuxiliaPage() {
             setIsLoading(false);
         }
     };
+    
+    useEffect(() => {
+        if (typeof window !== 'undefined' && "Notification" in window) {
+            if (Notification.permission !== 'granted' && Notification.permission !== 'denied') {
+                Notification.requestPermission();
+            }
+        }
+    }, []);
 
     useEffect(() => {
         const checkStoredToken = async () => {
@@ -270,9 +287,11 @@ export default function CorreoAuxiliaPage() {
         checkStoredToken();
     }, [auth, handleDisconnect, ensureAuxiliaLabel]);
 
-    const fetchMessages = useCallback(async (token: string, folder: string, customQuery: string, pageToken?: string) => {
-        setIsLoading(true);
-        setError(null);
+    const fetchMessages = useCallback(async (token: string, folder: string, customQuery: string, pageToken?: string, isSilent = false) => {
+        if (!isSilent) {
+          setIsLoading(true);
+          setError(null);
+        }
         try {
             const queryParts = [`in:${folder.toLowerCase()}`];
             if (customQuery.trim()) {
@@ -383,14 +402,30 @@ export default function CorreoAuxiliaPage() {
                     };
                 });
             
+             if (isSilent && decodedEmails.length > 0 && decodedEmails[0].id !== lastEmailIdRef.current) {
+                console.log("New email detected:", decodedEmails[0].subject);
+                const newEmail = decodedEmails[0];
+                if (typeof window !== 'undefined' && "Notification" in window && Notification.permission === "granted") {
+                    new Notification("🔔 Nuevo Requerimiento Auxilia", {
+                        body: newEmail.subject,
+                    });
+                }
+                playNotificationSound();
+            }
+
             setEmails(decodedEmails);
 
-            if (decodedEmails.length > 0 && !selectedEmail) {
-                setSelectedEmail(decodedEmails[0]);
-            } else if (decodedEmails.length === 0) {
+            if (decodedEmails.length > 0) {
+                 if (!isSilent || !selectedEmail) {
+                    setSelectedEmail(decodedEmails[0]);
+                }
+                lastEmailIdRef.current = decodedEmails[0].id;
+            } else if (!isSilent) {
                 setSelectedEmail(null);
             }
+
             setLastUpdate(new Date());
+            return decodedEmails;
 
         } catch (e: any) {
             if (!e.message.includes('Token de acceso inválido')) {
@@ -398,9 +433,25 @@ export default function CorreoAuxiliaPage() {
                 toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
             }
         } finally {
-            setIsLoading(false);
+            if (!isSilent) {
+                setIsLoading(false);
+            }
         }
-    }, [handleDisconnect, toast, selectedEmail]);
+    }, [handleDisconnect, toast, selectedEmail, playNotificationSound]);
+
+    useEffect(() => {
+        if (!accessToken || !user) return;
+
+        const intervalId = setInterval(() => {
+            if (document.visibilityState === 'visible') { // Only fetch if page is active
+                console.log(`[${new Date().toLocaleTimeString()}] Checking for new emails...`);
+                fetchMessages(accessToken, currentFolder, searchQuery, '', true);
+            }
+        }, 300000); // 5 minutes
+
+        return () => clearInterval(intervalId);
+
+    }, [accessToken, user, currentFolder, searchQuery, fetchMessages]);
 
     const handleSearch = () => {
         if (!accessToken) return;
@@ -413,6 +464,8 @@ export default function CorreoAuxiliaPage() {
         setPageTokenStack(['']);
         setNextPageToken(null);
         setCurrentFolder(folder);
+        setSelectedEmail(null);
+        setEmails([]);
     };
 
     useEffect(() => {
@@ -727,6 +780,7 @@ export default function CorreoAuxiliaPage() {
     
     return (
         <div className="flex h-full flex-col overflow-hidden">
+            <audio ref={audioRef} src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=" />
              <header className="flex items-center justify-between border-b px-4 py-2">
                 <div>
                     <h1 className="flex items-center gap-2 text-xl font-semibold"><Mail /> Correo Auxilia</h1>
@@ -789,7 +843,7 @@ export default function CorreoAuxiliaPage() {
                         <div className="flex items-center gap-2">
                            {lastUpdate && (
                                 <p className="text-xs text-muted-foreground whitespace-nowrap">
-                                    Últ. act: {isToday(lastUpdate) ? format(lastUpdate, 'HH:mm:ss') : format(lastUpdate, "d MMM, HH:mm", { locale: es })}
+                                    Sincronizado: {isToday(lastUpdate) ? format(lastUpdate, 'HH:mm:ss') : format(lastUpdate, "d MMM, HH:mm", { locale: es })}
                                 </p>
                             )}
                             <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
@@ -799,12 +853,17 @@ export default function CorreoAuxiliaPage() {
                     </div>
                     <div className="flex-1 relative min-h-0">
                          <ScrollArea className="absolute inset-0">
-                            {isLoading && (
-                                <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50 dark:bg-black/50">
-                                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                            {isLoading && !emails.length ? (
+                                <div className="p-4 space-y-3">
+                                  {Array.from({ length: 10 }).map((_, i) => (
+                                    <div key={i} className="space-y-1">
+                                      <Skeleton className="h-4 w-3/4" />
+                                      <Skeleton className="h-4 w-1/2" />
+                                      <Skeleton className="h-3 w-5/6" />
+                                    </div>
+                                  ))}
                                 </div>
-                            )}
-                            {error ? (
+                            ) : error ? (
                                 <div className="p-4 text-center text-destructive">
                                     <AlertCircle className="mx-auto mb-2"/>
                                     <p className="text-sm">{error}</p>
@@ -978,8 +1037,3 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
-
-    
-
-
-    
