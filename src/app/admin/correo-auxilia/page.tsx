@@ -7,7 +7,7 @@ import { collection, query, where } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle } from 'lucide-react';
+import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
@@ -71,7 +71,7 @@ export default function CorreoAuxiliaPage() {
     const [permissionError, setPermissionError] = useState<string | null>(null);
     const [replyBody, setReplyBody] = useState('');
     const [isSending, setIsSending] = useState(false);
-    const [mailbox, setMailbox] = useState<'inbox' | 'sent'>('inbox');
+    const [currentFolder, setCurrentFolder] = useState('INBOX');
     const [searchQuery, setSearchQuery] = useState('');
     const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
     const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
@@ -136,7 +136,6 @@ export default function CorreoAuxiliaPage() {
                 });
 
                 if (!createRes.ok) {
-                    // Handle 409 Conflict specifically - it means the label was created by another process just now
                     if (createRes.status === 409) {
                         console.warn("Conflicto 409 al crear etiqueta, re-intentando búsqueda.");
                         const updatedLabelsRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
@@ -163,7 +162,7 @@ export default function CorreoAuxiliaPage() {
             console.error("ERROR_TECNICO_GMAIL:", `Error en ensureAuxiliaLabel: ${e.message}`, e.stack);
             toast({ variant: 'destructive', title: "Error de Etiquetas de Gmail", description: e.message });
         }
-    }, [toast, handleDisconnect]);
+    }, [toast]);
 
 
     const handleConnect = async () => {
@@ -230,12 +229,11 @@ export default function CorreoAuxiliaPage() {
         checkStoredToken();
     }, [auth, handleDisconnect, ensureAuxiliaLabel]);
 
-    const fetchMessages = useCallback(async (token: string, box: 'inbox' | 'sent', customQuery: string) => {
+    const fetchMessages = useCallback(async (token: string, folder: string, customQuery: string) => {
         setIsLoading(true);
         setError(null);
         try {
-            const labelFilter = box === 'sent' ? 'in:sent' : 'in:inbox';
-            const queryParts = [labelFilter];
+            const queryParts = [`in:${folder.toLowerCase()}`];
             if (customQuery.trim()) {
                 queryParts.push(`(${customQuery.trim()})`);
             }
@@ -350,13 +348,13 @@ export default function CorreoAuxiliaPage() {
         } finally {
             setIsLoading(false);
         }
-    }, [handleDisconnect, toast, selectedEmail, ensureAuxiliaLabel]);
+    }, [handleDisconnect, toast, selectedEmail]);
 
     useEffect(() => {
         if (accessToken && user) {
-            fetchMessages(accessToken, mailbox, searchQuery);
+            fetchMessages(accessToken, currentFolder, searchQuery);
         }
-    }, [accessToken, user, mailbox, fetchMessages]);
+    }, [accessToken, user, currentFolder, fetchMessages]);
     
     const handleMarkAsProcessed = useCallback(async (messageId: string) => {
         if (!accessToken || !processedLabelId) {
@@ -408,7 +406,7 @@ export default function CorreoAuxiliaPage() {
             sessionStorage.setItem('aiExpedienteDataUrl', dataUrl);
             sessionStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
             
-            handleMarkAsProcessed(selectedEmail.id);
+            await handleMarkAsProcessed(selectedEmail.id);
 
             router.push('/admin/services/new?source=ai_email');
 
@@ -546,12 +544,30 @@ export default function CorreoAuxiliaPage() {
             <div className="grid grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 flex-1 min-h-0">
                 <div className="border-r border-border pr-4">
                     <div className="space-y-1">
-                        <Button variant={mailbox === 'inbox' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setMailbox('inbox')}>
+                        <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('INBOX')}>
                             <Inbox className="mr-3 h-5 w-5" /> Recibidos
                         </Button>
-                        <Button variant={mailbox === 'sent' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setMailbox('sent')}>
+                        <Button variant={currentFolder === 'SENT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('SENT')}>
                             <Send className="mr-3 h-5 w-5" /> Enviados
                         </Button>
+                        <Button variant={currentFolder === 'DRAFT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('DRAFT')}>
+                            <FileText className="mr-3 h-5 w-5" /> Borradores
+                        </Button>
+                        <Button variant={currentFolder === 'TRASH' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => setCurrentFolder('TRASH')}>
+                            <Trash2 className="mr-3 h-5 w-5" /> Papelera
+                        </Button>
+                    </div>
+                     <Separator className="my-4" />
+                    <div className="p-2 text-xs font-semibold text-muted-foreground">Etiquetas</div>
+                    <div className="space-y-1">
+                        {labels && labels.length > 0 ? labels.filter(l => l.type === 'user').map(label => (
+                            <Button key={label.id} variant="ghost" className="w-full justify-start text-xs h-8">
+                                <div className="h-3 w-3 rounded-full mr-2" style={{ backgroundColor: label.color?.backgroundColor || '#ccc' }}></div>
+                                {label.name}
+                            </Button>
+                        )) : (
+                            <p className="px-2 text-xs text-muted-foreground">Sin etiquetas personalizadas.</p>
+                        )}
                     </div>
                 </div>
 
@@ -567,12 +583,12 @@ export default function CorreoAuxiliaPage() {
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' && accessToken) {
                                       e.preventDefault();
-                                      fetchMessages(accessToken, mailbox, searchQuery);
+                                      fetchMessages(accessToken, currentFolder, searchQuery);
                                     }
                                   }}
                             />
                         </div>
-                        <Button variant="ghost" size="icon" onClick={() => accessToken && fetchMessages(accessToken, mailbox, searchQuery)} disabled={isLoading}>
+                        <Button variant="ghost" size="icon" onClick={() => accessToken && fetchMessages(accessToken, currentFolder, searchQuery)} disabled={isLoading}>
                             <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
                         </Button>
                     </CardHeader>
@@ -590,6 +606,7 @@ export default function CorreoAuxiliaPage() {
                             ) : emails.length > 0 ? (
                                 emails.map(email => {
                                     const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                    const isUnread = email.labelIds.includes('UNREAD');
                                     return (
                                         <div
                                             key={email.id}
@@ -600,8 +617,11 @@ export default function CorreoAuxiliaPage() {
                                             onClick={() => setSelectedEmail(email)}
                                         >
                                             <div className="flex justify-between items-start">
-                                                <p className="font-semibold text-sm truncate pr-2">{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
-                                                <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
+                                                <p className={cn("text-sm truncate pr-2", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
+                                                <div className="flex items-center gap-2">
+                                                    {isUnread && <div className="h-2 w-2 rounded-full bg-blue-500 flex-shrink-0"></div>}
+                                                    <p className="text-xs text-muted-foreground flex-shrink-0">{formatDate(email.date)}</p>
+                                                </div>
                                             </div>
                                              <div className="flex items-center gap-2">
                                                 {isProcessed && (
@@ -609,7 +629,7 @@ export default function CorreoAuxiliaPage() {
                                                         PROCESADO
                                                     </Badge>
                                                 )}
-                                                <p className="text-sm font-medium truncate">{email.subject}</p>
+                                                <p className={cn("text-sm truncate", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
                                             </div>
                                             <p className="text-xs text-muted-foreground truncate">{email.snippet}</p>
                                         </div>
