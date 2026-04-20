@@ -1078,7 +1078,10 @@ export default function NewServicePage() {
                                                     <AlertDescription>
                                                         La planta más cercana es <strong>{suggestions[index]!.name}</strong> a {suggestions[index]!.distance.toFixed(1)} km.
                                                         <p className="text-xs text-muted-foreground">{suggestions[index]!.address}</p>
-                                                        <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => setValue(`prestaciones.${index}.destination`, suggestions[index]!.address, { shouldDirty: true })}>
+                                                        <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => {
+                                                            setValue(`prestaciones.${index}.destination`, suggestions[index]!.address, { shouldDirty: true });
+                                                            setValue(`prestaciones.${index}.destinationRef`, suggestions[index]!.name, { shouldDirty: true });
+                                                        }}>
                                                             Usar esta dirección como destino
                                                         </Button>
                                                     </AlertDescription>

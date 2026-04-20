@@ -625,7 +625,7 @@ function EditServiceDialog({
                                             <AlertDescription>
                                                 La planta más cercana es <strong>{suggestion.name}</strong> a {suggestion.distance.toFixed(1)} km.
                                                 <p className="text-xs text-muted-foreground">{suggestion.address}</p>
-                                                <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => setValue('destination', suggestion.address, { shouldDirty: true })}>
+                                                <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => setValue('destination', `${suggestion.address} - ${suggestion.name}`, { shouldDirty: true })}>
                                                     Usar esta dirección como destino
                                                 </Button>
                                             </AlertDescription>
