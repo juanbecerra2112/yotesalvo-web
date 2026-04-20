@@ -209,13 +209,12 @@ export default function CorreoAuxiliaPage() {
         toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
     };
 
-    const decodeBase64Utf8 = (base64Str: string) => {
+    const decodeBase64 = (data: string) => {
         try {
-            const standardBase64 = base64Str.replace(/-/g, '+').replace(/_/g, '/');
-            const binaryString = atob(standardBase64);
-            const bytes = new Uint8Array(binaryString.length);
-            for (let i = 0; i < binaryString.length; i++) {
-                bytes[i] = binaryString.charCodeAt(i);
+            const byteString = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
+            const bytes = new Uint8Array(byteString.length);
+            for (let i = 0; i < byteString.length; i++) {
+                bytes[i] = byteString.charCodeAt(i);
             }
             return new TextDecoder('utf-8').decode(bytes);
         } catch (e) {
@@ -232,7 +231,7 @@ export default function CorreoAuxiliaPage() {
         } else {
             const plainPart = message.payload.parts?.find(part => part.mimeType === 'text/plain');
             if (plainPart?.body.data) {
-                const decodedText = decodeBase64Utf8(plainPart.body.data);
+                const decodedText = decodeBase64(plainPart.body.data);
                 return `<pre style="white-space: pre-wrap; font-family: sans-serif; font-size: 14px;">${decodedText}</pre>`;
             } else if (message.payload.body.data) {
                 encodedBody = message.payload.body.data;
@@ -240,7 +239,7 @@ export default function CorreoAuxiliaPage() {
         }
         
         if (encodedBody) {
-            return decodeBase64Utf8(encodedBody);
+            return decodeBase64(encodedBody);
         }
         
         return "Contenido no disponible.";
