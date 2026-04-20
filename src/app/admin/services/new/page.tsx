@@ -268,20 +268,50 @@ export default function NewServicePage() {
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
 
-        // Check for AI data on load
+        // Check for AI screenshot handoff on load
         try {
-            const aiDataString = sessionStorage.getItem('aiExpedienteData');
-            if (aiDataString) {
-                const aiData = JSON.parse(aiDataString);
-                populateFormWithAI(aiData);
-                sessionStorage.removeItem('aiExpedienteData');
-                setMode('manual');
-                toast({ title: "Datos cargados con IA", description: "Revisa la información y guarda el expediente." });
+            const dataUrl = sessionStorage.getItem('aiExpedienteDataUrl');
+            const gmailId = sessionStorage.getItem('aiExpedienteGmailId');
+
+            if (dataUrl) {
+                const dataUriToFile = (dataUrlString: string, filename: string): File => {
+                    const arr = dataUrlString.split(',');
+                    const mimeMatch = arr[0].match(/:(.*?);/);
+                    if (!mimeMatch) throw new Error('Invalid data URI string');
+                    const mime = mimeMatch[1];
+                    const bstr = atob(arr[1]);
+                    let n = bstr.length;
+                    const u8arr = new Uint8Array(n);
+                    while (n--) {
+                        u8arr[n] = bstr.charCodeAt(n);
+                    }
+                    return new File([u8arr], filename, { type: mime });
+                };
+
+                const imageFile = dataUriToFile(dataUrl, `captura-correo-${gmailId || 'actual'}.jpg`);
+                
+                setAiImageFile(imageFile);
+                setAiImagePreview(dataUrl);
+                setMode('ai'); // Switch to the AI tab
+
+                // CRUCIAL: Clean up sessionStorage
+                sessionStorage.removeItem('aiExpedienteDataUrl');
+                sessionStorage.removeItem('aiExpedienteGmailId');
+
+                toast({
+                    title: "Captura de Correo Cargada",
+                    description: "La imagen del correo está lista para ser analizada por la IA.",
+                });
             }
         } catch (error) {
-            console.error("Failed to parse AI data from session storage", error);
+            console.error("Error al procesar la captura desde sessionStorage:", error);
+            toast({
+                variant: "destructive",
+                title: "Error de Carga",
+                description: "No se pudo cargar la imagen del correo para el análisis.",
+            });
         }
-
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [firestore, toast]);
     
     useEffect(() => {
