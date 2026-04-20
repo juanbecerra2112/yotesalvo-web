@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useAuth, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { GoogleAuthProvider, signInWithPopup, type User } from 'firebase/auth';
-import { collection, query, where, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, AlertCircle, Sparkles, LogIn, LogOut, RefreshCw, Check, Inbox, Search } from 'lucide-react';
+import { Mail, Loader2, Send, AlertCircle, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
@@ -55,8 +55,6 @@ interface DecodedEmail {
   labelIds: string[];
 }
 
-const GMAIL_LABEL_NAME = 'PROCESADO_AUXILIA';
-
 export default function CorreoAuxiliaPage() {
     const { toast } = useToast();
     const router = useRouter();
@@ -74,13 +72,11 @@ export default function CorreoAuxiliaPage() {
     const [isSending, setIsSending] = useState(false);
     const [mailbox, setMailbox] = useState<'inbox' | 'sent'>('inbox');
     const [searchQuery, setSearchQuery] = useState('');
-    const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
-    const [labels, setLabels] = useState<any[]>([]);
 
     const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
     const { data: allServices } = useCollection<Service & { gmailMessageId?: string }>(servicesQuery);
-
+    
     useEffect(() => {
         if (allServices) {
           const ids = new Set<string>();
@@ -93,7 +89,7 @@ export default function CorreoAuxiliaPage() {
         }
     }, [allServices]);
     
-    const handleDisconnect = useCallback((silent = false) => {
+    const handleDisconnect = () => {
         setUser(null);
         setAccessToken(null);
         setEmails([]);
@@ -103,92 +99,10 @@ export default function CorreoAuxiliaPage() {
             localStorage.removeItem('google_access_token');
             localStorage.removeItem('google_token_timestamp');
         }
-        if (!silent) {
-            toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
-        }
-    }, [toast]);
+        toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
+    };
     
-    const ensureAuxiliaLabel = useCallback(async (token: string) => {
-        if (!token) return;
-        setPermissionError(null); // Reset on new attempt
-    
-        try {
-            const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            
-            if (listRes.status === 403) {
-                console.error("ERROR_TECNICO_GMAIL: 403 Forbidden when listing labels. Scopes might be missing.");
-                setPermissionError("Permisos insuficientes para gestionar etiquetas. Por favor, actualiza los permisos de Google.");
-                handleDisconnect(true); // silent disconnect
-                return;
-            }
-            if (!listRes.ok) throw new Error(`Error al listar etiquetas: ${listRes.statusText}`);
-    
-            const { labels: fetchedLabels } = await listRes.json();
-            setLabels(fetchedLabels || []); // Set labels state here
-            const existingLabel = fetchedLabels.find((l: any) => l.name === GMAIL_LABEL_NAME);
-    
-            if (existingLabel) {
-                console.log("✅ Etiqueta PROCESADO_AUXILIA lista. ID:", existingLabel.id);
-                setProcessedLabelId(existingLabel.id);
-                return;
-            }
-    
-            console.log("'PROCESADO_AUXILIA' label not found, creating it...");
-            const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    name: GMAIL_LABEL_NAME,
-                    labelListVisibility: 'labelShow',
-                    messageListVisibility: 'show',
-                    color: {
-                      backgroundColor: '#16a34a',
-                      textColor: '#ffffff'
-                    }
-                }),
-            });
-            
-            if (createRes.status === 409) {
-                console.log("✅ Etiqueta PROCESADO_AUXILIA ya existe (detectado con 409). Refrescando lista...");
-                const newListRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
-                const { labels: newFetchedLabels } = await newListRes.json();
-                setLabels(newFetchedLabels || []);
-                const newExistingLabel = newFetchedLabels.find((l: any) => l.name === GMAIL_LABEL_NAME);
-                if (newExistingLabel) {
-                    setProcessedLabelId(newExistingLabel.id);
-                }
-                return;
-            }
-
-            if (createRes.status === 403) {
-                console.error("ERROR_TECNICO_GMAIL: 403 Forbidden when creating label. Scopes might be missing.");
-                setPermissionError("Permisos insuficientes para crear etiquetas. Por favor, actualiza los permisos de Google.");
-                handleDisconnect(true); // silent disconnect
-                return;
-            }
-            if (!createRes.ok) {
-                const errorData = await createRes.json();
-                console.error("ERROR_TECNICO_GMAIL al crear etiqueta:", errorData);
-                throw new Error(errorData.error.message || 'No se pudo crear la etiqueta.');
-            }
-            
-            const newLabel = await createRes.json();
-            console.log("✅ Etiqueta PROCESADO_AUXILIA creada exitosamente. ID:", newLabel.id);
-            setProcessedLabelId(newLabel.id);
-    
-        } catch (e: any) {
-            console.error("ERROR_TECNICO_GMAIL (catch block):", e.message, e.stack);
-            toast({ variant: 'destructive', title: "Error de Etiquetas de Gmail", description: e.message });
-        }
-    }, [toast, handleDisconnect]);
-
-
-    const handleConnect = useCallback(async () => {
+    const handleConnect = async () => {
         setIsLoading(true);
         setError(null);
         setPermissionError(null);
@@ -196,8 +110,6 @@ export default function CorreoAuxiliaPage() {
             const provider = new GoogleAuthProvider();
             provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
             provider.addScope('https://www.googleapis.com/auth/gmail.send');
-            provider.addScope('https://www.googleapis.com/auth/gmail.labels');
-            provider.addScope('https://www.googleapis.com/auth/gmail.modify');
             provider.setCustomParameters({ prompt: 'consent' });
             
             const result = await signInWithPopup(auth, provider);
@@ -213,15 +125,19 @@ export default function CorreoAuxiliaPage() {
             localStorage.setItem('google_token_timestamp', Date.now().toString());
 
             toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
-            await ensureAuxiliaLabel(credential.accessToken);
+            
         } catch (e: any) {
             console.error("Error de autenticación:", e);
-            setError(`Error de conexión: ${e.message}`);
+            if (e.code === 'auth/operation-not-allowed') {
+                setError("El inicio de sesión con Google no está habilitado en tu proyecto de Firebase. Contacta al administrador.");
+            } else {
+                setError(`Error de conexión: ${e.message}`);
+            }
             toast({ variant: 'destructive', title: "Error de Conexión", description: e.message });
         } finally {
             setIsLoading(false);
         }
-    }, [auth, toast, ensureAuxiliaLabel]);
+    };
 
     useEffect(() => {
         try {
@@ -232,18 +148,16 @@ export default function CorreoAuxiliaPage() {
                 if (tokenAge < 3600 * 1000) { // 1 hour
                     setAccessToken(token);
                     setUser(auth.currentUser);
-                    ensureAuxiliaLabel(token);
                 } else {
-                    localStorage.removeItem('google_access_token');
-                    localStorage.removeItem('google_token_timestamp');
+                    handleDisconnect();
                 }
             }
         } catch(e) {
             console.error("Could not access localStorage:", e);
         }
-    }, [auth, ensureAuxiliaLabel]);
+    }, [auth]);
 
-    const fetchAndSetEmails = useCallback(async (token: string, box: 'inbox' | 'sent', customQuery: string) => {
+    const fetchAndSetEmails = async (token: string, box: 'inbox' | 'sent', customQuery: string) => {
         setIsLoading(true);
         setError(null);
         try {
@@ -258,12 +172,13 @@ export default function CorreoAuxiliaPage() {
             });
 
             if (res.status === 401 || res.status === 403) {
-                 handleDisconnect(true); // silent disconnect
+                 handleDisconnect(); // disconnect
                  setPermissionError("Tu sesión de Google ha expirado o los permisos son insuficientes. Por favor, vuelve a conectar.");
                  throw new Error(`Token de acceso inválido. Por favor, vuelve a conectar.`);
             }
             if (!res.ok) {
-                throw new Error(`Error ${res.status}: ${await res.text()}`);
+                const errorData = await res.json();
+                throw new Error(`Error ${res.status}: ${errorData?.error?.message || await res.text()}`);
             }
 
             const data = await res.json();
@@ -358,50 +273,13 @@ export default function CorreoAuxiliaPage() {
         } finally {
             setIsLoading(false);
         }
-    }, [toast, selectedEmail, handleDisconnect]);
+    };
 
     useEffect(() => {
         if (accessToken && user) {
             fetchAndSetEmails(accessToken, mailbox, searchQuery);
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accessToken, user, mailbox]);
-
-
-    const handleMarkAsProcessed = useCallback(async (messageId: string) => {
-        if (!accessToken || !processedLabelId || !messageId) return;
-
-        try {
-            const modifyRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${accessToken}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    addLabelIds: [processedLabelId],
-                }),
-            });
-
-            if (!modifyRes.ok) {
-                throw new Error('Failed to apply label.');
-            }
-
-            toast({ title: 'Marcado como Procesado', description: 'La etiqueta se ha añadido en Gmail.'});
-            
-            setProcessedMessageIds(prev => new Set(prev).add(messageId));
-            
-            setEmails(prevEmails => prevEmails.map(email => {
-                if (email.id === messageId) {
-                    return { ...email, labelIds: [...(email.labelIds || []), processedLabelId] };
-                }
-                return email;
-            }));
-
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: "Error al Marcar", description: e.message });
-        }
-    }, [accessToken, processedLabelId, toast]);
     
     const handleGenerateExpediente = async () => {
         const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
@@ -426,8 +304,6 @@ export default function CorreoAuxiliaPage() {
             
             sessionStorage.setItem('aiExpedienteDataUrl', dataUrl);
             sessionStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
-
-            await handleMarkAsProcessed(selectedEmail.id);
             
             router.push('/admin/services/new?source=ai_email');
 
@@ -603,7 +479,7 @@ export default function CorreoAuxiliaPage() {
                                 </div>
                             ) : emails.length > 0 ? (
                                 emails.map(email => {
-                                    const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                    const isProcessed = processedMessageIds.has(email.id);
                                     return (
                                         <div
                                             key={email.id}
@@ -620,7 +496,6 @@ export default function CorreoAuxiliaPage() {
                                              <div className="flex items-center gap-2">
                                                 {isProcessed && (
                                                     <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 text-xs px-1.5 py-0">
-                                                        <Check className="h-3 w-3 mr-1"/>
                                                         PROCESADO
                                                     </Badge>
                                                 )}
@@ -648,9 +523,6 @@ export default function CorreoAuxiliaPage() {
                                         <CardDescription className="text-xs truncate">De: {selectedEmail.from}</CardDescription>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <Button size="sm" variant="outline" onClick={() => handleMarkAsProcessed(selectedEmail.id)} disabled={!processedLabelId}>
-                                            <Check className="mr-2 h-4 w-4" /> Marcar como Procesado
-                                        </Button>
                                         <Button size="sm" onClick={handleGenerateExpediente}>
                                           <Sparkles className="mr-2 h-4 w-4" />
                                           Generar Expediente
