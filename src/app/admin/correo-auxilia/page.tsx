@@ -147,7 +147,7 @@ export default function CorreoAuxiliaPage() {
 
                 if (!createRes.ok) {
                     const errorData = await createRes.json();
-                     if (createRes.status === 409) {
+                     if (createRes.status === 409) { // 409 Conflict
                         console.warn("Conflicto 409 al crear etiqueta, re-intentando búsqueda.");
                         const updatedLabelsRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` } });
                         const updatedLabelsData = await updatedLabelsRes.json();
@@ -455,7 +455,7 @@ export default function CorreoAuxiliaPage() {
         const references = `${selectedEmail.references || ''} ${selectedEmail.messageId}`.trim();
 
         const emailLines = [
-            `Content-Type: text/plain; charset="UTF-8"`,
+            `Content-Type: text/html; charset="UTF-8"`,
             `To: ${to}`,
             `From: ${user.email}`,
             `Subject: ${subject}`,
@@ -746,3 +746,4 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
+
