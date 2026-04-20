@@ -471,8 +471,8 @@ export default function CorreoAuxiliaPage() {
                 });
             }
 
-            const headerCanvas = await html2canvas(headerEl, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' });
-            const bodyCanvas = await html2canvas(bodyEl, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' });
+            const headerCanvas = await html2canvas(headerEl, { scale: 3, useCORS: true, logging: false, backgroundColor: '#ffffff' });
+            const bodyCanvas = await html2canvas(bodyEl, { scale: 3, useCORS: true, logging: false, backgroundColor: '#ffffff' });
 
             const combinedCanvas = document.createElement('canvas');
             const ctx = combinedCanvas.getContext('2d');
@@ -490,7 +490,7 @@ export default function CorreoAuxiliaPage() {
             ctx.drawImage(headerCanvas, padding, padding);
             ctx.drawImage(bodyCanvas, padding, headerCanvas.height + padding * 2);
 
-            const dataUrl = combinedCanvas.toDataURL('image/jpeg', 0.9);
+            const dataUrl = combinedCanvas.toDataURL('image/png');
             
             localStorage.setItem('ia_combined_screenshot_handoff', dataUrl);
             localStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
@@ -741,8 +741,8 @@ export default function CorreoAuxiliaPage() {
                     )}
                 </div>
                 
-                 <Card className="my-4 flex flex-col min-h-0">
-                    <CardHeader className="flex-row items-center gap-2 border-b p-2">
+                 <div className="flex flex-col min-h-0 my-4">
+                    <div className="flex-shrink-0 flex items-center gap-2 border-b p-2">
                         <div className="relative flex-1">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                             <Input
@@ -756,9 +756,9 @@ export default function CorreoAuxiliaPage() {
                         <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
                             <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
                         </Button>
-                    </CardHeader>
-                    <CardContent className="relative flex-1 p-0 min-h-0">
-                        <ScrollArea className="absolute inset-0">
+                    </div>
+                    <div className="flex-1 relative min-h-0">
+                         <ScrollArea className="absolute inset-0">
                             {isLoading && (
                                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50 dark:bg-black/50">
                                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -805,8 +805,8 @@ export default function CorreoAuxiliaPage() {
                                 <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
                             )}
                         </ScrollArea>
-                    </CardContent>
-                    <div className="flex items-center justify-center gap-2 border-t p-2">
+                    </div>
+                    <div className="flex-shrink-0 flex items-center justify-center gap-2 border-t p-2">
                         <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
                             <ChevronLeft className="mr-1 h-4 w-4" />
                             Anterior
@@ -816,7 +816,7 @@ export default function CorreoAuxiliaPage() {
                             <ChevronRight className="ml-1 h-4 w-4" />
                         </Button>
                     </div>
-                </Card>
+                </div>
 
                 <div className="flex min-h-0 flex-col gap-4 py-4">
                     {selectedEmail ? (
@@ -938,3 +938,5 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
+
+    
