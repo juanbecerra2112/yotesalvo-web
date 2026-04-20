@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -71,6 +70,7 @@ export default function CorreoAuxiliaPage() {
     const [selectedEmail, setSelectedEmail] = useState<DecodedEmail | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [permissionError, setPermissionError] = useState<string | null>(null);
     const [replyBody, setReplyBody] = useState('');
     const [isSending, setIsSending] = useState(false);
     const [mailbox, setMailbox] = useState<'inbox' | 'sent'>('inbox');
@@ -93,27 +93,51 @@ export default function CorreoAuxiliaPage() {
           setProcessedMessageIds(ids);
         }
     }, [allServices]);
-
-    const getOrCreateLabel = useCallback(async (token: string) => {
+    
+    const handleDisconnect = useCallback((silent = false) => {
+        setUser(null);
+        setAccessToken(null);
+        setEmails([]);
+        setSelectedEmail(null);
+        setPermissionError(null);
+        if (typeof window !== 'undefined') {
+            localStorage.removeItem('google_access_token');
+            localStorage.removeItem('google_token_timestamp');
+        }
+        if (!silent) {
+            toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
+        }
+    }, [toast]);
+    
+    const ensureAuxiliaLabel = useCallback(async (token: string) => {
         if (!token) return;
+        console.log("Ensuring 'PROCESADO_AUXILIA' label exists...");
+        setPermissionError(null); // Reset on new attempt
 
         try {
-            // 1. List labels
             const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
-            if (!listRes.ok) throw new Error('Could not fetch labels.');
-            const { labels: fetchedLabels } = await listRes.json();
             
+            if (listRes.status === 403) {
+                console.error("ERROR_TECNICO_GMAIL: 403 Forbidden when listing labels. Scopes might be missing.");
+                setPermissionError("Permisos insuficientes para gestionar etiquetas. Por favor, actualiza los permisos de Google.");
+                handleDisconnect(true); // silent disconnect
+                return;
+            }
+            if (!listRes.ok) throw new Error(`Error al listar etiquetas: ${listRes.statusText}`);
+
+            const { labels: fetchedLabels } = await listRes.json();
             setLabels(fetchedLabels || []);
             const existingLabel = fetchedLabels.find((l: any) => l.name === GMAIL_LABEL_NAME);
 
             if (existingLabel) {
+                console.log("'PROCESADO_AUXILIA' label found with ID:", existingLabel.id);
                 setProcessedLabelId(existingLabel.id);
                 return;
             }
 
-            // 2. Create label if it doesn't exist
+            console.log("'PROCESADO_AUXILIA' label not found, creating it...");
             const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
                 method: 'POST',
                 headers: {
@@ -124,18 +148,65 @@ export default function CorreoAuxiliaPage() {
                     name: GMAIL_LABEL_NAME,
                     labelListVisibility: 'labelShow',
                     messageListVisibility: 'show',
+                    color: {
+                      backgroundColor: '#16a34a',
+                      textColor: '#ffffff'
+                    }
                 }),
             });
-
-            if (!createRes.ok) throw new Error('Could not create label.');
+            
+            if (createRes.status === 403) {
+                console.error("ERROR_TECNICO_GMAIL: 403 Forbidden when creating label. Scopes might be missing.");
+                setPermissionError("Permisos insuficientes para crear etiquetas. Por favor, actualiza los permisos de Google.");
+                handleDisconnect(true); // silent disconnect
+                return;
+            }
+            if (!createRes.ok) throw new Error(`Error al crear etiqueta: ${createRes.statusText}`);
+            
             const newLabel = await createRes.json();
+            console.log("'PROCESADO_AUXILIA' label created successfully with ID:", newLabel.id);
             setProcessedLabelId(newLabel.id);
 
         } catch (e: any) {
+            console.error("ERROR_TECNICO_GMAIL:", e.message, e.stack);
             toast({ variant: 'destructive', title: "Error de Etiquetas de Gmail", description: e.message });
         }
-    }, [toast]);
+    }, [toast, handleDisconnect]);
 
+
+    const handleConnect = useCallback(async () => {
+        setIsLoading(true);
+        setError(null);
+        setPermissionError(null);
+        try {
+            const provider = new GoogleAuthProvider();
+            provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+            provider.addScope('https://www.googleapis.com/auth/gmail.send');
+            provider.addScope('https://www.googleapis.com/auth/gmail.labels');
+            provider.addScope('https://www.googleapis.com/auth/gmail.modify');
+            
+            const result = await signInWithPopup(auth, provider);
+            const credential = GoogleAuthProvider.credentialFromResult(result);
+            
+            if (!credential?.accessToken) {
+                throw new Error('No se pudo obtener el token de acceso de Google.');
+            }
+
+            setUser(result.user);
+            setAccessToken(credential.accessToken);
+            localStorage.setItem('google_access_token', credential.accessToken);
+            localStorage.setItem('google_token_timestamp', Date.now().toString());
+
+            toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
+            ensureAuxiliaLabel(credential.accessToken);
+        } catch (e: any) {
+            console.error("Error de autenticación:", e);
+            setError(`Error de conexión: ${e.message}`);
+            toast({ variant: 'destructive', title: "Error de Conexión", description: e.message });
+        } finally {
+            setIsLoading(false);
+        }
+    }, [auth, toast, ensureAuxiliaLabel]);
 
     useEffect(() => {
         try {
@@ -146,7 +217,7 @@ export default function CorreoAuxiliaPage() {
                 if (tokenAge < 3600 * 1000) { // 1 hour
                     setAccessToken(token);
                     setUser(auth.currentUser);
-                    getOrCreateLabel(token);
+                    ensureAuxiliaLabel(token);
                 } else {
                     localStorage.removeItem('google_access_token');
                     localStorage.removeItem('google_token_timestamp');
@@ -155,13 +226,13 @@ export default function CorreoAuxiliaPage() {
         } catch(e) {
             console.error("Could not access localStorage:", e);
         }
-    }, [auth, getOrCreateLabel]);
+    }, [auth, ensureAuxiliaLabel]);
 
     const fetchAndSetEmails = useCallback(async (token: string, box: 'inbox' | 'sent', customQuery: string) => {
         setIsLoading(true);
         setError(null);
         try {
-            const queryParts = [`label:${box}`];
+            const queryParts = [`in:${box}`];
             if (customQuery.trim()) {
                 queryParts.push(`(${customQuery.trim()})`);
             }
@@ -171,14 +242,12 @@ export default function CorreoAuxiliaPage() {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
 
+            if (res.status === 401 || res.status === 403) {
+                 handleDisconnect(true); // silent disconnect
+                 setPermissionError("Tu sesión de Google ha expirado o los permisos son insuficientes. Por favor, vuelve a conectar.");
+                 throw new Error(`Token de acceso inválido. Por favor, vuelve a conectar.`);
+            }
             if (!res.ok) {
-                 if (res.status === 401) {
-                    localStorage.removeItem('google_access_token');
-                    localStorage.removeItem('google_token_timestamp');
-                    setAccessToken(null);
-                    setUser(null);
-                    throw new Error(`Token de acceso inválido. Por favor, vuelve a conectar.`);
-                }
                 throw new Error(`Error ${res.status}: ${await res.text()}`);
             }
 
@@ -193,6 +262,53 @@ export default function CorreoAuxiliaPage() {
             });
 
             const fullMessages: GmailMessage[] = await Promise.all(emailPromises);
+
+            const decodeBase64 = (data: string) => {
+                try {
+                    const byteString = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
+                    const bytes = new Uint8Array(byteString.length);
+                    for (let i = 0; i < byteString.length; i++) {
+                        bytes[i] = byteString.charCodeAt(i);
+                    }
+                    return new TextDecoder('utf-8').decode(bytes);
+                } catch (e) {
+                    console.error("Base64 decoding error:", e);
+                    return "Error al decodificar el contenido.";
+                }
+            };
+            
+            const getEmailBody = (message: GmailMessage): string => {
+                let encodedBody = '';
+                const findBody = (parts: any[]): string | undefined => {
+                    for (const part of parts) {
+                        if (part.mimeType === 'text/html' && part.body.data) {
+                            return part.body.data;
+                        }
+                        if (part.parts) {
+                            const nestedBody = findBody(part.parts);
+                            if (nestedBody) return nestedBody;
+                        }
+                    }
+                };
+        
+                if (message.payload.parts) {
+                    encodedBody = findBody(message.payload.parts) || message.payload.body.data || '';
+                } else if (message.payload.body.data) {
+                    encodedBody = message.payload.body.data;
+                }
+                
+                if (encodedBody) {
+                    return decodeBase64(encodedBody);
+                }
+                
+                const plainPart = message.payload.parts?.find(part => part.mimeType === 'text/plain');
+                if (plainPart?.body.data) {
+                    const decodedText = decodeBase64(plainPart.body.data);
+                    return `<pre style="white-space: pre-wrap; font-family: sans-serif; font-size: 14px;">${decodedText}</pre>`;
+                }
+                
+                return "Contenido no disponible.";
+            };
 
             const decodedEmails = fullMessages.map(msg => {
                 const getHeader = (name: string) => msg.payload.headers.find(h => h.name.toLowerCase() === name.toLowerCase())?.value || '';
@@ -220,12 +336,14 @@ export default function CorreoAuxiliaPage() {
             }
 
         } catch (e: any) {
-            setError(`Error al cargar correos: ${e.message}`);
-            toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
+            if (!e.message.includes('Token de acceso inválido')) {
+                setError(`Error al cargar correos: ${e.message}`);
+                toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
+            }
         } finally {
             setIsLoading(false);
         }
-    }, [toast, selectedEmail]);
+    }, [toast, selectedEmail, handleDisconnect]);
 
     useEffect(() => {
         if (accessToken && user) {
@@ -234,97 +352,6 @@ export default function CorreoAuxiliaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accessToken, user, mailbox]);
 
-
-    const handleConnect = useCallback(async () => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            const provider = new GoogleAuthProvider();
-            provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
-            provider.addScope('https://www.googleapis.com/auth/gmail.send');
-            provider.addScope('https://www.googleapis.com/auth/gmail.labels');
-            provider.addScope('https://www.googleapis.com/auth/gmail.modify');
-            
-            const result = await signInWithPopup(auth, provider);
-            const credential = GoogleAuthProvider.credentialFromResult(result);
-            
-            if (!credential?.accessToken) {
-                throw new Error('No se pudo obtener el token de acceso de Google.');
-            }
-
-            setUser(result.user);
-            setAccessToken(credential.accessToken);
-            localStorage.setItem('google_access_token', credential.accessToken);
-            localStorage.setItem('google_token_timestamp', Date.now().toString());
-
-            toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
-            getOrCreateLabel(credential.accessToken);
-        } catch (e: any) {
-            console.error("Error de autenticación:", e);
-            setError(`Error de conexión: ${e.message}`);
-            toast({ variant: 'destructive', title: "Error de Conexión", description: e.message });
-        } finally {
-            setIsLoading(false);
-        }
-    }, [auth, toast, getOrCreateLabel]);
-
-    const handleDisconnect = () => {
-        setUser(null);
-        setAccessToken(null);
-        setEmails([]);
-        setSelectedEmail(null);
-        localStorage.removeItem('google_access_token');
-        localStorage.removeItem('google_token_timestamp');
-        toast({ title: 'Desconectado', description: 'Se ha cerrado la sesión de la bandeja de entrada.' });
-    };
-
-    const decodeBase64 = (data: string) => {
-        try {
-            const byteString = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
-            const bytes = new Uint8Array(byteString.length);
-            for (let i = 0; i < byteString.length; i++) {
-                bytes[i] = byteString.charCodeAt(i);
-            }
-            return new TextDecoder('utf-8').decode(bytes);
-        } catch (e) {
-            console.error("Base64 decoding error:", e);
-            return "Error al decodificar el contenido.";
-        }
-    };
-    
-    const getEmailBody = (message: GmailMessage): string => {
-        let encodedBody = '';
-        const findBody = (parts: any[]): string | undefined => {
-            for (const part of parts) {
-                if (part.mimeType === 'text/html' && part.body.data) {
-                    return part.body.data;
-                }
-                if (part.parts) {
-                    const nestedBody = findBody(part.parts);
-                    if (nestedBody) return nestedBody;
-                }
-            }
-        };
-
-        if (message.payload.parts) {
-            encodedBody = findBody(message.payload.parts) || message.payload.body.data || '';
-        } else if (message.payload.body.data) {
-            encodedBody = message.payload.body.data;
-        }
-        
-        if (encodedBody) {
-            return decodeBase64(encodedBody);
-        }
-        
-        // Fallback for plain text
-        const plainPart = message.payload.parts?.find(part => part.mimeType === 'text/plain');
-        if (plainPart?.body.data) {
-            const decodedText = decodeBase64(plainPart.body.data);
-            return `<pre style="white-space: pre-wrap; font-family: sans-serif; font-size: 14px;">${decodedText}</pre>`;
-        }
-        
-        return "Contenido no disponible.";
-    };
 
     const handleMarkAsProcessed = useCallback(async (messageId: string) => {
         if (!accessToken || !processedLabelId || !messageId) return;
@@ -453,6 +480,33 @@ export default function CorreoAuxiliaPage() {
             return 'Fecha inválida';
         }
     };
+    
+    if (permissionError) {
+        return (
+             <div className="flex flex-col items-center justify-center h-full text-center p-8">
+                 <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Mail /> Correo Auxilia</h1>
+                 <p className="text-muted-foreground mt-2 mb-6">
+                    Conecta la bandeja de entrada de <span className="font-mono text-primary">agendamiento.auxilia@yotesalvo.cl</span>.
+                </p>
+                <Card className="w-full max-w-sm">
+                    <CardHeader>
+                        <CardTitle>Error de Permisos</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <Alert variant="destructive" className="mb-4 text-left">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Se requieren más permisos</AlertTitle>
+                            <AlertDescription>{permissionError}</AlertDescription>
+                        </Alert>
+                        <Button className="w-full" onClick={handleConnect}>
+                            <LogIn className="mr-2 h-4 w-4" />
+                            Re-autorizar con Google
+                        </Button>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
 
     if (!accessToken) {
         return (
@@ -487,7 +541,7 @@ export default function CorreoAuxiliaPage() {
                         Conectado como <span className="font-mono">{user?.email}</span>.
                     </p>
                 </div>
-                 <Button variant="outline" onClick={handleDisconnect} disabled={isLoading}>
+                 <Button variant="outline" onClick={() => handleDisconnect()} disabled={isLoading}>
                     <LogOut className="mr-2 h-4 w-4" />
                     Desconectar
                 </Button>
@@ -618,7 +672,5 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
-
-
 
     
