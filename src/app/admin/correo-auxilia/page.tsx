@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight, Paperclip, CornerDownRight, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
-import { format } from 'date-fns';
+import { format, parseISO, isToday } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
@@ -93,6 +93,7 @@ export default function CorreoAuxiliaPage() {
     const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
     const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
     const [labels, setLabels] = useState<any[]>([]);
+    const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
     // Pagination state
     const [nextPageToken, setNextPageToken] = useState<string | null>(null);
@@ -131,6 +132,7 @@ export default function CorreoAuxiliaPage() {
         setEmails([]);
         setSelectedEmail(null);
         setPermissionError(null);
+        setLastUpdate(null);
         if (typeof window !== 'undefined') {
             localStorage.removeItem('google_access_token');
             localStorage.removeItem('google_token_timestamp');
@@ -388,6 +390,7 @@ export default function CorreoAuxiliaPage() {
             } else if (decodedEmails.length === 0) {
                 setSelectedEmail(null);
             }
+            setLastUpdate(new Date());
 
         } catch (e: any) {
             if (!e.message.includes('Token de acceso inválido')) {
@@ -520,8 +523,8 @@ export default function CorreoAuxiliaPage() {
 
             const dataUrl = combinedCanvas.toDataURL('image/png');
             
-            localStorage.setItem('ia_combined_screenshot_handoff', dataUrl);
-            localStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
+            sessionStorage.setItem('aiExpedienteDataUrl', dataUrl);
+            sessionStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
             
             await handleMarkAsProcessed(selectedEmail.id);
 
@@ -731,10 +734,12 @@ export default function CorreoAuxiliaPage() {
                         Conectado como <span className="font-mono">{user?.email}</span>.
                     </p>
                 </div>
-                <Button variant="outline" onClick={() => handleDisconnect()} disabled={isLoading}>
-                    <LogOut className="mr-2 h-4 w-4" />
-                    Desconectar
-                </Button>
+                <div className="flex items-center gap-4">
+                     <Button variant="outline" onClick={() => handleDisconnect()} disabled={isLoading}>
+                        <LogOut className="mr-2 h-4 w-4" />
+                        Desconectar
+                    </Button>
+                </div>
             </header>
 
             <div className="grid flex-1 grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 min-h-0">
@@ -770,7 +775,7 @@ export default function CorreoAuxiliaPage() {
                 </div>
                 
                  <div className="flex flex-col min-h-0 my-4">
-                    <div className="flex-shrink-0 flex items-center gap-2 border-b p-2">
+                    <div className="flex-shrink-0 flex items-center justify-between gap-2 border-b p-2">
                         <div className="relative flex-1">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                             <Input
@@ -781,9 +786,16 @@ export default function CorreoAuxiliaPage() {
                                 onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
                             />
                         </div>
-                        <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
-                            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
-                        </Button>
+                        <div className="flex items-center gap-2">
+                           {lastUpdate && (
+                                <p className="text-xs text-muted-foreground whitespace-nowrap">
+                                    Últ. act: {isToday(lastUpdate) ? format(lastUpdate, 'HH:mm:ss') : format(lastUpdate, "d MMM, HH:mm", { locale: es })}
+                                </p>
+                            )}
+                            <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
+                                <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+                            </Button>
+                        </div>
                     </div>
                     <div className="flex-1 relative min-h-0">
                          <ScrollArea className="absolute inset-0">
@@ -966,5 +978,8 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
+
+    
+
 
     
