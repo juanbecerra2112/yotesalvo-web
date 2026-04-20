@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
@@ -17,7 +18,6 @@ import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X } from 'lucide
 import Image from 'next/image';
 import { useToast } from '@/hooks/use-toast';
 import { resizeImage } from '@/lib/image-utils';
-
 
 type FormState = {
   success: boolean;
@@ -61,9 +61,32 @@ export default function WashCompletionForm({ service }: { service: Service }) {
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const newFiles = Array.from(event.target.files);
-      const resizedFiles = await Promise.all(newFiles.map(file => resizeImage(file)));
-      const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
-      setPhotos(prevPhotos => [...prevPhotos, ...resizedFiles]);
+      const validFiles: File[] = [];
+      const newPreviews: string[] = [];
+      
+      for (const file of newFiles) {
+          if (file.name.toLowerCase().endsWith('.heic')) {
+              toast({
+                  variant: 'destructive',
+                  title: 'Formato no soportado',
+                  description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+              });
+              continue;
+          }
+          try {
+              const resizedFile = await resizeImage(file);
+              validFiles.push(resizedFile);
+              newPreviews.push(URL.createObjectURL(resizedFile));
+          } catch (error) {
+               toast({
+                  variant: 'destructive',
+                  title: 'Error de Imagen',
+                  description: `No se pudo procesar el archivo ${file.name}.`,
+              });
+          }
+      }
+
+      setPhotos(prevPhotos => [...prevPhotos, ...validFiles]);
       setPhotoPreviews(prevPreviews => [...prevPreviews, ...newPreviews]);
       event.target.value = '';
     }
@@ -223,13 +246,13 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                     </div>
                 )}
                  
-                <Button type="button" variant="outline" asChild className="w-full">
+                <Button type="button" variant="outline" asChild className="w-full h-12">
                     <label htmlFor="photos" className="cursor-pointer flex items-center justify-center gap-2">
                          <Camera className="h-4 w-4" />
                          Añadir Fotos
                     </label>
                 </Button>
-                <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                <Input id="photos" name="photos" type="file" multiple accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
                 
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>
@@ -266,7 +289,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
           </DialogHeader>
           <div className="mt-4 space-y-4">
              <DialogClose asChild>
-                <Button className="w-full" onClick={() => router.push(`/driver/${service.driverId}`)}>Cerrar</Button>
+                <Button className="w-full" onClick={() => router.push(`/washer/${service.driverId}`)}>Cerrar</Button>
              </DialogClose>
           </div>
         </DialogContent>

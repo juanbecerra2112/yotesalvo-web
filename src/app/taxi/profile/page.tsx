@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useEffect, useState } from 'react';
@@ -26,33 +27,6 @@ type ImageFileState = {
 };
 
 const initialImageState: ImageFileState = { file: null, preview: null, currentUrl: null };
-
-function ImageUploadField({ label, imageState, onFileChange }: { label: string; imageState: ImageFileState; onFileChange: (file: File | null) => void; }) {
-    return (
-        <div className="space-y-2 col-span-1">
-            <Label>{label}</Label>
-            <Card>
-                <CardContent className="p-2 flex flex-col items-center justify-center gap-2">
-                    <div className="w-full aspect-video rounded-md border border-dashed flex items-center justify-center bg-muted/40">
-                         {imageState.preview ? (
-                            <Image src={imageState.preview} alt="Vista previa" width={170} height={95} className="object-cover rounded-md" />
-                        ) : imageState.currentUrl ? (
-                            <Image src={imageState.currentUrl} alt="Imagen actual" width={170} height={95} className="object-cover rounded-md" />
-                        ) : (
-                            <ImageIcon className="h-10 w-10 text-muted-foreground" />
-                        )}
-                    </div>
-                    <Input
-                        type="file"
-                        accept="image/*"
-                        className="text-xs"
-                        onChange={(e) => onFileChange(e.target.files ? e.target.files[0] : null)}
-                    />
-                </CardContent>
-            </Card>
-        </div>
-    );
-}
 
 export default function TaxiProfilePage() {
     const { movilId } = useTaxiAuth();
@@ -89,10 +63,19 @@ export default function TaxiProfilePage() {
                 }
             });
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [movilData]);
 
     const handleFileChange = (setter: React.Dispatch<React.SetStateAction<ImageFileState>>) => (file: File | null) => {
         if (file) {
+            if (file.name.toLowerCase().endsWith('.heic')) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Formato no soportado',
+                    description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+                });
+                return;
+            }
             setter({ file, preview: URL.createObjectURL(file), currentUrl: null });
         } else {
             setter(s => ({ ...s, file: null, preview: null }));
@@ -193,4 +176,32 @@ export default function TaxiProfilePage() {
             </form>
         </main>
     )
+}
+
+function ImageUploadField({ label, imageState, onFileChange }: { label: string; imageState: ImageFileState; onFileChange: (file: File | null) => void; }) {
+    return (
+        <div className="space-y-2 col-span-1">
+            <Label>{label}</Label>
+            <Card>
+                <CardContent className="p-2 flex flex-col items-center justify-center gap-2">
+                    <div className="w-full aspect-video rounded-md border border-dashed flex items-center justify-center bg-muted/40">
+                         {imageState.preview ? (
+                            <Image src={imageState.preview} alt="Vista previa" width={170} height={95} className="object-cover rounded-md" />
+                        ) : imageState.currentUrl ? (
+                            <Image src={imageState.currentUrl} alt="Imagen actual" width={170} height={95} className="object-cover rounded-md" />
+                        ) : (
+                            <ImageIcon className="h-10 w-10 text-muted-foreground" />
+                        )}
+                    </div>
+                    <Input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="text-xs"
+                        onChange={(e) => onFileChange(e.target.files ? e.target.files[0] : null)}
+                    />
+                </CardContent>
+            </Card>
+        </div>
+    );
 }

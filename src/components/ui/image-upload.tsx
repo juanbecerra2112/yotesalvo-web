@@ -1,3 +1,4 @@
+
 'use client';
 
 import { ChangeEvent, ClipboardEvent } from 'react';
@@ -6,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import Image from 'next/image';
 import { UploadCloud, X } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
 interface ImageUploadProps {
   onFileChange: (file: File | null) => void;
@@ -15,12 +17,26 @@ interface ImageUploadProps {
 }
 
 export function ImageUpload({ onFileChange, preview, setPreview, setFile }: ImageUploadProps) {
+  const { toast } = useToast();
+
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] || null;
-    onFileChange(file);
     if (file) {
-      setPreview(URL.createObjectURL(file));
+        if (file.name.toLowerCase().endsWith('.heic')) {
+            toast({
+                variant: 'destructive',
+                title: 'Formato no soportado',
+                description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+            });
+            onFileChange(null);
+            setPreview(null);
+            setFile(null);
+            return;
+        }
+        onFileChange(file);
+        setPreview(URL.createObjectURL(file));
     } else {
+      onFileChange(null);
       setPreview(null);
     }
   };
@@ -71,7 +87,7 @@ export function ImageUpload({ onFileChange, preview, setPreview, setFile }: Imag
                     <span className="font-medium">Seleccionar captura de pantalla</span>
                     <span className="text-xs">O arrastra, suelta o pega la imagen aquí</span>
                 </div>
-                <Input id="image-upload" type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
+                <Input id="image-upload" type="file" className="hidden" accept="image/*" capture="environment" onChange={handleFileChange} />
             </label>
         )}
       </CardContent>

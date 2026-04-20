@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, FormEvent, ChangeEvent } from 'react';
@@ -59,9 +60,32 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
         const files = Array.from(event.target.files);
-        const resizedFiles = await Promise.all(files.map(file => resizeImage(file)));
-        const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
-        setReceipts(prev => [...prev, ...resizedFiles]);
+        const validFiles: File[] = [];
+        const newPreviews: string[] = [];
+
+        for (const file of files) {
+            if (file.name.toLowerCase().endsWith('.heic')) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Formato no soportado',
+                    description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+                });
+                continue;
+            }
+            try {
+                const resizedFile = await resizeImage(file);
+                validFiles.push(resizedFile);
+                newPreviews.push(URL.createObjectURL(resizedFile));
+            } catch (error) {
+                 toast({
+                    variant: 'destructive',
+                    title: 'Error de Imagen',
+                    description: `No se pudo procesar el archivo ${file.name}.`,
+                });
+            }
+        }
+
+        setReceipts(prev => [...prev, ...validFiles]);
         setReceiptPreviews(previews => [...previews, ...newPreviews]);
         event.target.value = '';
     }
@@ -181,7 +205,7 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
                     <Button type="button" variant="outline" asChild className="w-full">
                         <label htmlFor="receipt-photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label>
                     </Button>
-                    <Input id="receipt-photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                    <Input id="receipt-photos" type="file" multiple accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
                 </div>
             </div>
             <DialogFooter>
