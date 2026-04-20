@@ -31,10 +31,6 @@
           "type": "string",
           "description": "Company name if the client is a business."
         },
-        "address": {
-          "type": "string",
-          "description": "Physical address of the client."
-        },
         "notes": {
           "type": "string",
           "description": "Any additional notes or internal comments about the client."
@@ -901,7 +897,8 @@
   },
   "auth": {
     "providers": [
-      "password"
+      "password",
+      "google.com"
     ]
   },
   "firestore": {
