@@ -183,6 +183,7 @@ export default function CorreoAuxiliaPage() {
             provider.addScope('https://www.googleapis.com/auth/gmail.send');
             provider.addScope('https://www.googleapis.com/auth/gmail.labels');
             provider.addScope('https://www.googleapis.com/auth/gmail.modify');
+            provider.setCustomParameters({ prompt: 'consent' });
             
             const result = await signInWithPopup(auth, provider);
             const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -197,7 +198,7 @@ export default function CorreoAuxiliaPage() {
             localStorage.setItem('google_token_timestamp', Date.now().toString());
 
             toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
-            ensureAuxiliaLabel(credential.accessToken);
+            await ensureAuxiliaLabel(credential.accessToken);
         } catch (e: any) {
             console.error("Error de autenticación:", e);
             setError(`Error de conexión: ${e.message}`);
