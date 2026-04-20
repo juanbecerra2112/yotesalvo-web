@@ -445,10 +445,9 @@ export default function CorreoAuxiliaPage() {
     }, [accessToken, processedLabelId, toast]);
 
     const proceedWithGeneration = async () => {
-        const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
-        const doc = iframe?.contentWindow?.document;
+        const captureArea = document.getElementById('email-capture-area');
 
-        if (!doc || !selectedEmail) {
+        if (!captureArea || !selectedEmail) {
             toast({ variant: "destructive", title: "Error", description: "No se pudo encontrar el contenido del correo para capturar." });
             return;
         }
@@ -456,17 +455,20 @@ export default function CorreoAuxiliaPage() {
         toast({ title: "Generando Imagen...", description: "Preparando el contenido del correo para el análisis de IA." });
         
         try {
-            // Find and hide images with 'cid:' src to prevent capture errors
-            doc.body.querySelectorAll('img[src^="cid:"]').forEach(img => {
-                (img as HTMLImageElement).style.display = 'none';
-            });
+            const iframe = captureArea.querySelector('#email-body-iframe') as HTMLIFrameElement;
+            if (iframe && iframe.contentWindow) {
+                // Find and hide images with 'cid:' src to prevent capture errors inside the iframe
+                 const doc = iframe.contentWindow.document;
+                doc.body.querySelectorAll('img[src^="cid:"]').forEach(img => {
+                    (img as HTMLImageElement).style.display = 'none';
+                });
+            }
             
-            const canvas = await html2canvas(doc.body, { 
+            const canvas = await html2canvas(captureArea, { 
                 scale: 2,
                 useCORS: true,
+                logging: false,
                 backgroundColor: '#ffffff',
-                height: doc.body.scrollHeight,
-                width: doc.body.scrollWidth,
             });
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
             
@@ -796,7 +798,7 @@ export default function CorreoAuxiliaPage() {
 
                 <div className="flex min-h-0 flex-col gap-4 py-4">
                     {selectedEmail ? (
-                        <Card className="flex flex-1 flex-col min-h-0">
+                        <Card id="email-capture-area" className="flex flex-1 flex-col min-h-0">
                             <CardHeader className="border-b p-4">
                                 <div className="flex items-center justify-between">
                                     <div className="flex-1 overflow-hidden">
@@ -914,4 +916,3 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
-
