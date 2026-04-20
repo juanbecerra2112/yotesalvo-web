@@ -26,6 +26,16 @@ import { Separator } from '@/components/ui/separator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 
 interface GmailMessage {
@@ -96,6 +106,7 @@ export default function CorreoAuxiliaPage() {
     const [replyCc, setReplyCc] = useState('');
     const [replyBcc, setReplyBcc] = useState('');
     const [showCcBcc, setShowCcBcc] = useState(false);
+    const [isReprocessDialogOpen, setIsReprocessDialogOpen] = useState(false);
 
 
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
@@ -435,7 +446,7 @@ export default function CorreoAuxiliaPage() {
         }
     }, [accessToken, processedLabelId, toast]);
 
-    const handleGenerateExpediente = async () => {
+    const proceedWithGeneration = async () => {
         const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
         const element = iframe?.contentWindow?.document.body;
 
@@ -466,6 +477,18 @@ export default function CorreoAuxiliaPage() {
         } catch (error) {
             console.error("Error generating canvas:", error);
             toast({ variant: "destructive", title: "Error de Captura", description: "No se pudo generar la imagen del correo." });
+        }
+    };
+    
+    const handleGenerateExpediente = async () => {
+        if (!selectedEmail) return;
+
+        const isProcessed = processedMessageIds.has(selectedEmail.id) || (processedLabelId && selectedEmail.labelIds.includes(processedLabelId));
+    
+        if (isProcessed) {
+            setIsReprocessDialogOpen(true);
+        } else {
+            await proceedWithGeneration();
         }
     };
     
@@ -645,8 +668,8 @@ export default function CorreoAuxiliaPage() {
     }
     
     return (
-        <div className="flex h-screen flex-col overflow-hidden">
-             <header className="flex items-center justify-between border-b px-1 py-4">
+        <div className="flex h-full flex-col overflow-hidden">
+             <header className="flex items-center justify-between border-b px-4 py-2">
                 <div>
                     <h1 className="flex items-center gap-2 text-xl font-semibold"><Mail /> Correo Auxilia</h1>
                     <p className="text-xs text-muted-foreground">
@@ -660,7 +683,7 @@ export default function CorreoAuxiliaPage() {
             </header>
 
             <div className="grid flex-1 grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 min-h-0">
-                <div className="overflow-y-auto border-r border-border pr-4 py-4">
+                <div className="overflow-y-auto border-r border-border p-4">
                     <div className="space-y-1">
                         <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('INBOX')}>
                             <Inbox className="mr-3 h-5 w-5" /> Recibidos
@@ -675,9 +698,21 @@ export default function CorreoAuxiliaPage() {
                             <Trash2 className="mr-3 h-5 w-5" /> Papelera
                         </Button>
                     </div>
+                     <Separator className="my-4" />
+                    {labels && labels.length > 0 && (
+                        <div className="space-y-1">
+                            <h3 className="px-2 text-xs font-semibold text-muted-foreground tracking-wider">Etiquetas</h3>
+                            {labels.filter(l => l.type === 'user').map(label => (
+                                <Button key={label.id} variant={currentFolder === label.id ? 'secondary' : 'ghost'} className="w-full justify-start truncate" onClick={() => handleFolderChange(label.id)}>
+                                    <div className="mr-3 h-2 w-2 rounded-full" style={{ backgroundColor: label.color?.backgroundColor || '#ccc' }}></div>
+                                    {label.name}
+                                </Button>
+                            ))}
+                        </div>
+                    )}
                 </div>
                 
-                <Card className="my-4 flex flex-col">
+                <Card className="my-4 flex flex-col min-h-0">
                     <CardHeader className="flex-row items-center gap-2 border-b p-2">
                         <div className="relative flex-1">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -694,12 +729,12 @@ export default function CorreoAuxiliaPage() {
                         </Button>
                     </CardHeader>
                     <CardContent className="relative flex-1 p-0 min-h-0">
-                        {isLoading && (
-                            <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50 dark:bg-black/50">
-                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                            </div>
-                        )}
-                        <ScrollArea className="h-full">
+                        <div className="absolute inset-0 overflow-y-auto">
+                            {isLoading && (
+                                <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50 dark:bg-black/50">
+                                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                </div>
+                            )}
                             {error ? (
                                 <div className="p-4 text-center text-destructive">
                                     <AlertCircle className="mx-auto mb-2"/>
@@ -740,7 +775,7 @@ export default function CorreoAuxiliaPage() {
                             ) : (
                                 <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
                             )}
-                        </ScrollArea>
+                        </div>
                     </CardContent>
                     <div className="flex items-center justify-center gap-2 border-t p-2">
                         <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
@@ -854,6 +889,24 @@ export default function CorreoAuxiliaPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog open={isReprocessDialogOpen} onOpenChange={setIsReprocessDialogOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Reprocesar Correo?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Este correo ya ha sido marcado como procesado. Reprocesarlo podría crear un expediente duplicado. ¿Estás seguro de que deseas continuar?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={proceedWithGeneration}>
+                            Sí, Reprocesar
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }
+
