@@ -616,8 +616,8 @@ export default function CorreoAuxiliaPage() {
     
     return (
         <>
-            <div className="h-[calc(100vh-8rem)] flex flex-col gap-6">
-                <header className="flex justify-between items-center">
+            <div className="h-[calc(100vh-8rem)] flex flex-col gap-4">
+                <header className="flex justify-between items-center px-1">
                     <div>
                         <h1 className="text-xl font-semibold flex items-center gap-2"><Mail /> Correo Auxilia</h1>
                         <p className="text-xs text-muted-foreground">
@@ -739,9 +739,8 @@ export default function CorreoAuxiliaPage() {
                         </div>
                     </Card>
 
-                    <div className="flex flex-col gap-6 min-h-0">
+                    <div className="flex flex-col gap-4 min-h-0">
                         {selectedEmail ? (
-                            <>
                             <Card className="flex flex-col flex-1 min-h-0">
                                 <CardHeader className="p-4 border-b">
                                     <div className="flex justify-between items-center">
@@ -784,7 +783,6 @@ export default function CorreoAuxiliaPage() {
                                     />
                                 </CardContent>
                             </Card>
-                            </>
                         ) : !isLoading && (
                             <Card className="flex items-center justify-center flex-1">
                                 <p className="text-muted-foreground">Selecciona un correo para leerlo.</p>
@@ -825,4 +823,3 @@ export default function CorreoAuxiliaPage() {
         </>
     );
 }
-
