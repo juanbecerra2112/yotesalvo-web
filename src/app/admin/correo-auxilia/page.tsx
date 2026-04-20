@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -24,6 +25,7 @@ import type { Service } from '@/lib/types';
 import { Separator } from '@/components/ui/separator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
 
 
 interface GmailMessage {
@@ -90,6 +92,10 @@ export default function CorreoAuxiliaPage() {
     // Reply Modal State
     const [isReplyOpen, setIsReplyOpen] = useState(false);
     const [replyMode, setReplyMode] = useState<'reply' | 'reply-all'>('reply');
+    const [replyTo, setReplyTo] = useState('');
+    const [replyCc, setReplyCc] = useState('');
+    const [replyBcc, setReplyBcc] = useState('');
+    const [showCcBcc, setShowCcBcc] = useState(false);
 
 
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
@@ -461,19 +467,6 @@ export default function CorreoAuxiliaPage() {
         if (!replyBody || !selectedEmail || !accessToken || !user?.email) return;
         setIsSending(true);
         
-        let to = selectedEmail.from;
-        let cc = '';
-
-        if (replyMode === 'reply-all') {
-            const originalTo = selectedEmail.to.split(',').map(e => e.trim());
-            const originalCc = selectedEmail.cc.split(',').map(e => e.trim()).filter(Boolean);
-            const allRecipients = new Set([selectedEmail.from, ...originalTo, ...originalCc]);
-            allRecipients.delete(user.email); // Remove self
-            
-            to = selectedEmail.from;
-            cc = Array.from(allRecipients).filter(r => r !== to).join(', ');
-        }
-        
         const subject = `Re: ${selectedEmail.subject}`;
         const inReplyTo = selectedEmail.messageId;
         const references = `${selectedEmail.references || ''} ${selectedEmail.messageId}`.trim();
@@ -492,8 +485,9 @@ export default function CorreoAuxiliaPage() {
 
         const emailLines = [
             `Content-Type: text/html; charset="UTF-8"`,
-            `To: ${to}`,
-            cc ? `Cc: ${cc}` : '',
+            `To: ${replyTo}`,
+            replyCc ? `Cc: ${replyCc}` : '',
+            replyBcc ? `Bcc: ${replyBcc}` : '',
             `From: ${user.email}`,
             `Subject: ${subject}`,
             `In-Reply-To: ${inReplyTo}`,
@@ -523,7 +517,7 @@ export default function CorreoAuxiliaPage() {
                 throw new Error(errorData.error.message || 'Error desconocido al enviar.');
             }
 
-            toast({ title: "Respuesta Enviada", description: `Correo enviado a ${to}.` });
+            toast({ title: "Respuesta Enviada", description: `Correo enviado a ${replyTo}.` });
             setReplyBody('');
             setIsReplyOpen(false);
 
@@ -559,6 +553,36 @@ export default function CorreoAuxiliaPage() {
     };
 
     const handleOpenReplyModal = (mode: 'reply' | 'reply-all') => {
+        if (!selectedEmail || !user?.email) return;
+
+        const fromAddress = selectedEmail.from;
+        setReplyTo(fromAddress);
+
+        if (mode === 'reply-all') {
+            const currentUserEmail = user.email.toLowerCase();
+
+            // Function to extract email from "Name <email@example.com>" format
+            const extractEmail = (fullAddress: string): string => {
+                const match = fullAddress.match(/<(.+)>/);
+                return (match ? match[1] : fullAddress).trim().toLowerCase();
+            };
+
+            const toAddresses = selectedEmail.to.split(',').map(extractEmail).filter(e => e && e !== currentUserEmail);
+            const ccAddresses = selectedEmail.cc.split(',').map(extractEmail).filter(e => e && e !== currentUserEmail);
+            const fromAddressClean = extractEmail(fromAddress);
+
+            // Use a Set to handle duplicates automatically
+            const allRecipients = new Set([...toAddresses, ...ccAddresses]);
+            allRecipients.delete(fromAddressClean); // Remove sender
+
+            setReplyCc(Array.from(allRecipients).join(', '));
+            setShowCcBcc(true); // Show CC field if there are recipients
+        } else {
+            setReplyCc('');
+            setShowCcBcc(false);
+        }
+        
+        setReplyBcc('');
         setReplyMode(mode);
         setIsReplyOpen(true);
     };
@@ -796,16 +820,36 @@ export default function CorreoAuxiliaPage() {
                 <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
                     <DialogHeader>
                         <DialogTitle>Responder: {selectedEmail?.subject}</DialogTitle>
-                         <DialogDescription>
-                            Para: {replyMode === 'reply' ? selectedEmail?.from : [selectedEmail?.from, selectedEmail?.to, selectedEmail?.cc].filter(Boolean).join(', ')}
-                        </DialogDescription>
+                         <div className="text-sm text-muted-foreground flex items-center gap-4 pt-2">
+                            <span>De: {user?.email}</span>
+                            <button type="button" onClick={() => setShowCcBcc(!showCcBcc)} className="text-xs hover:underline">
+                                {showCcBcc ? '- Ocultar CC / CCO' : '+ CC / CCO'}
+                            </button>
+                        </div>
+                        <div className="space-y-2 text-sm mt-2">
+                             <div className="flex items-center gap-2">
+                                <Label htmlFor="reply-to" className="w-12 text-right text-muted-foreground">Para:</Label>
+                                <Input id="reply-to" value={replyTo} onChange={e => setReplyTo(e.target.value)} className="h-8 normal-case"/>
+                            </div>
+                            {showCcBcc && (
+                                <>
+                                    <div className="flex items-center gap-2">
+                                        <Label htmlFor="reply-cc" className="w-12 text-right text-muted-foreground">CC:</Label>
+                                        <Input id="reply-cc" value={replyCc} onChange={e => setReplyCc(e.target.value)} className="h-8 normal-case"/>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Label htmlFor="reply-bcc" className="w-12 text-right text-muted-foreground">CCO:</Label>
+                                        <Input id="reply-bcc" value={replyBcc} onChange={e => setReplyBcc(e.target.value)} className="h-8 normal-case"/>
+                                    </div>
+                                </>
+                            )}
+                        </div>
                     </DialogHeader>
-                    <div className="flex-1 min-h-0">
+                    <div className="flex-1 min-h-0 pt-4">
                         <Textarea
                             value={replyBody}
                             onChange={e => setReplyBody(e.target.value)}
-                            rows={20}
-                            placeholder="Escribe tu respuesta aquí. Puedes usar etiquetas HTML como <b> o <i>."
+                            placeholder="Escribe tu respuesta aquí..."
                             className="h-full w-full resize-none"
                         />
                     </div>
@@ -823,3 +867,4 @@ export default function CorreoAuxiliaPage() {
         </>
     );
 }
+
