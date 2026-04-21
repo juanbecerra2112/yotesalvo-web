@@ -57,7 +57,7 @@ export default function LoginPage() {
                     </div>
                     <CardTitle className="text-2xl">Iniciar Sesión</CardTitle>
                     <CardDescription>
-                        Accede a tu panel de Ruta Segura.
+                        Accede a tu panel de gestion de servicios
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -67,7 +67,7 @@ export default function LoginPage() {
                             <Input
                                 id="email"
                                 type="email"
-                                placeholder="admin@rutasegura.com"
+                                placeholder="colaborador@yotesalvo.cl"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
