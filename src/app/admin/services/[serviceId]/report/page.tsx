@@ -239,6 +239,19 @@ export default function ServiceReportPage() {
                     }
                 }
                 
+                const pageCount = pdf.internal.getNumberOfPages();
+                for (let i = 1; i <= pageCount; i++) {
+                    pdf.setPage(i);
+                    pdf.setFontSize(8);
+                    pdf.setTextColor(150);
+                    pdf.text(
+                        `Hoja ${i} de ${pageCount}`,
+                        pdf.internal.pageSize.getWidth() - 10,
+                        pdf.internal.pageSize.getHeight() - 10,
+                        { align: 'right' }
+                    );
+                }
+                
                 const pdfDataUri = pdf.output('datauristring');
                 
                 setGenerationMessage('Guardando reporte en la nube...');
@@ -416,38 +429,46 @@ export default function ServiceReportPage() {
                         </div>
                     </header>
 
-                    <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Fecha Servicio" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} />
-                        <ReportField label="Hora" value={safeFormat(scheduledStartTime, 'HH:mm')} />
-                        <ReportField label="Contrato" value={contract} />
-                        <ReportField label="Tipo Prestación" value={serviceType?.name} />
+                    <div style={{ breakInside: 'avoid' }}>
+                        <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Fecha Servicio" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} />
+                            <ReportField label="Hora" value={safeFormat(scheduledStartTime, 'HH:mm')} />
+                            <ReportField label="Contrato" value={contract} />
+                            <ReportField label="Tipo Prestación" value={serviceType?.name} />
+                        </div>
                     </div>
 
-                    <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
-                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Nombre" value={fullServiceData.formEntry?.clientNameAtService || client.name} colSpan={2}/>
-                        <ReportField label="RUT" value={fullServiceData.formEntry?.clientRutAtService || client.rut} />
+                    <div style={{ breakInside: 'avoid' }}>
+                        <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
+                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Nombre" value={fullServiceData.formEntry?.clientNameAtService || client.name} colSpan={2}/>
+                            <ReportField label="RUT" value={fullServiceData.formEntry?.clientRutAtService || client.rut} />
+                        </div>
                     </div>
 
-                    <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Patente" value={vehicle?.plateNumber} />
-                        <ReportField label="Marca" value={vehicle?.model.manufacturer.name} />
-                        <ReportField label="Modelo" value={vehicle?.model.name} />
-                        <ReportField label="Color" value={vehicle?.color} />
-                        <ReportField label="KM Inicio" value={odometerStart?.toLocaleString('es-CL')} />
-                        <ReportField label="KM Término" value={odometerEnd?.toLocaleString('es-CL')} />
-                        <ReportField label="KM Recorridos" value={totalKms} />
-                        <ReportField label="Nivel Combustible" value={fuelLevel} />
+                    <div style={{ breakInside: 'avoid' }}>
+                        <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Patente" value={vehicle?.plateNumber} />
+                            <ReportField label="Marca" value={vehicle?.model.manufacturer.name} />
+                            <ReportField label="Modelo" value={vehicle?.model.name} />
+                            <ReportField label="Color" value={vehicle?.color} />
+                            <ReportField label="KM Inicio" value={odometerStart?.toLocaleString('es-CL')} />
+                            <ReportField label="KM Término" value={odometerEnd?.toLocaleString('es-CL')} />
+                            <ReportField label="KM Recorridos" value={totalKms} />
+                            <ReportField label="Nivel Combustible" value={fuelLevel} />
+                        </div>
                     </div>
 
-                    <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'HH:mm')} />
-                        <ReportField label="Hora Término" value={safeFormat(actualEndTime, 'HH:mm')} />
-                        <ReportField label="Origen" value={origin} colSpan={2}/>
-                        <ReportField label="Destino" value={destination} colSpan={2}/>
+                    <div style={{ breakInside: 'avoid' }}>
+                        <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'HH:mm')} />
+                            <ReportField label="Hora Término" value={safeFormat(actualEndTime, 'HH:mm')} />
+                            <ReportField label="Origen" value={origin} colSpan={2}/>
+                            <ReportField label="Destino" value={destination} colSpan={2}/>
+                        </div>
                     </div>
                     
                     <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
@@ -457,57 +478,61 @@ export default function ServiceReportPage() {
                  </div>
                  <div id="pdf-page-2" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
                     
-                    <SectionTitle>DAÑOS PREEXISTENTES</SectionTitle>
-                    <div style={{ fontSize: '12px' }}>
-                        {damageLog && damageLog.length > 0 ? (
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
-                                {damageLog.map((log, index) => {
-                                    const partName = carParts.find(p => p.id === log.part)?.name || log.part;
-                                    const photoUri = log.photoUrl ? damageLogPhotoUris[log.part] : null; // Use the flawed map for now
-                                    
-                                    return (
-                                        <div key={index} style={{ borderBottom: index < damageLog.length - 1 ? '1px solid #eee' : 'none', paddingBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center' }}>
-                                            <div style={{ flex: 1 }}>
-                                                <p style={{ margin: 0, fontWeight: 'bold' }}>{partName}:</p>
-                                                <p style={{ margin: '2px 0 0 0' }}>{log.type}</p>
+                    <div style={{ breakInside: 'avoid' }}>
+                        <SectionTitle>DAÑOS PREEXISTENTES</SectionTitle>
+                        <div style={{ fontSize: '12px' }}>
+                            {damageLog && damageLog.length > 0 ? (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
+                                    {damageLog.map((log, index) => {
+                                        const partName = carParts.find(p => p.id === log.part)?.name || log.part;
+                                        const photoUri = log.photoUrl ? damageLogPhotoUris[log.part] : null; // Use the flawed map for now
+                                        
+                                        return (
+                                            <div key={index} style={{ borderBottom: index < damageLog.length - 1 ? '1px solid #eee' : 'none', paddingBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                                <div style={{ flex: 1 }}>
+                                                    <p style={{ margin: 0, fontWeight: 'bold' }}>{partName}:</p>
+                                                    <p style={{ margin: '2px 0 0 0' }}>{log.type}</p>
+                                                </div>
+                                                {photoUri ? (
+                                                    <img src={photoUri} alt={`Daño en ${partName}`} style={{ width: '120px', height: 'auto', borderRadius: '4px', border: '1px solid #ddd' }} onLoad={handleImageLoad} crossOrigin="anonymous" />
+                                                ) : null}
                                             </div>
-                                            {photoUri ? (
-                                                <img src={photoUri} alt={`Daño en ${partName}`} style={{ width: '120px', height: 'auto', borderRadius: '4px', border: '1px solid #ddd' }} onLoad={handleImageLoad} crossOrigin="anonymous" />
-                                            ) : null}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                             <p style={{ margin: 0, color: '#666', border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>Vehículo recepcionado sin daños registrados en la inspección visual.</p>
-                        )}
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                 <p style={{ margin: 0, color: '#666', border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>Vehículo recepcionado sin daños registrados en la inspección visual.</p>
+                            )}
+                        </div>
                     </div>
 
-                    <SectionTitle>SET FOTOGRÁFICO GENERAL</SectionTitle>
-                    {(photoDataUris && photoDataUris.length > 0) ? (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                            {photoDataUris.map((url, index) => (
-                                <div key={index} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
-                                    {url ? <img src={url} alt={`Foto ${index + 1}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
-                                </div>
-                            ))}
-                        </div>
-                    ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías generales.</p>}
+                    <div style={{ breakInside: 'avoid' }}>
+                        <SectionTitle>SET FOTOGRÁFICO GENERAL</SectionTitle>
+                        {(photoDataUris && photoDataUris.length > 0) ? (
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                                {photoDataUris.map((url, index) => (
+                                    <div key={index} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
+                                        {url ? <img src={url} alt={`Foto ${index + 1}`} style={{ objectFit: 'cover', width: '100%', aspectRatio: '1 / 1' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
+                                    </div>
+                                ))}
+                            </div>
+                        ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías generales.</p>}
+                    </div>
                     
                     {nonConformityDataUris && nonConformityDataUris.length > 0 && (
-                        <>
+                        <div style={{ breakInside: 'avoid' }}>
                             <SectionTitle>FOTOGRAFÍAS DE NO CONFORMIDAD</SectionTitle>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                                 {nonConformityDataUris.map((url, index) => (
                                     <div key={`nc-${index}`} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
-                                        {url ? <img src={url} alt={`Foto No Conformidad ${index + 1}`} style={{ objectFit: 'cover', width: '100%', height: '180px' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
+                                        {url ? <img src={url} alt={`Foto No Conformidad ${index + 1}`} style={{ objectFit: 'cover', width: '100%', aspectRatio: '1 / 1' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
                                     </div>
                                 ))}
                             </div>
-                        </>
+                        </div>
                     )}
 
-                    <div style={{ marginTop: 'auto' }}>
+                    <div style={{ marginTop: 'auto', breakInside: 'avoid' }}>
                         <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
                         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}>
                             <ConformityBlock />

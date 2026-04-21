@@ -1,4 +1,3 @@
-
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore, enableIndexedDbPersistence, Firestore } from 'firebase/firestore'
@@ -9,7 +8,8 @@ export const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  storageBucket: 'studio-4369444708-bebcc.appspot.com',
+  // CORRECCIÓN AQUÍ: Cambiado de .appspot.com a .firebasestorage.app
+  storageBucket: 'studio-4369444708-bebcc.firebasestorage.app',
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
 };
@@ -28,11 +28,8 @@ if (!getApps().length) {
 firestore = getFirestore(firebaseApp);
 
 // 3. ACTIVACIÓN ÚNICA Y SILENCIOSA DE PERSISTENCIA
-// Solo en el cliente y solo si no se ha intentado antes en esta instancia
 if (typeof window !== 'undefined') {
   enableIndexedDbPersistence(firestore).catch((err) => {
-    // CAPTURAMOS TODO: Si ya se inició, si hay más pestañas o si no es compatible, 
-    // simplemente imprimimos un log y NO dejamos que la app falle.
     console.log("Aviso de Persistencia Firestore:", err.code);
   });
 }

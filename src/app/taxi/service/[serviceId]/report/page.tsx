@@ -122,6 +122,20 @@ export default function TaxiServiceReportPage() {
                 const pdfWidth = pdf.internal.pageSize.getWidth();
                 const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
                 pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+
+                const pageCount = pdf.internal.getNumberOfPages();
+                for (let i = 1; i <= pageCount; i++) {
+                    pdf.setPage(i);
+                    pdf.setFontSize(8);
+                    pdf.setTextColor(150);
+                    pdf.text(
+                        `Hoja ${i} de ${pageCount}`,
+                        pdf.internal.pageSize.getWidth() - 10,
+                        pdf.internal.pageSize.getHeight() - 10,
+                        { align: 'right' }
+                    );
+                }
+                
                 const pdfDataUri = pdf.output('datauristring');
 
                 setGenerationMessage('Subiendo comprobante a la nube...');
@@ -269,69 +283,81 @@ export default function TaxiServiceReportPage() {
                     </div>
                 </header>
 
-                <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Fecha Servicio" value={safeFormat(service.scheduledStartTime, 'dd-MM-yyyy')} />
-                    <ReportField label="Hora" value={safeFormat(service.scheduledStartTime, 'HH:mm')} />
-                    <ReportField label="Contrato" value={service.contract} />
-                    <ReportField label="Tipo Prestación" value={service.serviceTypeName} />
-                </div>
-
-                <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
-                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Nombre" value={service.clientName} />
-                    <ReportField label="RUT/Rodera" value={service.client?.rut || 'N/A'} />
-                </div>
-
-                <SectionTitle>PRESTADOR DEL SERVICIO</SectionTitle>
-                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Patente del Móvil" value={movil.patente} />
-                    <ReportField label="Nombre del Conductor" value={movil.nombreConductor} />
-                </div>
-                
-                <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                    <ReportField label="Hora Inicio" value={safeFormat(service.actualStartTime, 'HH:mm')} />
-                    <ReportField label="Hora Término" value={safeFormat(service.actualEndTime, 'HH:mm')} />
-                    <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
-                    <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
-                    <ReportField label="Origen" value={service.origin} />
-                    <ReportField label="Destino" value={service.destination} />
-                    <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
-                </div>
-
-                <SectionTitle>UBICACIONES DEL SERVICIO</SectionTitle>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-                    <div>
-                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Inicio</p>
-                        {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
+                <div style={{ breakInside: 'avoid' }}>
+                    <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                        <ReportField label="Fecha Servicio" value={safeFormat(service.scheduledStartTime, 'dd-MM-yyyy')} />
+                        <ReportField label="Hora" value={safeFormat(service.scheduledStartTime, 'HH:mm')} />
+                        <ReportField label="Contrato" value={service.contract} />
+                        <ReportField label="Tipo Prestación" value={service.serviceTypeName} />
                     </div>
-                    <div>
-                        <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Término</p>
-                        {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
+                </div>
+
+                <div style={{ breakInside: 'avoid' }}>
+                    <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
+                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                        <ReportField label="Nombre" value={service.clientName} />
+                        <ReportField label="RUT/Rodera" value={service.client?.rut || 'N/A'} />
+                    </div>
+                </div>
+
+                <div style={{ breakInside: 'avoid' }}>
+                    <SectionTitle>PRESTADOR DEL SERVICIO</SectionTitle>
+                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                        <ReportField label="Patente del Móvil" value={movil.patente} />
+                        <ReportField label="Nombre del Conductor" value={movil.nombreConductor} />
                     </div>
                 </div>
                 
-                <SectionTitle>CIERRE Y FIRMA</SectionTitle>
-                <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px' }}>
-                    <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}><ConformityStatement /></p>
-                    {formEntry.conformityStatus === 'observaciones' && (
-                        <div style={{ padding: '8px', backgroundColor: '#f8f8f8', borderRadius: '4px', marginBottom: '10px' }}>
-                            <p style={{ fontSize: '11px', margin: 0, fontWeight: 'bold' }}>Observaciones del Cliente:</p>
-                            <p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{formEntry.conformityNotes || ''}</p>
-                        </div>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingTop: '8px' }}>
-                        <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            {signatureDataUri ? <img src={signatureDataUri} alt="Firma del cliente" style={{ maxHeight: '120px', margin: '0 auto' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <p>Firma no disponible</p>}
-                        </div>
-                    </div>
-                    <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', width: '250px', marginLeft: 'auto', marginRight: '0', textAlign: 'center' }}>
-                        <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
+                <div style={{ breakInside: 'avoid' }}>
+                    <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                        <ReportField label="Hora Inicio" value={safeFormat(service.actualStartTime, 'HH:mm')} />
+                        <ReportField label="Hora Término" value={safeFormat(service.actualEndTime, 'HH:mm')} />
+                        <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
+                        <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
+                        <ReportField label="Origen" value={service.origin} />
+                        <ReportField label="Destino" value={service.destination} />
+                        <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
                     </div>
                 </div>
-
-                <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
+                
+                <div style={{ breakInside: 'avoid' }}>
+                    <SectionTitle>UBICACIONES DEL SERVICIO</SectionTitle>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
+                        <div>
+                            <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Inicio</p>
+                            {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
+                        </div>
+                        <div>
+                            <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Término</p>
+                            {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
+                        </div>
+                    </div>
+                </div>
+                
+                <div style={{ breakInside: 'avoid', marginTop: 'auto', paddingTop: '20px' }}>
+                    <SectionTitle>CIERRE Y FIRMA</SectionTitle>
+                    <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px' }}>
+                        <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}><ConformityStatement /></p>
+                        {formEntry.conformityStatus === 'observaciones' && (
+                            <div style={{ padding: '8px', backgroundColor: '#f8f8f8', borderRadius: '4px', marginBottom: '10px' }}>
+                                <p style={{ fontSize: '11px', margin: 0, fontWeight: 'bold' }}>Observaciones del Cliente:</p>
+                                <p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{formEntry.conformityNotes || ''}</p>
+                            </div>
+                        )}
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingTop: '8px' }}>
+                            <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                {signatureDataUri ? <img src={signatureDataUri} alt="Firma del cliente" style={{ maxHeight: '120px', margin: '0 auto' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <p>Firma no disponible</p>}
+                            </div>
+                        </div>
+                        <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', width: '250px', marginLeft: 'auto', marginRight: '0', textAlign: 'center' }}>
+                            <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
                     <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
                 </footer>
              </div>
