@@ -85,6 +85,10 @@ export function useCollection<T = any>(
         setIsLoading(false);
       },
       (error: FirestoreError) => {
+        // Log the original Firestore error directly. This is crucial for debugging,
+        // especially for "missing index" errors which provide a creation link.
+        console.error("Firestore 'onSnapshot' Error:", error);
+
         // This logic extracts the path from either a ref or a query
         const path: string =
           memoizedTargetRefOrQuery.type === 'collection'
