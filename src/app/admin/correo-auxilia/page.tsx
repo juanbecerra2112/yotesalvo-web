@@ -85,7 +85,9 @@ export default function CorreoAuxiliaPage() {
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [emails, setEmails] = useState<DecodedEmail[]>([]);
     const [selectedEmail, setSelectedEmail] = useState<DecodedEmail | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
+    const [selectedEmailDetail, setSelectedEmailDetail] = useState<DecodedEmail | null>(null);
+    const [isLoadingList, setIsLoadingList] = useState(false);
+    const [isLoadingDetail, setIsLoadingDetail] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [permissionError, setPermissionError] = useState<string | null>(null);
     const [isSending, setIsSending] = useState(false);
@@ -139,6 +141,7 @@ export default function CorreoAuxiliaPage() {
         setAccessToken(null);
         setEmails([]);
         setSelectedEmail(null);
+        setSelectedEmailDetail(null);
         setPermissionError(null);
         setLastUpdate(null);
         if (typeof window !== 'undefined') {
@@ -207,7 +210,7 @@ export default function CorreoAuxiliaPage() {
 
 
     const handleConnect = async () => {
-        setIsLoading(true);
+        setIsLoadingList(true);
         setError(null);
         setPermissionError(null);
         try {
@@ -233,7 +236,7 @@ export default function CorreoAuxiliaPage() {
             toast({ title: 'Conectado', description: 'Bandeja de entrada sincronizada.' });
             
             await ensureLabels(token);
-            await fetchMessages(token, currentFolder, searchQuery, '');
+            await fetchEmailList(token, currentFolder, searchQuery, '');
 
 
         } catch (e: any) {
@@ -245,7 +248,7 @@ export default function CorreoAuxiliaPage() {
             }
             toast({ variant: 'destructive', title: "Error de Conexión", description: e.message });
         } finally {
-            setIsLoading(false);
+            setIsLoadingList(false);
         }
     };
     
@@ -279,9 +282,9 @@ export default function CorreoAuxiliaPage() {
         checkStoredToken();
     }, [auth, handleDisconnect, ensureLabels]);
 
-    const fetchMessages = useCallback(async (token: string, folder: string, customQuery: string, pageToken?: string, isSilent = false) => {
+    const fetchEmailList = useCallback(async (token: string, folder: string, customQuery: string, pageToken?: string, isSilent = false) => {
         if (!isSilent) {
-          setIsLoading(true);
+          setIsLoadingList(true);
           setError(null);
         }
         try {
@@ -291,7 +294,7 @@ export default function CorreoAuxiliaPage() {
             }
             const finalQuery = queryParts.join(' ');
             
-            let url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=${encodeURIComponent(finalQuery)}`;
+            let url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=20&q=${encodeURIComponent(finalQuery)}`;
             if (pageToken && pageToken !== '') {
                 url += `&pageToken=${pageToken}`;
             }
@@ -317,24 +320,97 @@ export default function CorreoAuxiliaPage() {
             setNextPageToken(data.nextPageToken || null);
             const messageIds = data.messages?.map((msg: any) => msg.id) || [];
             
-            const fullMessages: (GmailMessage | null)[] = [];
+            const metadataMessages: (GmailMessage | null)[] = [];
             for (const id of messageIds) {
                 try {
-                    const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
+                    const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID&metadataHeaders=References`, {
                         headers: { 'Authorization': `Bearer ${token}` }
                     });
                     if (msgRes.ok) {
-                        fullMessages.push(await msgRes.json());
+                        metadataMessages.push(await msgRes.json());
                     } else {
-                        fullMessages.push(null);
-                        console.warn(`Failed to fetch message ${id}, status: ${msgRes.status}`);
+                        metadataMessages.push(null);
+                        console.warn(`Failed to fetch metadata for message ${id}, status: ${msgRes.status}`);
                     }
                 } catch (e) {
-                    console.error(`Error fetching individual message ${id}:`, e);
-                    fullMessages.push(null);
+                    console.error(`Error fetching individual message metadata ${id}:`, e);
+                    metadataMessages.push(null);
                 }
             }
 
+            const decodedEmails = metadataMessages
+                .filter((msg): msg is GmailMessage => msg !== null)
+                .map(msg => {
+                    const getHeader = (name: string) => msg.payload.headers.find(h => h.name.toLowerCase() === name.toLowerCase())?.value || '';
+                    return {
+                        id: msg.id,
+                        threadId: msg.threadId,
+                        from: getHeader('From'),
+                        to: getHeader('To'),
+                        cc: getHeader('Cc'),
+                        subject: getHeader('Subject'),
+                        date: getHeader('Date'),
+                        snippet: msg.snippet,
+                        body: '', // Body is empty for list view
+                        messageId: getHeader('Message-ID'),
+                        references: getHeader('References'),
+                        labelIds: msg.labelIds || [],
+                    };
+                });
+            
+             if (isSilent && decodedEmails.length > 0 && decodedEmails[0].id !== lastEmailIdRef.current) {
+                console.log("New email detected:", decodedEmails[0].subject);
+                const newEmail = decodedEmails[0];
+                if (typeof window !== 'undefined' && "Notification" in window && Notification.permission === "granted") {
+                    new Notification("🔔 Nuevo Requerimiento Auxilia", {
+                        body: newEmail.subject,
+                    });
+                }
+                playNotificationSound();
+            }
+
+            setEmails(decodedEmails);
+
+            if (decodedEmails.length > 0) {
+                if (!isSilent || !selectedEmail) {
+                    setSelectedEmail(decodedEmails[0]);
+                }
+                lastEmailIdRef.current = decodedEmails[0].id;
+            } else if (!isSilent) {
+                setSelectedEmail(null);
+                setSelectedEmailDetail(null);
+            }
+
+            setLastUpdate(new Date());
+
+        } catch (e: any) {
+            if (!e.message.includes('Token de acceso inválido')) {
+                setError(`Error al cargar correos: ${e.message}`);
+                toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
+            }
+        } finally {
+            if (!isSilent) {
+                setIsLoadingList(false);
+            }
+        }
+    }, [handleDisconnect, toast, selectedEmail, playNotificationSound]);
+
+    const fetchEmailDetail = useCallback(async (messageId: string) => {
+        if (!accessToken) return;
+        setIsLoadingDetail(true);
+        setSelectedEmailDetail(null);
+
+        try {
+            const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}?format=full`, {
+                headers: { 'Authorization': `Bearer ${accessToken}` }
+            });
+
+            if (!res.ok) {
+                const errorData = await res.json();
+                throw new Error(errorData?.error?.message || `Error ${res.status}`);
+            }
+            
+            const fullMessage: GmailMessage = await res.json();
 
             const decodeBase64 = (data: string) => {
                 try {
@@ -383,62 +459,37 @@ export default function CorreoAuxiliaPage() {
                 return "Contenido no disponible.";
             };
 
-            const decodedEmails = fullMessages
-                .filter((msg): msg is GmailMessage => msg !== null)
-                .map(msg => {
-                    const getHeader = (name: string) => msg.payload.headers.find(h => h.name.toLowerCase() === name.toLowerCase())?.value || '';
-                    return {
-                        id: msg.id,
-                        threadId: msg.threadId,
-                        from: getHeader('From'),
-                        to: getHeader('To'),
-                        cc: getHeader('Cc'),
-                        subject: getHeader('Subject'),
-                        date: getHeader('Date'),
-                        snippet: msg.snippet,
-                        body: getEmailBody(msg),
-                        messageId: getHeader('Message-ID'),
-                        references: getHeader('References'),
-                        labelIds: msg.labelIds || [],
-                    };
-                });
-            
-             if (isSilent && decodedEmails.length > 0 && decodedEmails[0].id !== lastEmailIdRef.current) {
-                console.log("New email detected:", decodedEmails[0].subject);
-                const newEmail = decodedEmails[0];
-                if (typeof window !== 'undefined' && "Notification" in window && Notification.permission === "granted") {
-                    new Notification("🔔 Nuevo Requerimiento Auxilia", {
-                        body: newEmail.subject,
-                    });
-                }
-                playNotificationSound();
-            }
+            const getHeader = (name: string) => fullMessage.payload.headers.find(h => h.name.toLowerCase() === name.toLowerCase())?.value || '';
 
-            setEmails(decodedEmails);
-
-            if (decodedEmails.length > 0) {
-                 if (!isSilent || !selectedEmail) {
-                    setSelectedEmail(decodedEmails[0]);
-                }
-                lastEmailIdRef.current = decodedEmails[0].id;
-            } else if (!isSilent) {
-                setSelectedEmail(null);
-            }
-
-            setLastUpdate(new Date());
-            return decodedEmails;
+            setSelectedEmailDetail({
+                id: fullMessage.id,
+                threadId: fullMessage.threadId,
+                from: getHeader('From'),
+                to: getHeader('To'),
+                cc: getHeader('Cc'),
+                subject: getHeader('Subject'),
+                date: getHeader('Date'),
+                snippet: fullMessage.snippet,
+                body: getEmailBody(fullMessage),
+                messageId: getHeader('Message-ID'),
+                references: getHeader('References'),
+                labelIds: fullMessage.labelIds || [],
+            });
 
         } catch (e: any) {
-            if (!e.message.includes('Token de acceso inválido')) {
-                setError(`Error al cargar correos: ${e.message}`);
-                toast({ variant: 'destructive', title: "Error al Cargar Correos", description: e.message });
-            }
+            console.error("Error fetching email detail:", e);
+            toast({ variant: 'destructive', title: "Error al Cargar Detalle", description: e.message });
         } finally {
-            if (!isSilent) {
-                setIsLoading(false);
-            }
+            setIsLoadingDetail(false);
         }
-    }, [handleDisconnect, toast, selectedEmail, playNotificationSound]);
+    }, [accessToken, toast]);
+
+    useEffect(() => {
+        if (selectedEmail) {
+            fetchEmailDetail(selectedEmail.id);
+        }
+    }, [selectedEmail, fetchEmailDetail]);
+
 
     useEffect(() => {
         if (!accessToken || !user) return;
@@ -446,19 +497,19 @@ export default function CorreoAuxiliaPage() {
         const intervalId = setInterval(() => {
             if (document.visibilityState === 'visible') { // Only fetch if page is active
                 console.log(`[${new Date().toLocaleTimeString()}] Checking for new emails...`);
-                fetchMessages(accessToken, currentFolder, searchQuery, '', true);
+                fetchEmailList(accessToken, currentFolder, searchQuery, '', true);
             }
         }, 300000); // 5 minutes
 
         return () => clearInterval(intervalId);
 
-    }, [accessToken, user, currentFolder, searchQuery, fetchMessages]);
+    }, [accessToken, user, currentFolder, searchQuery, fetchEmailList]);
 
     const handleSearch = () => {
         if (!accessToken) return;
         setPageTokenStack(['']);
         setNextPageToken(null);
-        fetchMessages(accessToken, currentFolder, searchQuery, '');
+        fetchEmailList(accessToken, currentFolder, searchQuery, '');
     }
 
     const handleFolderChange = (folder: string) => {
@@ -466,12 +517,13 @@ export default function CorreoAuxiliaPage() {
         setNextPageToken(null);
         setCurrentFolder(folder);
         setSelectedEmail(null);
+        setSelectedEmailDetail(null);
         setEmails([]);
     };
 
     useEffect(() => {
         if (accessToken && user) {
-            fetchMessages(accessToken, currentFolder, searchQuery, pageTokenStack[pageTokenStack.length - 1]);
+            fetchEmailList(accessToken, currentFolder, searchQuery, pageTokenStack[pageTokenStack.length - 1]);
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accessToken, user, currentFolder]);
@@ -536,6 +588,7 @@ export default function CorreoAuxiliaPage() {
                 setSelectedEmail(emails[currentIndex + 1]);
             } else {
                 setSelectedEmail(null);
+                setSelectedEmailDetail(null);
             }
 
         } catch(e: any) {
@@ -544,8 +597,8 @@ export default function CorreoAuxiliaPage() {
     }, [accessToken, reviewedLabelId, toast, emails]);
 
     const proceedWithGeneration = async () => {
-        if (!selectedEmail) {
-            toast({ variant: "destructive", title: "Error", description: "No hay un correo seleccionado." });
+        if (!selectedEmailDetail) {
+            toast({ variant: "destructive", title: "Error", description: "No hay un correo seleccionado para procesar." });
             return;
         }
 
@@ -617,9 +670,9 @@ export default function CorreoAuxiliaPage() {
             const dataUrl = combinedCanvas.toDataURL('image/png');
             
             handoffState.screenshotDataUrl = dataUrl;
-            localStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
+            localStorage.setItem('aiExpedienteGmailId', selectedEmailDetail.id);
             
-            await handleMarkAsProcessed(selectedEmail.id);
+            await handleMarkAsProcessed(selectedEmailDetail.id);
 
             router.push('/admin/services/new');
 
@@ -632,9 +685,9 @@ export default function CorreoAuxiliaPage() {
     };
     
     const handleGenerateExpediente = async () => {
-        if (!selectedEmail) return;
+        if (!selectedEmailDetail) return;
 
-        const isProcessed = processedMessageIds.has(selectedEmail.id) || (processedLabelId && selectedEmail.labelIds.includes(processedLabelId));
+        const isProcessed = processedMessageIds.has(selectedEmailDetail.id) || (processedLabelId && selectedEmailDetail.labelIds.includes(processedLabelId));
     
         if (isProcessed) {
             setIsReprocessDialogOpen(true);
@@ -644,21 +697,21 @@ export default function CorreoAuxiliaPage() {
     };
     
     const handleSendReply = async () => {
-        if (!replyBody || !selectedEmail || !accessToken || !user?.email) return;
+        if (!replyBody || !selectedEmailDetail || !accessToken || !user?.email) return;
         setIsSending(true);
         
-        const subject = `Re: ${selectedEmail.subject}`;
-        const inReplyTo = selectedEmail.messageId;
-        const references = `${selectedEmail.references || ''} ${selectedEmail.messageId}`.trim();
+        const subject = `Re: ${selectedEmailDetail.subject}`;
+        const inReplyTo = selectedEmailDetail.messageId;
+        const references = `${selectedEmailDetail.references || ''} ${selectedEmailDetail.messageId}`.trim();
         
         const emailBody = `
             ${replyBody.replace(/\n/g, '<br>')}
             <br><br>
             <hr>
             <div style="color: #666; font-size: 12px;">
-                <p>El ${format(new Date(selectedEmail.date), "d 'de' MMMM, yyyy", { locale: es })}, ${selectedEmail.from} escribió:</p>
+                <p>El ${format(new Date(selectedEmailDetail.date), "d 'de' MMMM, yyyy", { locale: es })}, ${selectedEmailDetail.from} escribió:</p>
                 <blockquote style="border-left: 1px solid #ccc; padding-left: 1em; margin-left: 0.5em;">
-                    ${selectedEmail.body}
+                    ${selectedEmailDetail.body}
                 </blockquote>
             </div>
         `;
@@ -688,7 +741,7 @@ export default function CorreoAuxiliaPage() {
                 },
                 body: JSON.stringify({
                     raw: base64EncodedEmail,
-                    threadId: selectedEmail.threadId,
+                    threadId: selectedEmailDetail.threadId,
                 })
             });
 
@@ -719,7 +772,7 @@ export default function CorreoAuxiliaPage() {
     const handleNextPage = () => {
         if (nextPageToken && accessToken) {
             setPageTokenStack(prev => [...prev, nextPageToken]);
-            fetchMessages(accessToken, currentFolder, searchQuery, nextPageToken);
+            fetchEmailList(accessToken, currentFolder, searchQuery, nextPageToken);
         }
     };
 
@@ -729,13 +782,13 @@ export default function CorreoAuxiliaPage() {
         const newStack = pageTokenStack.slice(0, -1);
         const prevToken = newStack[newStack.length - 1];
         setPageTokenStack(newStack);
-        fetchMessages(accessToken, currentFolder, searchQuery, prevToken);
+        fetchEmailList(accessToken, currentFolder, searchQuery, prevToken);
     };
 
     const handleOpenReplyModal = (mode: 'reply' | 'reply-all') => {
-        if (!selectedEmail || !user?.email) return;
+        if (!selectedEmailDetail || !user?.email) return;
 
-        const fromAddress = selectedEmail.from;
+        const fromAddress = selectedEmailDetail.from;
         setReplyTo(fromAddress);
 
         if (mode === 'reply-all') {
@@ -747,8 +800,8 @@ export default function CorreoAuxiliaPage() {
                 return (match ? match[1] : fullAddress).trim().toLowerCase();
             };
 
-            const toAddresses = selectedEmail.to.split(',').map(extractEmail).filter(e => e && e !== currentUserEmail);
-            const ccAddresses = selectedEmail.cc.split(',').map(extractEmail).filter(e => e && e !== currentUserEmail);
+            const toAddresses = selectedEmailDetail.to.split(',').map(extractEmail).filter(e => e && e !== currentUserEmail);
+            const ccAddresses = selectedEmailDetail.cc.split(',').map(extractEmail).filter(e => e && e !== currentUserEmail);
             const fromAddressClean = extractEmail(fromAddress);
 
             // Use a Set to handle duplicates automatically
@@ -808,8 +861,8 @@ export default function CorreoAuxiliaPage() {
                     </CardHeader>
                     <CardContent>
                         {error && <Alert variant="destructive" className="mb-4"><AlertCircle className="h-4 w-4" /><AlertTitle>Error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
-                        <Button className="w-full" onClick={handleConnect} disabled={isLoading}>
-                            {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
+                        <Button className="w-full" onClick={handleConnect} disabled={isLoadingList}>
+                            {isLoadingList ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
                             Conectar con Google
                         </Button>
                     </CardContent>
@@ -829,7 +882,7 @@ export default function CorreoAuxiliaPage() {
                     </p>
                 </div>
                 <div className="flex items-center gap-4">
-                     <Button variant="outline" onClick={() => handleDisconnect()} disabled={isLoading}>
+                     <Button variant="outline" onClick={() => handleDisconnect()} disabled={isLoadingList}>
                         <LogOut className="mr-2 h-4 w-4" />
                         Desconectar
                     </Button>
@@ -886,14 +939,14 @@ export default function CorreoAuxiliaPage() {
                                     Sincronizado: {isToday(lastUpdate) ? format(lastUpdate, 'HH:mm:ss') : format(lastUpdate, "d MMM, HH:mm", { locale: es })}
                                 </p>
                             )}
-                            <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoading}>
-                                <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+                            <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoadingList}>
+                                <RefreshCw className={cn("h-4 w-4", isLoadingList && "animate-spin")} />
                             </Button>
                         </div>
                     </div>
                     <ScrollArea className="flex-1">
                       <div className="pr-2">
-                        {isLoading && !emails.length ? (
+                        {isLoadingList && emails.length === 0 ? (
                             <div className="p-4 space-y-3">
                               {Array.from({ length: 10 }).map((_, i) => (
                                 <div key={i} className="space-y-1">
@@ -952,11 +1005,11 @@ export default function CorreoAuxiliaPage() {
                       </div>
                     </ScrollArea>
                     <div className="flex-shrink-0 flex items-center justify-center gap-2 border-t p-2">
-                        <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
+                        <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoadingList}>
                             <ChevronLeft className="mr-1 h-4 w-4" />
                             Anterior
                         </Button>
-                        <Button variant="outline" size="sm" onClick={handleNextPage} disabled={!nextPageToken || isLoading}>
+                        <Button variant="outline" size="sm" onClick={handleNextPage} disabled={!nextPageToken || isLoadingList}>
                             Siguiente
                             <ChevronRight className="ml-1 h-4 w-4" />
                         </Button>
@@ -964,13 +1017,18 @@ export default function CorreoAuxiliaPage() {
                 </div>
 
                 <div className="flex min-h-0 flex-col gap-4 py-4">
-                    {selectedEmail ? (
+                    {isLoadingDetail ? (
+                        <Card className="flex flex-1 flex-col min-h-0">
+                            <CardHeader className="p-4"><Skeleton className="h-6 w-3/4" /></CardHeader>
+                            <CardContent className="flex-1 p-4"><Skeleton className="h-full w-full" /></CardContent>
+                        </Card>
+                    ) : selectedEmailDetail ? (
                         <Card className="flex flex-1 flex-col min-h-0">
                             <CardHeader id="email-header-capture-area" className="border-b p-4">
                                 <div className="flex items-center justify-between">
                                     <div className="flex-1 overflow-hidden">
-                                        <CardTitle className="truncate text-base">{selectedEmail.subject}</CardTitle>
-                                        <CardDescription className="truncate text-xs">De: {selectedEmail.from}</CardDescription>
+                                        <CardTitle className="truncate text-base">{selectedEmailDetail.subject}</CardTitle>
+                                        <CardDescription className="truncate text-xs">De: {selectedEmailDetail.from}</CardDescription>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <DropdownMenu>
@@ -991,7 +1049,7 @@ export default function CorreoAuxiliaPage() {
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>
-                                        <Button size="sm" variant="secondary" onClick={() => selectedEmail && handleMarkAsReviewed(selectedEmail.id)}>
+                                        <Button size="sm" variant="secondary" onClick={() => selectedEmailDetail && handleMarkAsReviewed(selectedEmailDetail.id)}>
                                             <Check className="mr-2 h-4 w-4" />
                                             Marcar como Revisado
                                         </Button>
@@ -1005,13 +1063,13 @@ export default function CorreoAuxiliaPage() {
                             <CardContent className="relative flex-1 p-0">
                                 <iframe
                                     id="email-body-iframe"
-                                    srcDoc={selectedEmail.body}
+                                    srcDoc={selectedEmailDetail.body}
                                     className="h-full w-full border-0"
                                     sandbox="allow-same-origin allow-scripts"
                                 />
                             </CardContent>
                         </Card>
-                    ) : !isLoading && (
+                    ) : !isLoadingList && (
                         <Card className="flex flex-1 items-center justify-center">
                             <p className="text-muted-foreground">Selecciona un correo para leerlo.</p>
                         </Card>
@@ -1022,7 +1080,7 @@ export default function CorreoAuxiliaPage() {
             <Dialog open={isReplyOpen} onOpenChange={setIsReplyOpen}>
                 <DialogContent className="flex h-[80vh] max-w-4xl flex-col">
                     <DialogHeader>
-                        <DialogTitle>Responder: {selectedEmail?.subject}</DialogTitle>
+                        <DialogTitle>Responder: {selectedEmailDetail?.subject}</DialogTitle>
                          <div className="flex items-center gap-4 pt-2 text-sm text-muted-foreground">
                             <span>De: {user?.email}</span>
                             <button type="button" onClick={() => setShowCcBcc(!showCcBcc)} className="text-xs hover:underline">
