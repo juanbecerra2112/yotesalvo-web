@@ -185,8 +185,9 @@ export interface Company {
   nombreContacto?: string;
   rutContacto?: string;
   telefonoContacto?: string;
-  telefonoContacto?: string;
   correoElectronicoContacto?: string;
+  lastCounterDate?: string;
+  dailyCount?: number;
 }
 
 export interface ServiceLog {

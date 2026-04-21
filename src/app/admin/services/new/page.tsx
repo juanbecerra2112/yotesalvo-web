@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -29,6 +30,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { handoffState } from "@/lib/handoff";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { generateExpedienteId } from "@/lib/firestore-utils";
 
 
 const CONVENIO_PLANTS = [
@@ -218,7 +220,6 @@ export default function NewServicePage() {
     const router = useRouter();
 
     const [mode, setMode] = useState<'ai' | 'manual'>('ai');
-    const [serviceId, setServiceId] = useState('');
     const [billingPeriod, setBillingPeriod] = useState('');
     const [isClient, setIsClient] = useState(false);
     
@@ -374,9 +375,6 @@ export default function NewServicePage() {
     useEffect(() => {
         setIsClient(true);
         if (firestore) {
-            const newServiceRef = doc(collection(firestore, 'services'));
-            setServiceId(newServiceRef.id);
-
             const now = new Date();
             const period = format(now, 'MMMM yyyy', { locale: es });
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
@@ -619,10 +617,24 @@ export default function NewServicePage() {
             toast({ variant: "destructive", title: "Error", description: "La base de datos no está disponible." });
             return;
         }
+
+        const companyId = data.companyId;
+        if (!companyId) {
+            toast({ variant: "destructive", title: "Error", description: "Debe seleccionar una empresa." });
+            return;
+        }
+        const companyName = companies?.find(c => c.id === companyId)?.name || '';
+        if (!companyName) {
+             toast({ variant: "destructive", title: "Error", description: "La empresa seleccionada no es válida." });
+            return;
+        }
     
         const batch = writeBatch(firestore);
     
         try {
+            // --- Generate Expediente ID ---
+            const newExpedienteId = await generateExpedienteId(firestore, companyId, companyName);
+
             // --- 1. Get or Create Client ---
             let clientId = '';
             const clientName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
@@ -711,7 +723,7 @@ export default function NewServicePage() {
 
                 const serviceData = {
                     id: newServiceRef.id,
-                    expedienteId: serviceId,
+                    expedienteId: newExpedienteId,
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
                     clientId: clientId,
@@ -757,7 +769,7 @@ export default function NewServicePage() {
     
             await batch.commit();
     
-            toast({ title: "Servicio Creado", description: "El expediente y sus prestaciones han sido guardados." });
+            toast({ title: "Servicio Creado", description: `El expediente ${newExpedienteId} y sus prestaciones han sido guardados.` });
             router.push('/admin/monitor');
             router.refresh();
     
@@ -781,7 +793,6 @@ export default function NewServicePage() {
                     </Button>
                     <div>
                         <h1 className="text-xl font-semibold md:text-2xl">Agregar Servicio</h1>
-                        <p className="text-sm text-muted-foreground">ID Expediente: {isClient ? serviceId : '...'}</p>
                     </div>
                 </div>
             </header>
