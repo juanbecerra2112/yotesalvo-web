@@ -180,10 +180,19 @@ export default function CorreoAuxiliaPage() {
                         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                         body: JSON.stringify({ name: labelName, labelListVisibility: 'labelShow', messageListVisibility: 'show' })
                     });
-                    const createData = await createRes.json();
-                    if (!createRes.ok) throw new Error(`Error al crear etiqueta ${labelName}: ${createData.error.message}`);
-                    label = createData;
-                    console.log(`✅ Etiqueta ${labelName} creada. ID:`, label.id);
+                    if (createRes.status === 409) { // 409 Conflict means it already exists
+                        console.log(`La etiqueta ${labelName} ya existe (conflicto 409), re-buscando...`);
+                        // Re-fetch labels to get the ID of the existing one
+                        const refetchRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: { 'Authorization': `Bearer ${token}` }});
+                        const refetchData = await refetchRes.json();
+                        label = refetchData.labels.find((l: any) => l.name.toLowerCase() === labelName.toLowerCase());
+                    } else if (!createRes.ok) {
+                        const createData = await createRes.json();
+                        throw new Error(`Error al crear etiqueta ${labelName}: ${createData.error.message}`);
+                    } else {
+                        label = await createRes.json();
+                    }
+                    console.log(`✅ Etiqueta ${labelName} configurada. ID:`, label.id);
                 } else {
                     console.log(`✅ Etiqueta ${labelName} encontrada. ID:`, label.id);
                 }
@@ -510,7 +519,7 @@ export default function CorreoAuxiliaPage() {
                     : email
             ));
 
-            toast({ title: 'Correo Revisado', description: 'El correo ha sido marcado como revisado.' });
+            toast({ title: 'Correo Revisado', description: 'El correo ha sido marcado como revisado y ya no se considera no leído.' });
             
             const currentIndex = emails.findIndex(e => e.id === messageId);
             if (currentIndex > -1 && currentIndex < emails.length - 1) {
@@ -547,7 +556,6 @@ export default function CorreoAuxiliaPage() {
                 useCORS: true,
                 logging: false,
                 backgroundColor: '#ffffff',
-                windowDevicePixelRatio: 1,
                 width: 1200,
                 windowWidth: 1200,
             };
