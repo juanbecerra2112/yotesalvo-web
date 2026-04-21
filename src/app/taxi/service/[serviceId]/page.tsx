@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import Link from 'next/link';
@@ -87,6 +88,14 @@ export default function TaxiServiceDetailPage() {
     const handlePhotoChange = (setter: (file: File | null) => void, previewSetter: (url: string | null) => void) => async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (file) {
+            if (file.name.toLowerCase().endsWith('.heic')) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Formato no soportado',
+                    description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+                });
+                return;
+            }
             try {
                 const resized = await resizeImage(file);
                 setter(resized);
@@ -257,15 +266,38 @@ export default function TaxiServiceDetailPage() {
     
     const safeFormat = (dateInput: any, formatString: string) => {
         try {
-            if (!dateInput) return '---';
-            const date = dateInput.toDate ? dateInput.toDate() : new Date(dateInput);
+            if (!dateInput) {
+                return '---';
+            }
+
+            let date: Date;
+
+            if (dateInput && typeof dateInput.toDate === 'function') {
+                date = dateInput.toDate();
+            }
+            else if (dateInput instanceof Date) {
+                date = dateInput;
+            }
+            else if (typeof dateInput === 'string') {
+                date = new Date(dateInput);
+            }
+            else if (typeof dateInput === 'object') {
+                 console.warn("safeFormat received an invalid object:", dateInput);
+                 return 'Fecha Inválida (Objeto)';
+            }
+            else {
+                date = new Date(dateInput);
+            }
+            
             if (!isValid(date)) {
+                console.warn("safeFormat resulted in an invalid date for input:", dateInput);
                 return 'Fecha Inválida';
             }
+    
             return format(date, formatString, { locale: es });
         } catch (e) {
-            console.error("Date formatting error:", e);
-            return 'Fecha Inválida';
+            console.error("A critical error occurred in safeFormat:", e, "with input:", dateInput);
+            return 'Error de Fecha';
         }
     };
 

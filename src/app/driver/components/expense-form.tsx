@@ -205,7 +205,7 @@ export default function ExpenseFormDialog({ isOpen, setIsOpen, service }: Expens
                     <Button type="button" variant="outline" asChild className="w-full">
                         <label htmlFor="receipt-photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label>
                     </Button>
-                    <Input id="receipt-photos" type="file" multiple accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
+                    <Input id="receipt-photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
                 </div>
             </div>
             <DialogFooter>

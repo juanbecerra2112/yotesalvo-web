@@ -321,10 +321,31 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
         const files = Array.from(event.target.files);
-        const resizedFiles = await Promise.all(files.map(file => resizeImage(file)));
-        const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
-
-        setPhotos(prev => [...prev, ...resizedFiles]);
+        const validFiles: File[] = [];
+        const newPreviews: string[] = [];
+        
+        for (const file of files) {
+            if (file.name.toLowerCase().endsWith('.heic')) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Formato no soportado',
+                    description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+                });
+                continue;
+            }
+            try {
+                const resizedFile = await resizeImage(file);
+                validFiles.push(resizedFile);
+                newPreviews.push(URL.createObjectURL(resizedFile));
+            } catch (error) {
+                 toast({
+                    variant: 'destructive',
+                    title: 'Error de Imagen',
+                    description: `No se pudo procesar el archivo ${file.name}.`,
+                });
+            }
+        }
+        setPhotos(prev => [...prev, ...validFiles]);
         setPhotoPreviews(previews => [...previews, ...newPreviews]);
         event.target.value = '';
     }
@@ -339,10 +360,31 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     const handleNonConformityPhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
         if (event.target.files) {
             const files = Array.from(event.target.files);
-            const resizedFiles = await Promise.all(files.map(file => resizeImage(file)));
-            const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
+            const validFiles: File[] = [];
+            const newPreviews: string[] = [];
 
-            setNonConformityPhotos(prev => [...prev, ...resizedFiles]);
+            for (const file of files) {
+                if (file.name.toLowerCase().endsWith('.heic')) {
+                    toast({
+                        variant: 'destructive',
+                        title: 'Formato no soportado',
+                        description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+                    });
+                    continue;
+                }
+                try {
+                    const resizedFile = await resizeImage(file);
+                    validFiles.push(resizedFile);
+                    newPreviews.push(URL.createObjectURL(resizedFile));
+                } catch (error) {
+                     toast({
+                        variant: 'destructive',
+                        title: 'Error de Imagen',
+                        description: `No se pudo procesar el archivo ${file.name}.`,
+                    });
+                }
+            }
+            setNonConformityPhotos(prev => [...prev, ...validFiles]);
             setNonConformityPhotoPreviews(previews => [...previews, ...newPreviews]);
             event.target.value = '';
         }
@@ -367,7 +409,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
   const handleFinalizeService = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!user || !firestore || !storage || !service.serviceFormEntryId) {
-        setError('Falta información del servicio o del formulario. No se puede finalizar.');
+        setError('Faltan datos del servicio o del formulario. No se puede finalizar.');
         return;
     }
     setIsCompleting(true);
@@ -500,11 +542,35 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     }
   };
 
-  const handleFailurePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleFailurePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const files = Array.from(event.target.files);
-      const newPreviews = files.map(file => URL.createObjectURL(file));
-      setFailurePhotos(prev => [...prev, ...files]);
+      const validFiles: File[] = [];
+      const newPreviews: string[] = [];
+
+      for (const file of files) {
+          if (file.name.toLowerCase().endsWith('.heic')) {
+              toast({
+                  variant: 'destructive',
+                  title: 'Formato no soportado',
+                  description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+              });
+              continue;
+          }
+          try {
+              const resizedFile = await resizeImage(file);
+              validFiles.push(resizedFile);
+              newPreviews.push(URL.createObjectURL(resizedFile));
+          } catch (error) {
+               toast({
+                  variant: 'destructive',
+                  title: 'Error de Imagen',
+                  description: `No se pudo procesar el archivo ${file.name}.`,
+              });
+          }
+      }
+
+      setFailurePhotos(prev => [...prev, ...validFiles]);
       setFailurePhotoPreviews(previews => [...previews, ...newPreviews]);
       event.target.value = '';
     }

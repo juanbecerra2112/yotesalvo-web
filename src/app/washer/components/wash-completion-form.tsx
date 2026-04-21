@@ -60,9 +60,32 @@ export default function WashCompletionForm({ service }: { service: Service }) {
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const newFiles = Array.from(event.target.files);
-      const resizedFiles = await Promise.all(newFiles.map(file => resizeImage(file)));
-      const newPreviews = resizedFiles.map(file => URL.createObjectURL(file));
-      setPhotos(prevPhotos => [...prevPhotos, ...resizedFiles]);
+      const validFiles: File[] = [];
+      const newPreviews: string[] = [];
+
+      for (const file of newFiles) {
+          if (file.name.toLowerCase().endsWith('.heic')) {
+              toast({
+                  variant: 'destructive',
+                  title: 'Formato no soportado',
+                  description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+              });
+              continue;
+          }
+          try {
+              const resizedFile = await resizeImage(file);
+              validFiles.push(resizedFile);
+              newPreviews.push(URL.createObjectURL(resizedFile));
+          } catch (error) {
+               toast({
+                  variant: 'destructive',
+                  title: 'Error de Imagen',
+                  description: `No se pudo procesar el archivo ${file.name}.`,
+              });
+          }
+      }
+
+      setPhotos(prevPhotos => [...prevPhotos, ...validFiles]);
       setPhotoPreviews(prevPreviews => [...prevPreviews, ...newPreviews]);
       event.target.value = '';
     }

@@ -51,6 +51,14 @@ export default function DamageReportDrawer({ isOpen, onOpenChange, serviceId, pa
   const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
+      if (file.name.toLowerCase().endsWith('.heic')) {
+          toast({
+              variant: 'destructive',
+              title: 'Formato no soportado',
+              description: "Por favor, desactive 'Alta Eficiencia' en su cámara o suba un JPEG/PNG.",
+          });
+          return;
+      }
       try {
         const resized = await resizeImage(file);
         setPhotoFile(resized);
@@ -72,7 +80,7 @@ export default function DamageReportDrawer({ isOpen, onOpenChange, serviceId, pa
         let photoUrl: string | undefined = undefined;
 
         if (photoFile) {
-            const photoRef = ref(storage, `damage_reports/${serviceId}/${part.id}_${Date.now()}.jpg`);
+            const photoRef = ref(storage, `services/${serviceId}/danos_preexistentes/${damageType}_${part.id}_${Date.now()}.jpg`);
             await uploadBytes(photoRef, photoFile);
             photoUrl = await getDownloadURL(photoRef);
         }
@@ -140,7 +148,7 @@ export default function DamageReportDrawer({ isOpen, onOpenChange, serviceId, pa
                 </Button>
             </div>
         </div>
-        <input ref={fileInputRef} type="file" accept="image/*" capture className="hidden" onChange={handlePhotoChange} />
+        <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
       </SheetContent>
     </Sheet>
   );

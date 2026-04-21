@@ -196,7 +196,6 @@ function ImageUploadField({ label, imageState, onFileChange }: { label: string; 
                     <Input
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         className="text-xs"
                         onChange={(e) => onFileChange(e.target.files ? e.target.files[0] : null)}
                     />
