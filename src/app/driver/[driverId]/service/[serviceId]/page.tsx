@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import Link from 'next/link';
@@ -19,6 +20,7 @@ import ServiceCompletionForm from '@/app/driver/components/service-completion-fo
 import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
 import { useState } from 'react';
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
+import ServiceMap from '@/app/driver/components/service-map';
 
 
 const InfoRow = ({ icon: Icon, label, value, isLink }: { icon: React.ElementType, label: string, value: string | React.ReactNode, isLink?: string }) => (
@@ -81,7 +83,7 @@ export default function DriverServiceDetailPage() {
         return <div className="p-4 text-center">Servicio no encontrado.</div>
     }
 
-    const { scheduledStartTime, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName, clientPhone, clientEmail } = service;
+    const { scheduledStartTime, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName, clientPhone, clientEmail, origin, destination } = service;
 
     const infoItems = [
         { icon: Clock, label: 'Hora Agendada', value: format(parseISO(scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) },
@@ -127,6 +129,8 @@ export default function DriverServiceDetailPage() {
                             ))}
                         </CardContent>
                     </Card>
+
+                    <ServiceMap origin={origin} destination={destination} />
                     
                     <ServiceCompletionForm service={service} driverId={driverId} />
 

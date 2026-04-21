@@ -1,4 +1,3 @@
-
 'use client';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,10 +33,10 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
   const isSameLocation = !origin || !destination || origin.trim().toLowerCase() === destination.trim().toLowerCase();
 
   if (isSameLocation) {
-    // If origin and destination are the same, use 'place' mode and set a reasonable zoom level.
+    // If origin and destination are the same, or one is missing, use 'place' mode.
     mapSrc = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(origin || destination || 'Santiago, Chile')}&zoom=14`;
   } else {
-    // If they are different, use 'directions' mode. The API will handle zoom and centering.
+    // If they are different, use 'directions' mode.
     mapSrc = `https://www.google.com/maps/embed/v1/directions?key=${apiKey}&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`;
   }
 
