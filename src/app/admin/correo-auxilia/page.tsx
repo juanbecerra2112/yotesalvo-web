@@ -891,66 +891,66 @@ export default function CorreoAuxiliaPage() {
                             </Button>
                         </div>
                     </div>
-                    <div className="flex-1 relative min-h-0">
-                         <ScrollArea className="absolute inset-0">
-                            {isLoading && !emails.length ? (
-                                <div className="p-4 space-y-3">
-                                  {Array.from({ length: 10 }).map((_, i) => (
-                                    <div key={i} className="space-y-1">
-                                      <Skeleton className="h-4 w-3/4" />
-                                      <Skeleton className="h-4 w-1/2" />
-                                      <Skeleton className="h-3 w-5/6" />
-                                    </div>
-                                  ))}
+                    <ScrollArea className="flex-1">
+                      <div className="pr-2">
+                        {isLoading && !emails.length ? (
+                            <div className="p-4 space-y-3">
+                              {Array.from({ length: 10 }).map((_, i) => (
+                                <div key={i} className="space-y-1">
+                                  <Skeleton className="h-4 w-3/4" />
+                                  <Skeleton className="h-4 w-1/2" />
+                                  <Skeleton className="h-3 w-5/6" />
                                 </div>
-                            ) : error ? (
-                                <div className="p-4 text-center text-destructive">
-                                    <AlertCircle className="mx-auto mb-2"/>
-                                    <p className="text-sm">{error}</p>
-                                </div>
-                            ) : emails.length > 0 ? (
-                                emails.map(email => {
-                                    const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
-                                    const isReviewed = reviewedMessageIds.has(email.id) || (reviewedLabelId && email.labelIds.includes(reviewedLabelId));
-                                    const isUnread = email.labelIds.includes('UNREAD');
-                                    return (
-                                        <div
-                                            key={email.id}
-                                            className={cn(
-                                                "cursor-pointer border-b p-3 transition-colors hover:bg-muted/50",
-                                                selectedEmail?.id === email.id && "bg-muted"
-                                            )}
-                                            onClick={() => setSelectedEmail(email)}
-                                        >
-                                            <div className="flex items-start justify-between">
-                                                <p className={cn("truncate pr-2 text-sm", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
-                                                <div className="flex flex-shrink-0 items-center gap-2">
-                                                    {isUnread && <div className="h-2 w-2 flex-shrink-0 rounded-full bg-blue-500"></div>}
-                                                    <p className="flex-shrink-0 text-xs text-muted-foreground">{formatDate(email.date)}</p>
-                                                </div>
+                              ))}
+                            </div>
+                        ) : error ? (
+                            <div className="p-4 text-center text-destructive">
+                                <AlertCircle className="mx-auto mb-2"/>
+                                <p className="text-sm">{error}</p>
+                            </div>
+                        ) : emails.length > 0 ? (
+                            emails.map(email => {
+                                const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                const isReviewed = reviewedMessageIds.has(email.id) || (reviewedLabelId && email.labelIds.includes(reviewedLabelId));
+                                const isUnread = email.labelIds.includes('UNREAD');
+                                return (
+                                    <div
+                                        key={email.id}
+                                        className={cn(
+                                            "cursor-pointer border-b p-3 transition-colors hover:bg-muted/50",
+                                            selectedEmail?.id === email.id && "bg-muted"
+                                        )}
+                                        onClick={() => setSelectedEmail(email)}
+                                    >
+                                        <div className="flex items-start justify-between">
+                                            <p className={cn("truncate pr-2 text-sm", isUnread ? "font-bold" : "font-semibold")}>{email.from.split('<')[0].replace(/"/g, '').trim()}</p>
+                                            <div className="flex flex-shrink-0 items-center gap-2">
+                                                {isUnread && <div className="h-2 w-2 flex-shrink-0 rounded-full bg-blue-500"></div>}
+                                                <p className="flex-shrink-0 text-xs text-muted-foreground">{formatDate(email.date)}</p>
                                             </div>
-                                            <div className="flex items-center gap-2">
-                                                {isProcessed && (
-                                                    <Badge variant="secondary" className="bg-green-100 px-1.5 py-0 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-300">
-                                                        PROCESADO
-                                                    </Badge>
-                                                )}
-                                                 {isReviewed && !isProcessed && (
-                                                    <Badge variant="outline" className="px-1.5 py-0 text-xs border-blue-400 text-blue-600">
-                                                        REVISADO
-                                                    </Badge>
-                                                )}
-                                                <p className={cn("truncate text-sm", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
-                                            </div>
-                                            <p className="truncate text-xs text-muted-foreground">{email.snippet}</p>
                                         </div>
-                                    )
-                                })
-                            ) : (
-                                <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
-                            )}
-                        </ScrollArea>
-                    </div>
+                                        <div className="flex items-center gap-2">
+                                            {isProcessed && (
+                                                <Badge variant="secondary" className="bg-green-100 px-1.5 py-0 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-300">
+                                                    PROCESADO
+                                                </Badge>
+                                            )}
+                                             {isReviewed && !isProcessed && (
+                                                <Badge variant="outline" className="px-1.5 py-0 text-xs border-blue-400 text-blue-600">
+                                                    REVISADO
+                                                </Badge>
+                                            )}
+                                            <p className={cn("truncate text-sm", isUnread ? "font-bold" : "font-medium")}>{email.subject}</p>
+                                        </div>
+                                        <p className="truncate text-xs text-muted-foreground">{email.snippet}</p>
+                                    </div>
+                                )
+                            })
+                        ) : (
+                            <p className="p-4 text-center text-sm text-muted-foreground">Bandeja de entrada vacía.</p>
+                        )}
+                      </div>
+                    </ScrollArea>
                     <div className="flex-shrink-0 flex items-center justify-center gap-2 border-t p-2">
                         <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={pageTokenStack.length <= 1 || isLoading}>
                             <ChevronLeft className="mr-1 h-4 w-4" />
