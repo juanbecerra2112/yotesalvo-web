@@ -732,7 +732,7 @@ export default function CorreoAuxiliaPage() {
         fetchMessages(accessToken, currentFolder, searchQuery, prevToken);
     };
 
-    const handleOpenReplyModal = (mode: 'reply' | 'reply-all'>) => {
+    const handleOpenReplyModal = (mode: 'reply' | 'reply-all') => {
         if (!selectedEmail || !user?.email) return;
 
         const fromAddress = selectedEmail.from;
