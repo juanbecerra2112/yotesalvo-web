@@ -706,18 +706,8 @@ export default function NewServicePage() {
                 const manufacturer = manufacturers?.find(m => m.id === data.vehicleManufacturerId);
                 const model = models?.find(m => m.id === data.vehicleModelId);
 
-                let origin = `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase();
-                let destination = `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase();
-
-                const airportAddress = 'AEROPUERTO SCL, PUDAHUEL';
-                if (prestacion.terminal && (origin.includes(airportAddress) || destination.includes(airportAddress))) {
-                    if (origin.includes(airportAddress)) {
-                        origin = `Aeropuerto SCL, Pudahuel (Terminal ${prestacion.terminal})`;
-                    }
-                    if (destination.includes(airportAddress)) {
-                        destination = `Aeropuerto SCL, Pudahuel (Terminal ${prestacion.terminal})`;
-                    }
-                }
+                const origin = `${prestacion.origin || ''} ${prestacion.originRef || ''}`.trim().toUpperCase();
+                const destination = `${prestacion.destination || ''} ${prestacion.destinationRef || ''}`.trim().toUpperCase();
 
                 const serviceData = {
                     id: newServiceRef.id,
@@ -1137,7 +1127,24 @@ export default function NewServicePage() {
                                                 name={`prestaciones.${index}.terminal`}
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <RadioGroup onValueChange={field.onChange} value={field.value} className="flex gap-4 pt-1">
+                                                    <RadioGroup 
+                                                        onValueChange={(value) => {
+                                                            field.onChange(value);
+                                                            const originField = getValues(`prestaciones.${index}.origin`);
+                                                            const destField = getValues(`prestaciones.${index}.destination`);
+                                                            const terminalText = `Terminal ${value}`;
+                                                            const airportAddress = 'AEROPUERTO SCL, PUDAHUEL';
+
+                                                            if (originField?.toUpperCase().includes(airportAddress)) {
+                                                                setValue(`prestaciones.${index}.originRef`, terminalText);
+                                                            }
+                                                            if (destField?.toUpperCase().includes(airportAddress)) {
+                                                                setValue(`prestaciones.${index}.destinationRef`, terminalText);
+                                                            }
+                                                        }} 
+                                                        value={field.value} 
+                                                        className="flex gap-4 pt-1"
+                                                    >
                                                         <div className="flex items-center space-x-2"><RadioGroupItem value="NACIONAL" id={`nac-${index}`} /><Label htmlFor={`nac-${index}`} className="font-normal">Nacional</Label></div>
                                                         <div className="flex items-center space-x-2"><RadioGroupItem value="INTERNACIONAL" id={`int-${index}`} /><Label htmlFor={`int-${index}`} className="font-normal">Internacional</Label></div>
                                                     </RadioGroup>
