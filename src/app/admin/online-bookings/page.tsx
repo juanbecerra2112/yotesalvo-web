@@ -1,7 +1,10 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy, doc, writeBatch, updateDoc } from 'firebase/firestore';
+
 import {
   Card,
   CardContent,
@@ -62,13 +65,15 @@ interface WCOrder extends WCOrderInput {
     note: string;
   };
   line_items: WCLineItem[];
+  id: number; // Ensure id is number
 }
 
 export default function OnlineBookingsPage() {
-  const [orders, setOrders] = useState<WCOrder[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<WCOrder | null>(null);
   const { toast } = useToast();
+  const firestore = useFirestore();
+
+  const [isSyncing, setIsSyncing] = useState(false);
   
   // State for AI service creation
   const [isCreatingService, setIsCreatingService] = useState(false);
@@ -78,11 +83,35 @@ export default function OnlineBookingsPage() {
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState('');
 
-  const getOrders = useCallback(async () => {
-    setIsLoading(true);
+  // Use Firestore as the source of truth for orders
+  const reservasRef = useMemoFirebase(() => firestore ? collection(firestore, 'reservas_online') : null, [firestore]);
+  const reservasQuery = useMemoFirebase(() => reservasRef ? query(reservasRef, orderBy('date_created', 'desc')) : null, [reservasRef]);
+  const { data: orders, isLoading: isLoadingOrders } = useCollection<WCOrder>(reservasQuery);
+
+  const syncOrders = useCallback(async () => {
+    if (!firestore) return;
+    setIsSyncing(true);
     try {
         const fetchedOrders = await fetchWooCommerceOrders();
-        setOrders(fetchedOrders);
+        
+        if (fetchedOrders.length === 0) {
+            toast({ title: "Sin Pedidos Nuevos", description: "No se encontraron pedidos nuevos en WooCommerce." });
+            return;
+        }
+
+        const batch = writeBatch(firestore);
+        fetchedOrders.forEach(order => {
+            const docRef = doc(firestore, 'reservas_online', String(order.id));
+            batch.set(docRef, order, { merge: true });
+        });
+
+        await batch.commit();
+
+        toast({
+            title: "Sincronización Completa",
+            description: `${fetchedOrders.length} pedidos han sido sincronizados con la base de datos en tiempo real.`,
+        });
+
     } catch(e: any) {
         toast({
             variant: "destructive",
@@ -90,13 +119,17 @@ export default function OnlineBookingsPage() {
             description: `No se pudieron cargar los pedidos: ${e.message}`,
         });
     } finally {
-        setIsLoading(false);
+        setIsSyncing(false);
     }
-  }, [toast]);
-
+  }, [firestore, toast]);
+  
+  // Effect to perform an initial sync on component mount
   useEffect(() => {
-    getOrders();
-  }, [getOrders]);
+    if (firestore) {
+        syncOrders();
+    }
+  }, [firestore, syncOrders]);
+
   
   // Update the status in the dialog when an order is selected
   useEffect(() => {
@@ -155,21 +188,31 @@ export default function OnlineBookingsPage() {
   };
   
   const handleUpdateStatus = async () => {
-    if (!selectedOrder || !selectedStatus || selectedStatus === selectedOrder.status) return;
+    if (!selectedOrder || !selectedStatus || selectedStatus === selectedOrder.status || !firestore) return;
 
     setIsUpdatingStatus(true);
+    
+    // First, update WooCommerce
     const result = await updateWooCommerceOrderStatus(selectedOrder.id, selectedStatus);
-    setIsUpdatingStatus(false);
 
     if (result.success) {
-        toast({
-            title: "Estado Actualizado",
-            description: `El pedido #${selectedOrder.id} ahora está "${getStatusText(selectedStatus)}".`,
-        });
-        setOrders(prevOrders => prevOrders.map(order => 
-            order.id === selectedOrder.id ? { ...order, status: selectedStatus } : order
-        ));
-        setSelectedOrder(prev => prev ? { ...prev, status: selectedStatus } : null);
+        try {
+            // Then, update Firestore to keep it in sync
+            const orderRef = doc(firestore, 'reservas_online', String(selectedOrder.id));
+            await updateDoc(orderRef, { status: selectedStatus });
+
+            toast({
+                title: "Estado Actualizado",
+                description: `El pedido #${selectedOrder.id} ahora está "${getStatusText(selectedStatus)}".`,
+            });
+            // No need to update local state, useCollection will do it automatically
+        } catch (dbError: any) {
+             toast({
+                variant: "destructive",
+                title: "Error de Sincronización",
+                description: `El estado se actualizó en WooCommerce pero falló al guardar en la base de datos local: ${dbError.message}`,
+            });
+        }
     } else {
         toast({
             variant: "destructive",
@@ -177,6 +220,8 @@ export default function OnlineBookingsPage() {
             description: result.message || "No se pudo actualizar el estado del pedido en WooCommerce.",
         });
     }
+    
+    setIsUpdatingStatus(false);
   };
 
   const wcOrderStatuses = [
@@ -197,12 +242,12 @@ export default function OnlineBookingsPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Reservas Online</h1>
             <p className="text-muted-foreground">
-              Pedidos recibidos desde la tienda online de WooCommerce.
+              Pedidos recibidos desde la tienda online y sincronizados en tiempo real.
             </p>
           </div>
-          <Button onClick={getOrders} disabled={isLoading}>
-            <RefreshCw className={cn("mr-2 h-4 w-4", isLoading && "animate-spin")} />
-            Actualizar
+          <Button onClick={syncOrders} disabled={isSyncing}>
+            <RefreshCw className={cn("mr-2 h-4 w-4", isSyncing && "animate-spin")} />
+            Sincronizar con WooCommerce
           </Button>
         </header>
 
@@ -223,7 +268,7 @@ export default function OnlineBookingsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoading ? (
+                {isLoadingOrders ? (
                   Array.from({ length: 8 }).map((_, i) => (
                     <TableRow key={i}>
                       <TableCell><Skeleton className="h-5 w-16" /></TableCell>
@@ -234,7 +279,7 @@ export default function OnlineBookingsPage() {
                       <TableCell className="text-center"><Skeleton className="h-8 w-8 mx-auto" /></TableCell>
                     </TableRow>
                   ))
-                ) : orders.length > 0 ? (
+                ) : orders && orders.length > 0 ? (
                   orders.map((order) => (
                     <TableRow key={order.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedOrder(order)}>
                       <TableCell className="font-medium">#{order.id}</TableCell>
@@ -257,7 +302,7 @@ export default function OnlineBookingsPage() {
                 ) : (
                   <TableRow>
                     <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                      No se encontraron pedidos.
+                      No se encontraron pedidos. Sincroniza con WooCommerce para ver los últimos datos.
                     </TableCell>
                   </TableRow>
                 )}

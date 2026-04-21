@@ -54,8 +54,8 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
  */
 export async function fetchWooCommerceOrders(): Promise<any[]> {
     try {
-        // Fetch the last 50 orders, sorted by most recent date
-        const orders = await getWooCommerceApi('orders?per_page=50&orderby=date&order=desc');
+        // Fetch the last 100 orders of any status, sorted by most recent date
+        const orders = await getWooCommerceApi('orders?per_page=100&status=any&orderby=date&order=desc');
         return orders;
     } catch (error: any) {
         console.error("[fetchWooCommerceOrders] Error:", error.message);
