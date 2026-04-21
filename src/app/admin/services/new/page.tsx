@@ -29,6 +29,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { resizeImage } from "@/lib/image-utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { handoffState } from "@/lib/handoff";
 
 
 const CONVENIO_PLANTS = [
@@ -356,8 +357,10 @@ export default function NewServicePage() {
         }
 
         try {
-            const dataUrl = localStorage.getItem('ia_combined_screenshot_handoff');
+            const dataUrl = handoffState.screenshotDataUrl;
+            handoffState.screenshotDataUrl = null; // Clear immediately after reading
             const gmailId = localStorage.getItem('aiExpedienteGmailId');
+            if(gmailId) localStorage.removeItem('aiExpedienteGmailId');
 
             if (dataUrl) {
                 const dataUriToFile = (dataUrlString: string, filename: string): File => {
@@ -380,16 +383,13 @@ export default function NewServicePage() {
                 setAiImagePreview(dataUrl);
                 setMode('ai');
 
-                localStorage.removeItem('ia_combined_screenshot_handoff');
-                if (gmailId) localStorage.removeItem('aiExpedienteGmailId');
-
                 toast({
                     title: "Captura de Correo Cargada",
                     description: "La imagen está lista para ser analizada por la IA.",
                 });
             }
         } catch (error: any) {
-            console.error("Error al procesar la captura desde localStorage:", error);
+            console.error("Error al procesar la captura desde el estado de handoff:", error);
             toast({
                 variant: "destructive",
                 title: "Error de Carga",
@@ -1168,3 +1168,5 @@ export default function NewServicePage() {
       </>
     )
 }
+
+  

@@ -36,6 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { handoffState } from '@/lib/handoff';
 
 
 interface GmailMessage {
@@ -316,15 +317,24 @@ export default function CorreoAuxiliaPage() {
             setNextPageToken(data.nextPageToken || null);
             const messageIds = data.messages?.map((msg: any) => msg.id) || [];
             
-            const emailPromises = messageIds.map(async (id: string) => {
-                const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (!msgRes.ok) return null;
-                return msgRes.json();
-            });
+            const fullMessages: (GmailMessage | null)[] = [];
+            for (const id of messageIds) {
+                try {
+                    const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (msgRes.ok) {
+                        fullMessages.push(await msgRes.json());
+                    } else {
+                        fullMessages.push(null);
+                        console.warn(`Failed to fetch message ${id}, status: ${msgRes.status}`);
+                    }
+                } catch (e) {
+                    console.error(`Error fetching individual message ${id}:`, e);
+                    fullMessages.push(null);
+                }
+            }
 
-            const fullMessages: (GmailMessage | null)[] = await Promise.all(emailPromises);
 
             const decodeBase64 = (data: string) => {
                 try {
@@ -606,7 +616,7 @@ export default function CorreoAuxiliaPage() {
 
             const dataUrl = combinedCanvas.toDataURL('image/png');
             
-            localStorage.setItem('ia_combined_screenshot_handoff', dataUrl);
+            handoffState.screenshotDataUrl = dataUrl;
             localStorage.setItem('aiExpedienteGmailId', selectedEmail.id);
             
             await handleMarkAsProcessed(selectedEmail.id);
@@ -722,7 +732,7 @@ export default function CorreoAuxiliaPage() {
         fetchMessages(accessToken, currentFolder, searchQuery, prevToken);
     };
 
-    const handleOpenReplyModal = (mode: 'reply' | 'reply-all') => {
+    const handleOpenReplyModal = (mode: 'reply' | 'reply-all'>) => {
         if (!selectedEmail || !user?.email) return;
 
         const fromAddress = selectedEmail.from;
@@ -997,7 +1007,7 @@ export default function CorreoAuxiliaPage() {
                                     id="email-body-iframe"
                                     srcDoc={selectedEmail.body}
                                     className="h-full w-full border-0"
-                                    sandbox="allow-same-origin"
+                                    sandbox="allow-same-origin allow-scripts"
                                 />
                             </CardContent>
                         </Card>
@@ -1077,3 +1087,5 @@ export default function CorreoAuxiliaPage() {
         </div>
     );
 }
+
+  
