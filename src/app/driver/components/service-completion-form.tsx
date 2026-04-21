@@ -1,13 +1,15 @@
+
 'use client';
 
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage, useDoc, useMemoFirebase } from '@/firebase';
 import { doc, collection, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc, writeBatch } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL, uploadString, type FirebaseStorage } from 'firebase/storage';
 import type { Service, ServiceFormEntry, ServiceStatus, DamageLogEntry } from '@/lib/types';
 import SignaturePad, { SignaturePadRef } from './signature-pad';
 import { resizeImage } from '@/lib/image-utils';
+import type { User } from 'firebase/auth';
 
 // UI Components
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -17,14 +19,70 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose, DialogFooter } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip, CarFront, Square, CircleDashed, Save } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User as UserIcon, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip, CarFront, Square, CircleDashed, Save } from 'lucide-react';
 import Image from 'next/image';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { useToast } from '@/hooks/use-toast';
+import { useToast, type Toast } from '@/hooks/use-toast';
 import { sendStartServiceWhatsApp } from '@/ai/flows/send-start-service-whatsapp-flow';
 import DamageReportDrawer from '@/components/ui/damage-report-drawer';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
+
+async function uploadFileWithRetry(storage: FirebaseStorage, path: string, file: File, user: User, toast: (props: Omit<Toast, "id">) => void) {
+    const fileRef = ref(storage, path);
+    
+    console.log(`[Uploader] Attempting upload for user UID: ${user.uid}`);
+    console.log(`[Uploader] Destination path: ${fileRef.fullPath}`);
+
+    try {
+        await uploadBytes(fileRef, file);
+        return await getDownloadURL(fileRef);
+    } catch (err: any) {
+        if (err.code === 'storage/unauthorized' || err.code === 'storage/unauthenticated') {
+            console.warn("Upload failed due to auth error (403). Retrying once after 2 seconds.", err);
+            toast({
+                title: "Error de Sesión",
+                description: "Reintentando subida de archivo...",
+                variant: "destructive"
+            });
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            // Second attempt
+            await uploadBytes(fileRef, file);
+            return await getDownloadURL(fileRef);
+        } else {
+            // Re-throw other errors
+            throw err;
+        }
+    }
+}
+
+async function uploadStringWithRetry(storage: FirebaseStorage, path: string, dataUrl: string, user: User, toast: (props: Omit<Toast, "id">) => void) {
+    const fileRef = ref(storage, path);
+
+    console.log(`[Uploader] Attempting string upload for user UID: ${user.uid}`);
+    console.log(`[Uploader] Destination path: ${fileRef.fullPath}`);
+    
+    try {
+        await uploadString(fileRef, dataUrl, 'data_url');
+        return await getDownloadURL(fileRef);
+    } catch (err: any) {
+        if (err.code === 'storage/unauthorized' || err.code === 'storage/unauthenticated') {
+            console.warn("Upload string failed due to auth error (403). Retrying once after 2 seconds.", err);
+            toast({
+                title: "Error de Sesión",
+                description: "Reintentando subida de firma...",
+                variant: "destructive"
+            });
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            // Second attempt
+            await uploadString(fileRef, dataUrl, 'data_url');
+            return await getDownloadURL(fileRef);
+        } else {
+            // Re-throw other errors
+            throw err;
+        }
+    }
+}
 
 
 const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO', 'PENDIENTE REVISION'];
@@ -186,9 +244,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         const batch = writeBatch(firestore);
 
         const uploadPromises = photos.map(async (photo) => {
-            const photoRef = ref(storage, `services/${service.id}/${Date.now()}_${photo.name}`);
-            await uploadBytes(photoRef, photo);
-            return getDownloadURL(photoRef);
+            const path = `services/${service.id}/${Date.now()}_${photo.name}`;
+            return uploadFileWithRetry(storage, path, photo, user, toast);
         });
         const photoUrls = await Promise.all(uploadPromises);
         
@@ -337,14 +394,15 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         let nonConformityPhotoUrls: string[] = [];
         if (conformityStatus === 'rejected' && nonConformityPhotos.length > 0) {
             const uploadPromises = nonConformityPhotos.map(async (photo) => {
-                const photoRef = ref(storage, `services/${service.id}/non-conformity/${Date.now()}_${photo.name}`);
-                await uploadBytes(photoRef, photo);
-                return getDownloadURL(photoRef);
+                const path = `services/${service.id}/non-conformity/${Date.now()}_${photo.name}`;
+                return uploadFileWithRetry(storage, path, photo, user, toast);
             });
             nonConformityPhotoUrls = await Promise.all(uploadPromises);
         }
         
         const formEntryRef = doc(firestore, 'services', service.id, 'formEntries', service.serviceFormEntryId);
+
+        const signatureUrl = await uploadStringWithRetry(storage, `services/${service.id}/signature.png`, signatureDataUrl, user, toast);
 
         const formUpdateData: any = {
             odometerEnd: finalOdometerEnd,
@@ -354,7 +412,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             conformityAccepted: conformityStatus === 'accepted' ? true : conformityStatus === 'rejected' ? false : null,
             nonConformityReason: conformityStatus === 'rejected' ? nonConformityReason.trim() : '',
             nonConformityPhotos: nonConformityPhotoUrls,
-            signatureUri: signatureDataUrl,
+            signatureUri: signatureUrl,
             isCompleted: true,
             finalSubmissionDateTime: serverTimestamp(),
         };
@@ -407,9 +465,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
     try {
         const uploadPromises = failurePhotos.map(async (photo) => {
-            const photoRef = ref(storage, `services/${service.id}/failed/${Date.now()}_${photo.name}`);
-            await uploadBytes(photoRef, photo);
-            const url = await getDownloadURL(photoRef);
+            const path = `services/${service.id}/failed/${Date.now()}_${photo.name}`;
+            const url = await uploadFileWithRetry(storage, path, photo, user, toast);
             return { url, name: photo.name, type: photo.type };
         });
         const photoUrls = await Promise.all(uploadPromises);
@@ -614,7 +671,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                         />
                     </div>
                      <div className="space-y-4 p-4 border rounded-md">
-                        <h4 className="font-medium flex items-center gap-2"><User className="h-4 w-4" />Datos de Quien Recibe</h4>
+                        <h4 className="font-medium flex items-center gap-2"><UserIcon className="h-4 w-4" />Datos de Quien Recibe</h4>
                         <div className="grid grid-cols-2 gap-4">
                            <div className="space-y-2 col-span-2">
                                 <Label htmlFor="clientName">Nombre Completo</Label>
