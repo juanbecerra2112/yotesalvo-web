@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -9,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { useEffect, useState, useMemo, useCallback } from "react";
@@ -30,6 +28,7 @@ import { resizeImage } from "@/lib/image-utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { handoffState } from "@/lib/handoff";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 
 const CONVENIO_PLANTS = [
@@ -95,6 +94,7 @@ const defaultPrestacion = {
     destination: '',
     destinationRef: '',
     notes: '',
+    terminal: '',
 };
 
 
@@ -307,6 +307,32 @@ export default function NewServicePage() {
         if (!manufacturers || !selectedManufacturerId) return null;
         return manufacturers.find(m => m.id === selectedManufacturerId);
     }, [manufacturers, selectedManufacturerId]);
+    
+    const handleAirportAutofill = (index: number) => {
+        const serviceTypeId = getValues(`prestaciones.${index}.serviceTypeId`);
+        const serviceType = serviceTypes?.find(st => st.id === serviceTypeId);
+        const serviceName = serviceType?.name.toUpperCase() || '';
+        
+        if (serviceName.includes('AEROPUERTO')) {
+            if (serviceName.includes('IDA')) {
+                setValue(`prestaciones.${index}.destination`, 'Aeropuerto SCL, Pudahuel');
+            } else if (serviceName.includes('VUELTA')) {
+                setValue(`prestaciones.${index}.origin`, 'Aeropuerto SCL, Pudahuel');
+            } else {
+                toast({
+                    variant: "default",
+                    title: "No se pudo determinar Origen/Destino",
+                    description: "Por favor, complete manualmente la dirección del aeropuerto."
+                });
+            }
+        } else {
+            toast({
+                variant: "default",
+                title: "Seleccione un servicio de Aeropuerto",
+                description: "Esta función es para servicios de tipo 'IDA' o 'VUELTA' al aeropuerto."
+            })
+        }
+    };
     
     const handleSuggestPrt = useCallback(async (index: number) => {
         const prestacion = getValues(`prestaciones.${index}`);
@@ -680,6 +706,19 @@ export default function NewServicePage() {
                 const manufacturer = manufacturers?.find(m => m.id === data.vehicleManufacturerId);
                 const model = models?.find(m => m.id === data.vehicleModelId);
 
+                let origin = `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase();
+                let destination = `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase();
+
+                const airportAddress = 'AEROPUERTO SCL, PUDAHUEL';
+                if (prestacion.terminal && (origin.includes(airportAddress) || destination.includes(airportAddress))) {
+                    if (origin.includes(airportAddress)) {
+                        origin = `Aeropuerto SCL, Pudahuel (Terminal ${prestacion.terminal})`;
+                    }
+                    if (destination.includes(airportAddress)) {
+                        destination = `Aeropuerto SCL, Pudahuel (Terminal ${prestacion.terminal})`;
+                    }
+                }
+
                 const serviceData = {
                     id: newServiceRef.id,
                     expedienteId: serviceId,
@@ -691,8 +730,8 @@ export default function NewServicePage() {
                     serviceTypeId: prestacion.serviceTypeId,
                     status: prestacion.status,
                     scheduledStartTime: scheduledStartTimeISO,
-                    origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
-                    destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
+                    origin: origin,
+                    destination: destination,
                     totalPrice: parseFloat(prestacion.valor || '0'),
                     valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
                     flightNumber: prestacion.flightNumber || null,
@@ -969,6 +1008,9 @@ export default function NewServicePage() {
                             {fields.map((field, index) => {
                                 const serviceTypeId = watch(`prestaciones.${index}.serviceTypeId`);
                                 const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name.toUpperCase().includes('REVISION TECNICA');
+                                const originValue = watch(`prestaciones.${index}.origin`);
+                                const destValue = watch(`prestaciones.${index}.destination`);
+                                const isAirport = originValue?.toUpperCase().includes('AEROPUERTO') || destValue?.toUpperCase().includes('AEROPUERTO');
                                 
                                 return (
                                 <div key={field.id} className="p-4 border rounded-lg space-y-4 relative">
@@ -1065,6 +1107,45 @@ export default function NewServicePage() {
                                         <div className="space-y-2"><Label>Valor Colaborador</Label><Input type="number" placeholder="0" {...register(`prestaciones.${index}.valorColaborador`)} /></div>
                                     </div>
 
+                                    <div className="space-y-2">
+                                         <div className="flex justify-between items-center">
+                                            <Label>Dirección Origen</Label>
+                                             <Button type="button" size="sm" variant="secondary" onClick={() => handleAirportAutofill(index)}><Plane className="mr-2 h-3 w-3"/>Aeropuerto</Button>
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-4">
+                                            <Controller
+                                                name={`prestaciones.${index}.origin`}
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <PlacesAutocomplete
+                                                        value={field.value || ''}
+                                                        onChange={field.onChange}
+                                                        placeholder="Dirección"
+                                                        className="col-span-2"
+                                                        onBlur={() => handleSuggestPrt(index)}
+                                                    />
+                                                )}
+                                            />
+                                            <Input placeholder="Referencia" {...register(`prestaciones.${index}.originRef`)} />
+                                        </div>
+                                    </div>
+                                    
+                                     {isAirport && (
+                                        <div className="space-y-2 animate-in fade-in-50">
+                                            <Label className="font-semibold">Terminal Aeropuerto</Label>
+                                            <Controller
+                                                name={`prestaciones.${index}.terminal`}
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <RadioGroup onValueChange={field.onChange} value={field.value} className="flex gap-4 pt-1">
+                                                        <div className="flex items-center space-x-2"><RadioGroupItem value="NACIONAL" id={`nac-${index}`} /><Label htmlFor={`nac-${index}`} className="font-normal">Nacional</Label></div>
+                                                        <div className="flex items-center space-x-2"><RadioGroupItem value="INTERNACIONAL" id={`int-${index}`} /><Label htmlFor={`int-${index}`} className="font-normal">Internacional</Label></div>
+                                                    </RadioGroup>
+                                                )}
+                                            />
+                                        </div>
+                                    )}
+
                                     {isRTService && (
                                          <div className="space-y-4 rounded-lg border p-4 mt-4 bg-muted/20">
                                             <Button type="button" onClick={() => handleSuggestPrt(index)} disabled={isSuggesting[index]}>
@@ -1090,25 +1171,6 @@ export default function NewServicePage() {
                                         </div>
                                     )}
 
-                                    <div className="space-y-2">
-                                        <Label>Dirección Origen</Label>
-                                        <div className="grid grid-cols-3 gap-4">
-                                            <Controller
-                                                name={`prestaciones.${index}.origin`}
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <PlacesAutocomplete
-                                                        value={field.value || ''}
-                                                        onChange={field.onChange}
-                                                        placeholder="Dirección"
-                                                        className="col-span-2"
-                                                        onBlur={() => handleSuggestPrt(index)}
-                                                    />
-                                                )}
-                                            />
-                                            <Input placeholder="Referencia" {...register(`prestaciones.${index}.originRef`)} />
-                                        </div>
-                                    </div>
                                     <div className="space-y-2">
                                         <Label>Dirección Destino</Label>
                                         <div className="grid grid-cols-3 gap-4">
@@ -1168,5 +1230,3 @@ export default function NewServicePage() {
       </>
     )
 }
-
-  
