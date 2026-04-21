@@ -29,9 +29,10 @@ export default function PendingServicesPage() {
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
+        // The query is simplified to use only one range filter on 'scheduledStartTime'.
+        // The status filtering will be done on the client side.
         return query(
             collection(firestore, 'services'),
-            where('status', 'not-in', ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO']),
             where('scheduledStartTime', '<', new Date().toISOString())
         );
     }, [firestore]);
@@ -45,8 +46,16 @@ export default function PendingServicesPage() {
     const isLoading = isLoadingServices || isLoadingDrivers;
 
     const pendingServices = useMemo(() => {
+        if (!allServices) return [];
+
+        const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
+        
+        // Client-side filtering for status and assigned driver.
         return allServices
-            ?.filter(s => !!s.driverId) // Ensure a driver is assigned
+            ?.filter(s => 
+                !!s.driverId && // b) Tengan un conductor asignado
+                !terminalStatuses.includes(s.status) // a) Estén en estado distinto a...
+            ) 
             .sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
     }, [allServices]);
 
