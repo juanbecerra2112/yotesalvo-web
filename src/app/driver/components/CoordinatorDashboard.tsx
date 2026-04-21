@@ -25,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle, Edit, Briefcase, Camera, X, Clock, User, MapPin, Flag, Car } from 'lucide-react';
+import { PlusCircle, Loader2, Power, PowerOff, LogOut, FileText, History, DollarSign, Phone, MessageSquare, CarTaxiFront, Pencil, AlertTriangle, Edit, Briefcase, Camera, X, Clock, User, MapPin, Flag, Car, Wrench, ArrowRight } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -412,6 +412,18 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
                         <CardContent className="space-y-4">
                            <div className="flex justify-between items-center"><span className="text-muted-foreground">Móviles Activos</span>{isLoadingMoviles ? <Skeleton className="h-6 w-8"/> : <span className="font-bold text-lg">{activeMoviles.length}</span>}</div>
                            <div className="flex justify-between items-center"><span className="text-muted-foreground">Servicios en Vista</span>{isLoadingServices ? <Skeleton className="h-6 w-8"/> : <span className="font-bold text-lg">{filteredAndSortedServices.length}</span>}</div>
+                        </CardContent>
+                    </Card>
+                     <Card className="shadow-sm">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2 text-base"><Wrench className="h-5 w-5 text-primary"/>Gestión Avanzada</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                             <Button asChild className="w-full">
+                                <Link href={`/driver/${coordinatorId}/pending-services`}>
+                                    Servicios Pendientes por Cerrar
+                                </Link>
+                            </Button>
                         </CardContent>
                     </Card>
                 </aside>
