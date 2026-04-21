@@ -28,14 +28,15 @@ export default function PendingServicesPage() {
     const [actionType, setActionType] = useState<'FINALIZAR' | 'FALLIDO' | 'ANULADO'>('FINALIZAR');
 
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        // The query is simplified to use only one range filter on 'scheduledStartTime'.
-        // The status filtering will be done on the client side.
+        if (!firestore || !coordinatorId) return null;
+        // This composite query will require a new index in Firestore.
+        // The error message in the console will provide a link to create it.
         return query(
             collection(firestore, 'services'),
+            where('driverId', '==', coordinatorId),
             where('scheduledStartTime', '<', new Date().toISOString())
         );
-    }, [firestore]);
+    }, [firestore, coordinatorId]);
 
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
@@ -50,12 +51,9 @@ export default function PendingServicesPage() {
 
         const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
         
-        // Client-side filtering for status and assigned driver.
+        // The query now handles filtering by driverId, so we only need to filter by status on the client.
         return allServices
-            ?.filter(s => 
-                !!s.driverId && // b) Tengan un conductor asignado
-                !terminalStatuses.includes(s.status) // a) Estén en estado distinto a...
-            ) 
+            .filter(s => !terminalStatuses.includes(s.status)) 
             .sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
     }, [allServices]);
 
@@ -124,7 +122,7 @@ export default function PendingServicesPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={7} className="text-center h-24">No hay servicios pendientes que cumplan los criterios.</TableCell>
+                                        <TableCell colSpan={7} className="text-center h-24">No tienes servicios pendientes.</TableCell>
                                     </TableRow>
                                 )}
                             </TableBody>
