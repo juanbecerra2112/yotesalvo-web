@@ -129,7 +129,7 @@ export function StatusBar() {
       </TooltipProvider>
 
       {/* Reloj Digital */}
-      <div className="font-mono tabular-nums tracking-wider hidden md:block min-w-[80px]">
+      <div className="font-mono tabular-nums tracking-wider min-w-[80px]">
         {time || <Skeleton className="h-5 w-20 bg-white/20" />}
       </div>
     </div>
