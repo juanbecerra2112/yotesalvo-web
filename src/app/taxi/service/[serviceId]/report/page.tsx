@@ -35,8 +35,8 @@ export default function TaxiServiceReportPage() {
     const [generationMessage, setGenerationMessage] = useState('Finalizando y generando comprobante PDF...');
     const [logoDataUri, setLogoDataUri] = useState<string | null>(null);
     const [signatureDataUri, setSignatureDataUri] = useState<string | null>(null);
-    const [startMapDataUri, setStartMapDataUri] = useState<string | null>(null);
-    const [endMapDataUri, setEndMapDataUri] = useState<string | null>(null);
+    const [odometerStartPhotoUri, setOdometerStartPhotoUri] = useState<string | null>(null);
+    const [odometerEndPhotoUri, setOdometerEndPhotoUri] = useState<string | null>(null);
     
     const [totalImages, setTotalImages] = useState(0);
     const [loadedImages, setLoadedImages] = useState(0);
@@ -70,21 +70,11 @@ export default function TaxiServiceReportPage() {
         if (!formEntry) return;
 
         const proxyImages = async () => {
-            const googleMapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-            
-            const startLocationUrl = (formEntry.startLocation && googleMapsApiKey) 
-                ? `https://maps.googleapis.com/maps/api/staticmap?center=${formEntry.startLocation.latitude},${formEntry.startLocation.longitude}&zoom=15&size=400x300&maptype=roadmap&markers=color:green%7Clabel:I%7C${formEntry.startLocation.latitude},${formEntry.startLocation.longitude}&key=${googleMapsApiKey}`
-                : null;
-            
-            const endLocationUrl = (formEntry.endLocation && googleMapsApiKey)
-                ? `https://maps.googleapis.com/maps/api/staticmap?center=${formEntry.endLocation.latitude},${formEntry.endLocation.longitude}&zoom=15&size=400x300&maptype=roadmap&markers=color:red%7Clabel:F%7C${formEntry.endLocation.latitude},${formEntry.endLocation.longitude}&key=${googleMapsApiKey}`
-                : null;
-
             const urlsToProxy = [
                 { url: "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31", setter: setLogoDataUri },
                 { url: formEntry.signatureUri, setter: setSignatureDataUri },
-                { url: startLocationUrl, setter: setStartMapDataUri },
-                { url: endLocationUrl, setter: setEndMapDataUri },
+                { url: formEntry.odometerStartPhotoUrl, setter: setOdometerStartPhotoUri },
+                { url: formEntry.odometerEndPhotoUrl, setter: setOdometerEndPhotoUri },
             ].filter(item => item.url);
             
             setTotalImages(urlsToProxy.length);
@@ -138,7 +128,7 @@ export default function TaxiServiceReportPage() {
                 
                 const sectionIds = [
                     "pdf-header", "section-info-general", "section-info-cliente", 
-                    "section-prestador", "section-detalles-servicio", "section-ubicaciones",
+                    "section-prestador", "section-detalles-servicio", "section-odometros",
                     "section-cierre-firma"
                 ];
 
@@ -146,7 +136,6 @@ export default function TaxiServiceReportPage() {
                     await addElementToPdf(id);
                 }
     
-                // Add footer with driver info and page numbers
                 const pageCount = pdf.internal.getNumberOfPages();
                 const generationDate = format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es });
                 const driverInfo = `Servicio realizado por: ${movil.nombreConductor || 'N/A'} - RUT: ${movil.rutConductor || 'N/A'}`;
@@ -156,13 +145,8 @@ export default function TaxiServiceReportPage() {
                     pdf.setFontSize(8);
                     pdf.setTextColor(150);
 
-                    // First line of footer (Driver Info)
                     pdf.text(driverInfo, margin, pdfPageHeight - 15);
-                    
-                    // Second line of footer (Generation Date)
                     pdf.text(`Fecha de Generación de Reporte: ${generationDate}`, margin, pdfPageHeight - 10);
-                    
-                    // Page number on the right
                     pdf.text(
                         `Página ${i} de ${pageCount}`,
                         pdfWidth - margin,
@@ -184,7 +168,6 @@ export default function TaxiServiceReportPage() {
     
                 toast({ title: "Comprobante Guardado", description: "El PDF se ha guardado en el servicio." });
     
-                // Send Notifications
                 if (service.clientEmail) {
                     sendReportByEmail({ serviceId, reportUrl: downloadUrl, clientEmail: service.clientEmail, clientName: service.clientName || 'Cliente', serviceTypeName: service.serviceTypeName || 'Servicio', clientId: service.clientId });
                 }
@@ -237,6 +220,14 @@ export default function TaxiServiceReportPage() {
     
     if (!service || !formEntry || !movil) {
         return <div className="p-8 text-center bg-white text-black">Datos insuficientes para generar el comprobante.</div>
+    }
+    
+    if (service.reportUrl && !isFinalizing) {
+        return (
+            <div className="bg-white min-h-screen p-8 flex items-center justify-center">
+                <p className="text-muted-foreground">Redirigiendo al comprobante guardado...</p>
+            </div>
+        );
     }
     
     const ConformityStatement = () => {
@@ -314,28 +305,28 @@ export default function TaxiServiceReportPage() {
                     
                     <div id="section-detalles-servicio" style={{ padding: "0 40px" }}>
                         <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
                             <ReportField label="Hora Inicio" value={safeFormat(service.actualStartTime, 'HH:mm')} />
                             <ReportField label="Hora Término" value={safeFormat(service.actualEndTime, 'HH:mm')} />
-                            <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
-                            <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
                             <ReportField label="Origen" value={service.origin} />
                             <ReportField label="Destino" value={service.destination} />
-                            <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
                         </div>
                     </div>
                     
-                    <div id="section-ubicaciones" style={{ padding: "0 40px" }}>
-                        <SectionTitle>UBICACIONES DEL SERVICIO</SectionTitle>
+                    <div id="section-odometros" style={{ padding: "0 40px" }}>
+                        <SectionTitle>REGISTRO DE KILOMETRAJE</SectionTitle>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
                             <div>
-                                <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Inicio</p>
-                                {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
+                                <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Odómetro Inicial: {formEntry.odometerStart?.toLocaleString('es-CL') || 'N/A'} km</p>
+                                {odometerStartPhotoUri ? <img src={odometerStartPhotoUri} alt="Odómetro Inicial" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Foto no disponible</div>}
                             </div>
                             <div>
-                                <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Término</p>
-                                {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
+                                <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Odómetro Final: {formEntry.odometerEnd?.toLocaleString('es-CL') || 'N/A'} km</p>
+                                {odometerEndPhotoUri ? <img src={odometerEndPhotoUri} alt="Odómetro Final" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Foto no disponible</div>}
                             </div>
+                        </div>
+                         <div style={{marginTop: '10px', textAlign: 'center'}}>
+                            <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
                         </div>
                     </div>
                     
