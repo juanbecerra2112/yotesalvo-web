@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -17,16 +18,14 @@ import type {
   ServiceType,
   ServiceStatus,
   TaxiMovil,
+  Client,
+  Driver,
+  Vehicle,
+  VehicleModel,
+  VehicleManufacturer
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardFooter,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -36,7 +35,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription as DialogDescriptionComponent,
+  DialogDescription,
   DialogFooter,
   DialogClose
 } from '@/components/ui/dialog';
@@ -44,16 +43,17 @@ import { Label } from '@/components/ui/label';
 import {
   Loader2,
   CarTaxiFront,
-  Clock,
-  User,
-  MapPin,
-  Flag,
+  UserCheck,
+  Phone,
+  MessageSquare,
+  FileText,
+  History
 } from 'lucide-react';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-
+import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-tooltip';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type RawService = Omit<
   Service,
@@ -71,8 +71,16 @@ type RawService = Omit<
   assignedMovilId?: string;
 };
 
-// Simplified version for this component's needs
-type FullService = RawService;
+type FullVehicle = Vehicle & {
+  model: VehicleModel & { manufacturer: VehicleManufacturer };
+};
+
+type FullService = RawService & {
+    client: Client;
+    driver: Driver | undefined;
+    vehicle: FullVehicle;
+    serviceType: ServiceType;
+};
 
 
 function AssignMovilDialog({
@@ -132,9 +140,9 @@ function AssignMovilDialog({
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle>Asignar Móvil (Taxi)</DialogTitle>
-                    <DialogDescriptionComponent>
+                    <DialogDescription>
                         Servicio: {service.serviceTypeName} para {service.clientName}
-                    </DialogDescriptionComponent>
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="py-4">
                     <Label>Móvil</Label>
@@ -158,30 +166,23 @@ function AssignMovilDialog({
     );
 }
 
-const AddressTooltip = ({ address, isDestination = false }: { address: string; isDestination?: boolean }) => {
-    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-    if (!address || !apiKey) {
-        return <span className={cn(isDestination ? 'font-medium' : 'text-muted-foreground')}>{address || (isDestination ? 'Destino no especificado' : 'Origen no especificado')}</span>;
-    }
-
-    const mapSrc = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(address)}&zoom=15`;
-    return (
-        <TooltipProvider>
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <span className={cn('hover:text-primary cursor-pointer truncate', isDestination ? 'font-medium' : 'text-muted-foreground')}>{address}</span>
-                </TooltipTrigger>
-                <TooltipContent className="p-0 border-0 w-80 h-64" side="top" align="center">
-                    <iframe width="100%" height="100%" style={{ border: 0, borderRadius: 'var(--radius)' }} loading="lazy" allowFullScreen referrerPolicy="no-referrer-when-downgrade" src={mapSrc}></iframe>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
-    );
+const statusColors: Record<ServiceStatus, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'CERRADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-700',
+    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700',
+    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700',
+    'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'FALLIDO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
+    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
 };
+
 
 export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId: string }) {
   const firestore = useFirestore();
-  const [dateFrom, setDateFrom] = useState<Date | undefined>();
+  const [dateFrom, setDateFrom] = useState<Date | undefined>(new Date());
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
   const [isAssignMovilDialogOpen, setIsAssignMovilDialogOpen] = useState(false);
@@ -226,8 +227,6 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices) return [];
 
-    const now = new Date();
-    const today = startOfDay(now);
     const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
     const filteredList = processedServices.filter(service => {
@@ -240,7 +239,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                 return false;
             }
         }
-
+        
         if (searchTerm) {
              const lowerSearchTerm = searchTerm.toLowerCase();
              const searchableText = [
@@ -259,17 +258,9 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
       ? filteredList
       : filteredList.filter(service => !terminalStatuses.includes(service.status));
       
-    const overdueServices: FullService[] = [];
-    const regularServices: FullService[] = [];
-    for (const service of servicesToShow) {
-      const serviceDate = parseISO(service.scheduledStartTime);
-      const isOverdue = serviceDate < today && !terminalStatuses.includes(service.status);
-      if (isOverdue) overdueServices.push(service);
-      else regularServices.push(service);
-    }
-    overdueServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
-    regularServices.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
-    return [...overdueServices, ...regularServices];
+    servicesToShow.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+    return servicesToShow;
+
   }, [processedServices, dateFrom, dateTo, searchTerm, movilMap]);
 
   const servicesByDay = useMemo(() => {
@@ -288,52 +279,98 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     <>
       <div className="space-y-6">
         <Card>
-            <CardHeader><CardTitle>Filtros</CardTitle></CardHeader>
+            <CardHeader>
+                <CardTitle>Filtros de Búsqueda</CardTitle>
+            </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <DatePicker date={dateFrom} setDate={setDateFrom} />
                 <DatePicker date={dateTo} setDate={setDateTo} />
-                <Input placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                <Input placeholder="Buscar por cliente, origen, destino..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
             </CardContent>
         </Card>
-        {isLoading ? <Skeleton className="h-96 w-full" /> : 
-        servicesByDay.length > 0 ? (
-            servicesByDay.map(([day, servicesInDay]) => (
-                <div key={day} className="space-y-4">
-                    <h3 className="font-semibold text-lg text-foreground capitalize pl-2">
-                         {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
-                    </h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {servicesInDay.map(service => (
-                          <Card key={service.id}>
-                            <CardHeader>
-                                <div className="flex justify-between items-start">
-                                    <CardTitle className="text-base flex items-center gap-2">
-                                        <Clock className="h-4 w-4" />
-                                        {format(parseISO(service.scheduledStartTime), "HH:mm 'hrs.'")}
-                                    </CardTitle>
-                                    <Badge>{service.status}</Badge>
-                                </div>
-                                <CardDescription className="font-semibold pt-1">{service.serviceTypeName}</CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-2 text-sm">
-                              <p className="flex items-center gap-2"><User className="h-4 w-4 text-muted-foreground" /> {service.clientName}</p>
-                              <p className="flex items-center gap-2 truncate"><MapPin className="h-4 w-4 text-muted-foreground" /> <AddressTooltip address={service.origin || ''} /></p>
-                              <p className="flex items-center gap-2 truncate"><Flag className="h-4 w-4 text-muted-foreground" /> <AddressTooltip address={service.destination || ''} isDestination /></p>
-                              <p className="pt-2 flex items-center gap-2"><CarTaxiFront className="h-4 w-4 text-muted-foreground" /> <span className="font-semibold">Móvil:</span> {service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</p>
-                            </CardContent>
-                            <CardFooter>
-                               <Button size="sm" className="w-full" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
-                                    <CarTaxiFront className="mr-2 h-4 w-4" />
-                                    {service.assignedMovilId ? 'Re-Asignar Móvil' : 'Asignar Móvil'}
-                                </Button>
-                            </CardFooter>
-                          </Card>
-                        ))}
-                    </div>
-                </div>
-            ))
-        ) : <p className="text-center text-muted-foreground py-10">No hay servicios para mostrar.</p>
-        }
+        
+        <Card>
+            <CardHeader>
+                <CardTitle>Centro de Control de Taxis</CardTitle>
+                <CardDescription>
+                    {filteredAndSortedServices.length} servicio(s) encontrado(s) para gestionar.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                 <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Hora</TableHead>
+                            <TableHead>Servicio</TableHead>
+                            <TableHead>Cliente</TableHead>
+                            <TableHead>Ruta</TableHead>
+                            <TableHead>Móvil Asignado</TableHead>
+                            <TableHead>Estado</TableHead>
+                            <TableHead className="text-right">Acciones</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {isLoading ? (
+                            Array.from({ length: 5 }).map((_, i) => (
+                                <TableRow key={i}>
+                                    <TableCell colSpan={7}><Skeleton className="h-8 w-full" /></TableCell>
+                                </TableRow>
+                            ))
+                        ) : servicesByDay.length > 0 ? (
+                            servicesByDay.map(([day, servicesInDay]) => (
+                                <React.Fragment key={day}>
+                                    <TableRow className="bg-muted/30 hover:bg-muted/30">
+                                        <TableCell colSpan={7} className="py-3">
+                                            <h3 className="font-semibold text-base text-foreground capitalize">
+                                                {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
+                                            </h3>
+                                        </TableCell>
+                                    </TableRow>
+                                    {servicesInDay.map(service => (
+                                        <TableRow key={service.id}>
+                                            <TableCell className="font-medium">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
+                                            <TableCell>{service.serviceTypeName}</TableCell>
+                                            <TableCell>{service.clientName}</TableCell>
+                                            <TableCell className="max-w-xs truncate">
+                                                <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                            </TableCell>
+                                            <TableCell>
+                                                {service.assignedMovilId ? (
+                                                    <Badge variant="secondary">{movilMap.get(service.assignedMovilId)}</Badge>
+                                                ) : (
+                                                    <Badge variant="outline">Sin Asignar</Badge>
+                                                )}
+                                            </TableCell>
+                                            <TableCell><Badge className={cn('border', statusColors[service.status])}>{service.status}</Badge></TableCell>
+                                            <TableCell className="text-right">
+                                                <div className="flex gap-1 justify-end">
+                                                    <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
+                                                        <CarTaxiFront className="mr-2 h-4 w-4" />
+                                                        Asignar
+                                                    </Button>
+                                                     <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                        <a href={`tel:${service.clientPhone}`}><Phone className="h-4 w-4" /></a>
+                                                    </Button>
+                                                     <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                        <a href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer"><MessageSquare className="h-4 w-4" /></a>
+                                                    </Button>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </React.Fragment>
+                            ))
+                        ) : (
+                             <TableRow>
+                                <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
+                                    No hay servicios de taxi para mostrar con los filtros actuales.
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
       </div>
        <AssignMovilDialog
             isOpen={isAssignMovilDialogOpen}
