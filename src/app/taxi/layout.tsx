@@ -77,10 +77,8 @@ export default function TaxiLayout({ children }: { children: React.ReactNode }) 
 
     return (
         <TaxiAuthContext.Provider value={contextValue}>
-            <div className="min-h-screen w-full bg-gray-100 font-sans antialiased">
-                <main className="container mx-auto max-w-lg p-4">
-                    {children}
-                </main>
+            <div className="min-h-screen w-full bg-slate-50 dark:bg-slate-900">
+                {children}
             </div>
         </TaxiAuthContext.Provider>
     );
