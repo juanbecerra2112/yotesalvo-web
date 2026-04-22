@@ -15,7 +15,6 @@ import { es } from 'date-fns/locale';
 
 import type {
   Service,
-  Driver,
   ServiceType,
   ServiceStatus,
   TaxiMovil,
@@ -44,14 +43,11 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
-  AlertTriangle,
   Loader2,
   CarTaxiFront,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 
 type RawService = Omit<
@@ -108,7 +104,6 @@ function AssignMovilDialog({
                 assignedMovilId: selectedMovilId,
             };
 
-            // If the service was unassigned, also set movilStatus to PENDIENTE
             if (!service.assignedMovilId) {
                 dataToUpdate.movilStatus = 'PENDIENTE';
             }
@@ -267,39 +262,35 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
         {isLoading ? <Skeleton className="h-96 w-full" /> : 
         servicesByDay.length > 0 ? (
             servicesByDay.map(([day, servicesInDay]) => (
-                <Accordion type="single" collapsible defaultValue="item-1" key={day}>
-                    <AccordionItem value="item-1">
-                        <AccordionTrigger className="font-semibold text-lg text-foreground capitalize p-2">
-                             {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
-                        </AccordionTrigger>
-                         <AccordionContent>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
-                                {servicesInDay.map(service => (
-                                  <Card key={service.id}>
-                                    <CardHeader>
-                                        <div className="flex justify-between items-start">
-                                            <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
-                                            <Badge>{service.status}</Badge>
-                                        </div>
-                                        <CardDescription>{service.clientName}</CardDescription>
-                                    </CardHeader>
-                                    <CardContent className="space-y-2 text-sm">
-                                      <p><span className="font-semibold">Origen:</span> {service.origin}</p>
-                                      <p><span className="font-semibold">Destino:</span> {service.destination}</p>
-                                      <p className="pt-2"><span className="font-semibold">Móvil Asignado:</span> {service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</p>
-                                    </CardContent>
-                                    <CardFooter>
-                                       <Button size="sm" className="w-full" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
-                                            <CarTaxiFront className="mr-2 h-4 w-4" />
-                                            {service.assignedMovilId ? 'Re-Asignar Móvil' : 'Asignar Móvil'}
-                                        </Button>
-                                    </CardFooter>
-                                  </Card>
-                                ))}
-                            </div>
-                        </AccordionContent>
-                    </AccordionItem>
-                </Accordion>
+                <div key={day} className="space-y-4">
+                    <h3 className="font-semibold text-lg text-foreground capitalize pl-2">
+                         {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {servicesInDay.map(service => (
+                          <Card key={service.id}>
+                            <CardHeader>
+                                <div className="flex justify-between items-start">
+                                    <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
+                                    <Badge>{service.status}</Badge>
+                                </div>
+                                <CardDescription>{service.clientName}</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-2 text-sm">
+                              <p><span className="font-semibold">Origen:</span> {service.origin}</p>
+                              <p><span className="font-semibold">Destino:</span> {service.destination}</p>
+                              <p className="pt-2"><span className="font-semibold">Móvil Asignado:</span> {service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</p>
+                            </CardContent>
+                            <CardFooter>
+                               <Button size="sm" className="w-full" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
+                                    <CarTaxiFront className="mr-2 h-4 w-4" />
+                                    {service.assignedMovilId ? 'Re-Asignar Móvil' : 'Asignar Móvil'}
+                                </Button>
+                            </CardFooter>
+                          </Card>
+                        ))}
+                    </div>
+                </div>
             ))
         ) : <p className="text-center text-muted-foreground py-10">No hay servicios para mostrar.</p>
         }
