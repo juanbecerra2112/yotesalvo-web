@@ -3,7 +3,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc, where } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, where, getDoc } from 'firebase/firestore';
 import {
   startOfDay,
   endOfDay,
@@ -109,7 +109,7 @@ function AssignMovilDialog({
         }
     }, [service]);
     
-    const movilOptions = useMemo(() => moviles.filter(m => m.activo).map(m => ({ value: m.id, label: `${m.nombreMovil} (${m.patente})` })), [moviles]);
+    const movilOptions = useMemo(() => moviles.filter(m => m.activo).map(m => ({ value: m.id, label: `${m.patente} - ${m.nombreConductor}` })), [moviles]);
 
     const handleSave = async () => {
         if (!service || !firestore || !selectedMovilId) return;
@@ -117,8 +117,15 @@ function AssignMovilDialog({
         setIsSubmitting(true);
         try {
             const serviceRef = doc(firestore, 'services', service.id);
+            const selectedMovil = moviles.find(m => m.id === selectedMovilId);
+
+            if (!selectedMovil) {
+                throw new Error("Móvil seleccionado no es válido.");
+            }
+
             const dataToUpdate: any = { 
                 assignedMovilId: selectedMovilId,
+                driverName: selectedMovil.nombreConductor, // Update driver name with sub-assigned driver
             };
 
             if (!service.assignedMovilId) {
@@ -127,7 +134,7 @@ function AssignMovilDialog({
 
             await updateDoc(serviceRef, dataToUpdate);
 
-            toast({ title: "Móvil Asignado", description: "El servicio ha sido asignado al móvil." });
+            toast({ title: "Móvil Asignado", description: `El servicio ha sido asignado a ${selectedMovil.nombreConductor}.` });
             setIsOpen(false);
         } catch (error: any) {
             console.error("Error assigning movil:", error);
@@ -194,7 +201,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   const movilesQuery = useMemoFirebase(() => (firestore && coordinatorId) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorId)) : null, [firestore, coordinatorId]);
   const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
-  const movilMap = useMemo(() => new Map(moviles?.map(m => [m.id, m.nombreMovil])), [moviles]);
+  const movilMap = useMemo(() => new Map(moviles?.map(m => [m.id, m])), [moviles]);
 
   const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
   const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
@@ -328,7 +335,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                             <TableHead>Servicio</TableHead>
                             <TableHead>Cliente</TableHead>
                             <TableHead>Ruta</TableHead>
-                            <TableHead>Móvil Asignado</TableHead>
+                            <TableHead>Móvil / Conductor</TableHead>
                             <TableHead>Estado</TableHead>
                             <TableHead className="text-right">Acciones</TableHead>
                         </TableRow>
@@ -350,38 +357,44 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                             </h3>
                                         </TableCell>
                                     </TableRow>
-                                    {servicesInDay.map(service => (
-                                        <TableRow key={service.id}>
-                                            <TableCell className="font-medium">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
-                                            <TableCell>{service.serviceTypeName}</TableCell>
-                                            <TableCell>{service.clientName}</TableCell>
-                                            <TableCell className="max-w-xs truncate">
-                                                <AddressMapTooltip origin={service.origin} destination={service.destination} />
-                                            </TableCell>
-                                            <TableCell>
-                                                {service.assignedMovilId ? (
-                                                    <Badge variant="secondary">{movilMap.get(service.assignedMovilId)}</Badge>
-                                                ) : (
-                                                    <Badge variant="outline">Sin Asignar</Badge>
-                                                )}
-                                            </TableCell>
-                                            <TableCell><Badge className={cn('border', statusColors[service.status])}>{service.status}</Badge></TableCell>
-                                            <TableCell className="text-right">
-                                                <div className="flex gap-1 justify-end">
-                                                    <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
-                                                        <CarTaxiFront className="mr-2 h-4 w-4" />
-                                                        Asignar
-                                                    </Button>
-                                                     <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                                                        <a href={`tel:${service.clientPhone}`}><Phone className="h-4 w-4" /></a>
-                                                    </Button>
-                                                     <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                                                        <a href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer"><MessageSquare className="h-4 w-4" /></a>
-                                                    </Button>
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
+                                    {servicesInDay.map(service => {
+                                        const movil = service.assignedMovilId ? movilMap.get(service.assignedMovilId) : null;
+                                        return (
+                                            <TableRow key={service.id}>
+                                                <TableCell className="font-medium">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
+                                                <TableCell>{service.serviceTypeName}</TableCell>
+                                                <TableCell>{service.clientName}</TableCell>
+                                                <TableCell className="max-w-xs truncate">
+                                                    <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                                </TableCell>
+                                                <TableCell>
+                                                    {movil ? (
+                                                        <div>
+                                                            <span className="font-semibold">{movil.patente}</span>
+                                                            <p className="text-xs text-muted-foreground">{service.driverName}</p>
+                                                        </div>
+                                                    ) : (
+                                                        <Badge variant="destructive">Sin Asignar</Badge>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell><Badge className={cn('border', statusColors[service.status])}>{service.status}</Badge></TableCell>
+                                                <TableCell className="text-right">
+                                                    <div className="flex gap-1 justify-end">
+                                                        <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
+                                                            <CarTaxiFront className="mr-2 h-4 w-4" />
+                                                            Asignar
+                                                        </Button>
+                                                         <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                            <a href={`tel:${service.clientPhone}`}><Phone className="h-4 w-4" /></a>
+                                                        </Button>
+                                                         <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                            <a href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer"><MessageSquare className="h-4 w-4" /></a>
+                                                        </Button>
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        )
+                                    })}
                                 </React.Fragment>
                             ))
                         ) : (
