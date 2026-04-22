@@ -111,116 +111,109 @@ export default function TaxiServiceReportPage() {
         }
 
         const generateAndUpload = async () => {
-            setGenerationMessage('Generando PDF...');
+            setGenerationMessage('Generando PDF del reporte...');
             try {
-                const element = document.getElementById('pdf-content');
-                if (!element) throw new Error("Elemento de contenido no encontrado.");
-
-                const canvas = await html2canvas(element, { scale: 2, useCORS: true, allowTaint: true });
-                const imgData = canvas.toDataURL('image/jpeg', 0.8);
-                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdf = new jsPDF("p", "mm", "a4");
                 const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                const pdfPageHeight = pdf.internal.pageSize.getHeight();
+                const margin = 15;
+                let yPos = margin;
+    
+                const addElementToPdf = async (elementId: string) => {
+                    const element = document.getElementById(elementId);
+                    if (!element || element.offsetHeight === 0) return;
+    
+                    const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', width: element.offsetWidth, windowWidth: element.offsetWidth });
+                    const imgData = canvas.toDataURL('image/jpeg', 0.85);
+                    const imgHeight = (canvas.height * (pdfWidth - margin * 2)) / canvas.width;
+    
+                    if (yPos + imgHeight > pdfPageHeight - margin) {
+                        pdf.addPage();
+                        yPos = margin;
+                    }
+                    pdf.addImage(imgData, 'JPEG', margin, yPos, pdfWidth - margin * 2, imgHeight);
+                    yPos += imgHeight + 5; // Gap between sections
+                };
+                
+                const sectionIds = [
+                    "pdf-header", "section-info-general", "section-info-cliente", 
+                    "section-prestador", "section-detalles-servicio", "section-ubicaciones",
+                    "section-cierre-firma"
+                ];
 
+                for (const id of sectionIds) {
+                    await addElementToPdf(id);
+                }
+    
+                // Add page numbers
                 const pageCount = pdf.internal.getNumberOfPages();
                 for (let i = 1; i <= pageCount; i++) {
                     pdf.setPage(i);
                     pdf.setFontSize(8);
                     pdf.setTextColor(150);
+                     pdf.text(
+                        `Comprobante de Servicio - yotesalvo.cl`,
+                        margin,
+                        pdfPageHeight - 10
+                    );
                     pdf.text(
-                        `Hoja ${i} de ${pageCount}`,
-                        pdf.internal.pageSize.getWidth() - 10,
-                        pdf.internal.pageSize.getHeight() - 10,
+                        `Página ${i} de ${pageCount}`,
+                        pdfWidth - margin,
+                        pdfPageHeight - 10,
                         { align: 'right' }
                     );
                 }
-                
+    
                 const pdfDataUri = pdf.output('datauristring');
-
+    
                 setGenerationMessage('Subiendo comprobante a la nube...');
                 const storage = getStorage(firebaseApp);
                 const storageRef = ref(storage, `services/${serviceId}/comprobante.pdf`);
                 await uploadString(storageRef, pdfDataUri, 'data_url');
                 const downloadUrl = await getDownloadURL(storageRef);
-
+    
                 setGenerationMessage('Actualizando servicio...');
                 await updateDoc(doc(firestore, 'services', serviceId), { reportUrl: downloadUrl });
-
+    
                 toast({ title: "Comprobante Guardado", description: "El PDF se ha guardado en el servicio." });
-
+    
                 // Send Notifications
                 if (service.clientEmail) {
-                    sendReportByEmail({
-                        serviceId,
-                        reportUrl: downloadUrl,
-                        clientEmail: service.clientEmail,
-                        clientName: service.clientName || 'Cliente',
-                        serviceTypeName: service.serviceTypeName || 'Servicio',
-                        clientId: service.clientId,
-                    }).then(res => toast({ title: res.success ? 'Correo Enviado' : 'Error de Correo', description: res.message }));
+                    sendReportByEmail({ serviceId, reportUrl: downloadUrl, clientEmail: service.clientEmail, clientName: service.clientName || 'Cliente', serviceTypeName: service.serviceTypeName || 'Servicio', clientId: service.clientId });
                 }
-
+    
                 if (service.clientPhone) {
-                    sendReportWhatsApp({
-                        serviceId,
-                        reportUrl: downloadUrl,
-                        clientPhone: service.clientPhone,
-                        clientName: service.clientName || 'Cliente',
-                        serviceTypeName: service.serviceTypeName || 'Servicio',
-                        prestacionIdentifier: service.prestacionIdentifier,
-                        clientId: service.clientId,
-                    }).then(res => toast({ title: res.success ? 'WhatsApp Enviado' : 'Error de WhatsApp', description: res.message }));
+                    sendReportWhatsApp({ serviceId, reportUrl: downloadUrl, clientPhone: service.clientPhone, clientName: service.clientName || 'Cliente', serviceTypeName: service.serviceTypeName || 'Servicio', prestacionIdentifier: service.prestacionIdentifier, clientId: service.clientId });
                 }
-
+    
                 router.push('/taxi');
-
+    
             } catch (err: any) {
                 console.error("PDF Generation error:", err);
-                toast({ variant: 'destructive', title: 'Error de Generación', description: `No se pudo generar el PDF: ${err.message}`});
+                toast({ variant: 'destructive', title: 'Error de Generación', description: `No se pudo generar el PDF: ${err.message}` });
                 setIsGenerating(false);
             }
         };
-
+    
         const timer = setTimeout(generateAndUpload, 500);
         return () => clearTimeout(timer);
-
+    
     }, [isFinalizing, service, formEntry, movil, allImagesLoaded, firebaseApp, router, toast, serviceId]);
     
     const safeFormat = (dateInput: any, formatString: string) => {
         try {
-            if (!dateInput) {
-                return '---';
-            }
-
+            if (!dateInput) return '---';
             let date: Date;
-
-            if (dateInput && typeof dateInput.toDate === 'function') {
+            if (dateInput.toDate) {
                 date = dateInput.toDate();
-            }
-            else if (dateInput instanceof Date) {
-                date = dateInput;
-            }
-            else if (typeof dateInput === 'string') {
+            } else if (isValid(new Date(dateInput))) {
                 date = new Date(dateInput);
+            } else {
+                return 'Fecha inválida';
             }
-            else if (typeof dateInput === 'object') {
-                 console.warn("safeFormat received an invalid object:", dateInput);
-                 return 'Fecha Inválida (Objeto)';
-            }
-            else {
-                date = new Date(dateInput);
-            }
-            
-            if (!isValid(date)) {
-                console.warn("safeFormat resulted in an invalid date for input:", dateInput);
-                return 'Fecha Inválida';
-            }
-    
             return format(date, formatString, { locale: es });
-        } catch (e) {
-            console.error("A critical error occurred in safeFormat:", e, "with input:", dateInput);
-            return 'Error de Fecha';
+        } catch {
+            return 'Error de formato';
         }
     };
 
@@ -274,93 +267,93 @@ export default function TaxiServiceReportPage() {
                     </div>
                 </div>
             )}
-             <div id="pdf-content" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box" }}>
-                <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
-                    {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px'}} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
-                    <div style={{ textAlign: 'right' }}>
-                        <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
-                        <p style={{ margin: '0', fontSize: '12px' }}><strong>ID Servicio:</strong> {service.prestacionIdentifier || service.id}</p>
-                    </div>
-                </header>
-
-                <div style={{ breakInside: 'avoid' }}>
-                    <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Fecha Servicio" value={safeFormat(service.scheduledStartTime, 'dd-MM-yyyy')} />
-                        <ReportField label="Hora" value={safeFormat(service.scheduledStartTime, 'HH:mm')} />
-                        <ReportField label="Contrato" value={service.contract} />
-                        <ReportField label="Tipo Prestación" value={service.serviceTypeName} />
-                    </div>
-                </div>
-
-                <div style={{ breakInside: 'avoid' }}>
-                    <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
-                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Nombre" value={service.clientName} />
-                        <ReportField label="RUT/Rodera" value={service.client?.rut || 'N/A'} />
-                    </div>
-                </div>
-
-                <div style={{ breakInside: 'avoid' }}>
-                    <SectionTitle>PRESTADOR DEL SERVICIO</SectionTitle>
-                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Patente del Móvil" value={movil.patente} />
-                        <ReportField label="Nombre del Conductor" value={movil.nombreConductor} />
-                    </div>
-                </div>
-                
-                <div style={{ breakInside: 'avoid' }}>
-                    <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                        <ReportField label="Hora Inicio" value={safeFormat(service.actualStartTime, 'HH:mm')} />
-                        <ReportField label="Hora Término" value={safeFormat(service.actualEndTime, 'HH:mm')} />
-                        <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
-                        <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
-                        <ReportField label="Origen" value={service.origin} />
-                        <ReportField label="Destino" value={service.destination} />
-                        <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
-                    </div>
-                </div>
-                
-                <div style={{ breakInside: 'avoid' }}>
-                    <SectionTitle>UBICACIONES DEL SERVICIO</SectionTitle>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-                        <div>
-                            <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Inicio</p>
-                            {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
-                        </div>
-                        <div>
-                            <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Término</p>
-                            {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
-                        </div>
-                    </div>
-                </div>
-                
-                <div style={{ breakInside: 'avoid', marginTop: 'auto', paddingTop: '20px' }}>
-                    <SectionTitle>CIERRE Y FIRMA</SectionTitle>
-                    <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px' }}>
-                        <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}><ConformityStatement /></p>
-                        {formEntry.conformityStatus === 'observaciones' && (
-                            <div style={{ padding: '8px', backgroundColor: '#f8f8f8', borderRadius: '4px', marginBottom: '10px' }}>
-                                <p style={{ fontSize: '11px', margin: 0, fontWeight: 'bold' }}>Observaciones del Cliente:</p>
-                                <p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{formEntry.conformityNotes || ''}</p>
+             <div style={{ overflow: "hidden", height: 0, width: 0 }}>
+                 <div id="pdf-content-container" style={{ width: "794px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif" }}>
+                    <div id="pdf-header" style={{ padding: "40px 40px 0 40px" }}>
+                        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
+                            {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px'}} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
+                            <div style={{ textAlign: 'right' }}>
+                                <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
+                                <p style={{ margin: '0', fontSize: '12px' }}><strong>ID Servicio:</strong> {service.prestacionIdentifier || service.id}</p>
                             </div>
-                        )}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingTop: '8px' }}>
-                            <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                {signatureDataUri ? <img src={signatureDataUri} alt="Firma del cliente" style={{ maxHeight: '120px', margin: '0 auto' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <p>Firma no disponible</p>}
+                        </header>
+                    </div>
+
+                    <div id="section-info-general" style={{ padding: "0 40px" }}>
+                        <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Fecha Servicio" value={safeFormat(service.scheduledStartTime, 'dd-MM-yyyy')} />
+                            <ReportField label="Hora" value={safeFormat(service.scheduledStartTime, 'HH:mm')} />
+                            <ReportField label="Contrato" value={service.contract} />
+                            <ReportField label="Tipo Prestación" value={service.serviceTypeName} />
+                        </div>
+                    </div>
+
+                    <div id="section-info-cliente" style={{ padding: "0 40px" }}>
+                        <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
+                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Nombre" value={service.clientName} />
+                            <ReportField label="RUT/Rodera" value={service.client?.rut || 'N/A'} />
+                        </div>
+                    </div>
+
+                    <div id="section-prestador" style={{ padding: "0 40px" }}>
+                        <SectionTitle>PRESTADOR DEL SERVICIO</SectionTitle>
+                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Patente del Móvil" value={movil.patente} />
+                            <ReportField label="Nombre del Conductor" value={movil.nombreConductor} />
+                        </div>
+                    </div>
+                    
+                    <div id="section-detalles-servicio" style={{ padding: "0 40px" }}>
+                        <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
+                            <ReportField label="Hora Inicio" value={safeFormat(service.actualStartTime, 'HH:mm')} />
+                            <ReportField label="Hora Término" value={safeFormat(service.actualEndTime, 'HH:mm')} />
+                            <ReportField label="Odómetro Inicial" value={`${formEntry.odometerStart || 0} km`} />
+                            <ReportField label="Odómetro Final" value={`${formEntry.odometerEnd || 0} km`} />
+                            <ReportField label="Origen" value={service.origin} />
+                            <ReportField label="Destino" value={service.destination} />
+                            <ReportField label="KILÓMETROS RECORRIDOS" value={`${kmRecorridos} km`} />
+                        </div>
+                    </div>
+                    
+                    <div id="section-ubicaciones" style={{ padding: "0 40px" }}>
+                        <SectionTitle>UBICACIONES DEL SERVICIO</SectionTitle>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
+                            <div>
+                                <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Inicio</p>
+                                {startMapDataUri ? <img src={startMapDataUri} alt="Mapa Inicio" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
+                            </div>
+                            <div>
+                                <p style={{fontSize: '12px', fontWeight: 'bold', textAlign: 'center', marginBottom: '5px' }}>Ubicación de Término</p>
+                                {endMapDataUri ? <img src={endMapDataUri} alt="Mapa Término" style={{ width: '100%', borderRadius: '4px', border: '1px solid #eee' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <div style={{height: '240px', backgroundColor: '#f0f0f0', display:'flex', alignItems:'center', justifyContent:'center', fontSize: '12px', color: '#999'}}>Ubicación no disponible</div>}
                             </div>
                         </div>
-                        <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', width: '250px', marginLeft: 'auto', marginRight: '0', textAlign: 'center' }}>
-                            <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
+                    </div>
+                    
+                    <div id="section-cierre-firma" style={{ padding: "40px" }}>
+                        <SectionTitle>CIERRE Y FIRMA</SectionTitle>
+                        <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px', marginTop: '20px' }}>
+                            <p style={{ fontSize: '10px', fontStyle: 'italic', marginBottom: '8px', color: '#333' }}><ConformityStatement /></p>
+                            {formEntry.conformityStatus === 'observaciones' && (
+                                <div style={{ padding: '8px', backgroundColor: '#f8f8f8', borderRadius: '4px', marginBottom: '10px' }}>
+                                    <p style={{ fontSize: '11px', margin: 0, fontWeight: 'bold' }}>Observaciones del Cliente:</p>
+                                    <p style={{ fontSize: '11px', margin: '4px 0 0 0', whiteSpace: 'pre-wrap' }}>{formEntry.conformityNotes || ''}</p>
+                                </div>
+                            )}
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingTop: '8px' }}>
+                                <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma del cliente" style={{ maxHeight: '120px', margin: '0 auto' }} onLoad={handleImageLoad} crossOrigin="anonymous"/> : <p>Firma no disponible</p>}
+                                </div>
+                            </div>
+                            <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', width: '250px', marginLeft: 'auto', marginRight: '0', textAlign: 'center' }}>
+                                <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
+                            </div>
                         </div>
                     </div>
-                </div>
-                
-                <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
-                    <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
-                </footer>
-             </div>
+                 </div>
+            </div>
         </div>
     );
 }

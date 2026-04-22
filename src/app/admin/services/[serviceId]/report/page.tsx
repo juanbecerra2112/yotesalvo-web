@@ -204,126 +204,105 @@ export default function ServiceReportPage() {
     }, [fullServiceData, toast]);
 
     // Effect for finalization and upload
-     useEffect(() => {
+    useEffect(() => {
         if (!isFinalizing || !fullServiceData || !allImagesLoaded || fullServiceData.reportUrl) {
             return;
         }
-
+    
         const generateAndUpload = async () => {
             setGenerationMessage('Generando PDF del reporte...');
-            
             try {
                 const pdf = new jsPDF("p", "mm", "a4");
                 const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pageIds = ["pdf-page-1", "pdf-page-2"];
-
-                for (let i = 0; i < pageIds.length; i++) {
-                    const element = document.getElementById(pageIds[i]);
-                    if (element) {
-                        const canvas = await html2canvas(element, {
-                            scale: 2,
-                            useCORS: true,
-                            logging: false,
-                            backgroundColor: "#ffffff",
-                            windowWidth: 794,
-                            width: 794
-                        });
-
-                        const imgData = canvas.toDataURL('image/jpeg', 0.8);
-                        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-                        
-                        if (i > 0) {
-                            pdf.addPage();
-                        }
-                        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                const pdfPageHeight = pdf.internal.pageSize.getHeight();
+                const margin = 15;
+                let yPos = margin;
+    
+                const addPageWithHeaderAndFooter = (pdfInstance: jsPDF) => {
+                    pdfInstance.addPage();
+                    yPos = margin;
+                    // You might want to add a header to new pages here if needed
+                };
+    
+                const addElementToPdf = async (elementId: string) => {
+                    const element = document.getElementById(elementId);
+                    if (!element || element.offsetHeight === 0) return;
+    
+                    const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', width: element.offsetWidth, windowWidth: element.offsetWidth });
+                    const imgData = canvas.toDataURL('image/jpeg', 0.85);
+                    const imgHeight = (canvas.height * (pdfWidth - margin * 2)) / canvas.width;
+    
+                    if (yPos + imgHeight > pdfPageHeight - margin) {
+                        addPageWithHeaderAndFooter(pdf);
                     }
-                }
+                    pdf.addImage(imgData, 'JPEG', margin, yPos, pdfWidth - margin * 2, imgHeight);
+                    yPos += imgHeight + 5; // Gap between sections
+                };
                 
+                const sectionIds = [
+                    "pdf-header", "section-info-general", "section-info-cliente", 
+                    "section-info-vehiculo", "section-detalles-servicio", "section-danos-preexistentes",
+                    "section-set-fotografico", "section-fotos-no-conformidad", "section-cierre-firma"
+                ];
+
+                for (const id of sectionIds) {
+                    await addElementToPdf(id);
+                }
+    
+                // Add page numbers
                 const pageCount = pdf.internal.getNumberOfPages();
                 for (let i = 1; i <= pageCount; i++) {
                     pdf.setPage(i);
                     pdf.setFontSize(8);
                     pdf.setTextColor(150);
+                     pdf.text(
+                        `Comprobante de Servicio - yotesalvo.cl`,
+                        margin,
+                        pdfPageHeight - 10
+                    );
                     pdf.text(
-                        `Hoja ${i} de ${pageCount}`,
-                        pdf.internal.pageSize.getWidth() - 10,
-                        pdf.internal.pageSize.getHeight() - 10,
+                        `Página ${i} de ${pageCount}`,
+                        pdfWidth - margin,
+                        pdfPageHeight - 10,
                         { align: 'right' }
                     );
                 }
-                
+    
                 const pdfDataUri = pdf.output('datauristring');
-                
+    
                 setGenerationMessage('Guardando reporte en la nube...');
                 const storage = getStorage(firebaseApp);
                 const storageRef = ref(storage, `reports/${serviceId}/${Date.now()}.pdf`);
                 await uploadString(storageRef, pdfDataUri, 'data_url');
                 const downloadUrl = await getDownloadURL(storageRef);
-
+    
                 setGenerationMessage('Actualizando servicio...');
                 const serviceDocRef = doc(firestore, 'services', serviceId);
                 await updateDoc(serviceDocRef, { reportUrl: downloadUrl, status: 'FINALIZADO' });
-
+    
                 toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
-
-                
-                // Send Email notification
+    
                 if (fullServiceData.clientEmail) {
-                    sendReportByEmail({ 
-                        serviceId,
-                        reportUrl: downloadUrl,
-                        clientEmail: fullServiceData.clientEmail,
-                        clientName: fullServiceData.clientName || 'Cliente',
-                        serviceTypeName: fullServiceData.serviceTypeName || 'Servicio',
-                        clientId: fullServiceData.clientId,
-                    }).then(result => {
-                        if (result.success) {
-                            toast({ title: 'Email Enviado', description: 'Se ha notificado al cliente con el reporte por correo.' });
-                        } else {
-                             toast({ variant: 'destructive', title: 'Error de Email', description: result.message });
-                        }
-                    });
-                } else {
-                     toast({ variant: 'destructive', title: 'Error de Email', description: 'No se pudo enviar correo: Email no registrado.' });
+                    sendReportByEmail({ serviceId, reportUrl: downloadUrl, clientEmail: fullServiceData.clientEmail, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceTypeName || 'Servicio', clientId: fullServiceData.clientId });
                 }
-
-                // Send WhatsApp notification
                 if (fullServiceData.clientPhone) {
-                    sendReportWhatsApp({
-                        serviceId,
-                        reportUrl: downloadUrl,
-                        clientPhone: fullServiceData.clientPhone,
-                        clientName: fullServiceData.clientName || 'Cliente',
-                        serviceTypeName: fullServiceData.serviceTypeName || 'Servicio',
-                        prestacionIdentifier: fullServiceData.prestacionIdentifier,
-                        clientId: fullServiceData.clientId,
-                    }).then(result => {
-                        if (result.success) {
-                            toast({ title: 'WhatsApp Enviado', description: 'Se ha notificado al cliente con el reporte.' });
-                        } else {
-                            toast({ variant: 'destructive', title: 'Error de WhatsApp', description: result.message });
-                        }
-                    });
-                } else {
-                     toast({ variant: 'destructive', title: 'Error de WhatsApp', description: 'No se pudo enviar mensaje: Teléfono no registrado.' });
+                    sendReportWhatsApp({ serviceId, reportUrl: downloadUrl, clientPhone: fullServiceData.clientPhone, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceTypeName || 'Servicio', prestacionIdentifier: fullServiceData.prestacionIdentifier, clientId: fullServiceData.clientId });
                 }
-                
-
+    
                 if (redirectPath) {
                     router.push(redirectPath);
                 }
-
+    
             } catch (err: any) {
                 console.error("Finalization error:", err);
-                toast({ variant: 'destructive', title: 'Error de Generación', description: `No se pudo generar el PDF: ${err.message}`});
+                toast({ variant: 'destructive', title: 'Error de Generación', description: `No se pudo generar el PDF: ${err.message}` });
                 setIsGenerating(false);
             }
         };
-
-        // Delay generation slightly to ensure all images are rendered
+    
         const timer = setTimeout(generateAndUpload, 500);
         return () => clearTimeout(timer);
-
+    
     }, [isFinalizing, fullServiceData, allImagesLoaded, redirectPath, firebaseApp, firestore, serviceId, router, toast]);
 
     const isLoading = isLoadingCoreData || isProxyingImages;
@@ -418,18 +397,19 @@ export default function ServiceReportPage() {
                 </div>
             )}
              <div style={{ overflow: "hidden", height: 0, width: 0 }}>
-                 <div id="pdf-page-1" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
-                    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
-                        <div style={{ width: '150px' }}>
-                            {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px', height: 'auto'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
-                        </div>
-                        <div style={{ textAlign: 'right' }}>
-                            <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
-                            <p style={{ margin: '0', fontSize: '12px' }}><strong>ID Servicio:</strong> {prestacionIdentifier || serviceId}</p>
-                        </div>
-                    </header>
-
-                    <div style={{ breakInside: 'avoid' }}>
+                 <div id="pdf-content-container" style={{ width: "794px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif" }}>
+                    <div id="pdf-header" style={{ padding: "40px 40px 0 40px" }}>
+                        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
+                            <div style={{ width: '150px' }}>
+                                {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px', height: 'auto'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
+                            </div>
+                            <div style={{ textAlign: 'right' }}>
+                                <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
+                                <p style={{ margin: '0', fontSize: '12px' }}><strong>ID Servicio:</strong> {prestacionIdentifier || serviceId}</p>
+                            </div>
+                        </header>
+                    </div>
+                    <div id="section-info-general" style={{ padding: "0 40px" }}>
                         <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
                             <ReportField label="Fecha Servicio" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} />
@@ -439,7 +419,7 @@ export default function ServiceReportPage() {
                         </div>
                     </div>
 
-                    <div style={{ breakInside: 'avoid' }}>
+                    <div id="section-info-cliente" style={{ padding: "0 40px" }}>
                         <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px 12px' }}>
                             <ReportField label="Nombre" value={fullServiceData.formEntry?.clientNameAtService || client.name} colSpan={2}/>
@@ -447,7 +427,7 @@ export default function ServiceReportPage() {
                         </div>
                     </div>
 
-                    <div style={{ breakInside: 'avoid' }}>
+                    <div id="section-info-vehiculo" style={{ padding: "0 40px" }}>
                         <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
                             <ReportField label="Patente" value={vehicle?.plateNumber} />
@@ -461,7 +441,7 @@ export default function ServiceReportPage() {
                         </div>
                     </div>
 
-                    <div style={{ breakInside: 'avoid' }}>
+                    <div id="section-detalles-servicio" style={{ padding: "0 40px" }}>
                         <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
                             <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'HH:mm')} />
@@ -470,23 +450,15 @@ export default function ServiceReportPage() {
                             <ReportField label="Destino" value={destination} colSpan={2}/>
                         </div>
                     </div>
-                    
-                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: 'auto', fontSize: '9px', color: '#666', textAlign: 'center' }}>
-                        <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
-                        <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
-                    </footer>
-                 </div>
-                 <div id="pdf-page-2" style={{ width: "794px", minHeight: "1123px", padding: "40px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
-                    
-                    <div style={{ breakInside: 'avoid' }}>
+
+                    <div id="section-danos-preexistentes" style={{ padding: "0 40px" }}>
                         <SectionTitle>DAÑOS PREEXISTENTES</SectionTitle>
                         <div style={{ fontSize: '12px' }}>
                             {damageLog && damageLog.length > 0 ? (
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
                                     {damageLog.map((log, index) => {
                                         const partName = carParts.find(p => p.id === log.part)?.name || log.part;
-                                        const photoUri = log.photoUrl ? damageLogPhotoUris[log.part] : null; // Use the flawed map for now
-                                        
+                                        const photoUri = log.photoUrl ? damageLogPhotoUris[log.part] : null;
                                         return (
                                             <div key={index} style={{ borderBottom: index < damageLog.length - 1 ? '1px solid #eee' : 'none', paddingBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center' }}>
                                                 <div style={{ flex: 1 }}>
@@ -505,8 +477,8 @@ export default function ServiceReportPage() {
                             )}
                         </div>
                     </div>
-
-                    <div style={{ breakInside: 'avoid' }}>
+                    
+                    <div id="section-set-fotografico" style={{ padding: "0 40px" }}>
                         <SectionTitle>SET FOTOGRÁFICO GENERAL</SectionTitle>
                         {(photoDataUris && photoDataUris.length > 0) ? (
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
@@ -520,7 +492,7 @@ export default function ServiceReportPage() {
                     </div>
                     
                     {nonConformityDataUris && nonConformityDataUris.length > 0 && (
-                        <div style={{ breakInside: 'avoid' }}>
+                        <div id="section-fotos-no-conformidad" style={{ padding: "0 40px" }}>
                             <SectionTitle>FOTOGRAFÍAS DE NO CONFORMIDAD</SectionTitle>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                                 {nonConformityDataUris.map((url, index) => (
@@ -531,8 +503,8 @@ export default function ServiceReportPage() {
                             </div>
                         </div>
                     )}
-
-                    <div style={{ marginTop: 'auto', breakInside: 'avoid' }}>
+                    
+                    <div id="section-cierre-firma" style={{ padding: "40px 40px 0 40px" }}>
                         <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
                         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}>
                             <ConformityBlock />
@@ -546,11 +518,6 @@ export default function ServiceReportPage() {
                             </div>
                         </div>
                     </div>
-
-                    <footer style={{ borderTop: '2px solid #333', paddingTop: '8px', marginTop: '20px', fontSize: '9px', color: '#666', textAlign: 'center' }}>
-                        <p style={{ margin: 0 }}>Servicio realizado por: {driver.name} {driver.lastName1 || ''} - RUT: {driver.rut || 'N/A'}</p>
-                        <p style={{ margin: 0 }}>Fecha de Generación de Reporte: {format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es })}</p>
-                    </footer>
                  </div>
             </div>
         </div>
