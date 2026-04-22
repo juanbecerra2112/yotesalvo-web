@@ -1,5 +1,6 @@
 
 
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -84,7 +85,6 @@ import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
-import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AddressMapTooltip } from '../monitor/components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
@@ -513,7 +513,6 @@ function EditServiceDialog({
                                <div className="space-y-2">
                                     <Label>Fecha</Label>
                                     <Controller name="scheduledDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
-                                    {errors.scheduledDate && <p className="text-sm font-medium text-destructive">{errors.scheduledDate.message}</p>}
                                 </div>
                                  <div className="space-y-2">
                                     <Label>Hora</Label>
@@ -878,9 +877,14 @@ export default function TaxiManagementPage() {
   }, [serviceTypes]);
 
   const servicesQuery = useMemoFirebase(() => {
-    if (!firestore || isAuthLoading || isLoadingRole || !isAdmin) return null;
-    return query(collection(firestore, 'services'), orderBy('scheduledStartTime'));
-  }, [firestore, isAdmin, isAuthLoading, isLoadingRole]);
+    if (!firestore || isAuthLoading || isLoadingRole || !isAdmin || taxiServiceTypeIds === null) return null;
+    if (taxiServiceTypeIds.length === 0) return query(collection(firestore, 'services'), where('serviceTypeId', '==', 'dummy-id-for-empty-result'));
+    
+    return query(
+        collection(firestore, 'services'),
+        where('serviceTypeId', 'in', taxiServiceTypeIds)
+    );
+  }, [firestore, isAdmin, isAuthLoading, isLoadingRole, taxiServiceTypeIds]);
   
   const notificationsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'notifications') : null, [firestore, isAdmin]);
   const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
@@ -949,9 +953,8 @@ export default function TaxiManagementPage() {
   }, [vehicles, models, manufacturers, modelMap, manufacturerMap]);
 
   const processedServices = useMemo(() => {
-    if (!services || !taxiServiceTypeIds) return [];
+    if (!services) return [];
     return services
-      .filter(service => taxiServiceTypeIds.includes(service.serviceTypeId))
       .map((service) => {
         const client = clientMap.get(service.clientId);
         const driver = driverMap.get(service.driverId);
@@ -971,7 +974,7 @@ export default function TaxiManagementPage() {
         return null;
       })
       .filter((s): s is FullService => s !== null);
-  }, [services, taxiServiceTypeIds, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, notificationStatusMap]);
+  }, [services, clientMap, driverMap, resolvedVehiclesMap, serviceTypeMap, notificationStatusMap]);
 
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices || !dateFrom) return [];
@@ -1231,25 +1234,32 @@ export default function TaxiManagementPage() {
                 "9": safeString(service.driver.rut, "N/A"),
             };
     
-            const result = await sendAssignmentWhatsApp({ 
-                to: formattedPhone, 
-                contentVariables: contentVariables
+             const response = await fetch('/api/notifications/whatsapp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    to: formattedPhone,
+                    contentVariables
+                })
             });
-            if (result.success) {
-                if (!firestore) return;
-                await addDoc(collection(firestore, 'notifications'), {
-                    serviceId: service.id,
-                    clientId: service.clientId,
-                    type: 'DriverAssignedWhatsApp',
-                    message: `Notificación de asignación enviada por WhatsApp a ${formattedPhone}.`,
-                    sentDateTime: serverTimestamp(),
-                    isSent: true,
-                    recipientPhone: formattedPhone,
-                });
-                toast({ title: 'WhatsApp Enviado', description: `Notificación enviada a ${formattedPhone}.` });
-            } else {
-                 throw new Error(result.message);
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                 throw new Error(result.message || 'Failed to send WhatsApp from API.');
             }
+
+            if (!firestore) return;
+            await addDoc(collection(firestore, 'notifications'), {
+                serviceId: service.id,
+                clientId: service.clientId,
+                type: 'DriverAssignedWhatsApp',
+                message: `Notificación de asignación enviada por WhatsApp a ${formattedPhone}.`,
+                sentDateTime: serverTimestamp(),
+                isSent: true,
+                recipientPhone: formattedPhone,
+            });
+            toast({ title: 'WhatsApp Enviado', description: `Notificación enviada a ${formattedPhone}.` });
     
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
@@ -1559,11 +1569,7 @@ export default function TaxiManagementPage() {
                                     <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>
                                     <TableCell className="font-mono text-xs whitespace-nowrap">{service.prestacionIdentifier}</TableCell>
                                     <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
-                                    <TableCell className="whitespace-nowrap">
-                                      <Badge className={cn('border font-normal', statusColors[service.status])}>
-                                          {service.status}
-                                      </Badge>
-                                    </TableCell>
+                                    <TableCell className="whitespace-nowrap">{service.status}</TableCell>
                                     <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
                                     <TableCell className="max-w-xs">
                                         <AddressMapTooltip origin={service.origin} destination={service.destination} />

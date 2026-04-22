@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -82,7 +83,6 @@ import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
-import { sendAssignmentWhatsApp } from '@/ai/flows/send-assignment-whatsapp-flow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AddressMapTooltip } from '../monitor/components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
@@ -354,7 +354,15 @@ function EditServiceDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen} modal={false}>
-            <DialogContent className="max-w-3xl">
+            <DialogContent 
+                className="max-w-3xl"
+                onPointerDownOutside={(e) => {
+                    const target = e.target as HTMLElement;
+                    if (target.closest('.pac-container')) {
+                        e.preventDefault();
+                    }
+                }}
+            >
                 <DialogHeader>
                     <DialogTitle>Editar Servicio</DialogTitle>
                     <DialogDescription>ID: {service.id}</DialogDescription>
@@ -1164,25 +1172,32 @@ export default function WashMonitorPage() {
                 "9": safeString(service.driver.rut, "N/A"),
             };
     
-            const result = await sendAssignmentWhatsApp({ 
-                to: formattedPhone, 
-                contentVariables: contentVariables
+            const response = await fetch('/api/notifications/whatsapp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    to: formattedPhone,
+                    contentVariables
+                })
             });
-            if (result.success) {
-                if (!firestore) return;
-                await addDoc(collection(firestore, 'notifications'), {
-                    serviceId: service.id,
-                    clientId: service.clientId,
-                    type: 'DriverAssignedWhatsApp',
-                    message: `Notificación de asignación enviada por WhatsApp a ${formattedPhone}.`,
-                    sentDateTime: serverTimestamp(),
-                    isSent: true,
-                    recipientPhone: formattedPhone,
-                });
-                toast({ title: 'WhatsApp Enviado', description: `Notificación enviada a ${formattedPhone}.` });
-            } else {
-                 throw new Error(result.message);
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                 throw new Error(result.message || 'Failed to send WhatsApp from API.');
             }
+
+            if (!firestore) return;
+            await addDoc(collection(firestore, 'notifications'), {
+                serviceId: service.id,
+                clientId: service.clientId,
+                type: 'DriverAssignedWhatsApp',
+                message: `Notificación de asignación enviada por WhatsApp a ${formattedPhone}.`,
+                sentDateTime: serverTimestamp(),
+                isSent: true,
+                recipientPhone: formattedPhone,
+            });
+            toast({ title: 'WhatsApp Enviado', description: `Notificación enviada a ${formattedPhone}.` });
     
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
