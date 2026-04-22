@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowRight, Clock, Car, AlertTriangle, User, Shield } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
-import { format, startOfDay, isBefore } from 'date-fns';
+import { format, startOfDay, isBefore, isDate } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams } from 'next/navigation';
 import { useState, useEffect, useMemo } from 'react';
@@ -46,7 +46,7 @@ const safeGetDate = (timestamp: any): Date | null => {
         return timestamp;
     }
     const d = new Date(timestamp);
-    if (!isNaN(d.getTime())) {
+    if (isDate(d) && !isNaN(d.getTime())) {
         return d;
     }
     return null;
@@ -105,40 +105,26 @@ export default function WasherDashboard() {
     
     const washServices = useMemo(() => {
         if (!allServices) return [];
-    
-        const today = startOfDay(new Date());
-    
-        const allWashServices: FullService[] = allServices
-            .filter(service => {
-                const serviceDate = safeGetDate(service.scheduledStartTime);
-                const isTerminal = terminalStatuses.includes(service.status);
 
-                if (!serviceDate) {
-                    if (!isTerminal && !service.driverId) return true; // Alert
-                    return false;
-                }
-        
-                const isAgenda = !isBefore(serviceDate, today) && !isTerminal;
-                const isPastAlert = isBefore(serviceDate, today) && !isTerminal && !service.driverId;
-        
-                return isAgenda || isPastAlert;
-            })
+        const now = new Date();
+    
+        return allServices
+            .filter(service => !terminalStatuses.includes(service.status))
             .map(service => {
-                 const serviceDate = safeGetDate(service.scheduledStartTime);
-                 const isPastAlert = serviceDate && isBefore(serviceDate, today) && !terminalStatuses.includes(service.status) && !service.driverId;
-                 return {
-                     ...service,
-                     isAlert: isPastAlert || !serviceDate
-                 }
+                const serviceDate = safeGetDate(service.scheduledStartTime);
+                const isOverdue = serviceDate ? isBefore(serviceDate, now) : false;
+                return {
+                    ...service,
+                    isAlert: isOverdue || !serviceDate,
+                };
+            })
+            .sort((a, b) => {
+                if (a.isAlert && !b.isAlert) return -1;
+                if (!a.isAlert && b.isAlert) return 1;
+                const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
+                const dateB = safeGetDate(b.scheduledStartTime) || new Date(0);
+                return dateA.getTime() - dateB.getTime();
             });
-
-        return allWashServices.sort((a, b) => {
-            if (a.isAlert !== b.isAlert) return a.isAlert ? -1 : 1;
-            const dateA = safeGetDate(a.scheduledStartTime) || new Date(0);
-            const dateB = safeGetDate(b.scheduledStartTime) || new Date(0);
-            return dateB.getTime() - dateA.getTime();
-        });
-    
     }, [allServices]);
 
 
@@ -207,7 +193,9 @@ export default function WasherDashboard() {
                 <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
                 {washServices.length > 0 ? (
                     <div className="space-y-4">
-                    {washServices.map(service => (
+                    {washServices.map(service => {
+                        const dateToFormat = isClient && service.scheduledStartTime ? safeGetDate(service.scheduledStartTime) : null;
+                        return(
                         <Link href={`/washer/${service.driverId || washerId}/service/${service.id}`} key={service.id} className="block group">
                             <Card className={cn(
                                 "transition-all duration-300 ease-in-out hover:border-primary",
@@ -227,12 +215,14 @@ export default function WasherDashboard() {
                                     {service.isAlert && (
                                         <div className="flex items-center gap-3 text-destructive font-medium">
                                             <AlertTriangle className="h-4 w-4" />
-                                            <span>Servicio atrasado y sin asignar</span>
+                                            <span>Servicio atrasado</span>
                                         </div>
                                     )}
                                     <div className="flex items-center gap-3">
-                                        <Clock className="h-4 w-4 text-muted-foreground" />
-                                        <span>{isClient && service.scheduledStartTime ? format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) : 'Cargando...'}</span>
+                                        <Clock className={cn("h-4 w-4 text-muted-foreground", service.isAlert && "text-destructive")} />
+                                        <span className={cn(service.isAlert && "text-destructive font-bold")}>
+                                            {isClient && dateToFormat ? format(dateToFormat, "d 'de' MMMM, HH:mm 'hrs.'", { locale: es }) : 'Cargando...'}
+                                        </span>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <User className="h-4 w-4 text-muted-foreground" />
@@ -250,7 +240,7 @@ export default function WasherDashboard() {
                                 </CardFooter>
                             </Card>
                         </Link>
-                    ))}
+                    )})}
                     </div>
                 ) : (
                     <Card className="text-center p-8">
