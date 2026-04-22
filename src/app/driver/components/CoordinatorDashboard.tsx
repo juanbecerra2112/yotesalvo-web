@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -45,9 +44,15 @@ import { Label } from '@/components/ui/label';
 import {
   Loader2,
   CarTaxiFront,
+  Clock,
+  User,
+  MapPin,
+  Flag,
 } from 'lucide-react';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 
 type RawService = Omit<
@@ -153,6 +158,27 @@ function AssignMovilDialog({
     );
 }
 
+const AddressTooltip = ({ address, isDestination = false }: { address: string; isDestination?: boolean }) => {
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!address || !apiKey) {
+        return <span className={cn(isDestination ? 'font-medium' : 'text-muted-foreground')}>{address || (isDestination ? 'Destino no especificado' : 'Origen no especificado')}</span>;
+    }
+
+    const mapSrc = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(address)}&zoom=15`;
+    return (
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <span className={cn('hover:text-primary cursor-pointer truncate', isDestination ? 'font-medium' : 'text-muted-foreground')}>{address}</span>
+                </TooltipTrigger>
+                <TooltipContent className="p-0 border-0 w-80 h-64" side="top" align="center">
+                    <iframe width="100%" height="100%" style={{ border: 0, borderRadius: 'var(--radius)' }} loading="lazy" allowFullScreen referrerPolicy="no-referrer-when-downgrade" src={mapSrc}></iframe>
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    );
+};
+
 export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId: string }) {
   const firestore = useFirestore();
   const [dateFrom, setDateFrom] = useState<Date | undefined>();
@@ -170,13 +196,24 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   const taxiServiceTypeIds = useMemo(() => {
     if (!serviceTypes) return null;
-    const taxiServiceNames = ['TAXI SOS IDA', 'TAXI SOS VUELTA', 'TAXI AEROPUERTO IDA', 'TAXI AEROPUERTO VUELTA', 'TAXI GRUA', 'SERVICIO YOTESALVO'];
+    const taxiServiceNames = [
+        'TAXI GRUA', 
+        'TAXI SOS (IDA)', 
+        'TAXI SOS (VUELTA)', 
+        'TAXI AEROPUERTO (IDA)', 
+        'TAXI AEROPUERTO (VUELTA)', 
+        'SERVICIO YOTESALVO'
+    ];
     return serviceTypes.filter(st => st.name && taxiServiceNames.includes(st.name.toUpperCase())).map(st => st.id);
   }, [serviceTypes]);
 
   const servicesQuery = useMemoFirebase(() => {
     if (!firestore || !coordinatorId || !taxiServiceTypeIds || taxiServiceTypeIds.length === 0) return null;
-    return query(collection(firestore, 'services'), where('driverId', '==', coordinatorId), where('serviceTypeId', 'in', taxiServiceTypeIds));
+    return query(
+        collection(firestore, 'services'), 
+        where('driverId', '==', coordinatorId), 
+        where('serviceTypeId', 'in', taxiServiceTypeIds)
+    );
   }, [firestore, coordinatorId, taxiServiceTypeIds]);
   
   const { data: rawServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
@@ -186,7 +223,6 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     return rawServices as FullService[];
   }, [rawServices]);
   
-
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices) return [];
 
@@ -271,15 +307,19 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                           <Card key={service.id}>
                             <CardHeader>
                                 <div className="flex justify-between items-start">
-                                    <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
+                                    <CardTitle className="text-base flex items-center gap-2">
+                                        <Clock className="h-4 w-4" />
+                                        {format(parseISO(service.scheduledStartTime), "HH:mm 'hrs.'")}
+                                    </CardTitle>
                                     <Badge>{service.status}</Badge>
                                 </div>
-                                <CardDescription>{service.clientName}</CardDescription>
+                                <CardDescription className="font-semibold pt-1">{service.serviceTypeName}</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-2 text-sm">
-                              <p><span className="font-semibold">Origen:</span> {service.origin}</p>
-                              <p><span className="font-semibold">Destino:</span> {service.destination}</p>
-                              <p className="pt-2"><span className="font-semibold">Móvil Asignado:</span> {service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</p>
+                              <p className="flex items-center gap-2"><User className="h-4 w-4 text-muted-foreground" /> {service.clientName}</p>
+                              <p className="flex items-center gap-2 truncate"><MapPin className="h-4 w-4 text-muted-foreground" /> <AddressTooltip address={service.origin || ''} /></p>
+                              <p className="flex items-center gap-2 truncate"><Flag className="h-4 w-4 text-muted-foreground" /> <AddressTooltip address={service.destination || ''} isDestination /></p>
+                              <p className="pt-2 flex items-center gap-2"><CarTaxiFront className="h-4 w-4 text-muted-foreground" /> <span className="font-semibold">Móvil:</span> {service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</p>
                             </CardContent>
                             <CardFooter>
                                <Button size="sm" className="w-full" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
@@ -304,5 +344,3 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     </>
   )
 }
-
-    
