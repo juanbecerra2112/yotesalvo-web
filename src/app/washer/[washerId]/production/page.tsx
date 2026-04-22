@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Wrench } from 'lucide-react';
+import { ArrowLeft, Wrench, DollarSign } from 'lucide-react';
 
 
 export default function WasherProductionPage() {
@@ -77,7 +77,15 @@ export default function WasherProductionPage() {
             });
     }, [services, selectedMonth]);
 
-    const totalServicios = filteredServices.length;
+    // Calculate totals for the filtered services
+    const productionTotals = useMemo(() => {
+        const totalGanado = filteredServices.reduce((acc, service) => acc + (service.valorColaborador || 0), 0);
+        return {
+            totalServicios: filteredServices.length,
+            totalGanado,
+        };
+    }, [filteredServices]);
+
     const isLoading = isUserLoading || isLoadingServices || isLoadingServiceTypes;
 
     return (
@@ -118,17 +126,32 @@ export default function WasherProductionPage() {
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Lavados Realizados</CardTitle>
-                    <Wrench className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? <Skeleton className="h-8 w-16" /> : (
-                        <div className="text-2xl font-bold">{totalServicios}</div>
-                    )}
-                </CardContent>
-            </Card>
+            <div className="grid grid-cols-2 gap-4">
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Lavados Realizados</CardTitle>
+                        <Wrench className="h-4 w-4 text-muted-foreground" />
+                    </CardHeader>
+                    <CardContent>
+                        {isLoading ? <Skeleton className="h-8 w-16" /> : (
+                            <div className="text-2xl font-bold">{productionTotals.totalServicios}</div>
+                        )}
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">Total Ganado</CardTitle>
+                        <DollarSign className="h-4 w-4 text-muted-foreground" />
+                    </CardHeader>
+                    <CardContent>
+                         {isLoading ? <Skeleton className="h-8 w-24" /> : (
+                            <div className="text-2xl font-bold">
+                                {productionTotals.totalGanado.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
 
             <section className="space-y-4">
                 <h2 className="text-xl font-semibold">Detalle de Lavados</h2>
@@ -143,7 +166,12 @@ export default function WasherProductionPage() {
                         {filteredServices.map(service => (
                             <Card key={service.id}>
                                 <CardHeader>
-                                    <CardTitle className="text-base">{service.vehicleManufacturerName} {service.vehicleModelName}</CardTitle>
+                                    <div className="flex justify-between items-start">
+                                        <CardTitle className="text-base">{service.vehicleManufacturerName} {service.vehicleModelName}</CardTitle>
+                                        <div className="text-lg font-bold text-primary">
+                                            {(service.valorColaborador || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                        </div>
+                                    </div>
                                     <CardDescription>Patente: {service.vehiclePlateNumber}</CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-1 text-sm">
