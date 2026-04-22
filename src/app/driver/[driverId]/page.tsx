@@ -364,107 +364,116 @@ export default function DriverDashboard() {
     }
 
     return (
-        <main className="p-4 flex flex-col gap-6 pb-20">
-            <div className="flex justify-center items-center my-4">
-                <Image
-                    src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
-                    alt="YOTESALVO.CL Logo"
-                    width={250}
-                    height={66}
-                    priority
-                />
-            </div>
-            {isAdmin && (
-                <Button asChild variant="outline">
-                    <Link href="/admin">
-                        <Shield className="mr-2 h-4 w-4" />
-                        Volver al Portal de Administración
-                    </Link>
-                </Button>
-            )}
-            <header className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                    <Avatar className="h-16 w-16 border-2 border-primary">
-                        <AvatarImage src={displayAvatar} alt={displayName} />
-                        <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'Co'}</AvatarFallback>
-                    </Avatar>
-                    <div>
-                        <p className="text-muted-foreground">Bienvenido,</p>
-                        <h1 className="text-2xl font-bold">{displayName} {driver?.lastName1}</h1>
+        <div className="flex flex-col h-screen">
+            <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
+                 <div className="container mx-auto max-w-2xl">
+                    <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                            <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
+                                <AvatarImage src={displayAvatar} alt={displayName} />
+                                <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'Co'}</AvatarFallback>
+                            </Avatar>
+                            <div>
+                                <p className="text-sm opacity-80">Bienvenido,</p>
+                                <h1 className="text-xl font-bold">{displayName} {driver?.lastName1}</h1>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <StatusBar />
+                            <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
+                                <LogOut className="h-5 w-5" />
+                            </Button>
+                        </div>
                     </div>
-                </div>
-                <div className="flex items-center gap-4">
-                    <StatusBar />
-                    <Button variant="outline" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
-                        <LogOut className="h-5 w-5" />
-                    </Button>
-                </div>
+                 </div>
             </header>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2"><Satellite className="h-5 w-5 text-primary" />Estado</CardTitle>
-                    <CardDescription>Activa para compartir tu ubicación en tiempo real con el administrador.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="flex items-center space-x-3">
-                        <Switch
-                            id="location-sharing"
-                            checked={isSharingLocation}
-                            onCheckedChange={handleLocationSharingChange}
+            <main className="flex-1 overflow-y-auto">
+                 <div className="container mx-auto max-w-2xl p-4 space-y-6">
+                    <div className="flex justify-center items-center pt-4">
+                        <Image
+                            src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
+                            alt="YOTESALVO.CL Logo"
+                            width={250}
+                            height={66}
+                            priority
+                            className="dark:invert"
                         />
-                        <Label htmlFor="location-sharing" className="text-sm">
-                            {isSharingLocation ? 'Compartiendo ubicación' : 'Ubicación desactivada'}
-                        </Label>
                     </div>
-                    {locationError && <p className="text-sm font-medium text-destructive mt-2">{locationError}</p>}
-                </CardContent>
-            </Card>
-
-            <div className="grid grid-cols-2 gap-4">
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-base"><BarChart className="h-5 w-5 text-primary" />Producción</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <Button asChild className="w-full">
-                            <Link href={`/driver/${driverId}/production`}>
-                                Ver Resumen
-                                <ArrowRight className="ml-2 h-4 w-4" />
+                    {isAdmin && (
+                        <Button asChild variant="outline">
+                            <Link href="/admin">
+                                <Shield className="mr-2 h-4 w-4" />
+                                Volver al Portal de Administración
                             </Link>
                         </Button>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-base"><User className="h-5 w-5 text-primary" />Mis Datos</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <Button asChild className="w-full">
-                            <Link href={`/driver/${driverId}/profile`}>
-                                Actualizar
-                                <ArrowRight className="ml-2 h-4 w-4" />
-                            </Link>
-                        </Button>
-                    </CardContent>
-                </Card>
-            </div>
+                    )}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2"><Satellite className="h-5 w-5 text-primary" />Estado</CardTitle>
+                            <CardDescription>Activa para compartir tu ubicación en tiempo real con el administrador.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="flex items-center space-x-3">
+                                <Switch
+                                    id="location-sharing"
+                                    checked={isSharingLocation}
+                                    onCheckedChange={handleLocationSharingChange}
+                                />
+                                <Label htmlFor="location-sharing" className="text-sm">
+                                    {isSharingLocation ? 'Compartiendo ubicación' : 'Ubicación desactivada'}
+                                </Label>
+                            </div>
+                            {locationError && <p className="text-sm font-medium text-destructive mt-2">{locationError}</p>}
+                        </CardContent>
+                    </Card>
 
-            <section>
-                <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
-                <Tabs defaultValue="pendientes" className="w-full">
-                    <TabsList className="grid w-full grid-cols-2">
-                        <TabsTrigger value="pendientes">Servicios Pendientes</TabsTrigger>
-                        <TabsTrigger value="finalizados">Servicios Finalizados</TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="pendientes" className="pt-4">
-                        {renderServiceList(pendingServices, true)}
-                    </TabsContent>
-                    <TabsContent value="finalizados" className="pt-4">
-                        {renderServiceList(completedServices, false)}
-                    </TabsContent>
-                </Tabs>
-            </section>
-        </main>
+                    <div className="grid grid-cols-2 gap-4">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2 text-base"><BarChart className="h-5 w-5 text-primary" />Producción</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <Button asChild className="w-full">
+                                    <Link href={`/driver/${driverId}/production`}>
+                                        Ver Resumen
+                                        <ArrowRight className="ml-2 h-4 w-4" />
+                                    </Link>
+                                </Button>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2 text-base"><User className="h-5 w-5 text-primary" />Mis Datos</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <Button asChild className="w-full">
+                                    <Link href={`/driver/${driverId}/profile`}>
+                                        Actualizar
+                                        <ArrowRight className="ml-2 h-4 w-4" />
+                                    </Link>
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    <section>
+                        <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
+                        <Tabs defaultValue="pendientes" className="w-full">
+                            <TabsList className="grid w-full grid-cols-2">
+                                <TabsTrigger value="pendientes">Servicios Pendientes</TabsTrigger>
+                                <TabsTrigger value="finalizados">Servicios Finalizados</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="pendientes" className="pt-4">
+                                {renderServiceList(pendingServices, true)}
+                            </TabsContent>
+                            <TabsContent value="finalizados" className="pt-4">
+                                {renderServiceList(completedServices, false)}
+                            </TabsContent>
+                        </Tabs>
+                    </section>
+                </div>
+            </main>
+        </div>
     );
 }
