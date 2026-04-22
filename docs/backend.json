@@ -516,6 +516,15 @@
             "type": "string",
             "description": "URL of the generated service report PDF in Firebase Storage.",
             "format": "uri"
+        },
+        "taxiInvoiceNumber": {
+            "type": "string",
+            "description": "The invoice number associated with the taxi service payment by the coordinator."
+        },
+        "taxiInvoiceUrl": {
+            "type": "string",
+            "description": "URL of the uploaded taxi invoice file.",
+            "format": "uri"
         }
       },
       "required": [

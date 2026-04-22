@@ -1,32 +1,119 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
-import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, parseISO } from 'date-fns';
+import { useParams, useRouter } from 'next/navigation';
+import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser } from '@/firebase';
+import { collection, writeBatch, doc, query, where } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { startOfMonth, endOfMonth, format, getYear, getMonth, setYear, setMonth, parseISO, isWithinInterval, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import type { Service, TaxiMovil } from '@/lib/types';
 
+// Components
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Calendar, DollarSign, Wrench } from 'lucide-react';
-import type { Service, ServiceStatus } from '@/lib/types';
+import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 
-const ProductionPage = () => {
-    const params = useParams();
-    const router = useRouter();
-    const driverId = params.driverId as string;
+const formatCurrency = (value: number) => {
+    if (typeof value !== 'number' || isNaN(value)) {
+        return '$0';
+    }
+    return value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' });
+};
+
+export default function TaxiProductionPage() {
     const firestore = useFirestore();
+    const storage = useStorage();
     const { user, isUserLoading } = useUser();
+    const { toast } = useToast();
 
-    // State for the month filter, initialized to the current month
+    // Filters
     const [selectedMonth, setSelectedMonth] = useState(startOfMonth(new Date()));
 
-    // Generate options for the last 12 months
+    // State for invoicing
+    const [selectedServices, setSelectedServices] = useState<string[]>([]);
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [invoiceNumber, setInvoiceNumber] = useState('');
+    const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
+    const [isGenerating, setIsGenerating] = useState(false);
+
+    // Data fetching
+    const servicesQuery = useMemoFirebase(() => {
+        if (!firestore || isUserLoading) return null;
+        return query(collection(firestore, 'services'), where('assignedMovilId', '!=', null));
+    }, [firestore, isUserLoading]);
+    const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+    
+    const movilesQuery = useMemoFirebase(() => {
+        if (!firestore || isUserLoading) return null;
+        return collection(firestore, 'taxi_moviles');
+    }, [firestore, isUserLoading]);
+    const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
+
+    const isLoading = isUserLoading || isLoadingServices || isLoadingMoviles;
+
+    // Data processing and filtering
+    const movilMap = useMemo(() => new Map(moviles?.map(m => [m.id, m])), [moviles]);
+
+    const filteredServicesByMovil = useMemo(() => {
+        if (!services || !moviles) return new Map<string, Service[]>();
+        
+        const monthStart = selectedMonth;
+        const monthEnd = endOfMonth(selectedMonth);
+
+        const servicesInMonth = services.filter(service => {
+            if (!service.scheduledStartTime) return false;
+            const serviceDate = parseISO(service.scheduledStartTime);
+            return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
+        });
+
+        const grouped = new Map<string, Service[]>();
+        for (const service of servicesInMonth) {
+            if (service.assignedMovilId) {
+                if (!grouped.has(service.assignedMovilId)) {
+                    grouped.set(service.assignedMovilId, []);
+                }
+                const serviceWithValue = service.status === 'ANULADO' ? { ...service, valorColaborador: 0 } : service;
+                grouped.get(service.assignedMovilId)!.push(serviceWithValue);
+            }
+        }
+        return grouped;
+
+    }, [services, moviles, selectedMonth]);
+
+    const productionData = useMemo(() => {
+        return Array.from(filteredServicesByMovil.entries()).map(([movilId, movilServices]) => {
+            const movil = movilMap.get(movilId);
+            const total = movilServices.reduce((acc, s) => acc + (s.valorColaborador || 0), 0);
+            return {
+                movilId,
+                movilName: movil?.nombreMovil || 'Móvil Desconocido',
+                conductorName: movil?.nombreConductor || 'N/A',
+                services: movilServices,
+                total,
+            };
+        }).sort((a,b) => b.total - a.total);
+    }, [filteredServicesByMovil, movilMap]);
+    
+    const overallTotals = useMemo(() => {
+        const neto = productionData.reduce((acc, data) => acc + data.total, 0);
+        const iva = neto * 0.19;
+        const total = neto + iva;
+        return { neto, iva, total };
+    }, [productionData]);
+
     const monthOptions = useMemo(() => {
         const options = [];
         let currentDate = new Date();
@@ -41,150 +128,219 @@ const ProductionPage = () => {
         return options;
     }, []);
 
-    // Fetch services that are completed for this driver
-    const servicesQuery = useMemoFirebase(() =>
-        (firestore && user && driverId) // Check for user to prevent query on logout
-            ? query(
-                collection(firestore, 'services'),
-                where('driverId', '==', driverId),
-                where('status', 'in', ['FINALIZADO', 'CERRADO'])
-              )
-            : null,
-        [firestore, user, driverId]
-    );
-    const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+    const handleGenerateInvoice = async () => {
+        if (!firestore || !storage || selectedServices.length === 0 || !invoiceNumber || !invoiceFile) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Faltan datos para generar la factura.' });
+            return;
+        }
+        setIsGenerating(true);
+        try {
+            const batch = writeBatch(firestore);
+            const storageRef = ref(storage, `taxi_invoices/${invoiceNumber}-${invoiceFile.name}`);
+            await uploadBytes(storageRef, invoiceFile);
+            const invoiceUrl = await getDownloadURL(storageRef);
 
-    // Filter services based on the selected month
-    const filteredServices = useMemo(() => {
-        if (!services) return [];
-
-        const monthStart = selectedMonth;
-        const monthEnd = endOfMonth(selectedMonth);
-
-        const sortedServices = [...services].sort((a, b) => parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime());
-        
-        return sortedServices.filter(service => {
-                const serviceDate = parseISO(service.scheduledStartTime);
-                return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
+            selectedServices.forEach(serviceId => {
+                const serviceRef = doc(firestore, 'services', serviceId);
+                batch.update(serviceRef, {
+                    taxiInvoiceNumber: invoiceNumber,
+                    taxiInvoiceUrl: invoiceUrl,
+                });
             });
-    }, [services, selectedMonth]);
 
-    // Calculate totals for the filtered services
-    const productionTotals = useMemo(() => {
-        const totalGanado = filteredServices.reduce((acc, service) => acc + (service.valorColaborador || 0), 0);
-        return {
-            totalServicios: filteredServices.length,
-            totalGanado,
-        };
-    }, [filteredServices]);
-
-    const isLoading = isUserLoading || isLoadingServices;
-
+            await batch.commit();
+            toast({ title: 'Éxito', description: `Factura ${invoiceNumber} generada para ${selectedServices.length} servicios.` });
+            
+            setSelectedServices([]);
+            setInvoiceNumber('');
+            setInvoiceFile(null);
+            setIsDialogOpen(false);
+        } catch (error: any) {
+            console.error("Error generating invoice:", error);
+            toast({ variant: 'destructive', title: 'Error', description: `No se pudo generar la factura: ${error.message}` });
+        } finally {
+            setIsGenerating(false);
+        }
+    };
+    
     return (
-        <main className="p-4 flex flex-col gap-6 pb-20">
-            <header className="flex items-center gap-4">
-                <Button asChild variant="outline" size="icon" className="h-9 w-9">
-                    <Link href={`/driver/${driverId}`}>
-                        <ArrowLeft className="h-4 w-4" />
-                        <span className="sr-only">Volver</span>
-                    </Link>
-                </Button>
-                <div>
-                    <h1 className="text-2xl font-bold">Mi Producción</h1>
-                    <p className="text-muted-foreground">Resumen de tus servicios completados.</p>
+        <>
+            <div className="flex flex-col gap-6">
+                <header className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Button asChild variant="outline" size="icon" className="h-9 w-9">
+                            <Link href={`/driver/${user?.uid}`}>
+                                <ArrowLeft className="h-4 w-4" />
+                                <span className="sr-only">Volver al Monitor</span>
+                            </Link>
+                        </Button>
+                        <div>
+                            <h1 className="text-3xl font-bold tracking-tight">Producción de Taxis</h1>
+                            <p className="text-muted-foreground">Revisa la producción mensual de los móviles y gestiona la facturación.</p>
+                        </div>
+                    </div>
+                </header>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                     <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Mes de Producción</CardTitle>
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                             <Select
+                                value={selectedMonth.toISOString()}
+                                onValueChange={(value) => setSelectedMonth(new Date(value))}
+                            >
+                                <SelectTrigger className="w-full">
+                                    <SelectValue placeholder="Seleccionar mes..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {monthOptions.map(option => (
+                                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Total Neto</CardTitle>
+                            <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                            {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.neto)}</div>}
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">IVA (19%)</CardTitle>
+                            <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.iva)}</div>}
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Total General</CardTitle>
+                            <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.total)}</div>}
+                        </CardContent>
+                    </Card>
                 </div>
-            </header>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Filtro por Mes</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <Select
-                        value={selectedMonth.toISOString()}
-                        onValueChange={(value) => setSelectedMonth(new Date(value))}
-                    >
-                        <SelectTrigger>
-                            <SelectValue placeholder="Seleccionar mes..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {monthOptions.map(option => (
-                                <SelectItem key={option.value} value={option.value}>
-                                    {option.label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </CardContent>
-            </Card>
-
-            <div className="grid grid-cols-2 gap-4">
+                
                 <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Servicios Realizados</CardTitle>
-                        <Wrench className="h-4 w-4 text-muted-foreground" />
+                    <CardHeader className="flex flex-row items-center justify-between">
+                         <div>
+                            <CardTitle>Detalle por Móvil</CardTitle>
+                            <CardDescription>Servicios realizados en el mes seleccionado.</CardDescription>
+                         </div>
+                         <Button onClick={() => setIsDialogOpen(true)} disabled={selectedServices.length === 0}>
+                            <FileText className="mr-2 h-4 w-4" />
+                            Facturar ({selectedServices.length})
+                        </Button>
                     </CardHeader>
                     <CardContent>
-                        {isLoading ? <Skeleton className="h-8 w-16" /> : (
-                            <div className="text-2xl font-bold">{productionTotals.totalServicios}</div>
-                        )}
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Total Ganado</CardTitle>
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                         {isLoading ? <Skeleton className="h-8 w-24" /> : (
-                            <div className="text-2xl font-bold">
-                                {productionTotals.totalGanado.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                        {isLoading ? (
+                            <div className="space-y-2">
+                                <Skeleton className="h-12 w-full" />
+                                <Skeleton className="h-12 w-full" />
                             </div>
+                        ) : productionData.length > 0 ? (
+                             <Accordion type="multiple" className="w-full">
+                                {productionData.map(({ movilId, movilName, conductorName, services, total }) => (
+                                    <AccordionItem key={movilId} value={movilId}>
+                                        <AccordionTrigger>
+                                            <div className="flex justify-between w-full pr-4">
+                                                <span>{movilName} - {conductorName}</span>
+                                                <span className="font-mono">{formatCurrency(total)}</span>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <Table>
+                                                <TableHeader>
+                                                    <TableRow>
+                                                        <TableHead className="w-12"><Checkbox 
+                                                            checked={services.every(s => selectedServices.includes(s.id))}
+                                                            onCheckedChange={(checked) => {
+                                                                const serviceIds = services.map(s => s.id);
+                                                                if (checked) {
+                                                                    setSelectedServices(prev => [...new Set([...prev, ...serviceIds])]);
+                                                                } else {
+                                                                    setSelectedServices(prev => prev.filter(id => !serviceIds.includes(id)));
+                                                                }
+                                                            }}
+                                                        /></TableHead>
+                                                        <TableHead>Fecha</TableHead>
+                                                        <TableHead>Cliente</TableHead>
+                                                        <TableHead>Origen</TableHead>
+                                                        <TableHead>Estado</TableHead>
+                                                        <TableHead className="text-right">Valor</TableHead>
+                                                    </TableRow>
+                                                </TableHeader>
+                                                <TableBody>
+                                                    {services.map(service => (
+                                                        <TableRow key={service.id}>
+                                                            <TableCell><Checkbox 
+                                                                checked={selectedServices.includes(service.id)}
+                                                                onCheckedChange={(checked) => {
+                                                                    if (checked) {
+                                                                        setSelectedServices(prev => [...prev, service.id]);
+                                                                    } else {
+                                                                        setSelectedServices(prev => prev.filter(id => id !== service.id));
+                                                                    }
+                                                                }}
+                                                            /></TableCell>
+                                                            <TableCell>{format(parseISO(service.scheduledStartTime), 'dd-MM-yy HH:mm')}</TableCell>
+                                                            <TableCell>{service.clientName}</TableCell>
+                                                            <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
+                                                            <TableCell>{service.status}</TableCell>
+                                                            <TableCell className="text-right font-mono">{formatCurrency(service.valorColaborador || 0)}</TableCell>
+                                                        </TableRow>
+                                                    ))}
+                                                </TableBody>
+                                            </Table>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                ))}
+                            </Accordion>
+                        ) : (
+                            <p className="text-center text-muted-foreground py-10">No hay producción para el mes seleccionado.</p>
                         )}
                     </CardContent>
                 </Card>
             </div>
-
-            <section className="space-y-4">
-                <h2 className="text-xl font-semibold">Detalle de Servicios</h2>
-                {isLoading ? (
-                    <div className="space-y-4">
-                        <Skeleton className="h-24 w-full" />
-                        <Skeleton className="h-24 w-full" />
-                        <Skeleton className="h-24 w-full" />
+            
+            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Generar Factura para Taxis</DialogTitle>
+                        <DialogDescription>
+                            Asigna un número de factura y sube el archivo para los {selectedServices.length} servicios seleccionados.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="invoice-num">Número de Factura</Label>
+                            <Input id="invoice-num" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} placeholder="Ej: FVE-9999" />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="invoice-file">Archivo de la Factura (PDF)</Label>
+                            <Input id="invoice-file" type="file" accept=".pdf" onChange={(e) => setInvoiceFile(e.target.files ? e.target.files[0] : null)} />
+                        </div>
                     </div>
-                ) : filteredServices.length > 0 ? (
-                    <div className="space-y-4">
-                        {filteredServices.map(service => (
-                            <Card key={service.id}>
-                                <CardHeader>
-                                    <div className="flex justify-between items-start">
-                                        <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
-                                        <div className="text-lg font-bold text-primary">
-                                            {(service.valorColaborador || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
-                                        </div>
-                                    </div>
-                                    <CardDescription>ID: {service.prestacionIdentifier || service.id.substring(0,7)}</CardDescription>
-                                </CardHeader>
-                                <CardContent className="space-y-1 text-sm">
-                                    <p className="font-medium">{service.clientName}</p>
-                                    <p className="text-muted-foreground">{service.vehiclePlateNumber} - {service.vehicleManufacturerName} {service.vehicleModelName}</p>
-                                </CardContent>
-                                <CardFooter className="text-xs text-muted-foreground pt-4">
-                                    {format(parseISO(service.scheduledStartTime), "dd 'de' MMMM, yyyy", { locale: es })}
-                                </CardFooter>
-                            </Card>
-                        ))}
-                    </div>
-                ) : (
-                    <Card className="text-center p-8">
-                        <p className="text-muted-foreground">No se encontraron servicios para el mes seleccionado.</p>
-                    </Card>
-                )}
-            </section>
-
-        </main>
+                    <DialogFooter>
+                        <DialogClose asChild><Button variant="outline" type="button">Cancelar</Button></DialogClose>
+                        <Button onClick={handleGenerateInvoice} disabled={isGenerating || !invoiceNumber || !invoiceFile}>
+                            {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Guardar Factura
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }
-
-export default ProductionPage;
