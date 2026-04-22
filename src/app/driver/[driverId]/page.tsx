@@ -227,23 +227,28 @@ export default function DriverDashboard() {
     
     if (isLoading && isClient) {
         return (
-            <main className="p-4 flex flex-col gap-6 pb-20">
-                <header className="flex items-center gap-4">
-                    <Skeleton className="h-16 w-16 rounded-full" />
-                    <div className='space-y-2'>
-                        <Skeleton className="h-4 w-24" />
-                        <Skeleton className="h-6 w-32" />
+             <div className="flex flex-col h-screen">
+                <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
+                     <div className="container mx-auto max-w-2xl">
+                        <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-4">
+                                <Skeleton className="h-12 w-12 rounded-full" />
+                                <div className="space-y-1">
+                                    <Skeleton className="h-4 w-20" />
+                                    <Skeleton className="h-6 w-32" />
+                                </div>
+                            </div>
+                            <Skeleton className="h-8 w-24" />
+                        </div>
                     </div>
                 </header>
-    
-                <section>
-                    <Skeleton className="h-6 w-48 mb-4" />
-                    <div className="space-y-4">
+                <main className="flex-1 overflow-y-auto">
+                    <div className="container mx-auto max-w-2xl p-4 space-y-6">
                         <Skeleton className="h-48 w-full rounded-lg" />
                         <Skeleton className="h-48 w-full rounded-lg" />
                     </div>
-                </section>
-            </main>
+                </main>
+            </div>
         )
     }
 
@@ -484,7 +489,7 @@ export default function DriverDashboard() {
                             {mainContent}
                         </TabsContent>
                         <TabsContent value="coordinator" className="pt-4">
-                            <CoordinatorDashboard coordinatorId={user.uid} isAdminView={isAdmin} />
+                            <CoordinatorDashboard coordinatorId={user.uid} />
                         </TabsContent>
                     </Tabs>
                 ) : (
@@ -494,4 +499,3 @@ export default function DriverDashboard() {
         </div>
     );
 }
-
