@@ -21,15 +21,14 @@ import type {
   TaxiMovil,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardFooter,
+} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -39,7 +38,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
+  DialogDescription as DialogDescriptionComponent,
   DialogFooter,
   DialogClose
 } from '@/components/ui/dialog';
@@ -52,6 +51,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 
 type RawService = Omit<
@@ -132,9 +132,9 @@ function AssignMovilDialog({
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle>Asignar Móvil (Taxi)</DialogTitle>
-                    <DialogDescription>
+                    <DialogDescriptionComponent>
                         Servicio: {service.serviceTypeName} para {service.clientName}
-                    </DialogDescription>
+                    </DialogDescriptionComponent>
                 </DialogHeader>
                 <div className="py-4">
                     <Label>Móvil</Label>
@@ -267,33 +267,39 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
         {isLoading ? <Skeleton className="h-96 w-full" /> : 
         servicesByDay.length > 0 ? (
             servicesByDay.map(([day, servicesInDay]) => (
-                <div key={day}>
-                    <h3 className="font-semibold text-lg text-foreground capitalize p-2">{format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}</h3>
-                    <div className="space-y-4">
-                        {servicesInDay.map(service => (
-                            <Card key={service.id}>
-                                <CardHeader>
-                                    <CardTitle className="flex justify-between items-center text-lg">
-                                        <span>{service.serviceTypeName}</span>
-                                        <Badge>{service.status}</Badge>
-                                    </CardTitle>
-                                    <CardDescription>{service.clientName}</CardDescription>
-                                </CardHeader>
-                                <CardContent className="space-y-2 text-sm">
-                                    <p><span className="font-semibold">Hora:</span> {format(parseISO(service.scheduledStartTime), 'HH:mm')}</p>
-                                    <p><span className="font-semibold">Origen:</span> {service.origin}</p>
-                                    <p><span className="font-semibold">Destino:</span> {service.destination}</p>
-                                     <p><span className="font-semibold">Móvil:</span> {service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</p>
-                                </CardContent>
-                                <CardFooter>
-                                    <Button onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
-                                        <CarTaxiFront className="mr-2 h-4 w-4" /> Asignar Móvil
-                                    </Button>
-                                </CardFooter>
-                            </Card>
-                        ))}
-                    </div>
-                </div>
+                <Accordion type="single" collapsible defaultValue="item-1" key={day}>
+                    <AccordionItem value="item-1">
+                        <AccordionTrigger className="font-semibold text-lg text-foreground capitalize p-2">
+                             {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
+                        </AccordionTrigger>
+                         <AccordionContent>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
+                                {servicesInDay.map(service => (
+                                  <Card key={service.id}>
+                                    <CardHeader>
+                                        <div className="flex justify-between items-start">
+                                            <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
+                                            <Badge>{service.status}</Badge>
+                                        </div>
+                                        <CardDescription>{service.clientName}</CardDescription>
+                                    </CardHeader>
+                                    <CardContent className="space-y-2 text-sm">
+                                      <p><span className="font-semibold">Origen:</span> {service.origin}</p>
+                                      <p><span className="font-semibold">Destino:</span> {service.destination}</p>
+                                      <p className="pt-2"><span className="font-semibold">Móvil Asignado:</span> {service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</p>
+                                    </CardContent>
+                                    <CardFooter>
+                                       <Button size="sm" className="w-full" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
+                                            <CarTaxiFront className="mr-2 h-4 w-4" />
+                                            {service.assignedMovilId ? 'Re-Asignar Móvil' : 'Asignar Móvil'}
+                                        </Button>
+                                    </CardFooter>
+                                  </Card>
+                                ))}
+                            </div>
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
             ))
         ) : <p className="text-center text-muted-foreground py-10">No hay servicios para mostrar.</p>
         }
@@ -307,3 +313,5 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     </>
   )
 }
+
+    
