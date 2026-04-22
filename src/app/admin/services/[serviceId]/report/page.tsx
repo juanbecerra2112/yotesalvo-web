@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -249,17 +250,24 @@ export default function ServiceReportPage() {
                     await addElementToPdf(id);
                 }
     
-                // Add page numbers
+                // Add footer with driver info and page numbers
                 const pageCount = pdf.internal.getNumberOfPages();
+                const generationDate = format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es });
+                const driverFullName = [fullServiceData.driver.name, fullServiceData.driver.lastName1, fullServiceData.driver.lastName2].filter(Boolean).join(' ');
+                const driverInfo = `Servicio realizado por: ${driverFullName || 'N/A'} - RUT: ${fullServiceData.driver.rut || 'N/A'}`;
+
                 for (let i = 1; i <= pageCount; i++) {
                     pdf.setPage(i);
                     pdf.setFontSize(8);
                     pdf.setTextColor(150);
-                     pdf.text(
-                        `Comprobante de Servicio - yotesalvo.cl`,
-                        margin,
-                        pdfPageHeight - 10
-                    );
+
+                    // First line of footer (Driver Info)
+                    pdf.text(driverInfo, margin, pdfPageHeight - 15);
+                    
+                    // Second line of footer (Generation Date)
+                    pdf.text(`Fecha de Generación de Reporte: ${generationDate}`, margin, pdfPageHeight - 10);
+
+                    // Page number on the right
                     pdf.text(
                         `Página ${i} de ${pageCount}`,
                         pdfWidth - margin,
