@@ -2,6 +2,7 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Map } from 'lucide-react';
+import Image from 'next/image';
 
 interface ServiceMapProps {
   origin?: string;
@@ -29,16 +30,22 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
     );
   }
 
-  let mapSrc: string;
-  const isSameLocation = !origin || !destination || origin.trim().toLowerCase() === destination.trim().toLowerCase();
-
-  if (isSameLocation) {
-    // If origin and destination are the same, or one is missing, use 'place' mode.
-    mapSrc = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodeURIComponent(origin || destination || 'Santiago, Chile')}&zoom=14`;
-  } else {
-    // If they are different, use 'directions' mode.
-    mapSrc = `https://www.google.com/maps/embed/v1/directions?key=${apiKey}&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`;
+  const markers: string[] = [];
+  if (origin) {
+    markers.push(`markers=color:green%7Clabel:O%7C${encodeURIComponent(origin)}`);
   }
+  if (destination && origin?.toLowerCase() !== destination.toLowerCase()) {
+    markers.push(`markers=color:red%7Clabel:D%7C${encodeURIComponent(destination)}`);
+  }
+
+  // The Static map will center automatically based on markers.
+  // If no markers, it needs a center point.
+  const centerPoint = origin || destination || 'Santiago, Chile';
+
+  // Note: The Static Map API won't draw a route with just origin/destination strings.
+  // It requires a pre-calculated encoded polyline, which needs a separate Directions API call.
+  // For simplicity and to avoid extra API calls, we are showing markers for start and end.
+  const mapSrc = `https://maps.googleapis.com/maps/api/staticmap?center=${encodeURIComponent(centerPoint)}&size=600x400&maptype=roadmap&${markers.join('&')}&key=${apiKey}`;
 
   return (
     <Card>
@@ -49,16 +56,15 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="aspect-video w-full overflow-hidden rounded-md border">
-          <iframe
-            width="100%"
-            height="100%"
-            style={{ border: 0 }}
-            loading="lazy"
-            allowFullScreen
-            referrerPolicy="no-referrer-when-downgrade"
+        <div className="aspect-video w-full overflow-hidden rounded-md border bg-muted">
+          <Image
             src={mapSrc}
-          ></iframe>
+            alt="Mapa de la ruta del servicio"
+            width={600}
+            height={400}
+            className="w-full h-full object-cover"
+            priority // Load map image eagerly
+          />
         </div>
       </CardContent>
     </Card>
