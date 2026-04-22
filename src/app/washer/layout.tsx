@@ -21,19 +21,17 @@ export default function WasherLayout({
 
   if (isUserLoading || !user || user.isAnonymous) {
     return (
-      <div className="min-h-screen w-full bg-background font-sans antialiased">
+      <div className="min-h-screen w-full flex items-center justify-center bg-background">
         <div className="container mx-auto max-w-2xl p-4">
-          <Skeleton className="h-screen w-full" />
+            <Skeleton className="h-screen w-full" />
         </div>
       </div>
     );
   }
 
     return (
-      <div className="min-h-screen w-full bg-background font-sans antialiased">
-        <div className="container mx-auto max-w-2xl">
-            {children}
-        </div>
+      <div className="min-h-screen w-full bg-slate-50 dark:bg-slate-900">
+        {children}
       </div>
     );
   }
