@@ -289,15 +289,17 @@ export default function CoordinatorDashboard({ coordinatorId, isAdminView = fals
   }, [serviceTypes]);
 
   const servicesQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    // For both admin and coordinator views, fetch all taxi-related services.
-    if (taxiServiceTypeIds === null) return null; // Still waiting for service types
+    if (!firestore || !coordinatorId) return null;
+    if (taxiServiceTypeIds === null) return null;
     if (taxiServiceTypeIds.length === 0) {
-        // If no taxi service types are found, return a query that finds nothing.
         return query(collection(firestore, 'services'), where('serviceTypeId', '==', 'dummy-id-for-empty-result'));
     }
-    return query(collection(firestore, 'services'), where('serviceTypeId', 'in', taxiServiceTypeIds));
-  }, [firestore, taxiServiceTypeIds]);
+    return query(
+        collection(firestore, 'services'), 
+        where('serviceTypeId', 'in', taxiServiceTypeIds),
+        where('driverId', '==', coordinatorId)
+    );
+  }, [firestore, taxiServiceTypeIds, coordinatorId]);
 
   const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 

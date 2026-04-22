@@ -1,6 +1,7 @@
 
 
 
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -30,6 +31,7 @@ import type {
   Company,
   ServiceStatus,
   Notification,
+  TaxiMovil,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent } from '@/components/ui/card';
@@ -876,13 +878,16 @@ export default function TaxiManagementPage() {
         .map(st => st.id);
   }, [serviceTypes]);
 
+  const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
+
   const servicesQuery = useMemoFirebase(() => {
     if (!firestore || isAuthLoading || isLoadingRole || !isAdmin || taxiServiceTypeIds === null) return null;
     if (taxiServiceTypeIds.length === 0) return query(collection(firestore, 'services'), where('serviceTypeId', '==', 'dummy-id-for-empty-result'));
     
     return query(
         collection(firestore, 'services'),
-        where('serviceTypeId', 'in', taxiServiceTypeIds)
+        where('serviceTypeId', 'in', taxiServiceTypeIds),
+        where('driverId', '==', COORDINATOR_UID)
     );
   }, [firestore, isAdmin, isAuthLoading, isLoadingRole, taxiServiceTypeIds]);
   
