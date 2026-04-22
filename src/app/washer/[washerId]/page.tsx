@@ -1,4 +1,3 @@
-
 'use client';
 
 import Link from 'next/link';
@@ -6,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, Car, AlertTriangle, User, Shield, LogOut, Loader2 } from 'lucide-react';
+import { ArrowRight, Clock, Car, AlertTriangle, User, Shield, LogOut, Loader2, BarChart } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore, isDate } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -22,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { StatusBar } from '@/components/ui/status-bar';
 import { useToast } from '@/hooks/use-toast';
 import { resizeImage } from '@/lib/image-utils';
+import CoordinatorDashboard from '../../driver/components/CoordinatorDashboard';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -191,10 +191,13 @@ export default function WasherDashboard() {
         )
     }
     
+    if (washerId === 'qTIQeKOi2VRF43A6tLCCOgRwZqW2') {
+        return <CoordinatorDashboard coordinatorId={washerId} />;
+    }
+    
     const loggedInUser = isAdmin ? (drivers?.find(d => d.id === user?.uid)) : washer;
     const displayName = loggedInUser?.name || `Colaborador #${washerId}`;
     const displayAvatar = loggedInUser?.profilePictureUrl;
-    const displayRole = loggedInUser?.collaboratorType || (isAdmin ? 'VISOR ADMIN' : 'LAVADOR');
     const portalTitle = isAdmin ? 'Agenda de Lavados (Vista Admin)' : 'Mis Lavados Asignados';
 
     return (
@@ -250,6 +253,20 @@ export default function WasherDashboard() {
                             </Link>
                         </Button>
                     )}
+                     <div className="grid grid-cols-2 gap-4">
+                        <Button asChild variant="outline">
+                           <Link href={`/washer/${washerId}/production`}>
+                                <BarChart className="mr-2 h-4 w-4"/>
+                                Mi Producción
+                            </Link>
+                        </Button>
+                        <Button asChild variant="outline">
+                           <Link href={`/washer/${washerId}/profile`}>
+                                <User className="mr-2 h-4 w-4"/>
+                                Mis Datos
+                            </Link>
+                        </Button>
+                    </div>
                     <section>
                         <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
                         {washServices.length > 0 ? (
