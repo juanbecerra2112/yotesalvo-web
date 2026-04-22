@@ -4,6 +4,7 @@ import { useState, useEffect, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useUser, useStorage } from '@/firebase';
 import { doc, serverTimestamp, addDoc, collection, writeBatch } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Service, ServiceStatus } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -62,7 +63,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
       const newFiles = Array.from(event.target.files);
       const validFiles: File[] = [];
       const newPreviews: string[] = [];
-
+      
       for (const file of newFiles) {
           if (file.name.toLowerCase().endsWith('.heic')) {
               toast({
@@ -251,7 +252,7 @@ export default function WashCompletionForm({ service }: { service: Service }) {
                          Añadir Fotos
                     </label>
                 </Button>
-                <Input id="photos" name="photos" type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                <Input id="photos" name="photos" type="file" multiple accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
                 
                  {state.errors?.photos && <p className="text-sm font-medium text-destructive">{state.errors.photos[0]}</p>}
             </div>

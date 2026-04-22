@@ -66,6 +66,12 @@ export default function HomePage() {
           return;
         }
 
+        // Special redirect for the washer user
+        if (user.uid === 'bLcwfbEUDRXYOQF6VCdHkneYr4e2') {
+          router.push(`/washer/${user.uid}`);
+          return;
+        }
+
         if (driverRole) {
           router.push(`/driver/${user.uid}`);
           return;

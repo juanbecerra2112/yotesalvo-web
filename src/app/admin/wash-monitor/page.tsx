@@ -1172,7 +1172,7 @@ export default function WashMonitorPage() {
                 "9": safeString(service.driver.rut, "N/A"),
             };
     
-            const response = await fetch('/api/notifications/whatsapp', {
+             const response = await fetch('/api/notifications/whatsapp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
