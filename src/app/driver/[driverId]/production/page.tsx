@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser } from '@/firebase';
-import { collection, writeBatch, doc, query, where } from 'firebase/firestore';
+import { collection, writeBatch, doc, query, where, orderBy } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { startOfMonth, endOfMonth, format, subMonths, isWithinInterval, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -23,8 +23,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
+import { Badge } from '@/components/ui/badge';
 
 
 const formatCurrency = (value: number) => {
@@ -35,15 +35,13 @@ const formatCurrency = (value: number) => {
 };
 
 // Define a local type for the editable data structure
-type EditableMovilData = {
-    movilId: string;
-    movilName: string;
-    conductorName: string;
-    services: Service[];
-    total: number;
+type EditableServiceData = Service & {
+    // any local-only editable fields can go here if needed
 };
 
 export default function TaxiProductionPage() {
+    const params = useParams();
+    const coordinatorId = params.driverId as string;
     const firestore = useFirestore();
     const storage = useStorage();
     const { user, isUserLoading } = useUser();
@@ -53,7 +51,7 @@ export default function TaxiProductionPage() {
     const [selectedMonth, setSelectedMonth] = useState(startOfMonth(new Date()));
     
     // State for local table data and selections
-    const [tableData, setTableData] = useState<EditableMovilData[]>([]);
+    const [tableData, setTableData] = useState<EditableServiceData[]>([]);
     const [selectedServices, setSelectedServices] = useState<string[]>([]);
     
     // State for invoicing
@@ -80,67 +78,40 @@ export default function TaxiProductionPage() {
     // Data processing and filtering
     const movilMap = useMemo(() => new Map(moviles?.map(m => [m.id, m])), [moviles]);
 
-    // This memo calculates the raw production data from Firestore
-    const productionData = useMemo(() => {
-        if (!services || !moviles) return [];
+    const sortedServices = useMemo(() => {
+        if (!services) return [];
         
         const monthStart = selectedMonth;
         const monthEnd = endOfMonth(selectedMonth);
 
-        const servicesInMonth = services.filter(service => {
-            if (!service.scheduledStartTime) return false;
-            const serviceDate = parseISO(service.scheduledStartTime);
-            return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
-        });
+        return services
+            .filter(service => {
+                if (!service.scheduledStartTime) return false;
+                const serviceDate = parseISO(service.scheduledStartTime);
+                return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
+            })
+            .sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+    }, [services, selectedMonth]);
 
-        const grouped = new Map<string, Service[]>();
-        for (const service of servicesInMonth) {
-            if (service.assignedMovilId) {
-                if (!grouped.has(service.assignedMovilId)) {
-                    grouped.set(service.assignedMovilId, []);
-                }
-                const serviceWithValue = service.status === 'ANULADO' ? { ...service, valorColaborador: 0 } : service;
-                grouped.get(service.assignedMovilId)!.push(serviceWithValue);
-            }
-        }
-        
-        return Array.from(grouped.entries()).map(([movilId, movilServices]) => {
-            const movil = movilMap.get(movilId);
-            const total = movilServices.reduce((acc, s) => acc + (s.valorColaborador || 0), 0);
-            return {
-                movilId,
-                movilName: movil?.nombreMovil || 'Móvil Desconocido',
-                conductorName: movil?.nombreConductor || 'N/A',
-                services: movilServices,
-                total,
-            };
-        }).sort((a,b) => b.total - a.total);
-    }, [services, moviles, selectedMonth, movilMap]);
-
-    // Effect to initialize tableData and default selections when raw data changes
     useEffect(() => {
-        setTableData(productionData);
-        const allServiceIds = productionData.flatMap(movil => movil.services.map(s => s.id));
+        setTableData(sortedServices);
+        const allServiceIds = sortedServices.map(s => s.id);
         setSelectedServices(allServiceIds);
-    }, [productionData]);
+    }, [sortedServices]);
 
-    const handleValorChange = (movilIndex: number, serviceIndex: number, newValue: number | undefined) => {
-        const newData = [...tableData];
-        const movilData = newData[movilIndex];
-        
-        movilData.services[serviceIndex] = {
-            ...movilData.services[serviceIndex],
-            valorColaborador: newValue ?? 0
-        };
-        
-        movilData.total = movilData.services.reduce((acc, s) => acc + (s.valorColaborador || 0), 0);
-        setTableData(newData);
+    const handleValorChange = (serviceId: string, newValue: number | undefined) => {
+        setTableData(prevData => {
+            const newData = prevData.map(service => {
+                if (service.id === serviceId) {
+                    return { ...service, valorColaborador: newValue ?? 0 };
+                }
+                return service;
+            });
+            return newData;
+        });
     };
 
     const { overallTotals, selectedTotals } = useMemo(() => {
-        const allServicesInTable = tableData.flatMap(movil => movil.services);
-        const selectedServicesInTable = allServicesInTable.filter(s => selectedServices.includes(s.id));
-
         const calculateTotals = (servicesToSum: Service[]) => {
             const neto = servicesToSum.reduce((acc, s) => acc + (s.valorColaborador || 0), 0);
             const iva = neto * 0.19;
@@ -148,9 +119,11 @@ export default function TaxiProductionPage() {
             return { neto, iva, total };
         };
 
+        const selectedServicesData = tableData.filter(s => selectedServices.includes(s.id));
+
         return {
-            overallTotals: calculateTotals(allServicesInTable),
-            selectedTotals: calculateTotals(selectedServicesInTable)
+            overallTotals: calculateTotals(tableData),
+            selectedTotals: calculateTotals(selectedServicesData)
         };
     }, [tableData, selectedServices]);
 
@@ -182,7 +155,7 @@ export default function TaxiProductionPage() {
 
             selectedServices.forEach(serviceId => {
                 const serviceRef = doc(firestore, 'services', serviceId);
-                const serviceData = tableData.flatMap(m => m.services).find(s => s.id === serviceId);
+                const serviceData = tableData.find(s => s.id === serviceId);
 
                 batch.update(serviceRef, {
                     taxiInvoiceNumber: invoiceNumber,
@@ -278,7 +251,7 @@ export default function TaxiProductionPage() {
                 <Card>
                     <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between">
                          <div>
-                            <CardTitle>Detalle por Móvil</CardTitle>
+                            <CardTitle>Detalle de Servicios</CardTitle>
                             <CardDescription>Servicios realizados en el mes seleccionado.</CardDescription>
                             {selectedServices.length > 0 && (
                                 <div className="mt-2 text-primary text-sm font-semibold space-x-4">
@@ -299,73 +272,68 @@ export default function TaxiProductionPage() {
                                 <Skeleton className="h-12 w-full" />
                             </div>
                         ) : tableData.length > 0 ? (
-                             <Accordion type="multiple" className="w-full" defaultValue={tableData.map(m => m.movilId)}>
-                                {tableData.map(({ movilId, movilName, conductorName, services, total }, movilIndex) => (
-                                    <AccordionItem key={movilId} value={movilId}>
-                                        <AccordionTrigger>
-                                            <div className="flex justify-between w-full pr-4">
-                                                <span>{movilName} - {conductorName}</span>
-                                                <span className="font-mono">{formatCurrency(total)}</span>
-                                            </div>
-                                        </AccordionTrigger>
-                                        <AccordionContent>
-                                            <div className="overflow-x-auto">
-                                                <Table>
-                                                    <TableHeader>
-                                                        <TableRow>
-                                                            <TableHead className="w-12"><Checkbox 
-                                                                checked={services.every(s => selectedServices.includes(s.id))}
-                                                                onCheckedChange={(checked) => {
-                                                                    const serviceIds = services.map(s => s.id);
-                                                                    if (checked) {
-                                                                        setSelectedServices(prev => [...new Set([...prev, ...serviceIds])]);
-                                                                    } else {
-                                                                        setSelectedServices(prev => prev.filter(id => !serviceIds.includes(id)));
-                                                                    }
-                                                                }}
-                                                            /></TableHead>
-                                                            <TableHead>Fecha</TableHead>
-                                                            <TableHead>Tipo Servicio</TableHead>
-                                                            <TableHead>Cliente</TableHead>
-                                                            <TableHead>ID Cliente</TableHead>
-                                                            <TableHead>Estado</TableHead>
-                                                            <TableHead className="text-right">Valor</TableHead>
-                                                        </TableRow>
-                                                    </TableHeader>
-                                                    <TableBody>
-                                                        {services.map((service, serviceIndex) => (
-                                                            <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'}>
-                                                                <TableCell><Checkbox 
-                                                                    checked={selectedServices.includes(service.id)}
-                                                                    onCheckedChange={(checked) => {
-                                                                        if (checked) {
-                                                                            setSelectedServices(prev => [...prev, service.id]);
-                                                                        } else {
-                                                                            setSelectedServices(prev => prev.filter(id => id !== service.id));
-                                                                        }
-                                                                    }}
-                                                                /></TableCell>
-                                                                <TableCell>{format(parseISO(service.scheduledStartTime), 'dd-MM-yy HH:mm')}</TableCell>
-                                                                <TableCell>{service.serviceTypeName}</TableCell>
-                                                                <TableCell>{service.clientName}</TableCell>
-                                                                <TableCell>{service.clientInternalId || 'N/A'}</TableCell>
-                                                                <TableCell>{service.status}</TableCell>
-                                                                <TableCell className="text-right">
-                                                                    <FormattedNumberInput 
-                                                                        value={service.valorColaborador}
-                                                                        onValueChange={(val) => handleValorChange(movilIndex, serviceIndex, val)}
-                                                                        className="w-28 text-right"
-                                                                    />
-                                                                </TableCell>
-                                                            </TableRow>
-                                                        ))}
-                                                    </TableBody>
-                                                </Table>
-                                            </div>
-                                        </AccordionContent>
-                                    </AccordionItem>
-                                ))}
-                            </Accordion>
+                            <div className="overflow-x-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-12"><Checkbox 
+                                                checked={tableData.length > 0 && selectedServices.length === tableData.length}
+                                                onCheckedChange={(checked) => {
+                                                    if (checked) {
+                                                        setSelectedServices(tableData.map(s => s.id));
+                                                    } else {
+                                                        setSelectedServices([]);
+                                                    }
+                                                }}
+                                            /></TableHead>
+                                            <TableHead>Fecha</TableHead>
+                                            <TableHead>Tipo Servicio</TableHead>
+                                            <TableHead>ID Cliente</TableHead>
+                                            <TableHead>Cliente</TableHead>
+                                            <TableHead>Móvil</TableHead>
+                                            <TableHead>Estado</TableHead>
+                                            <TableHead className="text-right">Valor</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {tableData.map((service, serviceIndex) => {
+                                            const isManualClose = (service.status === 'FINALIZADO' || service.status === 'CERRADO') && !service.serviceFormEntryId;
+                                            const movil = movilMap.get(service.assignedMovilId || '');
+                                            
+                                            return (
+                                                <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'}>
+                                                    <TableCell><Checkbox 
+                                                        checked={selectedServices.includes(service.id)}
+                                                        onCheckedChange={(checked) => {
+                                                            if (checked) {
+                                                                setSelectedServices(prev => [...prev, service.id]);
+                                                            } else {
+                                                                setSelectedServices(prev => prev.filter(id => id !== service.id));
+                                                            }
+                                                        }}
+                                                    /></TableCell>
+                                                    <TableCell>{format(parseISO(service.scheduledStartTime), 'dd-MM-yy HH:mm')}</TableCell>
+                                                    <TableCell>{service.serviceTypeName}</TableCell>
+                                                    <TableCell>{service.clientInternalId || 'N/A'}</TableCell>
+                                                    <TableCell>{service.clientName}</TableCell>
+                                                    <TableCell>
+                                                        {movil?.nombreMovil || 'Sin Asignar'}
+                                                        {isManualClose && <Badge variant="destructive" className="ml-2">Cierre Manual</Badge>}
+                                                    </TableCell>
+                                                    <TableCell>{service.status}</TableCell>
+                                                    <TableCell className="text-right">
+                                                        <FormattedNumberInput 
+                                                            value={service.valorColaborador}
+                                                            onValueChange={(val) => handleValorChange(service.id, val)}
+                                                            className="w-28 text-right"
+                                                        />
+                                                    </TableCell>
+                                                </TableRow>
+                                            )
+                                        })}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         ) : (
                             <p className="text-center text-muted-foreground py-10">No hay producción para el mes seleccionado.</p>
                         )}
