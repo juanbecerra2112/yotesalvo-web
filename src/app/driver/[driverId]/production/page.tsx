@@ -299,6 +299,9 @@ export default function TaxiProductionPage() {
                         <CardContent>
                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.neto)}</div>}
                         </CardContent>
+                         <CardFooter>
+                            <p className="text-xs text-muted-foreground">Total de {tableData.length} servicios: {formatCurrency(overallTotals.neto)}</p>
+                         </CardFooter>
                     </Card>
                      <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -308,6 +311,9 @@ export default function TaxiProductionPage() {
                         <CardContent>
                              {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.iva)}</div>}
                         </CardContent>
+                         <CardFooter>
+                             <p className="text-xs text-muted-foreground">Total: {formatCurrency(overallTotals.iva)}</p>
+                         </CardFooter>
                     </Card>
                      <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -317,6 +323,9 @@ export default function TaxiProductionPage() {
                         <CardContent>
                              {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.total)}</div>}
                         </CardContent>
+                         <CardFooter>
+                            <p className="text-xs text-muted-foreground">Total: {formatCurrency(overallTotals.total)}</p>
+                         </CardFooter>
                     </Card>
                 </div>
                 
@@ -324,7 +333,9 @@ export default function TaxiProductionPage() {
                     <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between">
                          <div>
                             <CardTitle>Detalle de Servicios</CardTitle>
-                            <CardDescription>Servicios realizados en el mes seleccionado.</CardDescription>
+                            <CardDescription>
+                                {selectedServices.length} de {tableData.length} servicios seleccionados para facturar.
+                            </CardDescription>
                          </div>
                          <Button onClick={() => setIsDialogOpen(true)} disabled={selectedServices.length === 0}>
                             <FileText className="mr-2 h-4 w-4" />
@@ -368,7 +379,7 @@ export default function TaxiProductionPage() {
                                             const movil = movilMap.get(service.assignedMovilId || '');
                                             
                                             return (
-                                                <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'} className={cn(!selectedServices.includes(service.id) && "opacity-50 hover:opacity-100")}>
+                                                <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'} className={cn("transition-opacity duration-200", !selectedServices.includes(service.id) && "opacity-40 hover:opacity-100")}>
                                                     <TableCell><Checkbox 
                                                         checked={selectedServices.includes(service.id)}
                                                         onCheckedChange={(checked) => {
@@ -416,7 +427,7 @@ export default function TaxiProductionPage() {
                                                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setLogServiceId(service.id)}><History className="h-4 w-4" /></Button>
                                                             {service.serviceFormEntryId && (
                                                                 <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                                                                    <Link href={`/admin/services/${service.id}/report`} target="_blank"><FileText className="h-4 w-4" /></Link>
+                                                                    <Link href={`/taxi/service/${service.id}/report`} target="_blank"><FileText className="h-4 w-4" /></Link>
                                                                 </Button>
                                                             )}
                                                         </div>
@@ -472,4 +483,3 @@ export default function TaxiProductionPage() {
         </>
     );
 }
-
