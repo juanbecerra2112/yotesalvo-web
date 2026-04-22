@@ -1,10 +1,11 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser } from '@/firebase';
-import { collection, writeBatch, doc, query, where, orderBy } from 'firebase/firestore';
+import { collection, writeBatch, doc, query, where, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { startOfMonth, endOfMonth, format, subMonths, isWithinInterval, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -17,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft } from 'lucide-react';
+import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft, Edit2, History, MapPin, Flag, User, Clock, Car } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -25,6 +26,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 import { Badge } from '@/components/ui/badge';
+import ServiceLogDialog from '../../components/ServiceLogDialog';
+import { Separator } from '@/components/ui/separator';
 
 
 const formatCurrency = (value: number) => {
@@ -59,6 +62,11 @@ export default function TaxiProductionPage() {
     const [invoiceNumber, setInvoiceNumber] = useState('');
     const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
+
+    // New state for UI interactions
+    const [editingService, setEditingService] = useState<string | null>(null);
+    const [detailService, setDetailService] = useState<Service | null>(null);
+    const [logServiceId, setLogServiceId] = useState<string | null>(null);
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
@@ -109,6 +117,31 @@ export default function TaxiProductionPage() {
             });
             return newData;
         });
+    };
+    
+    const parseCurrency = (str: string): number | undefined => {
+      const cleaned = str.replace(/\D/g, '');
+      if (cleaned === '') return undefined;
+      const num = parseInt(cleaned, 10);
+      return isNaN(num) ? undefined : num;
+    };
+
+    const handleSaveValue = async (serviceId: string, newValue: number | undefined) => {
+        if (!firestore) return;
+        
+        handleValorChange(serviceId, newValue);
+        setEditingService(null);
+        
+        const serviceRef = doc(firestore, 'services', serviceId);
+        try {
+            await updateDoc(serviceRef, { valorColaborador: newValue ?? 0 });
+        } catch (error) {
+            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar el nuevo valor.' });
+            const originalService = sortedServices.find(s => s.id === serviceId);
+            if (originalService) {
+                handleValorChange(serviceId, originalService.valorColaborador);
+            }
+        }
     };
 
     const { overallTotals, selectedTotals } = useMemo(() => {
@@ -179,6 +212,45 @@ export default function TaxiProductionPage() {
         }
     };
     
+    const ServiceDetailDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null }) => {
+        if (!service) return null;
+
+        const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType, label: string, value: React.ReactNode }) => (
+            <div className="flex items-start gap-3 text-sm">
+                <Icon className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                <div className="flex flex-col">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-medium break-words">{value || 'N/A'}</span>
+                </div>
+            </div>
+        );
+
+        return (
+            <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogContent className="max-w-lg">
+                <DialogHeader>
+                <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
+                <DialogDescription>ID de Servicio: {service.prestacionIdentifier || service.id.substring(0, 7)}</DialogDescription>
+                </DialogHeader>
+                <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto pr-4">
+                    <InfoRow icon={Clock} label="Fecha y Hora" value={format(parseISO(service.scheduledStartTime), "d 'de' MMMM, yyyy HH:mm 'hrs.'", { locale: es })} />
+                    <InfoRow icon={User} label="Cliente" value={service.clientName} />
+                    <InfoRow icon={MapPin} label="Origen" value={service.origin} />
+                    <InfoRow icon={Flag} label="Destino" value={service.destination} />
+                    <Separator />
+                    <InfoRow icon={Car} label="Móvil Asignado" value={movilMap.get(service.assignedMovilId || '') || 'Sin Asignar'} />
+                    <Separator />
+                    <h4 className="font-semibold">Notas y Observaciones</h4>
+                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">{service.notes || 'Sin notas.'}</p>
+                </div>
+                <DialogFooter>
+                <DialogClose asChild><Button variant="outline">Cerrar</Button></DialogClose>
+                </DialogFooter>
+            </DialogContent>
+            </Dialog>
+        );
+    };
+
     return (
         <>
             <div className="flex flex-col gap-6">
@@ -225,7 +297,7 @@ export default function TaxiProductionPage() {
                             <DollarSign className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                            {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.neto)}</div>}
+                            {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.neto)}</div>}
                         </CardContent>
                     </Card>
                      <Card>
@@ -234,7 +306,7 @@ export default function TaxiProductionPage() {
                             <DollarSign className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.iva)}</div>}
+                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.iva)}</div>}
                         </CardContent>
                     </Card>
                      <Card>
@@ -243,7 +315,7 @@ export default function TaxiProductionPage() {
                             <DollarSign className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.total)}</div>}
+                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.total)}</div>}
                         </CardContent>
                     </Card>
                 </div>
@@ -253,12 +325,6 @@ export default function TaxiProductionPage() {
                          <div>
                             <CardTitle>Detalle de Servicios</CardTitle>
                             <CardDescription>Servicios realizados en el mes seleccionado.</CardDescription>
-                            {selectedServices.length > 0 && (
-                                <div className="mt-2 text-primary text-sm font-semibold space-x-4">
-                                    <span>Neto Selección: {formatCurrency(selectedTotals.neto)}</span>
-                                    <span>Total Selección: {formatCurrency(selectedTotals.total)}</span>
-                                </div>
-                            )}
                          </div>
                          <Button onClick={() => setIsDialogOpen(true)} disabled={selectedServices.length === 0}>
                             <FileText className="mr-2 h-4 w-4" />
@@ -272,7 +338,7 @@ export default function TaxiProductionPage() {
                                 <Skeleton className="h-12 w-full" />
                             </div>
                         ) : tableData.length > 0 ? (
-                            <div className="overflow-x-auto">
+                             <div className="overflow-x-auto">
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
@@ -293,6 +359,7 @@ export default function TaxiProductionPage() {
                                             <TableHead>Móvil</TableHead>
                                             <TableHead>Estado</TableHead>
                                             <TableHead className="text-right">Valor</TableHead>
+                                            <TableHead className="text-right">Acciones</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -301,7 +368,7 @@ export default function TaxiProductionPage() {
                                             const movil = movilMap.get(service.assignedMovilId || '');
                                             
                                             return (
-                                                <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'}>
+                                                <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'} className={cn(!selectedServices.includes(service.id) && "opacity-50 hover:opacity-100")}>
                                                     <TableCell><Checkbox 
                                                         checked={selectedServices.includes(service.id)}
                                                         onCheckedChange={(checked) => {
@@ -322,11 +389,37 @@ export default function TaxiProductionPage() {
                                                     </TableCell>
                                                     <TableCell>{service.status}</TableCell>
                                                     <TableCell className="text-right">
-                                                        <FormattedNumberInput 
-                                                            value={service.valorColaborador}
-                                                            onValueChange={(val) => handleValorChange(service.id, val)}
-                                                            className="w-28 text-right"
-                                                        />
+                                                         {editingService === service.id ? (
+                                                            <FormattedNumberInput
+                                                                value={service.valorColaborador}
+                                                                onValueChange={(val) => handleValorChange(service.id, val)}
+                                                                onBlur={(e) => handleSaveValue(service.id, parseCurrency(e.target.value))}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter') handleSaveValue(service.id, parseCurrency((e.target as HTMLInputElement).value));
+                                                                    if (e.key === 'Escape') setEditingService(null);
+                                                                }}
+                                                                autoFocus
+                                                                className="w-28 text-right"
+                                                            />
+                                                        ) : (
+                                                            <div className="flex items-center justify-end gap-1">
+                                                                <span className="font-mono">{formatCurrency(service.valorColaborador || 0)}</span>
+                                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setEditingService(service.id)}>
+                                                                    <Edit2 className="h-3 w-3" />
+                                                                </Button>
+                                                            </div>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        <div className="flex items-center justify-end gap-1">
+                                                            <Button variant="outline" size="sm" onClick={() => setDetailService(service)}>Detalle</Button>
+                                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setLogServiceId(service.id)}><History className="h-4 w-4" /></Button>
+                                                            {service.serviceFormEntryId && (
+                                                                <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+                                                                    <Link href={`/admin/services/${service.id}/report`} target="_blank"><FileText className="h-4 w-4" /></Link>
+                                                                </Button>
+                                                            )}
+                                                        </div>
                                                     </TableCell>
                                                 </TableRow>
                                             )
@@ -368,6 +461,15 @@ export default function TaxiProductionPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            
+            <ServiceDetailDialog isOpen={!!detailService} setIsOpen={() => setDetailService(null)} service={detailService} />
+            
+            <ServiceLogDialog
+                isOpen={!!logServiceId}
+                setIsOpen={() => setLogServiceId(null)}
+                serviceId={logServiceId}
+            />
         </>
     );
 }
+
