@@ -165,11 +165,11 @@ export interface Service {
   invoiceUrl?: string;
   isInvoiceGenerated?: boolean;
   reportUrl?: string;
-  taxiInvoiceNumber?: string;
-  taxiInvoiceUrl?: string;
   createdAt?: string;
   updatedAt?: string;
   serviceFormEntryId?: string;
+  taxiInvoiceNumber?: string;
+  taxiInvoiceUrl?: string;
 }
 
 export interface Company {

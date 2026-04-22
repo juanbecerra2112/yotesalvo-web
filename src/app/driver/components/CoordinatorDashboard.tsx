@@ -12,17 +12,18 @@ import {
   parseISO,
 } from 'date-fns';
 import { es } from 'date-fns/locale';
+import Link from 'next/link';
 
 import type {
   Service,
-  ServiceType,
-  ServiceStatus,
-  TaxiMovil,
   Client,
   Driver,
   Vehicle,
+  VehicleManufacturer,
   VehicleModel,
-  VehicleManufacturer
+  ServiceType,
+  ServiceStatus,
+  TaxiMovil,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -47,13 +48,17 @@ import {
   Phone,
   MessageSquare,
   FileText,
-  History
+  History,
+  Briefcase,
+  BarChart,
+  Clock
 } from 'lucide-react';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-tooltip';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+
 
 type RawService = Omit<
   Service,
@@ -81,7 +86,6 @@ type FullService = RawService & {
     vehicle: FullVehicle;
     serviceType: ServiceType;
 };
-
 
 function AssignMovilDialog({
   isOpen,
@@ -280,12 +284,27 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
       <div className="space-y-6">
         <Card>
             <CardHeader>
-                <CardTitle>Filtros de Búsqueda</CardTitle>
+                <CardTitle>Acciones de Coordinación</CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <DatePicker date={dateFrom} setDate={setDateFrom} />
-                <DatePicker date={dateTo} setDate={setDateTo} />
-                <Input placeholder="Buscar por cliente, origen, destino..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+            <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Button asChild variant="outline">
+                    <Link href={`/driver/${coordinatorId}/moviles`}>
+                        <Briefcase className="mr-2 h-4 w-4" />
+                        Gestionar Móviles
+                    </Link>
+                </Button>
+                <Button asChild variant="outline">
+                    <Link href={`/driver/${coordinatorId}/production`}>
+                        <BarChart className="mr-2 h-4 w-4" />
+                        Producción Mensual
+                    </Link>
+                </Button>
+                <Button asChild variant="outline">
+                    <Link href={`/driver/${coordinatorId}/pending-services`}>
+                        <Clock className="mr-2 h-4 w-4" />
+                        Cierres Pendientes
+                    </Link>
+                </Button>
             </CardContent>
         </Card>
         
@@ -297,6 +316,11 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                 </CardDescription>
             </CardHeader>
             <CardContent>
+                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <DatePicker date={dateFrom} setDate={setDateFrom} />
+                    <DatePicker date={dateTo} setDate={setDateTo} />
+                    <Input placeholder="Buscar por cliente, origen, destino..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                </div>
                  <Table>
                     <TableHeader>
                         <TableRow>

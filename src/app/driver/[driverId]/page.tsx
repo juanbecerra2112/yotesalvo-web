@@ -61,6 +61,33 @@ type FullService = Service & {
     isAlert: boolean;
 };
 
+function FullPageLoader() {
+    return (
+        <div className="flex flex-col h-screen">
+            <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
+                    <div className="container mx-auto max-w-2xl">
+                    <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                            <Skeleton className="h-12 w-12 rounded-full" />
+                            <div className="space-y-1">
+                                <Skeleton className="h-4 w-20" />
+                                <Skeleton className="h-6 w-32" />
+                            </div>
+                        </div>
+                        <Skeleton className="h-8 w-24" />
+                    </div>
+                </div>
+            </header>
+            <main className="flex-1 overflow-y-auto">
+                <div className="container mx-auto max-w-2xl p-4 space-y-6">
+                    <Skeleton className="h-48 w-full rounded-lg" />
+                    <Skeleton className="h-48 w-full rounded-lg" />
+                </div>
+            </main>
+        </div>
+    )
+}
+
 export default function DriverDashboard() {
     const params = useParams();
     const driverId = params.driverId as string;
@@ -227,30 +254,7 @@ export default function DriverDashboard() {
     };
     
     if (isLoading && isClient) {
-        return (
-             <div className="flex flex-col h-screen">
-                <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
-                     <div className="container mx-auto max-w-2xl">
-                        <div className="flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-4">
-                                <Skeleton className="h-12 w-12 rounded-full" />
-                                <div className="space-y-1">
-                                    <Skeleton className="h-4 w-20" />
-                                    <Skeleton className="h-6 w-32" />
-                                </div>
-                            </div>
-                            <Skeleton className="h-8 w-24" />
-                        </div>
-                    </div>
-                </header>
-                <main className="flex-1 overflow-y-auto">
-                    <div className="container mx-auto max-w-2xl p-4 space-y-6">
-                        <Skeleton className="h-48 w-full rounded-lg" />
-                        <Skeleton className="h-48 w-full rounded-lg" />
-                    </div>
-                </main>
-            </div>
-        )
+        return <FullPageLoader />
     }
 
     if (!driver && !isLoading) {
@@ -452,7 +456,42 @@ export default function DriverDashboard() {
         </section>
       </div>
     );
-
+    
+    // If user is the coordinator, show their specific dashboard.
+    if (user?.uid === COORDINATOR_UID) {
+        return (
+             <div className="flex flex-col min-h-screen">
+                <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
+                    <div className="container mx-auto max-w-4xl">
+                        <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-4">
+                                <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
+                                    <AvatarImage src={displayAvatar} alt={displayName} />
+                                    <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'Co'}</AvatarFallback>
+                                </Avatar>
+                                <div>
+                                    <p className="text-sm opacity-80">Bienvenida,</p>
+                                    <h1 className="text-xl font-bold">{displayName} {driver?.lastName1}</h1>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                <StatusBar />
+                                <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
+                                    <LogOut className="h-5 w-5" />
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+                <main className="flex-1 overflow-y-auto">
+                    <div className="container mx-auto max-w-4xl p-4 space-y-6">
+                        <CoordinatorDashboard coordinatorId={user.uid} />
+                    </div>
+                </main>
+            </div>
+        );
+    }
+    
     return (
         <div className="flex flex-col min-h-screen">
             <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
@@ -479,13 +518,9 @@ export default function DriverDashboard() {
             </header>
 
             <main className="flex-1 overflow-y-auto">
-                 {/* Conditional Rendering for Coordinator */}
-                {user?.uid === COORDINATOR_UID ? (
-                    <CoordinatorDashboard coordinatorId={user.uid} />
-                ) : (
-                    mainContent
-                )}
+                {mainContent}
             </main>
         </div>
     );
 }
+
