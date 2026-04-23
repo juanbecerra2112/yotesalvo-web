@@ -77,12 +77,20 @@ const extractServiceFlow = ai.defineFlow(
     outputSchema: ExtractServiceOutputSchema,
   },
   async (input) => {
-    // Adding the current date to the prompt context
-    const promptInput = {
-      ...input,
-      currentDate: new Date().toLocaleDateString('es-CL'),
-    };
-    const { output } = await extractServicePrompt(promptInput);
-    return output!;
+    try {
+        // Adding the current date to the prompt context
+        const promptInput = {
+          ...input,
+          currentDate: new Date().toLocaleDateString('es-CL'),
+        };
+        const { output } = await extractServicePrompt(promptInput);
+        if (!output) {
+            throw new Error("La IA no generó una respuesta válida.");
+        }
+        return output;
+    } catch (error: any) {
+        console.error("[extractServiceFlow] Error al procesar con IA:", error.message, error.stack);
+        throw new Error(`Error en el análisis de IA: ${error.message}`);
+    }
   }
 );

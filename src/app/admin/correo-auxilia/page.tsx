@@ -447,7 +447,9 @@ export default function CorreoAuxiliaPage() {
                 }
                 
                 if (encodedBody) {
-                    return decodeBase64(encodedBody);
+                    const decodedHtml = decodeBase64(encodedBody);
+                    // Sanitize the HTML to remove cid: images, which cause rendering errors.
+                    return decodedHtml.replace(/<img[^>]*src=["']cid:[^"']*["'][^>]*>/gi, '');
                 }
                 
                 const plainPart = message.payload.parts?.find(part => part.mimeType === 'text/plain');
