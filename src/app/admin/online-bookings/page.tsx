@@ -95,10 +95,10 @@ export default function OnlineBookingsPage() {
     const lowercasedFilter = searchTerm.toLowerCase();
     
     return orders.filter(order => {
-      const clientName = `${order.billing.first_name} ${order.billing.last_name}`.toLowerCase();
+      const clientName = `${order.billing?.first_name || ''} ${order.billing?.last_name || ''}`.toLowerCase();
       return (
         String(order.id).includes(lowercasedFilter) ||
-        clientName.includes(lowercasedFilter)
+        (clientName && clientName.includes(lowercasedFilter))
       );
     });
   }, [orders, searchTerm]);
@@ -297,11 +297,11 @@ export default function OnlineBookingsPage() {
                       <TableCell className="text-center"><Skeleton className="h-8 w-8 mx-auto" /></TableCell>
                     </TableRow>
                   ))
-                ) : filteredOrders && filteredOrders.length > 0 ? (
-                  filteredOrders.map((order) => (
+                ) : (filteredOrders || []).length > 0 ? (
+                  (filteredOrders || []).map((order) => (
                     <TableRow key={order.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedOrder(order)}>
                       <TableCell>
-                        <div className="font-bold">{order.billing.first_name} {order.billing.last_name}</div>
+                        <div className="font-bold">{order.billing?.first_name} {order.billing?.last_name}</div>
                         <div className="text-sm text-muted-foreground">Pedido #{order.id}</div>
                       </TableCell>
                       <TableCell>{format(new Date(order.date_created), "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
@@ -354,17 +354,17 @@ export default function OnlineBookingsPage() {
                         <div className="space-y-4">
                             <h3 className="font-semibold">Facturación</h3>
                              <div className="text-sm space-y-1 text-muted-foreground">
-                                <p>{selectedOrder.billing.first_name} {selectedOrder.billing.last_name}</p>
-                                <p>{selectedOrder.billing.rut}</p>
-                                <p><strong>Correo:</strong> <a href={`mailto:${selectedOrder.billing.email}`} className="text-primary">{selectedOrder.billing.email}</a></p>
-                                <p><strong>Teléfono:</strong> <a href={`tel:${selectedOrder.billing.phone}`} className="text-primary">{selectedOrder.billing.phone}</a></p>
+                                <p>{selectedOrder.billing?.first_name} {selectedOrder.billing?.last_name}</p>
+                                <p>{selectedOrder.billing?.rut}</p>
+                                <p><strong>Correo:</strong> <a href={`mailto:${selectedOrder.billing?.email}`} className="text-primary">{selectedOrder.billing?.email}</a></p>
+                                <p><strong>Teléfono:</strong> <a href={`tel:${selectedOrder.billing?.phone}`} className="text-primary">{selectedOrder.billing?.phone}</a></p>
                              </div>
                         </div>
                         <div className="space-y-4">
                             <h3 className="font-semibold">Envío</h3>
                             <div className="text-sm space-y-1 text-muted-foreground">
-                                <p><strong>Dirección:</strong> {selectedOrder.shipping.address_1 || 'No especificada'}</p>
-                                <p><strong>Nota:</strong> {selectedOrder.shipping.note || 'Sin notas'}</p>
+                                <p><strong>Dirección:</strong> {selectedOrder.shipping?.address_1 || 'No especificada'}</p>
+                                <p><strong>Nota:</strong> {selectedOrder.shipping?.note || 'Sin notas'}</p>
                             </div>
                         </div>
                     </div>
