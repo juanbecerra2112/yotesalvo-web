@@ -10,9 +10,9 @@ import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Clock, Car, Wrench, User, History, Phone, Mail, Edit } from 'lucide-react';
+import { ArrowLeft, Clock, Car, Wrench, User, History, Phone, Mail, Edit, Navigation } from 'lucide-react';
 import { StatusBar } from '@/components/ui/status-bar';
 
 import type { Service } from '@/lib/types';
@@ -85,6 +85,8 @@ export default function DriverServiceDetailPage() {
 
     const { scheduledStartTime, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName, clientPhone, clientEmail, origin, destination } = service;
 
+    const wazeUrl = destination ? `https://waze.com/ul?q=${encodeURIComponent(destination)}&navigate=yes` : '#';
+
     const infoItems = [
         { icon: Clock, label: 'Hora Agendada', value: format(parseISO(scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) },
         { icon: Car, label: 'Vehículo', value: `${vehicleManufacturerName || ''} ${vehicleModelName || ''}`.trim() },
@@ -128,6 +130,16 @@ export default function DriverServiceDetailPage() {
                                 <InfoRow key={index} icon={item.icon} label={item.label} value={item.value} isLink={item.isLink} />
                             ))}
                         </CardContent>
+                         {destination && (
+                            <CardFooter className="p-4">
+                                <Button asChild className="w-full text-white" style={{ backgroundColor: '#33CCFF' }}>
+                                    <a href={wazeUrl} target="_blank" rel="noopener noreferrer">
+                                        <Navigation className="mr-2 h-4 w-4" />
+                                        Abrir en Waze
+                                    </a>
+                                </Button>
+                            </CardFooter>
+                        )}
                     </Card>
 
                     <ServiceMap origin={origin} destination={destination} />
