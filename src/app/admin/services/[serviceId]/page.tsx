@@ -39,7 +39,11 @@ import { Textarea } from '@/components/ui/textarea';
 // Define the raw types as they are in Firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; createdAt?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
-type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
+interface RawVehicleModel {
+    id: string;
+    name: string;
+    manufacturerId: string;
+}
 
 
 const serviceStatuses: ServiceStatus[] = [
@@ -289,6 +293,8 @@ export default function ServiceDetailsPage() {
     const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
     const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
     const serviceTypesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'serviceTypes') : null, [firestore, user]);
+    const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
+    const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
 
     const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
@@ -312,7 +318,7 @@ export default function ServiceDetailsPage() {
         return [...models].filter(model => model.manufacturerId === selectedManufacturerId).sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
     }, [models, selectedManufacturerId]);
 
-    const isLoading = isAuthLoading || isLoadingService || isLoadingExpediente || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
+    const isLoading = isAuthLoading || isLoadingService || isLoadingExpediente || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes || isLoadingCompanies;
 
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
     const driverMap = useMemo(() => new Map(drivers?.map(d => [d.id, d])), [drivers]);
@@ -335,11 +341,14 @@ export default function ServiceDetailsPage() {
         const client = clientMap.get(mainService.clientId);
         const vehicle = vehicles.find(v => v.id === mainService.vehicleId);
         const model = vehicle ? models.find(m => m.id === vehicle.modelId) : undefined;
+        const company = companies?.find(c => c.name.toUpperCase() === (client?.company || '').toUpperCase());
+
         
         // Set main form values
         setValue('clientName', client?.name || '');
         setValue('clientRut', client?.rut || '');
         setValue('clientCompany', client?.company || '');
+        if (company) setValue('companyId', company.id);
         setValue('clientEmail', client?.email || '');
         
         const phone = client?.phone || '';
@@ -358,7 +367,7 @@ export default function ServiceDetailsPage() {
 
         // Set prestaciones array
         const prestacionesData = sortedExpedienteServices.map(s => {
-            const serviceDate = parseISO(s.scheduledStartTime);
+            const serviceDate = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date();
             return {
                 ...s,
                 scheduledDate: serviceDate,
@@ -368,7 +377,7 @@ export default function ServiceDetailsPage() {
         replace(prestacionesData);
         setInitialServiceIds(sortedExpedienteServices.map(s => s.id));
 
-    }, [isLoading, expedienteServices, clients, vehicles, models, setValue, replace, clientMap]);
+    }, [isLoading, expedienteServices, clients, vehicles, models, setValue, replace, clientMap, companies]);
 
     const expedienteTotals = useMemo(() => {
         return fields.reduce((acc, s: any) => {
@@ -636,7 +645,8 @@ export default function ServiceDetailsPage() {
                                         <Select onValueChange={value => { field.onChange(value); setValue('modelId', ''); }} value={field.value}>
                                             <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                             <SelectContent>
-                                                {[...(manufacturers || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(man => <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>)}
+                                                {isLoadingManufacturers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                                    [...(manufacturers || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(man => <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                     )}
@@ -652,7 +662,11 @@ export default function ServiceDetailsPage() {
                                         <Select onValueChange={field.onChange} value={field.value} disabled={!selectedManufacturerId}>
                                             <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                             <SelectContent>
-                                                {filteredModels.map(model => <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>)}
+                                                {isLoadingModels ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
+                                                    filteredModels.length > 0 ?
+                                                        filteredModels.map(model => <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>)
+                                                        : <SelectItem value="no-models" disabled>{selectedManufacturerId ? 'No hay modelos' : 'Seleccione una marca'}</SelectItem>
+                                                }
                                             </SelectContent>
                                         </Select>
                                     )}
