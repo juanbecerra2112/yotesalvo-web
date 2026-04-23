@@ -39,17 +39,28 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
         const textData = await response.text();
         console.log("[WooCommerce Service] Respuesta RAW (primeros 500 caracteres):", textData.substring(0, 500));
 
-        if (!response.ok) {
-            throw new Error(`La API de WooCommerce respondió con estado ${response.status}: ${textData}`);
-        }
-
         if (!textData) {
+            if (!response.ok) {
+                 throw new Error(`La API de WooCommerce respondió con estado ${response.status} y cuerpo vacío.`);
+            }
             return [];
         }
         
         const jsonData = JSON.parse(textData);
+        
+        if (!response.ok) {
+            console.error("❌ WOOCOMMERCE DEVOLVIÓ UNA RESPUESTA NO-OK:", jsonData);
+            const errorMessage = jsonData.message || `WooCommerce respondió con estado ${response.status}`;
+            throw new Error(errorMessage);
+        }
 
-        // --- NEW SANITIZATION LOGIC ---
+        // For GET requests on the main orders endpoint, we MUST receive an array.
+        if (path.startsWith('orders?') && !Array.isArray(jsonData)) {
+            console.error("❌ WOOCOMMERCE DEVOLVIÓ UN ERROR O FORMATO INESPERADO (NO ES UN ARRAY):", jsonData);
+            const errorMessage = jsonData.message || "La API de WooCommerce no devolvió la lista de pedidos esperada.";
+            throw new Error(errorMessage);
+        }
+        
         const sanitizeOrder = (order: any) => {
             if (!order || typeof order !== 'object') return order;
             return {
@@ -84,16 +95,17 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
 
         if (Array.isArray(jsonData)) {
             return jsonData.map(sanitizeOrder);
-        } else if (typeof jsonData === 'object' && jsonData !== null) {
+        } 
+        
+        if (typeof jsonData === 'object' && jsonData !== null) {
             return sanitizeOrder(jsonData);
         }
-        
+
         return jsonData;
-        // --- END SANITIZATION LOGIC ---
 
     } catch (error: any) {
-        console.error("[WooCommerce Service] Fallo en la llamada a la API:", error);
-        throw new Error(`Error de conexión con WooCommerce: ${error.message}`);
+        console.error("[WooCommerce Service] CRASH EN LA SERVER ACTION:", error);
+        throw new Error(error.message || 'El servidor falló al procesar los pedidos.');
     }
 }
 
@@ -103,15 +115,11 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
  */
 export async function fetchWooCommerceOrders(): Promise<any[]> {
     try {
-        // Fetch the last 100 orders of any status, sorted by most recent date
         const orders = await getWooCommerceApi('orders?per_page=100&status=any&orderby=date&order=desc');
-        // Asegurarse de que siempre retornamos un array
         return Array.isArray(orders) ? orders : [];
     } catch (error: any) {
         console.error("[fetchWooCommerceOrders] Error:", error.message);
-        // On error, return an empty array to prevent the frontend from crashing.
-        // The error will be handled and toasted on the client-side.
-        throw error; // Re-lanzar para que el cliente pueda manejar el error y mostrarlo.
+        throw error;
     }
 }
 
