@@ -142,7 +142,7 @@ export default function AnularServicioDialog({ isOpen, setIsOpen, serviceIds, on
                     userAvatar: user.photoURL,
                     timestamp: serverTimestamp(),
                     eventType: terminationType,
-                    description: reason,
+                    description: `Servicio cambiado a ${terminationType}. Motivo: ${reason}`,
                     attachments: uploadedAttachments,
                 });
             }

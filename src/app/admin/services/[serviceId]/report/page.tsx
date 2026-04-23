@@ -5,7 +5,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useFirebaseApp } from '@/firebase';
-import { doc, collection, query, where, updateDoc } from 'firebase/firestore';
+import { doc, collection, query, where, updateDoc, writeBatch, addDoc, serverTimestamp } from 'firebase/firestore';
 import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -219,12 +219,6 @@ export default function ServiceReportPage() {
                 const margin = 15;
                 let yPos = margin;
     
-                const addPageWithHeaderAndFooter = (pdfInstance: jsPDF) => {
-                    pdfInstance.addPage();
-                    yPos = margin;
-                    // You might want to add a header to new pages here if needed
-                };
-    
                 const addElementToPdf = async (elementId: string) => {
                     const element = document.getElementById(elementId);
                     if (!element || element.offsetHeight === 0) return;
@@ -234,7 +228,8 @@ export default function ServiceReportPage() {
                     const imgHeight = (canvas.height * (pdfWidth - margin * 2)) / canvas.width;
     
                     if (yPos + imgHeight > pdfPageHeight - margin) {
-                        addPageWithHeaderAndFooter(pdf);
+                        pdf.addPage();
+                        yPos = margin;
                     }
                     pdf.addImage(imgData, 'JPEG', margin, yPos, pdfWidth - margin * 2, imgHeight);
                     yPos += imgHeight + 5; // Gap between sections
@@ -284,10 +279,26 @@ export default function ServiceReportPage() {
                 await uploadString(storageRef, pdfDataUri, 'data_url');
                 const downloadUrl = await getDownloadURL(storageRef);
     
-                setGenerationMessage('Actualizando servicio...');
+                setGenerationMessage('Actualizando servicio y bitácora...');
+                const batch = writeBatch(firestore);
+
                 const serviceDocRef = doc(firestore, 'services', serviceId);
-                await updateDoc(serviceDocRef, { reportUrl: downloadUrl, status: 'FINALIZADO' });
-    
+                batch.update(serviceDocRef, { reportUrl: downloadUrl, status: 'FINALIZADO' });
+
+                const logRef = doc(collection(firestore, 'services', serviceId, 'logs'));
+                batch.set(logRef, {
+                    serviceId: serviceId,
+                    userId: user?.uid || 'system',
+                    userName: user?.displayName || 'Sistema',
+                    userAvatar: user?.photoURL,
+                    timestamp: serverTimestamp(),
+                    eventType: 'FINALIZACION',
+                    description: `Servicio finalizado y reporte PDF generado.`,
+                    attachments: [{ url: downloadUrl, name: `Reporte-${serviceId}.pdf`, type: 'application/pdf' }],
+                });
+                
+                await batch.commit();
+
                 toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
     
                 if (fullServiceData.clientEmail) {
@@ -311,7 +322,7 @@ export default function ServiceReportPage() {
         const timer = setTimeout(generateAndUpload, 500);
         return () => clearTimeout(timer);
     
-    }, [isFinalizing, fullServiceData, allImagesLoaded, redirectPath, firebaseApp, firestore, serviceId, router, toast]);
+    }, [isFinalizing, fullServiceData, allImagesLoaded, redirectPath, firebaseApp, firestore, serviceId, router, toast, user]);
 
     const isLoading = isLoadingCoreData || isProxyingImages;
 

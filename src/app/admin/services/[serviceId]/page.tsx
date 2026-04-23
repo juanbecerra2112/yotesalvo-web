@@ -108,8 +108,8 @@ function EditPrestacionDialog({
         resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true})),
     });
 
-    const serviceTypeOptions = useMemo(() => serviceTypes.map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
-    const driverOptions = useMemo(() => drivers.map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const serviceTypeOptions = useMemo(() => [...(serviceTypes || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
+    const driverOptions = useMemo(() => [...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
     const watchedServiceTypeId = watch('serviceTypeId');
     const serviceTypeName = useMemo(() => serviceTypes?.find(st => st.id === watchedServiceTypeId)?.name || '', [watchedServiceTypeId, serviceTypes]);
     const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
@@ -157,7 +157,7 @@ function EditPrestacionDialog({
                                         <Select onValueChange={field.onChange} value={field.value}>
                                             <SelectTrigger><SelectValue /></SelectTrigger>
                                             <SelectContent>
-                                                {serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                                                {[...serviceStatuses].sort((a,b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                     )} />
@@ -308,7 +308,7 @@ export default function ServiceDetailsPage() {
     const selectedManufacturerId = watch('manufacturerId');
     const filteredModels = useMemo(() => {
         if (!models || !selectedManufacturerId) return [];
-        return models.filter(model => model.manufacturerId === selectedManufacturerId);
+        return [...models].filter(model => model.manufacturerId === selectedManufacturerId).sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
     }, [models, selectedManufacturerId]);
 
     const isLoading = isAuthLoading || isLoadingService || isLoadingExpediente || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
@@ -360,7 +360,7 @@ export default function ServiceDetailsPage() {
         replace(prestacionesData);
         setInitialServiceIds(expedienteServices.map(s => s.id));
 
-    }, [isLoading, expedienteServices, clients, vehicles, models, setValue, replace]);
+    }, [isLoading, expedienteServices, clients, vehicles, models, setValue, replace, clientMap]);
 
     const expedienteTotals = useMemo(() => {
         return fields.reduce((acc, s: any) => {
@@ -379,7 +379,6 @@ export default function ServiceDetailsPage() {
         try {
             const batch = writeBatch(firestore);
             
-            // --- 1. Client & Vehicle data ---
             const mainService = expedienteServices?.[0];
             if (!mainService) throw new Error("No hay servicio principal en el expediente.");
             
@@ -390,23 +389,85 @@ export default function ServiceDetailsPage() {
             batch.update(doc(firestore, 'clients', clientId), { name: data.clientName.toUpperCase(), rut: data.clientRut?.toUpperCase() || '', company: data.clientCompany?.toUpperCase() || '', email: data.clientEmail || '', phone: fullPhoneNumber, });
             batch.update(doc(firestore, 'vehicles', vehicleId), { plateNumber: data.plateNumber.toUpperCase(), color: data.color?.toUpperCase() || '', modelId: data.modelId, });
             
-            // --- 2. Handle Prestaciones (CRUD) ---
-            const currentIds = data.prestaciones.map(p => p.id).filter(Boolean);
-            const deletedIds = initialServiceIds.filter(id => !currentIds.includes(id));
-            
-            for (const id of deletedIds) {
-                batch.delete(doc(firestore, 'services', id));
-            }
-            
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
             const modelName = models?.find(m => m.id === data.modelId)?.name || '';
             
+             // Handle Prestaciones (CRUD)
+            const newPrestacionesMap = new Map(data.prestaciones.map(p => [p.id, p]));
+
+            // Process updates and new items
+            for (const prestacion of data.prestaciones) {
+                const originalPrestacion = expedienteServices?.find(p => p.id === prestacion.id);
+                const serviceType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
+                const serviceTypeName = serviceType?.name || 'Prestación desconocida';
+
+                if (originalPrestacion) { // It's an update
+                    const changes = [];
+                    if (originalPrestacion.status !== prestacion.status) changes.push(`Estado cambiado de "${originalPrestacion.status}" a "${prestacion.status}".`);
+                    if (originalPrestacion.driverId !== (prestacion.driverId || null)) {
+                        const oldDriverName = driverMap.get(originalPrestacion.driverId)?.name || 'Nadie';
+                        const newDriverName = driverMap.get(prestacion.driverId)?.name || 'Nadie';
+                        changes.push(`Colaborador cambiado de "${oldDriverName}" a "${newDriverName}".`);
+                    }
+                    if (originalPrestacion.totalPrice !== prestacion.totalPrice) changes.push(`Valor Cliente cambiado.`);
+                    if (originalPrestacion.valorColaborador !== prestacion.valorColaborador) changes.push(`Valor Colaborador cambiado.`);
+                    
+                    if (changes.length > 0) {
+                        const logRef = doc(collection(firestore, 'services', prestacion.id, 'logs'));
+                        batch.set(logRef, {
+                            serviceId: prestacion.id,
+                            userId: user.uid,
+                            userName: user.displayName || user.email,
+                            timestamp: serverTimestamp(),
+                            eventType: 'EDICION',
+                            description: `Se modificó la prestación "${serviceTypeName}":\n- ${changes.join('\n- ')}`,
+                        });
+                    }
+                } else { // It's new
+                     const newServiceRef = doc(collection(firestore, 'services'));
+                     prestacion.id = newServiceRef.id; // Assign ID for subsequent steps
+                     // The actual set operation will happen below in the main loop
+                     
+                     const newLogRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
+                     batch.set(newLogRef, {
+                         serviceId: newServiceRef.id,
+                         userId: user.uid,
+                         userName: user.displayName || user.email,
+                         timestamp: serverTimestamp(),
+                         eventType: 'CREACION',
+                         description: `Se añadió la prestación "${serviceTypeName}" al expediente.`,
+                     });
+                }
+            }
+
+            // Process deletions
+            const deletedIds = initialServiceIds.filter(id => !newPrestacionesMap.has(id));
+            for (const deletedId of deletedIds) {
+                const originalPrestacion = expedienteServices?.find(p => p.id === deletedId);
+                const serviceTypeName = serviceTypeMap.get(originalPrestacion?.serviceTypeId || '')?.name || 'Prestación desconocida';
+                
+                const logRef = doc(collection(firestore, 'services', mainService.id, 'logs'));
+                batch.set(logRef, {
+                    serviceId: mainService.id,
+                    userId: user.uid,
+                    userName: user.displayName || user.email,
+                    timestamp: serverTimestamp(),
+                    eventType: 'ELIMINACION',
+                    description: `Se eliminó la prestación "${serviceTypeName}" (ID: ${deletedId.substring(0,5)}...) del expediente.`,
+                });
+                
+                batch.delete(doc(firestore, 'services', deletedId));
+            }
+            
+            // Final loop to set/update all documents
             for (const prestacion of data.prestaciones) {
                 const { scheduledDate, scheduledTime, ...prestacionData } = prestacion;
                 const finalDate = new Date(scheduledDate);
-                const [hours, minutes] = scheduledTime.split(':');
-                finalDate.setHours(parseInt(hours, 10));
-                finalDate.setMinutes(parseInt(minutes, 10));
+                if (scheduledTime) {
+                    const [hours, minutes] = scheduledTime.split(':');
+                    finalDate.setHours(parseInt(hours, 10));
+                    finalDate.setMinutes(parseInt(minutes, 10));
+                }
                 const scheduledStartTimeISO = finalDate.toISOString();
                 
                 const driver = drivers?.find(d => d.id === prestacion.driverId);
@@ -421,7 +482,6 @@ export default function ServiceDetailsPage() {
                     totalPrice: Number(prestacion.totalPrice) || 0,
                     valorColaborador: Number(prestacion.valorColaborador) || 0,
                     updatedAt: new Date().toISOString(),
-                    // Update denormalized fields
                     contract: data.contract?.toUpperCase() || '',
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     clientName: data.clientName.toUpperCase(),
@@ -434,11 +494,11 @@ export default function ServiceDetailsPage() {
                     serviceTypeName: serviceType?.name || '',
                 };
 
-                if (prestacion.id) { // Existing service
-                    batch.update(doc(firestore, 'services', prestacion.id), serviceDocData);
-                } else { // New service
-                    const newServiceRef = doc(collection(firestore, 'services'));
-                    batch.set(newServiceRef, { ...serviceDocData, id: newServiceRef.id, createdAt: new Date().toISOString() });
+                const serviceRef = doc(firestore, 'services', prestacion.id!);
+                if (!initialServiceIds.includes(prestacion.id!)) { // Is new
+                    batch.set(serviceRef, { ...serviceDocData, createdAt: new Date().toISOString() });
+                } else { // Is update
+                    batch.update(serviceRef, serviceDocData);
                 }
             }
             
@@ -555,7 +615,7 @@ export default function ServiceDetailsPage() {
                                         <Select onValueChange={value => { field.onChange(value); setValue('modelId', ''); }} value={field.value}>
                                             <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                             <SelectContent>
-                                                {manufacturers?.map(man => <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>)}
+                                                {[...(manufacturers || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(man => <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                     )}
