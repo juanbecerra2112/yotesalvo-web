@@ -69,6 +69,16 @@ interface WCOrder extends WCOrderInput {
   id: number; // Ensure id is number
 }
 
+// Simplified display object
+type DisplayOrder = {
+    id: number;
+    cliente: string;
+    fecha: string;
+    estado: string;
+    total: string;
+    originalOrder: WCOrder;
+}
+
 export default function OnlineBookingsPage() {
   const [selectedOrder, setSelectedOrder] = useState<WCOrder | null>(null);
   const { toast } = useToast();
@@ -88,20 +98,32 @@ export default function OnlineBookingsPage() {
   const reservasQuery = useMemoFirebase(() => reservasRef ? query(reservasRef, orderBy('date_created', 'desc')) : null, [reservasRef]);
   const { data: orders, isLoading: isLoadingOrders } = useCollection<WCOrder>(reservasQuery);
 
-  const filteredOrders = useMemo(() => {
+  const displayOrders = useMemo((): DisplayOrder[] => {
     if (!orders) return [];
-    if (!searchTerm.trim()) return orders;
+    return orders.map(order => ({
+        id: order.id,
+        cliente: `${order.billing?.first_name || ''} ${order.billing?.last_name || ''}`.trim(),
+        fecha: order.date_created,
+        estado: order.status,
+        total: order.total,
+        originalOrder: order,
+    }));
+  }, [orders]);
+
+
+  const filteredOrders = useMemo(() => {
+    if (!displayOrders) return [];
+    if (!searchTerm.trim()) return displayOrders;
     
     const lowercasedFilter = searchTerm.toLowerCase();
     
-    return orders.filter(order => {
-      const clientName = `${order.billing?.first_name || ''} ${order.billing?.last_name || ''}`.toLowerCase();
+    return displayOrders.filter(order => {
       return (
         String(order.id).includes(lowercasedFilter) ||
-        (clientName && clientName.includes(lowercasedFilter))
+        (order.cliente && order.cliente.toLowerCase().includes(lowercasedFilter))
       );
     });
-  }, [orders, searchTerm]);
+  }, [displayOrders, searchTerm]);
 
 
   const syncOrders = useCallback(async () => {
@@ -306,15 +328,15 @@ export default function OnlineBookingsPage() {
                   ))
                 ) : (filteredOrders || []).length > 0 ? (
                   (filteredOrders || []).map((order) => (
-                    <TableRow key={order.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedOrder(order)}>
+                    <TableRow key={order.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedOrder(order.originalOrder)}>
                       <TableCell>
-                        <div className="font-bold">{order.billing?.first_name} {order.billing?.last_name}</div>
+                        <div className="font-bold">{order.cliente}</div>
                         <div className="text-sm text-muted-foreground">Pedido #{order.id}</div>
                       </TableCell>
-                      <TableCell>{format(new Date(order.date_created), "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
+                      <TableCell>{format(new Date(order.fecha), "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
                       <TableCell>
-                        <Badge className={cn('border', getStatusClass(order.status))}>
-                            {getStatusText(order.status)}
+                        <Badge className={cn('border', getStatusClass(order.estado))}>
+                            {getStatusText(order.estado)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right font-mono">${Number(order.total).toLocaleString('es-CL')}</TableCell>
