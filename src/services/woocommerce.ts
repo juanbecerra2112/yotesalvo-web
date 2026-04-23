@@ -41,6 +41,11 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
         const textData = await response.text();
         console.log("[WooCommerce Service] Respuesta RAW (primeros 500 caracteres):", textData.substring(0, 500));
 
+        if (textData.trim().startsWith('<!DOCTYPE') || textData.trim().startsWith('<html')) {
+            console.error("❌ WOOCOMMERCE DEVOLVIÓ HTML EN LUGAR DE JSON. Extracto de la página:", textData.substring(0, 1000));
+            throw new Error("El servidor de la tienda bloqueó la petición y devolvió una página web. Revisa la consola del servidor.");
+        }
+
         if (!textData) {
             if (!response.ok) {
                  throw new Error(`La API de WooCommerce respondió con estado ${response.status} y cuerpo vacío.`);
@@ -48,7 +53,13 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
             return [];
         }
         
-        const jsonData = JSON.parse(textData);
+        let jsonData;
+        try {
+          jsonData = JSON.parse(textData);
+        } catch (parseError) {
+          console.error("❌ ERROR AL PARSEAR JSON:", textData.substring(0, 500));
+          throw new Error("Respuesta inválida del servidor (no es JSON válido).");
+        }
         
         if (!response.ok) {
             console.error("❌ WOOCOMMERCE DEVOLVIÓ UNA RESPUESTA NO-OK:", jsonData);
