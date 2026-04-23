@@ -2,50 +2,62 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Map } from 'lucide-react';
-import Image from 'next/image';
+import { GoogleMap, useJsApiLoader, DirectionsRenderer } from '@react-google-maps/api';
+import React, { useState, useEffect } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface ServiceMapProps {
   origin?: string;
   destination?: string;
 }
 
+const containerStyle = {
+  width: '100%',
+  height: '100%',
+};
+
+const center = {
+  lat: -33.45694,
+  lng: -70.64827
+};
+
 export default function ServiceMap({ origin, destination }: ServiceMapProps) {
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  const { isLoaded, loadError } = useJsApiLoader({
+    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
+    libraries: ['places'],
+  });
 
-  if (!apiKey) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Map className="h-5 w-5" />
-            Mapa de Ruta
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            La clave de API de Google Maps no está configurada. Por favor, añádela al archivo .env para mostrar el mapa.
-          </p>
-        </CardContent>
-      </Card>
+  const [directionsResponse, setDirectionsResponse] = useState<google.maps.DirectionsResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!origin || !destination) {
+      setDirectionsResponse(null);
+      return;
+    }
+
+    if (!isLoaded) return;
+
+    const directionsService = new window.google.maps.DirectionsService();
+    directionsService.route(
+      {
+        origin: origin,
+        destination: destination,
+        travelMode: window.google.maps.TravelMode.DRIVING,
+      },
+      (result, status) => {
+        if (status === window.google.maps.DirectionsStatus.OK && result) {
+          setDirectionsResponse(result);
+          setError(null);
+        } else {
+          console.error(`Error fetching directions: ${status}`);
+          setError(`No se pudo trazar la ruta. Razón: ${status}`);
+          setDirectionsResponse(null);
+        }
+      }
     );
-  }
+  }, [isLoaded, origin, destination]);
 
-  const markers: string[] = [];
-  if (origin) {
-    markers.push(`markers=color:green%7Clabel:O%7C${encodeURIComponent(origin)}`);
-  }
-  if (destination && origin?.toLowerCase() !== destination.toLowerCase()) {
-    markers.push(`markers=color:red%7Clabel:D%7C${encodeURIComponent(destination)}`);
-  }
-
-  // The Static map will center automatically based on markers.
-  // If no markers, it needs a center point.
-  const centerPoint = origin || destination || 'Santiago, Chile';
-
-  // Note: The Static Map API won't draw a route with just origin/destination strings.
-  // It requires a pre-calculated encoded polyline, which needs a separate Directions API call.
-  // For simplicity and to avoid extra API calls, we are showing markers for start and end.
-  const mapSrc = `https://maps.googleapis.com/maps/api/staticmap?center=${encodeURIComponent(centerPoint)}&size=600x400&maptype=roadmap&${markers.join('&')}&key=${apiKey}`;
 
   return (
     <Card>
@@ -57,14 +69,23 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
       </CardHeader>
       <CardContent>
         <div className="aspect-video w-full overflow-hidden rounded-md border bg-muted">
-          <Image
-            src={mapSrc}
-            alt="Mapa de la ruta del servicio"
-            width={600}
-            height={400}
-            className="w-full h-full object-cover"
-            priority // Load map image eagerly
-          />
+           {loadError && <p className="p-4 text-sm text-destructive">Error al cargar el mapa. Verifica la API Key.</p>}
+           {!isLoaded && !loadError && <Skeleton className="h-full w-full" />}
+           {isLoaded && !loadError && (
+             <GoogleMap
+                mapContainerStyle={containerStyle}
+                center={center}
+                zoom={10}
+                options={{
+                    streetViewControl: false,
+                    mapTypeControl: false,
+                    fullscreenControl: false,
+                }}
+             >
+                {directionsResponse && <DirectionsRenderer directions={directionsResponse} />}
+                {!directionsResponse && error && <p className="p-4 text-center text-sm text-muted-foreground">{error}</p>}
+             </GoogleMap>
+           )}
         </div>
       </CardContent>
     </Card>
