@@ -1,6 +1,8 @@
 
-
 'use server';
+
+// BYPASS SSL PARA WOOCOMMERCE - Ignorar error de cadena de certificado en Next.js
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
 /**
  * A generic helper function to interact with the WooCommerce API.
