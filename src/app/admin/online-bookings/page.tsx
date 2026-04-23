@@ -373,12 +373,12 @@ export default function OnlineBookingsPage() {
                         <Table>
                             <TableHeader><TableRow><TableHead>Artículo</TableHead><TableHead className="text-right">Total</TableHead></TableRow></TableHeader>
                             <TableBody>
-                                {selectedOrder.line_items.map((item, index) => (
+                                {(selectedOrder.line_items || []).map((item, index) => (
                                     <TableRow key={index}>
                                         <TableCell>
                                             <p className="font-medium">{item.name}</p>
                                             <div className="text-xs text-muted-foreground space-y-1 mt-2">
-                                                {item.meta_data.map(meta => (<p key={meta.key}><strong>{meta.key}:</strong> {meta.value}</p>))}
+                                                {(item.meta_data || []).map(meta => (<p key={meta.key}><strong>{meta.key}:</strong> {meta.value}</p>))}
                                             </div>
                                         </TableCell>
                                         <TableCell className="text-right font-mono">${Number(item.total).toLocaleString('es-CL')}</TableCell>
