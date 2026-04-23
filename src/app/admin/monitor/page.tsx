@@ -1,6 +1,5 @@
 
 
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -79,6 +78,7 @@ import {
   Plane,
   Trash2,
   Sparkles,
+  CarTaxiFront,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -106,6 +106,13 @@ const CONVENIO_PLANTS = [
     { name: 'UVT - LA FLORIDA', address: 'Av. La Florida 11573, La Florida', coords: { lat: -33.5658, lng: -70.5794 } },
     { name: 'UVT - MAIPU', address: 'Caletera, Av. Américo Vespucio 2562, Maipú', coords: { lat: -33.5042, lng: -70.7601 } }
 ];
+
+// --- Quick Filter Definitions ---
+const quickFilterGroups = {
+    'Aeropuerto': ["CONDUCTOR AEROPUERTO (IDA)", "CONDUCTOR AEROPUERTO (VUELTA)"],
+    'Revisión Técnica': ["CONDUCTOR REVISION TECNICA"],
+    'Taxis': ["TAXI SOS (IDA)", "TAXI SOS (VUELTA)", "TAXI GRUA", "TAXI AEROPUERTO (IDA)", "TAXI AEROPUERTO (VUELTA)", "SERVICIO YOTESALVO"],
+};
 
 async function getCoordinates(address: string): Promise<{ lat: number; lng: number } | null> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
@@ -1199,11 +1206,35 @@ export default function MonitorPage() {
   
   const handleMultiSelectChange = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (id: string, checked: boolean) => {
     setter(prev => {
+        const newSelection = new Set(prev);
         if (checked) {
-            return [...prev, id];
+            newSelection.add(id);
         } else {
-            return prev.filter(item => item !== id);
+            newSelection.delete(id);
         }
+        return Array.from(newSelection);
+    });
+    setCurrentPage(1);
+  };
+
+  const handleQuickFilterClick = (category: keyof typeof quickFilterGroups) => {
+    const serviceNames = quickFilterGroups[category];
+    const serviceIds = serviceTypes
+        ?.filter(st => serviceNames.includes(st.name.toUpperCase()))
+        .map(st => st.id) || [];
+    
+    setSelectedServiceTypes(prevSelected => {
+        const newSelection = new Set(prevSelected);
+        const allIdsInGroupAreSelected = serviceIds.every(id => newSelection.has(id));
+
+        if (allIdsInGroupAreSelected) {
+            // If all are selected, deselect them
+            serviceIds.forEach(id => newSelection.delete(id));
+        } else {
+            // Otherwise, select them all
+            serviceIds.forEach(id => newSelection.add(id));
+        }
+        return Array.from(newSelection);
     });
     setCurrentPage(1);
   };
@@ -1464,6 +1495,27 @@ export default function MonitorPage() {
 
       <Card>
         <CardContent className="pt-6">
+          <div className="mb-4 flex items-center gap-2">
+            <p className="text-sm font-medium">Filtros Rápidos:</p>
+            {Object.keys(quickFilterGroups).map(groupName => {
+                const serviceNames = quickFilterGroups[groupName as keyof typeof quickFilterGroups];
+                const serviceIds = serviceTypes?.filter(st => serviceNames.includes(st.name.toUpperCase())).map(st => st.id) || [];
+                const isActive = serviceIds.length > 0 && serviceIds.every(id => selectedServiceTypes.includes(id));
+                return (
+                    <Button
+                        key={groupName}
+                        variant={isActive ? 'secondary' : 'outline'}
+                        size="sm"
+                        onClick={() => handleQuickFilterClick(groupName as keyof typeof quickFilterGroups)}
+                    >
+                        {groupName === 'Aeropuerto' && '✈️'}
+                        {groupName === 'Revisión Técnica' && '🛠️'}
+                        {groupName === 'Taxis' && '🚕'}
+                        <span className="ml-2">{groupName}</span>
+                    </Button>
+                );
+            })}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 mb-6">
             <DatePicker date={dateFrom} setDate={setDateFrom} />
             <DatePicker date={dateTo} setDate={setDateTo} />
