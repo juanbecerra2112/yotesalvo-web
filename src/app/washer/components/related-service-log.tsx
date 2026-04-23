@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useMemo } from 'react';
@@ -16,8 +17,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import Image from 'next/image';
-import { File as FileIcon, History } from 'lucide-react';
+import { File as FileIcon, History, Download } from 'lucide-react';
 import type { Service, ServiceLog } from '@/lib/types';
+import { Button } from '@/components/ui/button';
 
 
 interface RelatedServiceLogProps {
@@ -108,19 +110,35 @@ export default function RelatedServiceLog({ expedienteId, currentServiceId }: Re
                                                 </div>
                                                 <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
                                                 {log.attachments && log.attachments.length > 0 && (
-                                                    <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                                        {log.attachments.map((att, index) => (
-                                                            <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
-                                                                {att.type.startsWith('image/') ? (
-                                                                    <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
-                                                                ) : (
-                                                                    <div className="flex flex-col items-center justify-center gap-2 p-2 border rounded-md aspect-square bg-muted/50">
-                                                                        <FileIcon className="h-8 w-8 text-muted-foreground" />
-                                                                        <span className="text-xs text-center text-muted-foreground truncate w-full">{att.name}</span>
-                                                                    </div>
-                                                                )}
-                                                            </a>
-                                                        ))}
+                                                    <div className="mt-3 space-y-3">
+                                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                                            {log.attachments.map((att, index) => (
+                                                                <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
+                                                                    {att.type.startsWith('image/') ? (
+                                                                        <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
+                                                                    ) : (
+                                                                        <div className="flex flex-col items-center justify-center gap-2 p-2 border rounded-md aspect-square bg-muted/50">
+                                                                            <FileIcon className="h-8 w-8 text-muted-foreground" />
+                                                                            <span className="text-xs text-center text-muted-foreground truncate w-full">{att.name}</span>
+                                                                        </div>
+                                                                    )}
+                                                                </a>
+                                                            ))}
+                                                        </div>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => {
+                                                                log.attachments?.forEach(att => {
+                                                                    if (att.type.startsWith('image/')) {
+                                                                        window.open(att.url, '_blank');
+                                                                    }
+                                                                });
+                                                            }}
+                                                        >
+                                                            <Download className="mr-2 h-4 w-4"/>
+                                                            Descargar Todas las Fotos
+                                                        </Button>
                                                     </div>
                                                 )}
                                             </div>

@@ -481,6 +481,27 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         
         batch.update(serviceRef, serviceUpdates);
         
+        // --- NEW: Create log entry with photographic evidence ---
+        const allPhotoUrlsForLog = [
+            ...(existingFormEntry?.photos || []), // Photos from reception
+            ...nonConformityPhotoUrls // Photos from non-conformity
+        ];
+
+        if (allPhotoUrlsForLog.length > 0) {
+            const logRef = doc(collection(firestore, 'services', service.id, 'logs'));
+            batch.set(logRef, {
+                serviceId: service.id,
+                userId: user.uid,
+                userName: user.displayName || user.email,
+                userAvatar: user.photoURL,
+                timestamp: serverTimestamp(),
+                eventType: 'EVIDENCIA_FOTOGRAFICA',
+                description: `Carga de ${allPhotoUrlsForLog.length} foto(s) de la prestación: ${service.serviceTypeName}`,
+                attachments: allPhotoUrlsForLog.map(url => ({ url, name: 'Evidencia', type: 'image/jpeg' })),
+            });
+        }
+        // --- END NEW LOGIC ---
+
         await batch.commit();
         
         router.push(`/admin/services/${service.id}/report?finalize=true&redirect=/driver/${driverId}`);
