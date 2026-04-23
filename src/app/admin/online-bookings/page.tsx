@@ -108,31 +108,38 @@ export default function OnlineBookingsPage() {
     if (!firestore) return;
     setIsSyncing(true);
     try {
-        const fetchedOrders = await fetchWooCommerceOrders();
+        const result = await fetchWooCommerceOrders();
+
+        if (!result.success || !result.orders) {
+            throw new Error(result.error || 'Error desconocido al sincronizar pedidos.');
+        }
+
+        const fetchedOrders = result.orders;
         
         if (fetchedOrders.length === 0) {
             toast({ title: "Sin Pedidos Nuevos", description: "No se encontraron pedidos nuevos en WooCommerce." });
-            return;
+        } else {
+            const batch = writeBatch(firestore);
+            fetchedOrders.forEach(order => {
+                if (order && order.id) {
+                    const docRef = doc(firestore, 'reservas_online', String(order.id));
+                    batch.set(docRef, order, { merge: true });
+                }
+            });
+
+            await batch.commit();
+
+            toast({
+                title: "Sincronización Completa",
+                description: `${fetchedOrders.length} pedidos han sido sincronizados.`,
+            });
         }
-
-        const batch = writeBatch(firestore);
-        fetchedOrders.forEach(order => {
-            const docRef = doc(firestore, 'reservas_online', String(order.id));
-            batch.set(docRef, order, { merge: true });
-        });
-
-        await batch.commit();
-
-        toast({
-            title: "Sincronización Completa",
-            description: `${fetchedOrders.length} pedidos han sido sincronizados con la base de datos en tiempo real.`,
-        });
 
     } catch(e: any) {
         toast({
             variant: "destructive",
             title: "Error de Sincronización",
-            description: `No se pudieron cargar los pedidos: ${e.message}`,
+            description: e.message,
         });
     } finally {
         setIsSyncing(false);
@@ -209,10 +216,10 @@ export default function OnlineBookingsPage() {
     
     const result = await updateWooCommerceOrderStatus(selectedOrder.id, selectedStatus);
 
-    if (result.success) {
+    if (result.success && result.order) {
         try {
             const orderRef = doc(firestore, 'reservas_online', String(selectedOrder.id));
-            await updateDoc(orderRef, { status: selectedStatus });
+            await updateDoc(orderRef, { status: result.order.status });
 
             toast({
                 title: "Estado Actualizado",
