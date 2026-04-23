@@ -1,11 +1,5 @@
 'use server';
 
-// A simple Basic Auth encoder
-const toBase64 = (str: string) => 
-    typeof window === 'undefined'
-        ? Buffer.from(str).toString('base64')
-        : window.btoa(str);
-
 /**
  * A generic helper function to interact with the WooCommerce API.
  * It handles authentication and basic error handling.
@@ -20,14 +14,17 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
         console.error("WooCommerce API credentials are not configured in environment variables (WC_API_URL, WC_KEY, WC_SECRET).");
         throw new Error("Credenciales de WooCommerce no configuradas.");
     }
+    
+    const authParams = `consumer_key=${WC_KEY}&consumer_secret=${WC_SECRET}`;
+    const urlSeparator = path.includes('?') ? '&' : '?';
+    const urlWithAuth = `${WC_API_URL}/wp-json/wc/v3/${path}${urlSeparator}${authParams}`;
 
     const headers = {
         'Content-Type': 'application/json',
-        'Authorization': `Basic ${toBase64(`${WC_KEY}:${WC_SECRET}`)}`
     };
 
     try {
-        const response = await fetch(`${WC_API_URL}/wp-json/wc/v3/${path}`, {
+        const response = await fetch(urlWithAuth, {
             ...options,
             headers,
             // Force dynamic fetching to avoid caching issues.
