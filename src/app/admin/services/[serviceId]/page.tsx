@@ -56,8 +56,8 @@ const prestacionSchema = z.object({
   flightNumber: z.string().optional(),
   origin: z.string().optional(),
   destination: z.string().optional(),
-  scheduledDate: z.date(),
-  scheduledTime: z.string(),
+  scheduledDate: z.date().optional(),
+  scheduledTime: z.string().optional(),
   totalPrice: z.coerce.number().optional(),
   valorColaborador: z.coerce.number().optional(),
   notes: z.string().optional(),
@@ -470,23 +470,30 @@ export default function ServiceDetailsPage() {
             // Final loop to set/update all documents
             for (const prestacion of data.prestaciones) {
                 const { scheduledDate, scheduledTime, ...prestacionData } = prestacion;
-                const finalDate = new Date(scheduledDate);
-                if (scheduledTime) {
-                    const [hours, minutes] = scheduledTime.split(':');
-                    finalDate.setHours(parseInt(hours, 10));
-                    finalDate.setMinutes(parseInt(minutes, 10));
+                
+                let scheduledStartTimeISO: string | undefined;
+                if (prestacion.scheduledDate) {
+                    const finalDate = new Date(prestacion.scheduledDate);
+                    if (prestacion.scheduledTime) {
+                        const [hours, minutes] = prestacion.scheduledTime.split(':');
+                        if (!isNaN(parseInt(hours)) && !isNaN(parseInt(minutes))) {
+                            finalDate.setHours(parseInt(hours, 10));
+                            finalDate.setMinutes(parseInt(minutes, 10));
+                        }
+                    }
+                    if (!isNaN(finalDate.getTime())) {
+                        scheduledStartTimeISO = finalDate.toISOString();
+                    }
                 }
-                const scheduledStartTimeISO = finalDate.toISOString();
                 
                 const driver = drivers?.find(d => d.id === prestacion.driverId);
                 const serviceType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
                 
-                const serviceDocData = {
+                const serviceDocData: {[key: string]: any} = {
                     ...prestacionData,
                     expedienteId: expedienteId,
                     clientId,
                     vehicleId,
-                    scheduledStartTime: scheduledStartTimeISO,
                     totalPrice: Number(prestacion.totalPrice) || 0,
                     valorColaborador: Number(prestacion.valorColaborador) || 0,
                     updatedAt: new Date().toISOString(),
@@ -494,7 +501,7 @@ export default function ServiceDetailsPage() {
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     clientName: data.clientName.toUpperCase(),
                     clientPhone: fullPhoneNumber,
-                    companyName: data.clientCompany?.toUpperCase() || '',
+                    companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
                     vehiclePlateNumber: data.plateNumber.toUpperCase(),
                     vehicleManufacturerName: manufacturerName,
                     vehicleModelName: modelName,
@@ -502,10 +509,16 @@ export default function ServiceDetailsPage() {
                     serviceTypeName: serviceType?.name || '',
                 };
 
+                if (scheduledStartTimeISO) {
+                    serviceDocData.scheduledStartTime = scheduledStartTimeISO;
+                }
+
                 const serviceRef = doc(firestore, 'services', prestacion.id!);
                 if (!initialServiceIds.includes(prestacion.id!)) { // Is new
                     batch.set(serviceRef, { ...serviceDocData, createdAt: new Date().toISOString() });
                 } else { // Is update
+                    // Remove undefined keys before updating to avoid Firestore errors
+                    Object.keys(serviceDocData).forEach(key => serviceDocData[key] === undefined && delete serviceDocData[key]);
                     batch.update(serviceRef, serviceDocData);
                 }
             }
@@ -757,4 +770,3 @@ export default function ServiceDetailsPage() {
       </>
     )
 }
-
