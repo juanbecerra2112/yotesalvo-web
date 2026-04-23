@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -24,23 +25,40 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
     };
 
     try {
+        // --- DEPURACIÓN: Log de la URL (sin el secret) ---
+        console.log("[WooCommerce Service] Intentando conectar a:", urlWithAuth.replace(WC_SECRET, '***SECRET***'));
+
         const response = await fetch(urlWithAuth, {
             ...options,
             headers,
-            // Force dynamic fetching to avoid caching issues.
+            // --- DEPURACIÓN: Deshabilitar caché de Next.js ---
             cache: 'no-store'
         });
 
+        // --- DEPURACIÓN: Log del estado HTTP ---
+        console.log("[WooCommerce Service] Status de la respuesta:", response.status, response.statusText);
+
+        // --- DEPURACIÓN: Leer la respuesta como texto crudo primero ---
+        const textData = await response.text();
+        console.log("[WooCommerce Service] Respuesta RAW (primeros 500 caracteres):", textData.substring(0, 500));
+
         if (!response.ok) {
-            const errorBody = await response.json();
-            console.error("WooCommerce API Error:", errorBody);
-            throw new Error(errorBody.message || `La solicitud falló con estado ${response.status}`);
+            // Si hay un error, el `textData` probablemente contenga el mensaje de error HTML o de texto.
+            throw new Error(`La API de WooCommerce respondió con estado ${response.status}: ${textData}`);
         }
 
-        return response.json();
+        // Si la respuesta está vacía, no intentar parsear JSON.
+        if (!textData) {
+            return [];
+        }
+        
+        // Parsear el JSON solo si la respuesta fue exitosa y no está vacía.
+        const jsonData = JSON.parse(textData);
+        return jsonData;
+
     } catch (error: any) {
-        console.error("Failed to fetch from WooCommerce API:", error);
-        // Re-throw a more generic error for the client
+        console.error("[WooCommerce Service] Fallo en la llamada a la API:", error);
+        // Re-lanzar un error más genérico para el cliente.
         throw new Error(`Error de conexión con WooCommerce: ${error.message}`);
     }
 }
@@ -53,12 +71,13 @@ export async function fetchWooCommerceOrders(): Promise<any[]> {
     try {
         // Fetch the last 100 orders of any status, sorted by most recent date
         const orders = await getWooCommerceApi('orders?per_page=100&status=any&orderby=date&order=desc');
-        return orders;
+        // Asegurarse de que siempre retornamos un array
+        return Array.isArray(orders) ? orders : [];
     } catch (error: any) {
         console.error("[fetchWooCommerceOrders] Error:", error.message);
         // On error, return an empty array to prevent the frontend from crashing.
         // The error will be handled and toasted on the client-side.
-        return [];
+        throw error; // Re-lanzar para que el cliente pueda manejar el error y mostrarlo.
     }
 }
 
