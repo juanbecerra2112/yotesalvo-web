@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -288,16 +289,15 @@ export default function NewServicePage() {
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
-    const filteredModels = useMemo(() => {
-        if (!models || !selectedManufacturerId) return [];
-        return models.filter(model => model.manufacturerId === selectedManufacturerId);
-    }, [models, selectedManufacturerId]);
-
-    // Options for Comboboxes
     const manufacturerOptions = useMemo(() => {
         if (!manufacturers) return [];
-        return manufacturers.map(m => ({ value: m.id, label: m.name }));
+        return [...manufacturers].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base'})).map(m => ({ value: m.id, label: m.name }));
     }, [manufacturers]);
+
+    const filteredModels = useMemo(() => {
+        if (!models || !selectedManufacturerId) return [];
+        return [...models].filter(model => model.manufacturerId === selectedManufacturerId).sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+    }, [models, selectedManufacturerId]);
 
     const modelOptions = useMemo(() => {
         if (!filteredModels) return [];
@@ -841,7 +841,7 @@ export default function NewServicePage() {
                                             <Select onValueChange={field.onChange} defaultValue={field.value}>
                                                 <SelectTrigger id="status"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
-                                                    {serviceStatuses.map(status => (
+                                                    {[...serviceStatuses].sort((a,b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(status => (
                                                         <SelectItem key={status} value={status}>{status}</SelectItem>
                                                     ))}
                                                 </SelectContent>
@@ -865,7 +865,7 @@ export default function NewServicePage() {
                                                 <SelectTrigger id="companyId"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                                 <SelectContent>
                                                     {isLoadingCompanies ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                        companies?.map(company => (
+                                                        [...(companies || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(company => (
                                                             <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>
                                                         ))
                                                     }
@@ -1047,7 +1047,7 @@ export default function NewServicePage() {
                                                         <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                                         <SelectContent>
                                                             {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                                serviceTypes?.map(st => ( <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem> ))
+                                                                [...(serviceTypes || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => ( <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem> ))
                                                             }
                                                         </SelectContent>
                                                     </Select>
@@ -1069,7 +1069,7 @@ export default function NewServicePage() {
                                                     <Select onValueChange={field.onChange} value={field.value}>
                                                         <SelectTrigger><SelectValue/></SelectTrigger>
                                                         <SelectContent>
-                                                            {serviceStatuses.map(status => ( <SelectItem key={status} value={status}>{status}</SelectItem> ))}
+                                                            {[...serviceStatuses].sort((a,b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(status => ( <SelectItem key={status} value={status}>{status}</SelectItem> ))}
                                                         </SelectContent>
                                                     </Select>
                                                 )}
@@ -1085,7 +1085,7 @@ export default function NewServicePage() {
                                                         <SelectTrigger><SelectValue placeholder="-- Asignar --" /></SelectTrigger>
                                                         <SelectContent>
                                                             {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                                drivers?.filter(d => d.isActive !== false).map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
+                                                                [...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name} ${a.lastName1 || ''}`.trim()).localeCompare(`${b.name} ${b.lastName1 || ''}`.trim(), 'es', { sensitivity: 'base' })).map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
                                                             }
                                                         </SelectContent>
                                                     </Select>

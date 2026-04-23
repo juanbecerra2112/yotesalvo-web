@@ -201,7 +201,7 @@ function AssignDriverDialog({
         }
     }, [service]);
     
-    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
 
     const handleSave = async () => {
         if (!service || !firestore) return;
@@ -313,9 +313,9 @@ function EditServiceDialog({
     const [suggestion, setSuggestion] = useState<{ name: string; address: string; distance: number } | null>(null);
 
     // Prepare options for Combobox
-    const clientOptions = useMemo(() => clients.map(c => ({ value: c.id, label: c.name })), [clients]);
-    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
-    const serviceTypeOptions = useMemo(() => serviceTypes.map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
+    const clientOptions = useMemo(() => [...clients].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(c => ({ value: c.id, label: c.name })), [clients]);
+    const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const serviceTypeOptions = useMemo(() => [...serviceTypes].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
 
     const watchedClientId = watch('clientId');
     const selectedClient = useMemo(() => {
@@ -832,7 +832,7 @@ function BulkAssignDriverDialog({
     const [selectedDriverId, setSelectedDriverId] = useState<string>('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const driverOptions = useMemo(() => drivers.filter(d => d.isActive !== false).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
 
     const handleSave = async () => {
         if (selectedServiceIds.length === 0 || !selectedDriverId || !firestore) return;
@@ -1528,7 +1528,7 @@ export default function MonitorPage() {
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
-                    {serviceTypes?.map(st => (
+                    {[...(serviceTypes || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => (
                       <DropdownMenuCheckboxItem
                           key={st.id}
                           checked={selectedServiceTypes.includes(st.id)}
@@ -1554,7 +1554,7 @@ export default function MonitorPage() {
                   >
                       POR ASIGNAR
                   </DropdownMenuCheckboxItem>
-                    {drivers?.filter(d => d.isActive !== false).map(driver => (
+                    {[...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(driver => (
                       <DropdownMenuCheckboxItem
                           key={driver.id}
                           checked={selectedDrivers.includes(driver.id)}
@@ -1574,7 +1574,7 @@ export default function MonitorPage() {
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
-                    {companies?.map(c => (
+                    {[...(companies || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(c => (
                       <DropdownMenuCheckboxItem
                           key={c.id}
                           checked={selectedCompanies.includes(c.id)}
@@ -1594,7 +1594,7 @@ export default function MonitorPage() {
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
-                    {serviceStatuses.map(s => (
+                    {[...serviceStatuses].sort((a,b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(s => (
                       <DropdownMenuCheckboxItem
                           key={s}
                           checked={selectedStatuses.includes(s)}

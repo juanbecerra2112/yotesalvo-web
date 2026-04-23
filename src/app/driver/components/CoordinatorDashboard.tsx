@@ -1,9 +1,10 @@
 
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc, where, getDoc } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, where, getDocs, writeBatch, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
 import {
   startOfDay,
   endOfDay,
@@ -22,7 +23,9 @@ import type {
   VehicleManufacturer,
   VehicleModel,
   ServiceType,
+  Company,
   ServiceStatus,
+  Notification,
   TaxiMovil,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
@@ -109,7 +112,7 @@ function AssignMovilDialog({
         }
     }, [service]);
     
-    const movilOptions = useMemo(() => moviles.filter(m => m.activo).map(m => ({ value: m.id, label: `${m.patente} - ${m.nombreConductor}` })), [moviles]);
+    const movilOptions = useMemo(() => [...moviles].filter(m => m.activo).sort((a,b) => a.patente.localeCompare(b.patente, 'es', { sensitivity: 'base'})).map(m => ({ value: m.id, label: `${m.patente} - ${m.nombreConductor}` })), [moviles]);
 
     const handleSave = async () => {
         if (!service || !firestore || !selectedMovilId) return;

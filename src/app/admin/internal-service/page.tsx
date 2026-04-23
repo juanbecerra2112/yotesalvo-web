@@ -95,11 +95,11 @@ export default function InternalServicePage() {
     const driverOptions = useMemo(() => {
         if (!drivers) return [];
         const excludedNames = ["ANA KARELIS TOSTA", "MOVILES MACROGEST"];
-        return drivers
+        return [...drivers]
             .filter(d => {
                 const fullName = `${d.name || ''} ${d.lastName1 || ''}`.trim().toUpperCase();
                 return !excludedNames.includes(fullName);
-            })
+            }).sort((a, b) => (`${a.name} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' }))
             .map(d => ({ value: d.id, label: `${d.name} ${d.lastName1 || ''}`.trim() }));
     }, [drivers]);
 

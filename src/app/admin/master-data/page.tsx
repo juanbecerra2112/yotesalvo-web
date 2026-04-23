@@ -538,7 +538,7 @@ export default function MasterDataPage() {
                                     <SelectValue placeholder="Seleccionar colaborador..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {drivers?.filter(d => d.isActive).map(d => (
+                                    {[...(drivers || [])].filter(d => d.isActive).sort((a,b) => (`${a.name} ${a.lastName1 || ''}`.trim()).localeCompare(`${b.name} ${b.lastName1 || ''}`.trim(), 'es', { sensitivity: 'base' })).map(d => (
                                         <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>
                                     ))}
                                 </SelectContent>

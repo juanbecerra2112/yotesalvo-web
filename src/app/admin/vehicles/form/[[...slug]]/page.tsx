@@ -67,7 +67,7 @@ export default function VehicleFormPage() {
 
     const filteredModels = useMemo(() => {
         if (!models || !selectedManufacturerId) return [];
-        return models.filter(model => model.manufacturerId === selectedManufacturerId);
+        return [...models].filter(model => model.manufacturerId === selectedManufacturerId).sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
     }, [models, selectedManufacturerId]);
 
     useEffect(() => {
@@ -199,7 +199,7 @@ export default function VehicleFormPage() {
                                         </SelectTrigger>
                                         <SelectContent>
                                             {isLoadingManufacturers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                manufacturers?.map(man => (
+                                                [...(manufacturers || [])].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(man => (
                                                     <SelectItem key={man.id} value={man.id}>{man.name}</SelectItem>
                                                 ))
                                             }

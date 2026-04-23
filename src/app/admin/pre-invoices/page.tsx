@@ -344,7 +344,7 @@ export default function PreInvoicesPage() {
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
-                             {companies?.map(company => (
+                             {[...(companies || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(company => (
                                 <DropdownMenuCheckboxItem
                                     key={company.id}
                                     checked={selectedCompanies.includes(company.id)}
@@ -366,7 +366,7 @@ export default function PreInvoicesPage() {
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
-                             {serviceTypes?.map(st => (
+                             {[...(serviceTypes || [])].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => (
                                 <DropdownMenuCheckboxItem
                                     key={st.id}
                                     checked={selectedServiceTypes.includes(st.id)}

@@ -45,6 +45,11 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
         }
         onLoginSuccess(selectedMovilId);
     };
+    
+    const sortedMoviles = useMemo(() => {
+        if (!moviles) return [];
+        return [...moviles].sort((a,b) => a.nombreMovil.localeCompare(b.nombreMovil, 'es', { sensitivity: 'base' }))
+    }, [moviles]);
 
     return (
         <div className="flex flex-col items-center justify-center min-h-[80vh]">
@@ -64,7 +69,7 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
                                 {isLoadingMoviles ? (
                                     <SelectItem value="loading" disabled>Cargando móviles...</SelectItem>
                                 ) : (
-                                    moviles?.filter(m => m.activo).map(movil => (
+                                    sortedMoviles.map(movil => (
                                         <SelectItem key={movil.id} value={movil.id}>{movil.patente} - {movil.nombreMovil}</SelectItem>
                                     ))
                                 )}
