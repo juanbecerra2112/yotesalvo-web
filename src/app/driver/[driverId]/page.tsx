@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import Link from 'next/link';
@@ -7,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane, Wrench, Calendar, Flag } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane, Wrench, Calendar, Flag, Navigation } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -349,7 +347,7 @@ export default function DriverDashboard() {
                             </Link>
                         </Button>
                         {isPending && (
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="grid grid-cols-3 gap-2">
                                 <Button variant="outline" className="h-11" asChild>
                                     <a href={`tel:${clientPhone}`} onClick={(e) => { if (!clientPhone) e.preventDefault(); }}>
                                         <Phone className="mr-2 h-4 w-4"/> Llamar
@@ -360,6 +358,17 @@ export default function DriverDashboard() {
                                         <MessageSquare className="mr-2 h-4 w-4"/> WhatsApp
                                     </a>
                                 </Button>
+                                {destination ? (
+                                    <Button variant="outline" className="h-11 text-cyan-600 border-cyan-200 hover:bg-cyan-50" asChild>
+                                        <a href={`https://waze.com/ul?q=${encodeURIComponent(destination)}&navigate=yes`} target="_blank" rel="noopener noreferrer">
+                                            <Navigation className="mr-2 h-4 w-4" /> Waze
+                                        </a>
+                                    </Button>
+                                ) : (
+                                    <Button variant="outline" className="h-11" disabled>
+                                        <Navigation className="mr-2 h-4 w-4" /> Waze
+                                    </Button>
+                                )}
                             </div>
                         )}
                     </CardFooter>
@@ -523,4 +532,3 @@ export default function DriverDashboard() {
         </div>
     );
 }
-
