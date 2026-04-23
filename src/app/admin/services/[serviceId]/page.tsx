@@ -5,7 +5,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { doc, collection, query, addDoc, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch, deleteDoc } from 'firebase/firestore';
+import { doc, collection, query, addDoc, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch, deleteDoc, orderBy } from 'firebase/firestore';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -37,7 +37,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 
 // Define the raw types as they are in Firestore
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; };
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; createdAt?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 type RawVehicleModel = Omit<VehicleModel, 'id' | 'manufacturer' > & { id: string; manufacturerId: string; };
 
@@ -67,6 +67,7 @@ const prestacionSchema = z.object({
   clientName: z.string(),
   driverName: z.string().optional(),
   serviceTypeName: z.string(),
+  createdAt: z.string().optional(),
 });
 
 const expedienteSchema = z.object({
@@ -105,7 +106,7 @@ function EditPrestacionDialog({
 }) {
     const { toast } = useToast();
     const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
-        resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true})),
+        resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true, createdAt: true})),
     });
 
     const serviceTypeOptions = useMemo(() => [...(serviceTypes || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
@@ -277,7 +278,7 @@ export default function ServiceDetailsPage() {
     const expedienteId = service?.expedienteId;
 
     const expedienteServicesQuery = useMemoFirebase(() =>
-        (firestore && user && expedienteId) ? query(collection(firestore, 'services'), where('expedienteId', '==', expedienteId)) : null,
+        (firestore && user && expedienteId) ? query(collection(firestore, 'services'), where('expedienteId', '==', expedienteId), orderBy('createdAt', 'asc')) : null,
         [firestore, user, expedienteId]
     );
     const { data: expedienteServices, isLoading: isLoadingExpediente } = useCollection<RawService>(expedienteServicesQuery);
@@ -321,7 +322,14 @@ export default function ServiceDetailsPage() {
     useEffect(() => {
         if (isLoading || !expedienteServices || !clients || !vehicles || !models) return;
         
-        const mainService = expedienteServices[0];
+        // Sort services by creation date as a fallback and to ensure order
+        const sortedExpedienteServices = [...expedienteServices].sort((a, b) => {
+            const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return dateA - dateB;
+        });
+
+        const mainService = sortedExpedienteServices[0];
         if (!mainService) return;
 
         const client = clientMap.get(mainService.clientId);
@@ -349,7 +357,7 @@ export default function ServiceDetailsPage() {
         }
 
         // Set prestaciones array
-        const prestacionesData = expedienteServices.map(s => {
+        const prestacionesData = sortedExpedienteServices.map(s => {
             const serviceDate = parseISO(s.scheduledStartTime);
             return {
                 ...s,
@@ -358,7 +366,7 @@ export default function ServiceDetailsPage() {
             };
         });
         replace(prestacionesData);
-        setInitialServiceIds(expedienteServices.map(s => s.id));
+        setInitialServiceIds(sortedExpedienteServices.map(s => s.id));
 
     }, [isLoading, expedienteServices, clients, vehicles, models, setValue, replace, clientMap]);
 
@@ -413,7 +421,7 @@ export default function ServiceDetailsPage() {
                     if (originalPrestacion.valorColaborador !== prestacion.valorColaborador) changes.push(`Valor Colaborador cambiado.`);
                     
                     if (changes.length > 0) {
-                        const logRef = doc(collection(firestore, 'services', prestacion.id, 'logs'));
+                        const logRef = doc(collection(firestore, 'services', prestacion.id!, 'logs'));
                         batch.set(logRef, {
                             serviceId: prestacion.id,
                             userId: user.uid,
@@ -749,3 +757,4 @@ export default function ServiceDetailsPage() {
       </>
     )
 }
+
