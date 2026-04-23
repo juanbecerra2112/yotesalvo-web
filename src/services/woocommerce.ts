@@ -1,4 +1,5 @@
 
+
 'use server';
 
 /**
@@ -25,40 +26,73 @@ async function getWooCommerceApi(path: string, options: RequestInit = {}) {
     };
 
     try {
-        // --- DEPURACIÓN: Log de la URL (sin el secret) ---
         console.log("[WooCommerce Service] Intentando conectar a:", urlWithAuth.replace(WC_SECRET, '***SECRET***'));
 
         const response = await fetch(urlWithAuth, {
             ...options,
             headers,
-            // --- DEPURACIÓN: Deshabilitar caché de Next.js ---
             cache: 'no-store'
         });
-
-        // --- DEPURACIÓN: Log del estado HTTP ---
+        
         console.log("[WooCommerce Service] Status de la respuesta:", response.status, response.statusText);
 
-        // --- DEPURACIÓN: Leer la respuesta como texto crudo primero ---
         const textData = await response.text();
         console.log("[WooCommerce Service] Respuesta RAW (primeros 500 caracteres):", textData.substring(0, 500));
 
         if (!response.ok) {
-            // Si hay un error, el `textData` probablemente contenga el mensaje de error HTML o de texto.
             throw new Error(`La API de WooCommerce respondió con estado ${response.status}: ${textData}`);
         }
 
-        // Si la respuesta está vacía, no intentar parsear JSON.
         if (!textData) {
             return [];
         }
         
-        // Parsear el JSON solo si la respuesta fue exitosa y no está vacía.
         const jsonData = JSON.parse(textData);
+
+        // --- NEW SANITIZATION LOGIC ---
+        const sanitizeOrder = (order: any) => {
+            if (!order || typeof order !== 'object') return order;
+            return {
+                id: order.id,
+                status: order.status,
+                total: String(order.total || '0'),
+                date_created: String(order.date_created),
+                payment_method_title: order.payment_method_title,
+                customer_ip_address: order.customer_ip_address,
+                billing: {
+                    first_name: order.billing?.first_name || '',
+                    last_name: order.billing?.last_name || '',
+                    email: order.billing?.email || '',
+                    phone: order.billing?.phone || '',
+                    rut: order.billing?.rut || '',
+                    company: order.billing?.company || '',
+                },
+                shipping: {
+                    address_1: order.shipping?.address_1 || '',
+                    note: order.shipping?.note || ''
+                },
+                line_items: Array.isArray(order.line_items) ? order.line_items.map((item: any) => ({
+                    name: item.name,
+                    total: item.total,
+                    meta_data: Array.isArray(item.meta_data) ? item.meta_data.map((meta: any) => ({
+                        key: meta.key,
+                        value: meta.value
+                    })) : []
+                })) : []
+            };
+        };
+
+        if (Array.isArray(jsonData)) {
+            return jsonData.map(sanitizeOrder);
+        } else if (typeof jsonData === 'object' && jsonData !== null) {
+            return sanitizeOrder(jsonData);
+        }
+        
         return jsonData;
+        // --- END SANITIZATION LOGIC ---
 
     } catch (error: any) {
         console.error("[WooCommerce Service] Fallo en la llamada a la API:", error);
-        // Re-lanzar un error más genérico para el cliente.
         throw new Error(`Error de conexión con WooCommerce: ${error.message}`);
     }
 }
