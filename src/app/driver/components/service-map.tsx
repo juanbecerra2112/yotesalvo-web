@@ -1,10 +1,11 @@
 'use client';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Map } from 'lucide-react';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Map, Navigation } from 'lucide-react';
 import { GoogleMap, useJsApiLoader, DirectionsRenderer } from '@react-google-maps/api';
 import React, { useState, useEffect } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 
 interface ServiceMapProps {
   origin?: string;
@@ -58,6 +59,9 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
     );
   }, [isLoaded, origin, destination]);
 
+  const wazeUrl = destination 
+    ? `https://waze.com/ul?q=${encodeURIComponent(destination)}&navigate=yes`
+    : '#';
 
   return (
     <Card>
@@ -88,6 +92,16 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
            )}
         </div>
       </CardContent>
+      {destination && (
+        <CardFooter className="p-4">
+            <Button asChild className="w-full text-white" style={{ backgroundColor: '#33CCFF' }}>
+                <a href={wazeUrl} target="_blank" rel="noopener noreferrer">
+                    <Navigation className="mr-2 h-4 w-4" />
+                    Abrir en Waze
+                </a>
+            </Button>
+        </CardFooter>
+      )}
     </Card>
   );
 }
