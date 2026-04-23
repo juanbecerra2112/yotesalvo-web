@@ -8,16 +8,16 @@
  * @returns The JSON response from the API.
  */
 async function getWooCommerceApi(path: string, options: RequestInit = {}) {
-    const { WC_API_URL, WC_KEY, WC_SECRET } = process.env;
+    const { WC_KEY, WC_SECRET } = process.env;
+    const WOO_BASE_URL = 'https://yotesalvo.cl/wp-json/wc/v3/';
 
-    if (!WC_API_URL || !WC_KEY || !WC_SECRET) {
-        console.error("WooCommerce API credentials are not configured in environment variables (WC_API_URL, WC_KEY, WC_SECRET).");
+    if (!WC_KEY || !WC_SECRET) {
+        console.error("WooCommerce API credentials are not configured in environment variables (WC_KEY, WC_SECRET).");
         throw new Error("Credenciales de WooCommerce no configuradas.");
     }
     
-    const authParams = `consumer_key=${WC_KEY}&consumer_secret=${WC_SECRET}`;
     const urlSeparator = path.includes('?') ? '&' : '?';
-    const urlWithAuth = `${WC_API_URL}/wp-json/wc/v3/${path}${urlSeparator}${authParams}`;
+    const urlWithAuth = `${WOO_BASE_URL}${path}${urlSeparator}consumer_key=${WC_KEY}&consumer_secret=${WC_SECRET}`;
 
     const headers = {
         'Content-Type': 'application/json',
