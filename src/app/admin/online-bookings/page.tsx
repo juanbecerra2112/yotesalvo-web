@@ -41,6 +41,7 @@ import { useToast } from '@/hooks/use-toast';
 import { createServiceFromBooking, type WCOrderInput } from '@/ai/flows/create-service-from-booking-flow';
 import { fetchWooCommerceOrders, updateWooCommerceOrderStatus } from '@/services/woocommerce';
 import { cn } from '@/lib/utils';
+import { Input } from '@/components/ui/input';
 
 
 // Interfaces to match WooCommerce API response
@@ -75,18 +76,33 @@ export default function OnlineBookingsPage() {
 
   const [isSyncing, setIsSyncing] = useState(false);
   
-  // State for AI service creation
   const [isCreatingService, setIsCreatingService] = useState(false);
   const [createdExpedientes, setCreatedExpedientes] = useState<Record<number, { expedienteId: string, mainServiceId: string }>>({});
   
-  // State for status updates
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState('');
+  
+  const [searchTerm, setSearchTerm] = useState(''); // NEW: Search state
 
-  // Use Firestore as the source of truth for orders
   const reservasRef = useMemoFirebase(() => firestore ? collection(firestore, 'reservas_online') : null, [firestore]);
   const reservasQuery = useMemoFirebase(() => reservasRef ? query(reservasRef, orderBy('date_created', 'desc')) : null, [reservasRef]);
   const { data: orders, isLoading: isLoadingOrders } = useCollection<WCOrder>(reservasQuery);
+
+  const filteredOrders = useMemo(() => {
+    if (!orders) return [];
+    if (!searchTerm.trim()) return orders;
+    
+    const lowercasedFilter = searchTerm.toLowerCase();
+    
+    return orders.filter(order => {
+      const clientName = `${order.billing.first_name} ${order.billing.last_name}`.toLowerCase();
+      return (
+        String(order.id).includes(lowercasedFilter) ||
+        clientName.includes(lowercasedFilter)
+      );
+    });
+  }, [orders, searchTerm]);
+
 
   const syncOrders = useCallback(async () => {
     if (!firestore) return;
@@ -123,30 +139,29 @@ export default function OnlineBookingsPage() {
     }
   }, [firestore, toast]);
   
-  // Effect to perform an initial sync on component mount
   useEffect(() => {
     if (firestore) {
         syncOrders();
     }
   }, [firestore, syncOrders]);
-
   
-  // Update the status in the dialog when an order is selected
   useEffect(() => {
     if (selectedOrder) {
         setSelectedStatus(selectedOrder.status);
     }
   }, [selectedOrder]);
 
-  const getStatusVariant = (status: string) => {
+  const getStatusClass = (status: string) => {
     switch (status.toLowerCase()) {
-      case 'processing': return 'secondary';
-      case 'completed': return 'default';
-      case 'on-hold': return 'outline';
-      case 'cancelled': case 'failed': case 'refunded': return 'destructive';
-      default: return 'outline';
+      case 'processing': return 'bg-blue-100 text-blue-800 border-blue-200';
+      case 'completed': return 'bg-green-100 text-green-800 border-green-200';
+      case 'pending': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'on-hold': return 'bg-orange-100 text-orange-800 border-orange-200';
+      case 'cancelled': case 'failed': case 'refunded': return 'bg-red-100 text-red-800 border-red-200';
+      default: return 'bg-gray-100 text-gray-800 border-gray-200';
     }
-  };
+  }
+
 
   const getStatusText = (status: string) => {
     const statusMap: { [key: string]: string } = {
@@ -192,12 +207,10 @@ export default function OnlineBookingsPage() {
 
     setIsUpdatingStatus(true);
     
-    // First, update WooCommerce
     const result = await updateWooCommerceOrderStatus(selectedOrder.id, selectedStatus);
 
     if (result.success) {
         try {
-            // Then, update Firestore to keep it in sync
             const orderRef = doc(firestore, 'reservas_online', String(selectedOrder.id));
             await updateDoc(orderRef, { status: selectedStatus });
 
@@ -205,7 +218,6 @@ export default function OnlineBookingsPage() {
                 title: "Estado Actualizado",
                 description: `El pedido #${selectedOrder.id} ahora está "${getStatusText(selectedStatus)}".`,
             });
-            // No need to update local state, useCollection will do it automatically
         } catch (dbError: any) {
              toast({
                 variant: "destructive",
@@ -254,6 +266,14 @@ export default function OnlineBookingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Últimos Pedidos</CardTitle>
+            <div className="flex items-center pt-4">
+              <Input
+                placeholder="Buscar por ID de pedido o cliente..."
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                className="max-w-sm"
+              />
+            </div>
           </CardHeader>
           <CardContent>
             <Table>
@@ -262,7 +282,6 @@ export default function OnlineBookingsPage() {
                   <TableHead>Pedido</TableHead>
                   <TableHead>Fecha</TableHead>
                   <TableHead>Estado</TableHead>
-                  <TableHead>Cliente</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead className="text-center">Acciones</TableHead>
                 </TableRow>
@@ -271,25 +290,26 @@ export default function OnlineBookingsPage() {
                 {isLoadingOrders ? (
                   Array.from({ length: 8 }).map((_, i) => (
                     <TableRow key={i}>
-                      <TableCell><Skeleton className="h-5 w-16" /></TableCell>
+                      <TableCell><Skeleton className="h-5 w-40" /></TableCell>
                       <TableCell><Skeleton className="h-5 w-32" /></TableCell>
                       <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell>
-                      <TableCell><Skeleton className="h-5 w-40" /></TableCell>
                       <TableCell className="text-right"><Skeleton className="h-5 w-20 ml-auto" /></TableCell>
                       <TableCell className="text-center"><Skeleton className="h-8 w-8 mx-auto" /></TableCell>
                     </TableRow>
                   ))
-                ) : orders && orders.length > 0 ? (
-                  orders.map((order) => (
+                ) : filteredOrders && filteredOrders.length > 0 ? (
+                  filteredOrders.map((order) => (
                     <TableRow key={order.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedOrder(order)}>
-                      <TableCell className="font-medium">#{order.id}</TableCell>
+                      <TableCell>
+                        <div className="font-bold">{order.billing.first_name} {order.billing.last_name}</div>
+                        <div className="text-sm text-muted-foreground">Pedido #{order.id}</div>
+                      </TableCell>
                       <TableCell>{format(new Date(order.date_created), "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
                       <TableCell>
-                        <Badge variant={getStatusVariant(order.status)}>
+                        <Badge className={cn('border', getStatusClass(order.status))}>
                             {getStatusText(order.status)}
                         </Badge>
                       </TableCell>
-                      <TableCell>{order.billing.first_name} {order.billing.last_name}</TableCell>
                       <TableCell className="text-right font-mono">${Number(order.total).toLocaleString('es-CL')}</TableCell>
                       <TableCell className="text-center">
                         <Button variant="ghost" size="icon">
@@ -301,8 +321,8 @@ export default function OnlineBookingsPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                      No se encontraron pedidos. Sincroniza con WooCommerce para ver los últimos datos.
+                    <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                      No se encontraron pedidos.
                     </TableCell>
                   </TableRow>
                 )}
