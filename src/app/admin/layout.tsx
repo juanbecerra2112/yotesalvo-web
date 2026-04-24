@@ -58,6 +58,7 @@ import { StatusBar } from '@/components/ui/status-bar';
 
 const navItems = [
     { href: '/admin', icon: BarChart, label: 'Dashboard' },
+    { href: '/client-portal/auxilia/dashboard', icon: Shield, label: 'Portal Auxilia' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
     { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
