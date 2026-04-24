@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo } from 'react';
@@ -35,10 +36,10 @@ export default function AuxiliaDashboardPage() {
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        // The query filters for services belonging to the company 'AUXILIA'
+        // The query filters for services belonging to the company 'AUXILIA CLUB ASISTENCIA S.A.'
         return query(
             collection(firestore, 'services'),
-            where('companyName', '==', 'AUXILIA')
+            where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.')
         );
     }, [firestore]);
 
