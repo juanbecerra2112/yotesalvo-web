@@ -32,6 +32,9 @@ const WCOrderSchema = z.object({
     rut: z.string().optional(), // Make sure this is being passed
     company: z.string().optional(),
   }),
+  shipping: z.object({
+    address_1: z.string().optional(),
+  }).optional(),
   line_items: z.array(WCLineItemSchema),
 });
 export type WCOrderInput = z.infer<typeof WCOrderSchema>;
@@ -63,19 +66,29 @@ const createServiceFromBookingFlow = ai.defineFlow(
     const expedienteId = doc(collection(firestore, 'services')).id; // Generate a unique ID for the group
     let mainServiceId = '';
 
-    // 1. Get or Create Client
+    // 1. Get or Create Client (Improved Logic)
     let clientId = '';
     const clientFullName = `${order.billing.first_name} ${order.billing.last_name}`.trim().toUpperCase();
     const clientRut = order.billing.rut?.toUpperCase() || '';
     const clientEmail = order.billing.email.toLowerCase();
-    
     const clientsRef = collection(firestore, 'clients');
-    const clientQuery = query(clientsRef, where("rut", "==", clientRut));
-    const clientSnapshot = await getDocs(clientQuery);
 
-    if (!clientSnapshot.empty) {
-        clientId = clientSnapshot.docs[0].id;
-    } else {
+    if (clientRut) {
+        const clientQuery = query(clientsRef, where("rut", "==", clientRut));
+        const clientSnapshot = await getDocs(clientQuery);
+        if (!clientSnapshot.empty) {
+            clientId = clientSnapshot.docs[0].id;
+            const clientRef = doc(clientsRef, clientId);
+            batch.update(clientRef, {
+                name: clientFullName,
+                email: clientEmail,
+                phone: order.billing.phone,
+                company: order.billing.company?.toUpperCase() || ''
+            });
+        }
+    }
+
+    if (!clientId) {
         const newClientRef = doc(clientsRef);
         clientId = newClientRef.id;
         batch.set(newClientRef, {
@@ -130,6 +143,8 @@ const createServiceFromBookingFlow = ai.defineFlow(
             }
         }
         
+        const clientAddress = order.shipping?.address_1 || '';
+        
         const sharedData = {
             expedienteId,
             clientId,
@@ -165,9 +180,9 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 ...sharedData,
                 id: idaServiceRef.id,
                 prestacionIdentifier: `WC${order.id}-IDA`,
-                scheduledStartTime: idaDate?.toISOString() || serverTimestamp(),
+                scheduledStartTime: idaDate ? idaDate.toISOString() : serverTimestamp(),
                 origin: `AEROPUERTO SCL`, // Hardcoded assumption
-                destination: `DOMICILIO CLIENTE`,
+                destination: clientAddress || 'DIRECCIÓN NO ESPECIFICADA',
             });
             const idaLogRef = doc(collection(firestore, 'services', idaServiceRef.id, 'logs'));
             batch.set(idaLogRef, {
@@ -185,8 +200,8 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 ...sharedData,
                 id: vueltaServiceRef.id,
                 prestacionIdentifier: `WC${order.id}-VUELTA`,
-                scheduledStartTime: vueltaDate?.toISOString() || serverTimestamp(),
-                origin: `DOMICILIO CLIENTE`,
+                scheduledStartTime: vueltaDate ? vueltaDate.toISOString() : serverTimestamp(),
+                origin: clientAddress || 'DIRECCIÓN NO ESPECIFICADA',
                 destination: `AEROPUERTO SCL`,
             });
              const vueltaLogRef = doc(collection(firestore, 'services', vueltaServiceRef.id, 'logs'));
@@ -207,7 +222,7 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 ...sharedData,
                 id: serviceRef.id,
                 prestacionIdentifier: `WC${order.id}`,
-                scheduledStartTime: serviceDate?.toISOString() || serverTimestamp(),
+                scheduledStartTime: serviceDate ? serviceDate.toISOString() : serverTimestamp(),
                 origin: 'N/A',
                 destination: 'N/A',
              });
