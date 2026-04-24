@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -97,7 +98,7 @@ export default function ServiceMap({ origin, destination }: ServiceMapProps) {
             <Button asChild className="w-full text-white" style={{ backgroundColor: '#33CCFF' }}>
                 <a href={wazeUrl} target="_blank" rel="noopener noreferrer">
                     <Navigation className="mr-2 h-4 w-4" />
-                    Abrir en Waze
+                    Waze Destino
                 </a>
             </Button>
         </CardFooter>

@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -358,15 +359,15 @@ export default function DriverDashboard() {
                                         <MessageSquare className="mr-2 h-4 w-4"/> WhatsApp
                                     </a>
                                 </Button>
-                                {destination ? (
+                                {origin ? (
                                     <Button variant="outline" className="h-11 text-cyan-600 border-cyan-200 hover:bg-cyan-50" asChild>
-                                        <a href={`https://waze.com/ul?q=${encodeURIComponent(destination)}&navigate=yes`} target="_blank" rel="noopener noreferrer">
-                                            <Navigation className="mr-2 h-4 w-4" /> Waze
+                                        <a href={`https://waze.com/ul?q=${encodeURIComponent(origin)}&navigate=yes`} target="_blank" rel="noopener noreferrer">
+                                            <Navigation className="mr-2 h-4 w-4" /> Waze Origen
                                         </a>
                                     </Button>
                                 ) : (
                                     <Button variant="outline" className="h-11" disabled>
-                                        <Navigation className="mr-2 h-4 w-4" /> Waze
+                                        <Navigation className="mr-2 h-4 w-4" /> Waze Origen
                                     </Button>
                                 )}
                             </div>
