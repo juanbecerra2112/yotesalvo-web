@@ -69,7 +69,7 @@ interface WCOrder extends WCOrderInput {
   id: number; // Ensure id is number
 }
 
-// Simplified display object
+// Simplified display object for the table
 type DisplayOrder = {
     id: number;
     cliente: string;
@@ -92,7 +92,7 @@ export default function OnlineBookingsPage() {
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState('');
   
-  const [searchTerm, setSearchTerm] = useState(''); // NEW: Search state
+  const [searchTerm, setSearchTerm] = useState(''); // Search state
 
   const reservasRef = useMemoFirebase(() => firestore ? collection(firestore, 'reservas_online') : null, [firestore]);
   const reservasQuery = useMemoFirebase(() => reservasRef ? query(reservasRef, orderBy('date_created', 'desc')) : null, [reservasRef]);
