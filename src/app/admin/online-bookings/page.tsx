@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
@@ -44,43 +45,20 @@ import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 
 
-// Interfaces to match WooCommerce API response
-interface WCMetaData {
-  key: string;
-  value: string;
-}
-
-interface WCLineItem {
-  name: string;
-  meta_data: WCMetaData[];
-  total?: string;
-}
-
-interface WCOrder extends WCOrderInput {
-  date_created: string;
-  status: string;
-  payment_method_title: string;
-  customer_ip_address: string;
-  shipping: {
-    address_1: string;
-    note: string;
-  };
-  line_items: WCLineItem[];
-  id: number; // Ensure id is number
-}
-
-// Simplified display object for the table
-type DisplayOrder = {
+// Interface for the RAW order data as it comes from the `sanitizeOrder` function
+// This includes the flattened properties and the full original object.
+interface SyncedOrder {
     id: number;
     cliente: string;
     fecha: string;
     estado: string;
     total: string;
-    originalOrder: WCOrder;
+    originalOrder: WCOrderInput;
 }
 
+
 export default function OnlineBookingsPage() {
-  const [selectedOrder, setSelectedOrder] = useState<WCOrder | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<WCOrderInput | null>(null);
   const { toast } = useToast();
   const firestore = useFirestore();
 
@@ -95,35 +73,23 @@ export default function OnlineBookingsPage() {
   const [searchTerm, setSearchTerm] = useState(''); // Search state
 
   const reservasRef = useMemoFirebase(() => firestore ? collection(firestore, 'reservas_online') : null, [firestore]);
-  const reservasQuery = useMemoFirebase(() => reservasRef ? query(reservasRef, orderBy('date_created', 'desc')) : null, [reservasRef]);
-  const { data: orders, isLoading: isLoadingOrders } = useCollection<WCOrder>(reservasQuery);
-
-  const displayOrders = useMemo((): DisplayOrder[] => {
-    if (!orders) return [];
-    return orders.map(order => ({
-        id: order.id,
-        cliente: `${order.billing?.first_name || ''} ${order.billing?.last_name || ''}`.trim(),
-        fecha: order.date_created,
-        estado: order.status,
-        total: order.total,
-        originalOrder: order,
-    }));
-  }, [orders]);
+  const reservasQuery = useMemoFirebase(() => reservasRef ? query(reservasRef, orderBy('fecha', 'desc')) : null, [reservasRef]);
+  const { data: orders, isLoading: isLoadingOrders } = useCollection<SyncedOrder>(reservasQuery);
 
 
   const filteredOrders = useMemo(() => {
-    if (!displayOrders) return [];
-    if (!searchTerm.trim()) return displayOrders;
+    if (!orders) return [];
+    if (!searchTerm.trim()) return orders;
     
     const lowercasedFilter = searchTerm.toLowerCase();
     
-    return displayOrders.filter(order => {
+    return orders.filter(order => {
       return (
         String(order.id).includes(lowercasedFilter) ||
         (order.cliente && order.cliente.toLowerCase().includes(lowercasedFilter))
       );
     });
-  }, [displayOrders, searchTerm]);
+  }, [orders, searchTerm]);
 
 
   const syncOrders = useCallback(async () => {
@@ -144,6 +110,7 @@ export default function OnlineBookingsPage() {
             const batch = writeBatch(firestore);
             fetchedOrders.forEach(order => {
                 if (order && order.id) {
+                    // The order object is already in the correct flattened format from sanitizeOrder
                     const docRef = doc(firestore, 'reservas_online', String(order.id));
                     batch.set(docRef, order, { merge: true });
                 }
@@ -241,7 +208,7 @@ export default function OnlineBookingsPage() {
     if (result.success && result.order) {
         try {
             const orderRef = doc(firestore, 'reservas_online', String(selectedOrder.id));
-            await updateDoc(orderRef, { status: result.order.status });
+            await updateDoc(orderRef, { estado: result.order.status, originalOrder: result.order });
 
             toast({
                 title: "Estado Actualizado",
@@ -402,12 +369,12 @@ export default function OnlineBookingsPage() {
                         <Table>
                             <TableHeader><TableRow><TableHead>Artículo</TableHead><TableHead className="text-right">Total</TableHead></TableRow></TableHeader>
                             <TableBody>
-                                {(selectedOrder.line_items || []).map((item, index) => (
+                                {(selectedOrder.line_items || []).map((item: any, index: number) => (
                                     <TableRow key={index}>
                                         <TableCell>
                                             <p className="font-medium">{item.name}</p>
                                             <div className="text-xs text-muted-foreground space-y-1 mt-2">
-                                                {(item.meta_data || []).map(meta => (<p key={meta.key}><strong>{meta.key}:</strong> {meta.value}</p>))}
+                                                {(item.meta_data || []).map((meta: any) => (<p key={meta.key}><strong>{meta.key}:</strong> {meta.value}</p>))}
                                             </div>
                                         </TableCell>
                                         <TableCell className="text-right font-mono">${Number(item.total).toLocaleString('es-CL')}</TableCell>

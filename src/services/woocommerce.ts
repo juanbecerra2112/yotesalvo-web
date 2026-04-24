@@ -1,3 +1,4 @@
+
 'use server';
 
 // BYPASS SSL PARA WOOCOMMERCE - Ignorar error de cadena de certificado en Next.js
@@ -7,39 +8,17 @@ const sanitizeOrder = (order: any) => {
     if (!order || typeof order !== 'object') return null;
     
     const billing = order.billing || {};
-    const shipping = order.shipping || {};
-    const line_items = Array.isArray(order.line_items) ? order.line_items : [];
 
+    // Return a flatter object for easier display, but keep the original for complex operations.
     return {
         id: order.id,
-        status: order.status || 'unknown',
+        // Flat properties for easy table rendering
+        cliente: `${billing.first_name || ''} ${billing.last_name || ''}`.trim(),
+        fecha: order.date_created || new Date().toISOString(),
+        estado: order.status || 'unknown',
         total: String(order.total || '0'),
-        date_created: String(order.date_created || new Date().toISOString()),
-        payment_method_title: order.payment_method_title || '',
-        customer_ip_address: order.customer_ip_address || '',
-        billing: {
-            first_name: billing.first_name || '',
-            last_name: billing.last_name || '',
-            email: billing.email || '',
-            phone: billing.phone || '',
-            rut: billing.rut || '',
-            company: billing.company || '',
-        },
-        shipping: {
-            address_1: shipping.address_1 || '',
-            note: shipping.note || ''
-        },
-        line_items: line_items.map((item: any) => {
-            const meta_data = Array.isArray(item.meta_data) ? item.meta_data : [];
-            return {
-                name: item.name || '',
-                total: String(item.total || '0'),
-                meta_data: meta_data.map((meta: any) => ({
-                    key: String(meta.key || ''),
-                    value: String(meta.value || '')
-                }))
-            };
-        })
+        // Keep the original nested object for functions that need it (like the AI flow)
+        originalOrder: order,
     };
 };
 
@@ -153,8 +132,12 @@ export async function updateWooCommerceOrderStatus(orderId: number, status: stri
             method: 'PUT',
             body: JSON.stringify({ status }),
         });
-        const safeOrder = sanitizeOrder(rawUpdatedOrder);
-        return { success: true, order: safeOrder };
+        
+        // Sanitize the updated order before returning it
+        const originalOrder = sanitizeOrder(rawUpdatedOrder)?.originalOrder;
+
+        return { success: true, order: originalOrder };
+
     } catch (error: any) {
         console.error(`[updateWooCommerceOrderStatus] Error updating order ${orderId}:`, error.message);
         return { success: false, message: error.message };
