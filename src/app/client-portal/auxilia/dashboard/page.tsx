@@ -1,0 +1,187 @@
+'use client';
+
+import React, { useState, useMemo } from 'react';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, where, orderBy } from 'firebase/firestore';
+import type { Service, ServiceStatus } from '@/lib/types';
+import { format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { ChevronDown, History, FileText } from 'lucide-react';
+import BitacoraDialog from './components/BitacoraDialog';
+
+const statusColors: Record<ServiceStatus, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
+    'CERRADO': 'bg-green-100 text-green-800 border-green-200',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200',
+    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200',
+    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+    'ANULADO': 'bg-red-100 text-red-800 border-red-200',
+    'FALLIDO': 'bg-red-100 text-red-800 border-red-200',
+    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200',
+    'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200',
+    'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
+};
+
+export default function AuxiliaDashboardPage() {
+    const firestore = useFirestore();
+    const [openLogServiceId, setOpenLogServiceId] = useState<string | null>(null);
+
+    const servicesQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return query(
+            collection(firestore, 'services'),
+            where('companyName', '==', 'AUXILIA'),
+            orderBy('scheduledStartTime', 'desc')
+        );
+    }, [firestore]);
+
+    const { data: services, isLoading } = useCollection<Service>(servicesQuery);
+
+    const expedientes = useMemo(() => {
+        if (!services) return [];
+
+        const grouped = new Map<string, Service[]>();
+        for (const service of services) {
+            const expedienteId = service.expedienteId || service.id;
+            if (!grouped.has(expedienteId)) {
+                grouped.set(expedienteId, []);
+            }
+            grouped.get(expedienteId)!.push(service);
+        }
+
+        return Array.from(grouped.values()).map(serviceGroup => {
+            const mainService = serviceGroup[0]; // All services in group share key info
+            return {
+                id: mainService.expedienteId || mainService.id,
+                clientInternalId: mainService.clientInternalId,
+                clientName: mainService.clientName,
+                vehicleManufacturerName: mainService.vehicleManufacturerName,
+                vehicleModelName: mainService.vehicleModelName,
+                vehiclePlateNumber: mainService.vehiclePlateNumber,
+                prestaciones: serviceGroup,
+            };
+        });
+    }, [services]);
+
+    if (isLoading) {
+        return (
+             <div className="space-y-6">
+                <Skeleton className="h-10 w-1/3" />
+                <Skeleton className="h-4 w-2/3" />
+                <Card>
+                    <CardContent className="pt-6">
+                        <Skeleton className="h-64 w-full" />
+                    </CardContent>
+                </Card>
+            </div>
+        )
+    }
+
+    return (
+        <>
+            <div className="space-y-6">
+                <header>
+                    <h1 className="text-3xl font-bold tracking-tight">Monitor de Expedientes - Auxilia</h1>
+                    <p className="text-muted-foreground">
+                        Visualización en tiempo real de los servicios solicitados.
+                    </p>
+                </header>
+
+                <Card>
+                    <CardContent className="pt-6">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="w-12"></TableHead>
+                                    <TableHead>Numulario</TableHead>
+                                    <TableHead>Cliente</TableHead>
+                                    <TableHead>Marca</TableHead>
+                                    <TableHead>Modelo</TableHead>
+                                    <TableHead>Patente</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {expedientes.length === 0 ? (
+                                    <TableRow>
+                                        <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
+                                            No se encontraron expedientes para Auxilia.
+                                        </TableCell>
+                                    </TableRow>
+                                ) : (
+                                    expedientes.map(expediente => (
+                                        <Collapsible asChild key={expediente.id} >
+                                            <>
+                                                <TableRow>
+                                                    <TableCell>
+                                                        <CollapsibleTrigger asChild>
+                                                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                                                                <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
+                                                            </Button>
+                                                        </CollapsibleTrigger>
+                                                    </TableCell>
+                                                    <TableCell className="font-mono text-xs">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
+                                                    <TableCell>{expediente.clientName}</TableCell>
+                                                    <TableCell>{expediente.vehicleManufacturerName}</TableCell>
+                                                    <TableCell>{expediente.vehicleModelName}</TableCell>
+                                                    <TableCell className="font-mono">{expediente.vehiclePlateNumber}</TableCell>
+                                                </TableRow>
+                                                <CollapsibleContent asChild>
+                                                    <TableRow>
+                                                        <TableCell colSpan={6} className="p-0">
+                                                            <div className="p-4 bg-muted/50">
+                                                                <h4 className="font-semibold mb-2 ml-2">Prestaciones del Expediente</h4>
+                                                                <Table>
+                                                                    <TableHeader>
+                                                                        <TableRow>
+                                                                            <TableHead>Prestación</TableHead>
+                                                                            <TableHead>Fecha Programada</TableHead>
+                                                                            <TableHead>Estado</TableHead>
+                                                                            <TableHead className="text-right">Acciones</TableHead>
+                                                                        </TableRow>
+                                                                    </TableHeader>
+                                                                    <TableBody>
+                                                                        {expediente.prestaciones.map(prestacion => (
+                                                                            <TableRow key={prestacion.id}>
+                                                                                <TableCell>{prestacion.serviceTypeName}</TableCell>
+                                                                                <TableCell>{format(parseISO(prestacion.scheduledStartTime), 'dd-MM-yyyy HH:mm')}</TableCell>
+                                                                                <TableCell><Badge className={statusColors[prestacion.status]}>{prestacion.status}</Badge></TableCell>
+                                                                                <TableCell className="text-right">
+                                                                                    <div className="flex gap-2 justify-end">
+                                                                                        <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
+                                                                                            <History className="mr-2 h-4 w-4" /> Bitácora
+                                                                                        </Button>
+                                                                                         <Button variant="outline" size="sm" asChild disabled={!prestacion.reportUrl}>
+                                                                                            <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
+                                                                                                <FileText className="mr-2 h-4 w-4" /> Formulario
+                                                                                            </a>
+                                                                                        </Button>
+                                                                                    </div>
+                                                                                </TableCell>
+                                                                            </TableRow>
+                                                                        ))}
+                                                                    </TableBody>
+                                                                </Table>
+                                                            </div>
+                                                        </TableCell>
+                                                    </TableRow>
+                                                </CollapsibleContent>
+                                            </>
+                                        </Collapsible>
+                                    ))
+                                )}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            </div>
+            <BitacoraDialog isOpen={!!openLogServiceId} setIsOpen={() => setOpenLogServiceId(null)} serviceId={openLogServiceId} />
+        </>
+    );
+}
