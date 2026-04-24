@@ -199,7 +199,8 @@ export default function OnlineBookingsPage() {
   };
   
   const handleUpdateStatus = async () => {
-    if (!selectedOrder || !selectedStatus || selectedStatus === selectedOrder.status || !firestore) return;
+    if (!selectedOrder || !selectedStatus || !firestore) return;
+    if (selectedStatus === (selectedOrder as any).estado) return;
 
     setIsUpdatingStatus(true);
     
@@ -208,12 +209,15 @@ export default function OnlineBookingsPage() {
     if (result.success && result.order) {
         try {
             const orderRef = doc(firestore, 'reservas_online', String(selectedOrder.id));
-            await updateDoc(orderRef, { estado: result.order.status, originalOrder: result.order });
+            // Update with the full sanitized object from the API response
+            await updateDoc(orderRef, result.order);
 
             toast({
                 title: "Estado Actualizado",
                 description: `El pedido #${selectedOrder.id} ahora está "${getStatusText(selectedStatus)}".`,
             });
+            // Close dialog after successful update
+            setSelectedOrder(null);
         } catch (dbError: any) {
              toast({
                 variant: "destructive",
@@ -335,7 +339,7 @@ export default function OnlineBookingsPage() {
                 <DialogHeader>
                     <DialogTitle>Detalles del Pedido #{selectedOrder.id}</DialogTitle>
                     <DialogDescription>
-                        Pagado a través de {selectedOrder.payment_method_title}. Pagado el {format(new Date(selectedOrder.date_created), "dd/MM/yyyy '@' h:mm a", { locale: es })}. IP del cliente: {selectedOrder.customer_ip_address}
+                        Pagado a través de {(selectedOrder as any).payment_method_title}. Pagado el {format(new Date(selectedOrder.date_created), "dd/MM/yyyy '@' h:mm a", { locale: es })}. IP del cliente: {(selectedOrder as any).customer_ip_address}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="max-h-[60vh] overflow-y-auto p-4 space-y-6">
@@ -351,7 +355,7 @@ export default function OnlineBookingsPage() {
                             <h3 className="font-semibold">Facturación</h3>
                              <div className="text-sm space-y-1 text-muted-foreground">
                                 <p>{selectedOrder.billing?.first_name} {selectedOrder.billing?.last_name}</p>
-                                <p>{selectedOrder.billing?.rut}</p>
+                                <p>{(selectedOrder.billing as any)?.rut}</p>
                                 <p><strong>Correo:</strong> <a href={`mailto:${selectedOrder.billing?.email}`} className="text-primary">{selectedOrder.billing?.email}</a></p>
                                 <p><strong>Teléfono:</strong> <a href={`tel:${selectedOrder.billing?.phone}`} className="text-primary">{selectedOrder.billing?.phone}</a></p>
                              </div>
@@ -360,7 +364,7 @@ export default function OnlineBookingsPage() {
                             <h3 className="font-semibold">Envío</h3>
                             <div className="text-sm space-y-1 text-muted-foreground">
                                 <p><strong>Dirección:</strong> {selectedOrder.shipping?.address_1 || 'No especificada'}</p>
-                                <p><strong>Nota:</strong> {selectedOrder.shipping?.note || 'Sin notas'}</p>
+                                <p><strong>Nota:</strong> {(selectedOrder.shipping as any)?.note || 'Sin notas'}</p>
                             </div>
                         </div>
                     </div>

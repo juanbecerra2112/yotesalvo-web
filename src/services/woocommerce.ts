@@ -133,10 +133,9 @@ export async function updateWooCommerceOrderStatus(orderId: number, status: stri
             body: JSON.stringify({ status }),
         });
         
-        // Sanitize the updated order before returning it
-        const originalOrder = sanitizeOrder(rawUpdatedOrder)?.originalOrder;
+        const sanitizedOrder = sanitizeOrder(rawUpdatedOrder);
 
-        return { success: true, order: originalOrder };
+        return { success: true, order: sanitizedOrder };
 
     } catch (error: any) {
         console.error(`[updateWooCommerceOrderStatus] Error updating order ${orderId}:`, error.message);
