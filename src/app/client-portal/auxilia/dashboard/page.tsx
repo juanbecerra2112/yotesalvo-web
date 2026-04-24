@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, orderBy } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -35,6 +35,7 @@ export default function AuxiliaDashboardPage() {
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
+        // The query filters for services belonging to the company 'AUXILIA'
         return query(
             collection(firestore, 'services'),
             where('companyName', '==', 'AUXILIA')
@@ -45,7 +46,8 @@ export default function AuxiliaDashboardPage() {
 
     const expedientes = useMemo(() => {
         if (!services) return [];
-
+        
+        // Sort all services by date first
         const sortedServices = [...services].sort((a, b) => 
             parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime()
         );
@@ -62,6 +64,7 @@ export default function AuxiliaDashboardPage() {
         return Array.from(grouped.values()).map(serviceGroup => {
             const mainService = serviceGroup[0]; 
             
+            // Sort prestaciones within the group
             serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
 
             return {

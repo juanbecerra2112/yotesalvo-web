@@ -26,6 +26,10 @@ export default function HomePage() {
   const router = useRouter();
   const pathname = usePathname();
 
+  // --- START: AUXILIA-SPECIFIC UID ---
+  const AUXILIA_UID = 'EYluC8V2l6Og9cKVEIOebC1FTRr2';
+  // --- END: AUXILIA-SPECIFIC UID ---
+
   // Fetch all potential roles in parallel to avoid sequential dependencies
   const adminRoleRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
@@ -53,6 +57,14 @@ export default function HomePage() {
           router.push('/login');
           return;
         }
+
+        // --- START: ROUTE GUARD LOGIC ---
+        // Special case for Auxilia user - this check MUST come before the admin check.
+        if (user.uid === AUXILIA_UID) {
+          router.push('/client-portal/auxilia/dashboard');
+          return;
+        }
+        // --- END: ROUTE GUARD LOGIC ---
     
         // Redirect if a role is found
         if (adminRole) {
@@ -78,7 +90,7 @@ export default function HomePage() {
         }
     }
 
-  }, [user, isLoading, adminRole, driverRole, router, pathname]);
+  }, [user, isLoading, adminRole, driverRole, router, pathname, AUXILIA_UID]);
 
   const handleLogout = async () => {
     try {
@@ -94,7 +106,7 @@ export default function HomePage() {
   }
   
   // This part only renders if the user is on the root path '/' AND has no role.
-  if (user && !adminRole && !driverRole) {
+  if (user && !adminRole && !driverRole && user.uid !== AUXILIA_UID) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center p-4">
         <Card className="w-full max-w-md text-center">
