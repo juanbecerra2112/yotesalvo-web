@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -37,8 +37,7 @@ export default function AuxiliaDashboardPage() {
         if (!firestore) return null;
         return query(
             collection(firestore, 'services'),
-            where('companyName', '==', 'AUXILIA'),
-            orderBy('scheduledStartTime', 'desc')
+            where('companyName', '==', 'AUXILIA')
         );
     }, [firestore]);
 
@@ -47,8 +46,12 @@ export default function AuxiliaDashboardPage() {
     const expedientes = useMemo(() => {
         if (!services) return [];
 
+        const sortedServices = [...services].sort((a, b) => 
+            parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime()
+        );
+
         const grouped = new Map<string, Service[]>();
-        for (const service of services) {
+        for (const service of sortedServices) {
             const expedienteId = service.expedienteId || service.id;
             if (!grouped.has(expedienteId)) {
                 grouped.set(expedienteId, []);
@@ -57,7 +60,10 @@ export default function AuxiliaDashboardPage() {
         }
 
         return Array.from(grouped.values()).map(serviceGroup => {
-            const mainService = serviceGroup[0]; // All services in group share key info
+            const mainService = serviceGroup[0]; 
+            
+            serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+
             return {
                 id: mainService.expedienteId || mainService.id,
                 clientInternalId: mainService.clientInternalId,
