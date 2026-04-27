@@ -1,8 +1,9 @@
+
 'use client';
 
 import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, orderBy } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -31,7 +32,7 @@ const statusColors: Record<ServiceStatus, string> = {
 export default function AuxiliaDashboardPage() {
     const firestore = useFirestore();
     const [openLogServiceId, setOpenLogServiceId] = useState<string | null>(null);
-    const [openExpedienteId, setOpenExpedienteId] = useState<string | null>(null);
+    const [openExpediente, setOpenExpediente] = useState<string | null>(null);
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -46,12 +47,8 @@ export default function AuxiliaDashboardPage() {
     const expedientes = useMemo(() => {
         if (!services) return [];
         
-        const sortedServices = [...services].sort((a, b) => 
-            parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime()
-        );
-
         const grouped = new Map<string, Service[]>();
-        for (const service of sortedServices) {
+        for (const service of services) {
             const expedienteId = service.expedienteId || service.id;
             if (!grouped.has(expedienteId)) {
                 grouped.set(expedienteId, []);
@@ -60,7 +57,7 @@ export default function AuxiliaDashboardPage() {
         }
 
         return Array.from(grouped.values()).map(serviceGroup => {
-            const mainService = serviceGroup[0]; 
+            const mainService = serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime())[0];
             serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
             return {
                 id: mainService.expedienteId || mainService.id,
@@ -71,6 +68,10 @@ export default function AuxiliaDashboardPage() {
                 vehiclePlateNumber: mainService.vehiclePlateNumber,
                 prestaciones: serviceGroup,
             };
+        }).sort((a,b) => {
+             const dateA = a.prestaciones[0]?.scheduledStartTime ? parseISO(a.prestaciones[0].scheduledStartTime).getTime() : 0;
+             const dateB = b.prestaciones[0]?.scheduledStartTime ? parseISO(b.prestaciones[0].scheduledStartTime).getTime() : 0;
+             return dateB - dateA;
         });
     }, [services]);
 
@@ -124,11 +125,11 @@ export default function AuxiliaDashboardPage() {
                                     </TableRow>
                                 ) : (
                                     expedientes.map(expediente => {
-                                        const isOpen = openExpedienteId === expediente.id;
+                                        const isOpen = openExpediente === expediente.id;
                                         return (
                                             <React.Fragment key={expediente.id}>
                                                 <TableRow 
-                                                    onClick={() => setOpenExpedienteId(isOpen ? null : expediente.id)}
+                                                    onClick={() => setOpenExpediente(isOpen ? null : expediente.id)}
                                                     className="cursor-pointer"
                                                 >
                                                     <TableCell>
@@ -169,7 +170,7 @@ export default function AuxiliaDashboardPage() {
                                                                                             variant="outline" 
                                                                                             size="sm" 
                                                                                             asChild 
-                                                                                            disabled={!prestacion.reportUrl || (prestacion.status !== 'FINALIZADO' && prestacion.status !== 'CERRADO')}
+                                                                                            disabled={!prestacion.reportUrl || prestacion.status !== 'FINALIZADO'}
                                                                                         >
                                                                                             <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
                                                                                                 <FileText className="mr-2 h-4 w-4" /> Formulario
