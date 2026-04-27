@@ -1,21 +1,41 @@
 
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChevronDown, History, FileText } from 'lucide-react';
+import { ChevronDown, History, FileText, Search } from 'lucide-react';
 import BitacoraDialog from './components/BitacoraDialog';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
@@ -30,22 +50,50 @@ const statusColors: Record<ServiceStatus, string> = {
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
 
+const searchFields = [
+    { value: 'clientInternalId', label: 'Numulario' },
+    { value: 'vehiclePlateNumber', label: 'Patente' },
+    { value: 'clientName', label: 'Nombre Cliente' },
+];
+
 export default function AuxiliaDashboardPage() {
     const firestore = useFirestore();
     const [openLogServiceId, setOpenLogServiceId] = useState<string | null>(null);
     const [openExpediente, setOpenExpediente] = useState<string | null>(null);
+
+    const [searchField, setSearchField] = useState('clientInternalId');
     const [searchTerm, setSearchTerm] = useState('');
+    const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
+
+        if (activeSearch && activeSearch.term) {
+            return query(
+                collection(firestore, 'services'),
+                where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.'),
+                where(activeSearch.field, '==', activeSearch.term.toUpperCase())
+            );
+        }
+        
         return query(
             collection(firestore, 'services'),
-            where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.')
+            where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.'),
+            orderBy('scheduledStartTime', 'desc'),
+            limit(50)
         );
-    }, [firestore]);
+    }, [firestore, activeSearch]);
 
     const { data: services, isLoading } = useCollection<Service>(servicesQuery);
 
+    const handleSearch = () => {
+        if (!searchTerm.trim()) {
+            setActiveSearch(null);
+        } else {
+            setActiveSearch({ field: searchField, term: searchTerm });
+        }
+    };
+    
     const expedientes = useMemo(() => {
         if (!services) return [];
         
@@ -77,36 +125,6 @@ export default function AuxiliaDashboardPage() {
         });
     }, [services]);
 
-    const filteredExpedientes = useMemo(() => {
-        if (!searchTerm) return expedientes;
-        const lowercasedTerm = searchTerm.toLowerCase();
-        return expedientes.filter(expediente => {
-            const searchableText = [
-                expediente.clientInternalId,
-                expediente.clientName,
-                expediente.vehicleManufacturerName,
-                expediente.vehicleModelName,
-                expediente.vehiclePlateNumber
-            ].join(' ').toLowerCase();
-            return searchableText.includes(lowercasedTerm);
-        });
-    }, [expedientes, searchTerm]);
-
-
-    if (isLoading) {
-        return (
-             <div className="space-y-6">
-                <Skeleton className="h-10 w-1/3" />
-                <Skeleton className="h-4 w-2/3" />
-                <Card>
-                    <CardContent className="pt-6">
-                        <Skeleton className="h-64 w-full" />
-                    </CardContent>
-                </Card>
-            </div>
-        )
-    }
-
     return (
         <>
             <div className="space-y-6">
@@ -119,12 +137,35 @@ export default function AuxiliaDashboardPage() {
 
                 <Card>
                     <CardHeader>
-                        <Input 
-                            placeholder="Buscar por Numulario, Cliente, Patente, Marca..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="max-w-md"
-                        />
+                        <CardTitle>Búsqueda de Expedientes</CardTitle>
+                        <CardDescription>
+                            Por defecto se muestran los últimos 50 servicios. Utilice la búsqueda para encontrar un expediente histórico.
+                        </CardDescription>
+                        <div className="flex flex-col sm:flex-row gap-2 pt-4">
+                            <Select value={searchField} onValueChange={setSearchField}>
+                                <SelectTrigger className="w-full sm:w-48">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {searchFields.map(field => (
+                                        <SelectItem key={field.value} value={field.value}>{field.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Input 
+                                placeholder="Ingresa el término de búsqueda..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSearch();
+                                }}
+                                className="flex-1"
+                            />
+                            <Button onClick={handleSearch} className="w-full sm:w-auto">
+                                <Search className="mr-2 h-4 w-4" />
+                                Buscar
+                            </Button>
+                        </div>
                     </CardHeader>
                     <CardContent className="pt-0">
                         <Table>
@@ -140,17 +181,19 @@ export default function AuxiliaDashboardPage() {
                             </TableHeader>
                             <tbody>
                                 {isLoading ? (
-                                    <TableRow>
-                                        <TableCell colSpan={6} className="text-center h-24">Cargando expedientes...</TableCell>
-                                    </TableRow>
-                                ) : filteredExpedientes.length === 0 ? (
+                                    Array.from({ length: 5 }).map((_, i) => (
+                                        <TableRow key={`skeleton-${i}`}>
+                                            <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                                        </TableRow>
+                                    ))
+                                ) : expedientes.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
                                             No se encontraron expedientes que coincidan con su búsqueda.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    filteredExpedientes.map(expediente => {
+                                    expedientes.map(expediente => {
                                         const isOpen = openExpediente === expediente.id;
                                         return (
                                             <React.Fragment key={expediente.id}>
@@ -196,7 +239,7 @@ export default function AuxiliaDashboardPage() {
                                                                                             variant="outline" 
                                                                                             size="sm" 
                                                                                             asChild 
-                                                                                            disabled={prestacion.status !== 'FINALIZADO' && prestacion.status !== 'CERRADO' || !prestacion.reportUrl}
+                                                                                            disabled={prestacion.status !== 'FINALIZADO' || !prestacion.reportUrl}
                                                                                         >
                                                                                             <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
                                                                                                 <FileText className="mr-2 h-4 w-4" /> Formulario
