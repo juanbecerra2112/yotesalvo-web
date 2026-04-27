@@ -6,7 +6,7 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
     <div className="min-h-screen w-full bg-slate-50 dark:bg-slate-900">
       <header className="bg-background shadow-sm border-b">
         <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex h-16 items-center justify-between">
+            <div className="flex h-20 items-center justify-between">
                 <div className="flex items-center gap-4">
                      <Image
                         src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
@@ -16,9 +16,16 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
                         priority
                         className="dark:invert"
                     />
-                    <div className="h-6 w-px bg-border" />
-                    <span className="font-semibold text-muted-foreground">Portal Corporativo</span>
+                    <div className="h-8 w-px bg-border" />
+                    <Image
+                        src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/auxilia.jpg?alt=media&token=4563774f-eecc-483a-a72a-2fd40d17c53f"
+                        alt="Auxilia Logo"
+                        width={120}
+                        height={40}
+                        className="object-contain"
+                    />
                 </div>
+                <span className="font-semibold text-muted-foreground hidden sm:block">Portal Corporativo</span>
             </div>
         </div>
       </header>
