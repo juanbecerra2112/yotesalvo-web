@@ -3,7 +3,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChevronDown, History, FileText } from 'lucide-react';
 import BitacoraDialog from './components/BitacoraDialog';
+import { Input } from '@/components/ui/input';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
@@ -33,6 +34,7 @@ export default function AuxiliaDashboardPage() {
     const firestore = useFirestore();
     const [openLogServiceId, setOpenLogServiceId] = useState<string | null>(null);
     const [openExpediente, setOpenExpediente] = useState<string | null>(null);
+    const [searchTerm, setSearchTerm] = useState('');
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -75,6 +77,22 @@ export default function AuxiliaDashboardPage() {
         });
     }, [services]);
 
+    const filteredExpedientes = useMemo(() => {
+        if (!searchTerm) return expedientes;
+        const lowercasedTerm = searchTerm.toLowerCase();
+        return expedientes.filter(expediente => {
+            const searchableText = [
+                expediente.clientInternalId,
+                expediente.clientName,
+                expediente.vehicleManufacturerName,
+                expediente.vehicleModelName,
+                expediente.vehiclePlateNumber
+            ].join(' ').toLowerCase();
+            return searchableText.includes(lowercasedTerm);
+        });
+    }, [expedientes, searchTerm]);
+
+
     if (isLoading) {
         return (
              <div className="space-y-6">
@@ -100,7 +118,15 @@ export default function AuxiliaDashboardPage() {
                 </header>
 
                 <Card>
-                    <CardContent className="pt-6">
+                    <CardHeader>
+                        <Input 
+                            placeholder="Buscar por Numulario, Cliente, Patente, Marca..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="max-w-md"
+                        />
+                    </CardHeader>
+                    <CardContent className="pt-0">
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -117,14 +143,14 @@ export default function AuxiliaDashboardPage() {
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24">Cargando expedientes...</TableCell>
                                     </TableRow>
-                                ) : expedientes.length === 0 ? (
+                                ) : filteredExpedientes.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
-                                            No se encontraron expedientes para Auxilia.
+                                            No se encontraron expedientes que coincidan con su búsqueda.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    expedientes.map(expediente => {
+                                    filteredExpedientes.map(expediente => {
                                         const isOpen = openExpediente === expediente.id;
                                         return (
                                             <React.Fragment key={expediente.id}>
@@ -170,7 +196,7 @@ export default function AuxiliaDashboardPage() {
                                                                                             variant="outline" 
                                                                                             size="sm" 
                                                                                             asChild 
-                                                                                            disabled={!prestacion.reportUrl || prestacion.status !== 'FINALIZADO'}
+                                                                                            disabled={prestacion.status !== 'FINALIZADO' || !prestacion.reportUrl}
                                                                                         >
                                                                                             <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
                                                                                                 <FileText className="mr-2 h-4 w-4" /> Formulario
