@@ -2,12 +2,12 @@
 
 import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -165,7 +165,12 @@ export default function AuxiliaDashboardPage() {
                                                                                         <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
                                                                                             <History className="mr-2 h-4 w-4" /> Bitácora
                                                                                         </Button>
-                                                                                        <Button variant="outline" size="sm" asChild disabled={!prestacion.reportUrl}>
+                                                                                        <Button 
+                                                                                            variant="outline" 
+                                                                                            size="sm" 
+                                                                                            asChild 
+                                                                                            disabled={!prestacion.reportUrl || (prestacion.status !== 'FINALIZADO' && prestacion.status !== 'CERRADO')}
+                                                                                        >
                                                                                             <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
                                                                                                 <FileText className="mr-2 h-4 w-4" /> Formulario
                                                                                             </a>
