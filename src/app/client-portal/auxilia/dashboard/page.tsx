@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo } from 'react';
@@ -48,7 +47,6 @@ export default function AuxiliaDashboardPage() {
     const expedientes = useMemo(() => {
         if (!services) return [];
         
-        // Sort all services by date first
         const sortedServices = [...services].sort((a, b) => 
             parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime()
         );
@@ -65,7 +63,6 @@ export default function AuxiliaDashboardPage() {
         return Array.from(grouped.values()).map(serviceGroup => {
             const mainService = serviceGroup[0]; 
             
-            // Sort prestaciones within the group
             serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
 
             return {
@@ -117,76 +114,74 @@ export default function AuxiliaDashboardPage() {
                                     <TableHead>Patente</TableHead>
                                 </TableRow>
                             </TableHeader>
-                            <TableBody>
-                                {expedientes.length === 0 ? (
+                            {expedientes.length === 0 ? (
+                                <TableBody>
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
                                             No se encontraron expedientes para Auxilia.
                                         </TableCell>
                                     </TableRow>
-                                ) : (
-                                    expedientes.map(expediente => (
-                                        <Collapsible asChild key={expediente.id} >
-                                            <>
-                                                <TableRow>
-                                                    <TableCell>
-                                                        <CollapsibleTrigger asChild>
-                                                            <Button variant="ghost" size="icon" className="h-8 w-8">
-                                                                <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
-                                                            </Button>
-                                                        </CollapsibleTrigger>
-                                                    </TableCell>
-                                                    <TableCell className="font-mono text-xs">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
-                                                    <TableCell>{expediente.clientName}</TableCell>
-                                                    <TableCell>{expediente.vehicleManufacturerName}</TableCell>
-                                                    <TableCell>{expediente.vehicleModelName}</TableCell>
-                                                    <TableCell className="font-mono">{expediente.vehiclePlateNumber}</TableCell>
-                                                </TableRow>
-                                                <CollapsibleContent asChild>
-                                                    <TableRow>
-                                                        <TableCell colSpan={6} className="p-0">
-                                                            <div className="p-4 bg-muted/50">
-                                                                <h4 className="font-semibold mb-2 ml-2">Prestaciones del Expediente</h4>
-                                                                <Table>
-                                                                    <TableHeader>
-                                                                        <TableRow>
-                                                                            <TableHead>Prestación</TableHead>
-                                                                            <TableHead>Fecha Programada</TableHead>
-                                                                            <TableHead>Estado</TableHead>
-                                                                            <TableHead className="text-right">Acciones</TableHead>
-                                                                        </TableRow>
-                                                                    </TableHeader>
-                                                                    <TableBody>
-                                                                        {expediente.prestaciones.map(prestacion => (
-                                                                            <TableRow key={prestacion.id}>
-                                                                                <TableCell>{prestacion.serviceTypeName}</TableCell>
-                                                                                <TableCell>{format(parseISO(prestacion.scheduledStartTime), 'dd-MM-yyyy HH:mm')}</TableCell>
-                                                                                <TableCell><Badge className={statusColors[prestacion.status]}>{prestacion.status}</Badge></TableCell>
-                                                                                <TableCell className="text-right">
-                                                                                    <div className="flex gap-2 justify-end">
-                                                                                        <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
-                                                                                            <History className="mr-2 h-4 w-4" /> Bitácora
-                                                                                        </Button>
-                                                                                         <Button variant="outline" size="sm" asChild disabled={!prestacion.reportUrl}>
-                                                                                            <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
-                                                                                                <FileText className="mr-2 h-4 w-4" /> Formulario
-                                                                                            </a>
-                                                                                        </Button>
-                                                                                    </div>
-                                                                                </TableCell>
-                                                                            </TableRow>
-                                                                        ))}
-                                                                    </TableBody>
-                                                                </Table>
-                                                            </div>
-                                                        </TableCell>
-                                                    </TableRow>
-                                                </CollapsibleContent>
-                                            </>
-                                        </Collapsible>
-                                    ))
-                                )}
-                            </TableBody>
+                                </TableBody>
+                            ) : (
+                                expedientes.map(expediente => (
+                                    <Collapsible as="tbody" key={expediente.id} className="border-b">
+                                        <TableRow>
+                                            <TableCell>
+                                                <CollapsibleTrigger asChild>
+                                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                                        <ChevronDown className="h-4 w-4 transition-transform data-[state=open]:rotate-180" />
+                                                    </Button>
+                                                </CollapsibleTrigger>
+                                            </TableCell>
+                                            <TableCell className="font-mono text-xs">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
+                                            <TableCell>{expediente.clientName}</TableCell>
+                                            <TableCell>{expediente.vehicleManufacturerName}</TableCell>
+                                            <TableCell>{expediente.vehicleModelName}</TableCell>
+                                            <TableCell className="font-mono">{expediente.vehiclePlateNumber}</TableCell>
+                                        </TableRow>
+                                        <CollapsibleContent asChild>
+                                            <TableRow>
+                                                <TableCell colSpan={6} className="p-0">
+                                                    <div className="p-4 bg-muted/50">
+                                                        <h4 className="font-semibold mb-2 ml-2">Prestaciones del Expediente</h4>
+                                                        <Table>
+                                                            <TableHeader>
+                                                                <TableRow>
+                                                                    <TableHead>Prestación</TableHead>
+                                                                    <TableHead>Fecha Programada</TableHead>
+                                                                    <TableHead>Estado</TableHead>
+                                                                    <TableHead className="text-right">Acciones</TableHead>
+                                                                </TableRow>
+                                                            </TableHeader>
+                                                            <TableBody>
+                                                                {expediente.prestaciones.map(prestacion => (
+                                                                    <TableRow key={prestacion.id}>
+                                                                        <TableCell>{prestacion.serviceTypeName}</TableCell>
+                                                                        <TableCell>{format(parseISO(prestacion.scheduledStartTime), 'dd-MM-yyyy HH:mm')}</TableCell>
+                                                                        <TableCell><Badge className={statusColors[prestacion.status]}>{prestacion.status}</Badge></TableCell>
+                                                                        <TableCell className="text-right">
+                                                                            <div className="flex gap-2 justify-end">
+                                                                                <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
+                                                                                    <History className="mr-2 h-4 w-4" /> Bitácora
+                                                                                </Button>
+                                                                                 <Button variant="outline" size="sm" asChild disabled={!prestacion.reportUrl}>
+                                                                                    <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
+                                                                                        <FileText className="mr-2 h-4 w-4" /> Formulario
+                                                                                    </a>
+                                                                                </Button>
+                                                                            </div>
+                                                                        </TableCell>
+                                                                    </TableRow>
+                                                                ))}
+                                                            </TableBody>
+                                                        </Table>
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        </CollapsibleContent>
+                                    </Collapsible>
+                                ))
+                            )}
                         </Table>
                     </CardContent>
                 </Card>
