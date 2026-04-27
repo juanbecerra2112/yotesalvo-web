@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -614,28 +612,25 @@ export default function NewServicePage() {
 
     const onSubmit = async (data: any) => {
         if (!firestore || !user) {
-            toast({ variant: "destructive", title: "Error", description: "La base de datos no está disponible." });
+            toast({ variant: "destructive", title: "Error de Conexión", description: "No se ha podido conectar con la base de datos. Refresca la página." });
             return;
         }
 
         const companyId = data.companyId;
         if (!companyId) {
-            toast({ variant: "destructive", title: "Error", description: "Debe seleccionar una empresa." });
+            toast({ variant: "destructive", title: "Campo Requerido", description: "Debes seleccionar una empresa para continuar." });
             return;
         }
         const companyName = companies?.find(c => c.id === companyId)?.name || '';
         if (!companyName) {
-             toast({ variant: "destructive", title: "Error", description: "La empresa seleccionada no es válida." });
+             toast({ variant: "destructive", title: "Datos Inválidos", description: "La empresa seleccionada no es válida." });
             return;
         }
     
-        const batch = writeBatch(firestore);
-    
         try {
-            // --- Generate Expediente ID ---
+            const batch = writeBatch(firestore);
             const newExpedienteId = await generateExpedienteId(firestore, companyId, companyName);
-
-            // --- 1. Get or Create Client ---
+            
             let clientId = '';
             const clientName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
@@ -652,7 +647,7 @@ export default function NewServicePage() {
                         name: clientName,
                         email: data.clientEmail.toLowerCase(),
                         phone: fullPhoneNumber,
-                        company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
+                        company: companyName
                     });
                 }
             }
@@ -666,11 +661,10 @@ export default function NewServicePage() {
                     rut: data.clientRut.toUpperCase(),
                     email: data.clientEmail.toLowerCase(),
                     phone: fullPhoneNumber,
-                    company: data.companyId ? companies?.find(c => c.id === data.companyId)?.name.toUpperCase() : ''
+                    company: companyName
                 });
             }
     
-            // --- 2. Get or Create Vehicle ---
             let vehicleId = '';
             const plateNumber = data.vehiclePlate.toUpperCase();
             if (plateNumber) {
@@ -694,7 +688,6 @@ export default function NewServicePage() {
                 }
             }
     
-            // --- 3. Create Service documents for each Prestación ---
             for (const prestacion of data.prestaciones) {
                 if (!prestacion.serviceTypeId) continue; 
     
@@ -741,11 +734,10 @@ export default function NewServicePage() {
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     createdAt: new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
-                    // Denormalized fields
                     clientName: clientName,
                     clientPhone: fullPhoneNumber,
                     clientEmail: data.clientEmail.toLowerCase(),
-                    companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
+                    companyName: companyName,
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
                     serviceTypeName: serviceType?.name || '',
                     vehiclePlateNumber: plateNumber,
@@ -755,7 +747,6 @@ export default function NewServicePage() {
     
                 batch.set(newServiceRef, serviceData);
                 
-                // Add Creation Log
                 const logRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
                 batch.set(logRef, {
                     serviceId: newServiceRef.id,
@@ -773,12 +764,11 @@ export default function NewServicePage() {
             router.push('/admin/monitor');
             router.refresh();
     
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error creating service:", error);
-            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el servicio: ${error}` });
+            toast({ variant: "destructive", title: "Error al Guardar", description: error.message || 'Ocurrió un error inesperado al guardar el servicio.' });
         }
     };
-
 
     return (
       <>

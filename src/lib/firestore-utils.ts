@@ -31,7 +31,7 @@ export async function generateExpedienteId(firestore: Firestore, companyId: stri
       const companyDoc = await transaction.get(companyRef);
 
       if (!companyDoc.exists()) {
-        throw new Error(`Company with ID ${companyId} does not exist.`);
+        throw new Error(`La empresa con ID ${companyId} no existe. No se puede generar un ID de expediente.`);
       }
 
       const companyData = companyDoc.data();
@@ -54,9 +54,9 @@ export async function generateExpedienteId(firestore: Firestore, companyId: stri
     const paddedCount = String(newCount).padStart(3, '0');
     return `${prefix}-${dateStr}-${paddedCount}`;
 
-  } catch (error) {
+  } catch (error: any) {
     console.error("Transaction to generate expediente ID failed: ", error);
-    // As a fallback, generate a non-sequential ID to prevent total failure
-    return `${prefix}-${dateStr}-${Date.now().toString().slice(-4)}`;
+    // Re-throw the error to be handled by the calling UI component.
+    throw new Error(`No se pudo generar el ID del expediente: ${error.message}`);
   }
 }
