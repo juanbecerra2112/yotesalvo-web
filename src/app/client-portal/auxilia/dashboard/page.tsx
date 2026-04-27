@@ -8,7 +8,7 @@ import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -138,7 +138,7 @@ export default function AuxiliaDashboardPage() {
                                     <TableHead>Patente</TableHead>
                                 </TableRow>
                             </TableHeader>
-                            <TableBody>
+                            <tbody>
                                 {isLoading ? (
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24">Cargando expedientes...</TableCell>
@@ -196,7 +196,7 @@ export default function AuxiliaDashboardPage() {
                                                                                             variant="outline" 
                                                                                             size="sm" 
                                                                                             asChild 
-                                                                                            disabled={prestacion.status !== 'FINALIZADO' || !prestacion.reportUrl}
+                                                                                            disabled={prestacion.status !== 'FINALIZADO' && prestacion.status !== 'CERRADO' || !prestacion.reportUrl}
                                                                                         >
                                                                                             <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
                                                                                                 <FileText className="mr-2 h-4 w-4" /> Formulario
@@ -216,7 +216,7 @@ export default function AuxiliaDashboardPage() {
                                         );
                                     })
                                 )}
-                            </TableBody>
+                            </tbody>
                         </Table>
                     </CardContent>
                 </Card>
