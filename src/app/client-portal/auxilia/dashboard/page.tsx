@@ -110,7 +110,7 @@ export default function AuxiliaDashboardPage() {
     const [displayedExpedientes, setDisplayedExpedientes] = useState<Expediente[]>([]);
     
     const { isLoaded, loadError } = useJsApiLoader({
-        id: 'google-maps-script-auxilia',
+        id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: ['places'],
     });
@@ -231,9 +231,9 @@ export default function AuxiliaDashboardPage() {
         <>
             <div className="space-y-6">
                 <header>
-                    <h1 className="text-3xl font-bold tracking-tight">Monitor de Expedientes</h1>
+                    <h1 className="text-3xl font-bold tracking-tight">Panel de Control Operativo</h1>
                     <p className="text-muted-foreground">
-                        Visualización en tiempo real de los servicios solicitados para Auxilia.
+                        Seguimiento en tiempo real de los servicios de asistencia solicitados por Auxilia.
                     </p>
                 </header>
 
@@ -352,9 +352,9 @@ export default function AuxiliaDashboardPage() {
                                                                                     </Button>
                                                                                      <Button
                                                                                         size="sm"
-                                                                                        disabled={!isFinalizado || !hasReport}
+                                                                                        disabled={!isFinalizado}
                                                                                         className={cn(
-                                                                                            isFinalizado && hasReport
+                                                                                            isFinalizado
                                                                                                 ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer pointer-events-auto'
                                                                                                 : 'bg-gray-300 text-gray-500 cursor-not-allowed pointer-events-none opacity-60'
                                                                                         )}
@@ -400,4 +400,3 @@ export default function AuxiliaDashboardPage() {
         </>
     );
 }
-

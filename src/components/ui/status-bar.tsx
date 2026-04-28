@@ -130,7 +130,7 @@ export function StatusBar() {
 
       {/* Reloj Digital */}
       <div className="font-mono tabular-nums tracking-wider min-w-[80px]">
-        {time || <Skeleton className="h-5 w-20 bg-white/20" />}
+        {time || <Skeleton className="h-5 w-20" />}
       </div>
     </div>
   );
