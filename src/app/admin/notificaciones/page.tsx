@@ -1,8 +1,9 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, doc } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import type { Driver } from '@/lib/types';
 import {
@@ -28,6 +29,7 @@ import {
 } from '@/components/ui/table';
 import { PlusCircle, Trash2, Bell, Loader2 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const notificationEvents = [
   { id: 'asignacion', label: 'Asignación de Servicio' },
@@ -47,9 +49,9 @@ export default function NotificationManagerPage() {
     defaultValues: {
       whatsappPrincipal: '',
       emailOperativo: '',
-      contactosCopia: [],
+      contactosCopia: [] as { type: string; value: string }[],
       preferencias: notificationEvents.reduce((acc, event) => {
-        acc[event.id] = { whatsapp: false, email: false };
+        (acc as any)[event.id] = { whatsapp: false, email: false };
         return acc;
       }, {} as Record<string, { whatsapp: boolean, email: boolean }>)
     },
@@ -212,3 +214,4 @@ export default function NotificationManagerPage() {
     </div>
   );
 }
+
