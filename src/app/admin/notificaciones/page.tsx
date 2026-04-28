@@ -1,9 +1,8 @@
-
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, doc, query, where, getDoc, setDoc } from 'firebase/firestore';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import type { Driver } from '@/lib/types';
 import {
@@ -33,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/hooks/use-toast';
 
 
 const notificationEvents = [
@@ -57,16 +57,11 @@ const templateVariables = [
     '{{cliente_nombre}}',
 ];
 
-const defaultTemplates: Record<string, { subject: string, body: string }> = {
-    asignacion: {
-        subject: "NUEVA ASIGNACIÓN: {{prestacion}} - Patente: {{vehiculo_patente}}",
-        body: `Hola {{conductor_nombre}},\n\nSe te ha asignado un nuevo servicio logístico. Por favor, revisa los detalles a continuación y dirígete al punto de origen en la fecha y hora indicadas.\n\nDETALLES DEL SERVICIO:\n- Tipo de Prestación: {{prestacion}}\n- Fecha Programada: {{fecha}}\n- Hora Presentación: {{hora}}\n\nDATOS DEL VEHÍCULO:\n- Patente: {{vehiculo_patente}}\n- Marca y Modelo: {{vehiculo_marca}} {{vehiculo_modelo}}\n\nRUTA:\n- Origen: {{origen}}\n- Destino: {{destino}}\n\nDATOS DEL CLIENTE:\n- Nombre: {{cliente_nombre}}\n\nRecuerda ingresar a tu Portal de Colaborador en YoTeSalvo.cl para iniciar la bitácora, reportar el estado y subir las fotografías correspondientes al formulario de inspección.\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
-    }
-};
 
 export default function NotificationManagerPage() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
+  const { toast } = useToast();
   const [selectedDriverId, setSelectedDriverId] = useState('');
   
   const { control, watch, setValue, handleSubmit } = useForm({
@@ -93,17 +88,81 @@ export default function NotificationManagerPage() {
   const [selectedTemplateEvent, setSelectedTemplateEvent] = useState('asignacion');
   const [templateSubject, setTemplateSubject] = useState('');
   const [templateBody, setTemplateBody] = useState('');
+  const [isLoadingTemplate, setIsLoadingTemplate] = useState(false);
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
-  useEffect(() => {
-    const template = defaultTemplates[selectedTemplateEvent];
-    if (template) {
-        setTemplateSubject(template.subject);
-        setTemplateBody(template.body);
-    } else {
-        setTemplateSubject('');
-        setTemplateBody('');
+  const defaultTemplates: Record<string, { subject: string, body: string }> = useMemo(() => ({
+    asignacion: {
+        subject: "NUEVA ASIGNACIÓN: {{prestacion}} - Patente: {{vehiculo_patente}}",
+        body: `Hola {{conductor_nombre}},\n\nSe te ha asignado un nuevo servicio logístico. Por favor, revisa los detalles a continuación y dirígete al punto de origen en la fecha y hora indicadas.\n\nDETALLES DEL SERVICIO:\n- Tipo de Prestación: {{prestacion}}\n- Fecha Programada: {{fecha}}\n- Hora Presentación: {{hora}}\n\nDATOS DEL VEHÍCULO:\n- Patente: {{vehiculo_patente}}\n- Marca y Modelo: {{vehiculo_marca}} {{vehiculo_modelo}}\n\nRUTA:\n- Origen: {{origen}}\n- Destino: {{destino}}\n\nDATOS DEL CLIENTE:\n- Nombre: {{cliente_nombre}}\n\nRecuerda ingresar a tu Portal de Colaborador en YoTeSalvo.cl para iniciar la bitácora, reportar el estado y subir las fotografías correspondientes al formulario de inspección.\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
     }
-  }, [selectedTemplateEvent]);
+  }), []);
+
+  // Effect to load template from Firestore or use default
+  useEffect(() => {
+    const fetchTemplate = async () => {
+        if (!firestore || !selectedTemplateEvent) return;
+        
+        setIsLoadingTemplate(true);
+        const templateId = selectedTemplateEvent.replace(/\s+/g, '_');
+        const docRef = doc(firestore, 'plantillas_notificaciones', templateId);
+
+        try {
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+                setTemplateSubject(data.asunto || '');
+                setTemplateBody(data.cuerpo || '');
+            } else {
+                const defaultTemplate = defaultTemplates[selectedTemplateEvent];
+                if (defaultTemplate) {
+                    setTemplateSubject(defaultTemplate.subject);
+                    setTemplateBody(defaultTemplate.body);
+                } else {
+                    setTemplateSubject('');
+                    setTemplateBody('');
+                }
+            }
+        } catch (error) {
+            console.error("Error fetching template: ", error);
+            toast({
+                variant: 'destructive',
+                title: 'Error de Carga',
+                description: 'No se pudo cargar la plantilla desde la base de datos.'
+            });
+        } finally {
+            setIsLoadingTemplate(false);
+        }
+    };
+    fetchTemplate();
+  }, [firestore, selectedTemplateEvent, defaultTemplates, toast]);
+
+
+  const handleSaveTemplate = async () => {
+      if (!firestore || !selectedTemplateEvent) {
+           toast({ variant: 'destructive', title: 'Error', description: 'No se puede guardar sin una plantilla seleccionada.' });
+           return;
+      }
+
+      setIsSavingTemplate(true);
+      const templateId = selectedTemplateEvent.replace(/\s+/g, '_');
+      const docRef = doc(firestore, 'plantillas_notificaciones', templateId);
+      
+      try {
+          await setDoc(docRef, {
+              asunto: templateSubject,
+              cuerpo: templateBody,
+              actualizadoEn: new Date(),
+          }, { merge: true });
+
+          toast({ title: '¡Éxito!', description: 'La plantilla ha sido guardada correctamente.' });
+      } catch (error: any) {
+           toast({ variant: 'destructive', title: 'Error al Guardar', description: error.message });
+           console.error("Error saving template: ", error);
+      } finally {
+          setIsSavingTemplate(false);
+      }
+  };
 
   const driverOptions = useMemo(() => {
     if (!drivers) return [];
@@ -278,16 +337,30 @@ export default function NotificationManagerPage() {
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="template-subject">Asunto del Correo</Label>
-                            <Input id="template-subject" value={templateSubject} onChange={(e) => setTemplateSubject(e.target.value)} />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="template-body">Cuerpo del Correo</Label>
-                            <Textarea id="template-body" value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} className="min-h-[300px] font-mono text-xs leading-5" />
-                        </div>
+
+                        {isLoadingTemplate ? (
+                            <div className="space-y-4">
+                                <Skeleton className="h-10 w-full" />
+                                <Skeleton className="h-48 w-full" />
+                            </div>
+                        ) : (
+                            <>
+                                <div className="space-y-2">
+                                    <Label htmlFor="template-subject">Asunto del Correo</Label>
+                                    <Input id="template-subject" value={templateSubject} onChange={(e) => setTemplateSubject(e.target.value)} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="template-body">Cuerpo del Correo</Label>
+                                    <Textarea id="template-body" value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} className="min-h-[300px] font-mono text-xs leading-5" />
+                                </div>
+                            </>
+                        )}
+
                          <div className="flex justify-end">
-                            <Button>Guardar Plantilla</Button>
+                            <Button onClick={handleSaveTemplate} disabled={isSavingTemplate}>
+                                {isSavingTemplate && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Guardar Plantilla
+                            </Button>
                         </div>
                     </CardContent>
                 </Card>
