@@ -6,8 +6,8 @@ import { collection, query, orderBy } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
-import { FileText } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { FileText, MapPin } from 'lucide-react';
+import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Image from 'next/image';
 import type { ServiceLog } from '@/lib/types';
@@ -46,9 +46,17 @@ export default function BitacoraDialog({ isOpen, setIsOpen, serviceId }: Bitacor
                                     <div className="rounded-lg border bg-background p-3 flex-1">
                                          <div className="flex justify-between items-center mb-1">
                                             <p className="font-semibold text-sm">{log.userName}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : ''}
-                                            </p>
+                                            <div className="text-right flex flex-col items-end gap-1">
+                                                <p className="text-xs text-muted-foreground">
+                                                    {log.timestamp ? format(log.timestamp.toDate(), 'dd-MM-yyyy HH:mm', { locale: es }) : ''}
+                                                </p>
+                                                {log.location && (
+                                                    <a href={log.location} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
+                                                        <MapPin className="h-3 w-3" />
+                                                        <span>Ver Ubicación</span>
+                                                    </a>
+                                                )}
+                                            </div>
                                         </div>
                                         <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
                                         {log.attachments && log.attachments.length > 0 && (

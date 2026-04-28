@@ -65,6 +65,7 @@ export default function AuxiliaDashboardPage() {
     const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
 
     const { isLoaded, loadError } = useJsApiLoader({
+        id: 'google-maps-script', // IMPORTANT: Use a single ID for the entire app
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: ['places'],
     });
@@ -191,7 +192,7 @@ export default function AuxiliaDashboardPage() {
                                 ) : expedientes.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
-                                            No se encontraron expedientes.
+                                            {activeSearch ? 'No se encontraron expedientes que coincidan con su búsqueda.' : 'No se encontraron expedientes.'}
                                         </TableCell>
                                     </TableRow>
                                 ) : (
