@@ -49,7 +49,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { DatePicker } from '@/components/ui/date-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -611,7 +610,23 @@ function EditServiceDialog({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                <div className="space-y-2">
                                     <Label>Fecha</Label>
-                                    <Controller name="scheduledDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                                    <Controller
+                                        name="scheduledDate"
+                                        control={control}
+                                        render={({ field }) => {
+                                            const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
+                                            return (
+                                                <Input
+                                                    type="date"
+                                                    value={dateValue}
+                                                    onChange={(e) => {
+                                                        const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined;
+                                                        field.onChange(date);
+                                                    }}
+                                                />
+                                            );
+                                        }}
+                                    />
                                     {errors.scheduledDate && <p className="text-sm font-medium text-destructive">{errors.scheduledDate.message}</p>}
                                 </div>
                                  <div className="space-y-2">
@@ -1517,8 +1532,16 @@ export default function MonitorPage() {
             })}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 mb-6">
-            <DatePicker date={dateFrom} setDate={setDateFrom} />
-            <DatePicker date={dateTo} setDate={setDateTo} />
+            <Input
+                type="date"
+                value={dateFrom ? format(dateFrom, 'yyyy-MM-dd') : ''}
+                onChange={(e) => setDateFrom(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+            />
+            <Input
+                type="date"
+                value={dateTo ? format(dateTo, 'yyyy-MM-dd') : ''}
+                onChange={(e) => setDateTo(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+            />
             
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

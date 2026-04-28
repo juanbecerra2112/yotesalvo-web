@@ -16,7 +16,6 @@ import type { Service, Client, ServiceType, Company, Vehicle, VehicleManufacture
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Download, FileText, Loader2, ChevronDown } from 'lucide-react';
@@ -320,11 +319,19 @@ export default function PreInvoicesPage() {
                 <div className="space-y-2 col-span-1 lg:col-span-2 grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                         <Label>Fecha de Inicio</Label>
-                        {isClient && <DatePicker date={startDate} setDate={setStartDate} />}
+                        {isClient && <Input
+                            type="date"
+                            value={startDate ? format(startDate, 'yyyy-MM-dd') : ''}
+                            onChange={(e) => setStartDate(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+                        />}
                     </div>
                     <div className="space-y-2">
                         <Label>Fecha de Término</Label>
-                        {isClient && <DatePicker date={endDate} setDate={setEndDate} />}
+                        {isClient && <Input
+                            type="date"
+                            value={endDate ? format(endDate, 'yyyy-MM-dd') : ''}
+                            onChange={(e) => setEndDate(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+                        />}
                     </div>
                 </div>
                  <div className="space-y-2">

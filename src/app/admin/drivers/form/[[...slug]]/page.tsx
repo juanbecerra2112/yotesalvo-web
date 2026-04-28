@@ -11,6 +11,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { resizeImage } from '@/lib/image-utils';
+import { format } from 'date-fns';
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -18,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChevronLeft, Loader2, Upload, User, Image as ImageIcon } from 'lucide-react';
-import { DatePicker } from '@/components/ui/date-picker';
 import Image from 'next/image';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -299,7 +299,14 @@ export default function DriverFormPage() {
                     </div>
                      <div className="space-y-2">
                         <Label>Fecha de Ingreso</Label>
-                        <Controller name="hireDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                        <Controller
+                            name="hireDate"
+                            control={control}
+                            render={({ field }) => {
+                                const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
+                                return <Input type="date" value={dateValue} onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />;
+                            }}
+                        />
                     </div>
                     <div className="space-y-2">
                         <Label>Tipo de Colaborador</Label>
@@ -323,11 +330,25 @@ export default function DriverFormPage() {
                     </div>
                     <div className="space-y-2">
                         <Label>Vencimiento Cédula</Label>
-                        <Controller name="idCardExpirationDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                        <Controller
+                            name="idCardExpirationDate"
+                            control={control}
+                            render={({ field }) => {
+                                const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
+                                return <Input type="date" value={dateValue} onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />;
+                            }}
+                        />
                     </div>
                     <div className="space-y-2">
                         <Label>Vencimiento Licencia</Label>
-                        <Controller name="licenseExpirationDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                        <Controller
+                            name="licenseExpirationDate"
+                            control={control}
+                            render={({ field }) => {
+                                const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
+                                return <Input type="date" value={dateValue} onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />;
+                            }}
+                        />
                     </div>
                     <div className="space-y-2 lg:col-span-2">
                         <Label htmlFor="associatedVehicles">Vehículos Asociados</Label>
