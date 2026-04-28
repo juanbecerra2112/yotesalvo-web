@@ -61,6 +61,7 @@ const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType; label:
 
 export default function ServiceDetailDialog({ isOpen, setIsOpen, service }: ServiceDetailDialogProps) {
   const { isLoaded, loadError } = useJsApiLoader({
+    id: 'google-maps-script',
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
     libraries: ['places'],
   });
