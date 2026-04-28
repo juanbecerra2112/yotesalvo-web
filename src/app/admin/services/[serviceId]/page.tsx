@@ -24,7 +24,7 @@ import { ChevronLeft, Loader2, FilePenLine, Trash2, PlusCircle, Mail, FileText }
 import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
 import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 
-import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus } from '@/lib/types';
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus, Company } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -75,7 +75,9 @@ const prestacionSchema = z.object({
 });
 
 const expedienteSchema = z.object({
-  clientName: z.string().min(1, "El nombre del cliente es requerido."),
+  clientName: z.string().min(1, "Los nombres del cliente son requeridos."),
+  clientLastName1: z.string().optional(),
+  clientLastName2: z.string().optional(),
   clientRut: z.string().optional(),
   clientCompany: z.string().optional(),
   clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
@@ -83,8 +85,8 @@ const expedienteSchema = z.object({
   clientPhoneNumber: z.string().optional(),
   clientInternalId: z.string().optional(),
   contract: z.string().optional(),
-  plateNumber: z.string().min(1, "La patente es requerida."),
-  color: z.string().optional(),
+  plateNumber: z.string().min(1, "La patente es requerida.").transform(val => val.toUpperCase()),
+  color: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   manufacturerId: z.string().min(1, "La marca es requerida."),
   modelId: z.string().min(1, "El modelo es requerido."),
   prestaciones: z.array(prestacionSchema),
@@ -267,15 +269,9 @@ export default function ServiceDetailsPage() {
     const { toast } = useToast();
 
     // Dialog state
-    const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
-    const [selectedPrestacionForEmail, setSelectedPrestacionForEmail] = useState<any>(null);
-    const [newClientEmail, setNewClientEmail] = useState('');
-    const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
     const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
     const [selectedPrestacionForEdit, setSelectedPrestacionForEdit] = useState<{prestacion: any, index: number} | null>(null);
-    const [isSendingEmail, setIsSendingEmail] = useState(false);
     
-    // Store initial IDs for deletion detection
     const [initialServiceIds, setInitialServiceIds] = useState<string[]>([]);
 
     const serviceRef = useMemoFirebase(() => (firestore && user && serviceId) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
@@ -304,7 +300,7 @@ export default function ServiceDetailsPage() {
     const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const { register, handleSubmit, control, setValue, watch, getValues, formState: { isSubmitting, errors } } = useForm<ExpedienteFormData>({
+    const { register, handleSubmit, control, setValue, watch, getValues, formState: { isSubmitting, errors }, reset } = useForm<ExpedienteFormData>({
         resolver: zodResolver(expedienteSchema),
         defaultValues: { prestaciones: [] }
     });
@@ -329,7 +325,6 @@ export default function ServiceDetailsPage() {
     useEffect(() => {
         if (isLoading || !expedienteServices || !clients || !vehicles || !models) return;
         
-        // Sort services by creation date as a fallback and to ensure order
         const sortedExpedienteServices = [...expedienteServices].sort((a, b) => {
             const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
             const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
@@ -344,41 +339,42 @@ export default function ServiceDetailsPage() {
         const model = vehicle ? models.find(m => m.id === vehicle.modelId) : undefined;
         const company = companies?.find(c => c.name.toUpperCase() === (client?.company || '').toUpperCase());
 
+        const clientFullName = client?.name || '';
+        const nameParts = clientFullName.split(' ');
+        const firstName = nameParts.shift() || '';
+        const lastName1 = nameParts.shift() || '';
+        const lastName2 = nameParts.join(' ');
         
-        // Set main form values
-        setValue('clientName', client?.name || '');
-        setValue('clientRut', client?.rut || '');
-        setValue('clientCompany', client?.company || '');
-        if (company) setValue('companyId', company.id);
-        setValue('clientEmail', client?.email || '');
-        
-        const phone = client?.phone || '';
-        const phoneParts = phone.split(' ');
-        setValue('clientPhoneCode', phoneParts.length > 1 ? phoneParts[0] : '+56');
-        setValue('clientPhoneNumber', phoneParts.length > 1 ? phoneParts.slice(1).join(' ') : phone);
-        
-        setValue('clientInternalId', mainService.clientInternalId || '');
-        setValue('contract', mainService.contract || '');
-        setValue('plateNumber', vehicle?.plateNumber || '');
-        setValue('color', vehicle?.color || '');
-        if (model) {
-            setValue('manufacturerId', model.manufacturerId || '');
-            setTimeout(() => setValue('modelId', vehicle?.modelId || ''), 100);
-        }
-
-        // Set prestaciones array
-        const prestacionesData = sortedExpedienteServices.map(s => {
-            const serviceDate = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date();
-            return {
-                ...s,
-                scheduledDate: serviceDate,
-                scheduledTime: format(serviceDate, 'HH:mm'),
-            };
+        reset({
+            clientName: firstName,
+            clientLastName1: lastName1,
+            clientLastName2: lastName2,
+            clientRut: client?.rut || '',
+            clientCompany: client?.company || '',
+            companyId: company?.id || '',
+            clientEmail: client?.email || '',
+            clientPhoneCode: client?.phone?.split(' ')[0] || '+56',
+            clientPhoneNumber: client?.phone?.split(' ').slice(1).join(' ') || '',
+            clientInternalId: mainService.clientInternalId || '',
+            contract: mainService.contract || '',
+            plateNumber: vehicle?.plateNumber || '',
+            color: vehicle?.color || '',
+            manufacturerId: model?.manufacturerId || '',
+            modelId: vehicle?.modelId || '',
+            prestaciones: sortedExpedienteServices.map(s => {
+                const serviceDate = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date();
+                return {
+                    ...s,
+                    scheduledDate: serviceDate,
+                    scheduledTime: format(serviceDate, 'HH:mm'),
+                };
+            }),
         });
-        replace(prestacionesData);
+
         setInitialServiceIds(sortedExpedienteServices.map(s => s.id));
 
-    }, [isLoading, expedienteServices, clients, vehicles, models, setValue, replace, clientMap, companies]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isLoading, expedienteServices, clients, vehicles, models, companies, clientMap]);
 
     const expedienteTotals = useMemo(() => {
         return fields.reduce((acc, s: any) => {
@@ -392,21 +388,27 @@ export default function ServiceDetailsPage() {
     }, [fields]);
 
     const onExpedienteSubmit = async (data: ExpedienteFormData) => {
-        if (!firestore || !service || !user) return;
+        if (!firestore || !service || !user || !expedienteServices) return;
         
         try {
             const batch = writeBatch(firestore);
             
-            const mainService = expedienteServices?.[0];
+            const mainService = expedienteServices[0];
             if (!mainService) throw new Error("No hay servicio principal en el expediente.");
             
             const clientId = mainService.clientId;
             const vehicleId = mainService.vehicleId;
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
+            const clientFullName = `${data.clientName} ${data.clientLastName1 || ''} ${data.clientLastName2 || ''}`.trim().toUpperCase();
             
-            batch.update(doc(firestore, 'clients', clientId), { name: data.clientName.toUpperCase(), rut: data.clientRut?.toUpperCase() || '', company: data.clientCompany?.toUpperCase() || '', email: data.clientEmail || '', phone: fullPhoneNumber, });
+            batch.update(doc(firestore, 'clients', clientId), { 
+                name: clientFullName, 
+                rut: data.clientRut?.toUpperCase() || '', 
+                company: data.clientCompany?.toUpperCase() || '', 
+                email: data.clientEmail || '', 
+                phone: fullPhoneNumber, 
+            });
             
-            // --- FIX: Update Vehicle Document ---
             batch.update(doc(firestore, 'vehicles', vehicleId), {
                 plateNumber: data.plateNumber.toUpperCase(),
                 color: data.color?.toUpperCase() || '',
@@ -416,7 +418,6 @@ export default function ServiceDetailsPage() {
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
             const modelName = models?.find(m => m.id === data.modelId)?.name || '';
             
-             // Handle Prestaciones (CRUD)
             const newPrestacionesMap = new Map(data.prestaciones.map(p => [p.id, p]));
 
             // Process updates and new items
@@ -514,7 +515,7 @@ export default function ServiceDetailsPage() {
                     updatedAt: new Date().toISOString(),
                     contract: data.contract?.toUpperCase() || '',
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
-                    clientName: data.clientName.toUpperCase(),
+                    clientName: clientFullName,
                     clientPhone: fullPhoneNumber,
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
                     vehiclePlateNumber: data.plateNumber.toUpperCase(),
@@ -599,10 +600,18 @@ export default function ServiceDetailsPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div className="space-y-2">
-                                <Label>Cliente</Label>
+                             <div className="space-y-2">
+                                <Label>Nombres Cliente</Label>
                                 <Input {...register('clientName')} />
                                 {errors.clientName && <p className="text-sm font-medium text-destructive">{errors.clientName.message}</p>}
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Apellido Paterno</Label>
+                                <Input {...register('clientLastName1')} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Apellido Materno</Label>
+                                <Input {...register('clientLastName2')} />
                             </div>
                             <div className="space-y-2">
                                 <Label>RUT</Label>
@@ -632,7 +641,7 @@ export default function ServiceDetailsPage() {
                                 <Label>Contrato</Label>
                                 <Input {...register('contract')} />
                             </div>
-                            <div className="space-y-2">
+                             <div className="space-y-2">
                                 <Label>Patente</Label>
                                 <Input {...register('plateNumber')} />
                                 {errors.plateNumber && <p className="text-sm font-medium text-destructive">{errors.plateNumber.message}</p>}
