@@ -35,20 +35,25 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
     outputSchema: SendAssignmentNotificationOutputSchema,
   },
   async ({ serviceId }) => {
+    console.log("🔥 Trigger de Notificación de Asignación iniciado para Servicio ID:", serviceId);
+    
     const { firestore } = initializeFirebase();
     if (!firestore) throw new Error("Firestore is not initialized.");
 
     try {
         // 1. Fetch Service and related data
+        console.log("1. Obteniendo datos del servicio...");
         const serviceRef = doc(firestore, 'services', serviceId);
         const serviceSnap = await getDoc(serviceRef);
         if (!serviceSnap.exists()) {
             throw new Error(`Servicio con ID ${serviceId} no encontrado.`);
         }
         const service = serviceSnap.data();
+        console.log("Datos del servicio recuperados.");
 
         if (!service.driverId) {
-            throw new Error("El servicio no tiene un colaborador asignado.");
+            console.warn("⚠️ Notificación omitida: El servicio no tiene un colaborador asignado.");
+            return { success: false, message: "Notificación omitida: no hay colaborador asignado." };
         }
 
         const driverRef = doc(firestore, 'drivers', service.driverId);
@@ -57,10 +62,14 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
             throw new Error(`Colaborador con ID ${service.driverId} no encontrado.`);
         }
         const driver = driverSnap.data();
+        console.log(`Datos del colaborador "${driver.name}" recuperados.`);
         
         // 2. Fetch Template
+        console.log("2. Obteniendo plantilla de correo...");
         const templateRef = doc(firestore, 'plantillas_notificaciones', 'asignacion');
         const templateSnap = await getDoc(templateRef);
+        console.log("✅ Plantilla de correo 'asignacion' recuperada:", templateSnap.exists() ? "SÍ" : "NO");
+
         if (!templateSnap.exists()) {
             throw new Error("La plantilla de correo 'asignacion' no se encuentra en Firestore.");
         }
@@ -69,6 +78,7 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         let body = template.cuerpo || "Se le ha asignado un nuevo servicio.";
 
         // 3. Replace variables
+        console.log("3. Reemplazando variables en la plantilla...");
         const scheduledDate = service.scheduledStartTime ? new Date(service.scheduledStartTime) : new Date();
         const replacements: Record<string, string> = {
             '{{conductor_nombre}}': driver.name || 'Colaborador',
@@ -90,6 +100,7 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         }
 
         const htmlBody = body.replace(/\n/g, '<br>');
+        console.log("✅ Variables reemplazadas. Asunto final:", subject);
 
         // 4. Get recipient email
         const recipientEmail = driver.emailOperativo || driver.email;
@@ -98,13 +109,16 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         }
         
         // 5. Send Email
+        console.log(`✉️ Intentando enviar correo a: ${recipientEmail}`);
         await sendEmail({
             to: recipientEmail,
             subject: subject,
             html: htmlBody
         });
+        console.log("✅ Llamada al servicio de correo completada.");
 
         // 6. Log to Bitácora
+        console.log("6. Registrando evento en bitácora...");
         await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
             serviceId,
             userId: 'SYSTEM',
@@ -113,11 +127,12 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
             eventType: 'NOTIFICACION_ASIGNACION',
             description: `Se envió correo de asignación a ${recipientEmail}.`,
         });
+        console.log("✅ Evento registrado en bitácora.");
 
         return { success: true, message: `Correo de asignación enviado a ${recipientEmail}.` };
 
     } catch (error: any) {
-      console.error("[sendAssignmentNotificationFlow] Error:", error);
+      console.error("❌ ERROR CRÍTICO AL ENVIAR CORREO:", error);
       // Also log the error to the service bitacora if possible
       if (firestore) {
          try {

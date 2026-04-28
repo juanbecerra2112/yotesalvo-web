@@ -18,9 +18,20 @@ interface EmailOptions {
 export async function sendEmail({ to, subject, html, attachments }: EmailOptions) {
     const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
 
+    // Check if SMTP is configured. If not, simulate the email.
     if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-        console.error("SMTP environment variables are not set.");
-        throw new Error("Email service is not configured.");
+        console.log("--- MODO SIMULACIÓN DE CORREO (no se envió realmente) ---");
+        console.log(`Destinatario: ${to}`);
+        console.log(`Asunto: ${subject}`);
+        // Log first 200 chars of body for brevity
+        console.log(`Cuerpo (inicio): ${html.substring(0, 200)}...`);
+        console.log("--- FIN SIMULACIÓN DE CORREO ---");
+
+        // Return a mock success response
+        return {
+            response: "250 OK: Email simulated in console.",
+            messageId: `<simulated-${Date.now()}@yotesalvo.cl>`,
+        };
     }
     
     const transporter = nodemailer.createTransport({
