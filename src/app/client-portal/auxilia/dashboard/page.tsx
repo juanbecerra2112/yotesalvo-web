@@ -1,9 +1,9 @@
 
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy, limit } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -27,7 +27,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChevronDown, History, FileText, Search, Eye } from 'lucide-react';
+import { ChevronDown, History, FileText, Search, Eye, X, Loader2 } from 'lucide-react';
 import BitacoraDialog from './components/BitacoraDialog';
 import ServiceDetailDialog from './components/ServiceDetailDialog';
 import { Input } from '@/components/ui/input';
@@ -58,6 +58,16 @@ const searchFields = [
     { value: 'clientName', label: 'Nombre Cliente' },
 ];
 
+interface Expediente {
+  id: string;
+  clientInternalId?: string;
+  clientName?: string;
+  vehicleManufacturerName?: string;
+  vehicleModelName?: string;
+  vehiclePlateNumber?: string;
+  prestaciones: Service[];
+}
+
 export default function AuxiliaDashboardPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
@@ -66,8 +76,9 @@ export default function AuxiliaDashboardPage() {
 
     const [searchField, setSearchField] = useState('clientInternalId');
     const [searchTerm, setSearchTerm] = useState('');
-    const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
-
+    const [isSearching, setIsSearching] = useState(false);
+    const [displayedExpedientes, setDisplayedExpedientes] = useState<Expediente[]>([]);
+    
     const { isLoaded, loadError } = useJsApiLoader({
         id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
@@ -76,38 +87,21 @@ export default function AuxiliaDashboardPage() {
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-
-        if (activeSearch && activeSearch.term) {
-            return query(
-                collection(firestore, 'services'),
-                where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.'),
-                where(activeSearch.field, '==', activeSearch.term.toUpperCase())
-            );
-        }
-        
         return query(
             collection(firestore, 'services'),
             where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.'),
             orderBy('clientInternalId', 'desc'),
             limit(500)
         );
-    }, [firestore, activeSearch]);
+    }, [firestore]);
 
-    const { data: services, isLoading } = useCollection<Service>(servicesQuery);
+    const { data: initialServices, isLoading } = useCollection<Service>(servicesQuery);
 
-    const handleSearch = () => {
-        if (!searchTerm.trim()) {
-            setActiveSearch(null);
-        } else {
-            setActiveSearch({ field: searchField, term: searchTerm });
-        }
-    };
-    
-    const expedientes = useMemo(() => {
-        if (!services) return [];
+    const processServicesIntoExpedientes = (servicesToProcess: Service[] | null): Expediente[] => {
+        if (!servicesToProcess) return [];
         
         const grouped = new Map<string, Service[]>();
-        for (const service of services) {
+        for (const service of servicesToProcess) {
             const expedienteId = service.expedienteId || service.id;
             if (!grouped.has(expedienteId)) {
                 grouped.set(expedienteId, []);
@@ -116,8 +110,8 @@ export default function AuxiliaDashboardPage() {
         }
 
         return Array.from(grouped.values()).map(serviceGroup => {
-            const mainService = serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime())[0];
             serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
+            const mainService = serviceGroup[0];
             return {
                 id: mainService.expedienteId || mainService.id,
                 clientInternalId: mainService.clientInternalId,
@@ -132,7 +126,70 @@ export default function AuxiliaDashboardPage() {
              const dateB = b.prestaciones[0]?.scheduledStartTime ? parseISO(b.prestaciones[0].scheduledStartTime).getTime() : 0;
              return dateB - dateA;
         });
-    }, [services]);
+    };
+
+    const initialExpedientes = useMemo(() => processServicesIntoExpedientes(initialServices), [initialServices]);
+
+    useEffect(() => {
+        setDisplayedExpedientes(initialExpedientes);
+    }, [initialExpedientes]);
+
+    const handleSearch = async () => {
+        if (!searchTerm.trim()) {
+            handleClearSearch();
+            return;
+        }
+
+        setIsSearching(true);
+        
+        // Phase 1: Local Search
+        const lowercasedFilter = searchTerm.toLowerCase();
+        const localResults = initialExpedientes.filter(expediente => 
+            expediente.prestaciones.some(service => {
+                const value = service[searchField as keyof Service] as string | undefined;
+                return value?.toLowerCase().includes(lowercasedFilter);
+            })
+        );
+        
+        if (localResults.length > 0) {
+            setDisplayedExpedientes(localResults);
+            setIsSearching(false);
+            return;
+        }
+
+        // Phase 2: Remote Search
+        toast({ title: 'Búsqueda local sin resultados.', description: 'Buscando en registros históricos...' });
+        
+        try {
+            if (!firestore) throw new Error("Firestore not available");
+            const remoteQuery = query(
+                collection(firestore, 'services'),
+                where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.'),
+                where(searchField, '>=', searchTerm.toUpperCase()),
+                where(searchField, '<=', searchTerm.toUpperCase() + '\uf8ff')
+            );
+            const querySnapshot = await getDocs(remoteQuery);
+            const remoteServices = querySnapshot.docs.map(doc => doc.data() as Service);
+            
+            const remoteExpedientes = processServicesIntoExpedientes(remoteServices);
+            setDisplayedExpedientes(remoteExpedientes);
+            
+            if (remoteExpedientes.length === 0) {
+                toast({ variant: 'destructive', title: 'Búsqueda sin Resultados', description: 'No se encontraron expedientes históricos para su criterio.' });
+            }
+
+        } catch (error) {
+            console.error("Remote search error:", error);
+            toast({ variant: 'destructive', title: 'Error en Búsqueda', description: 'No se pudo realizar la búsqueda en el servidor.' });
+        } finally {
+            setIsSearching(false);
+        }
+    };
+    
+    const handleClearSearch = () => {
+        setSearchTerm('');
+        setDisplayedExpedientes(initialExpedientes);
+    }
 
     const [openExpediente, setOpenExpediente] = useState<string | null>(null);
 
@@ -159,17 +216,23 @@ export default function AuxiliaDashboardPage() {
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <Input 
-                                placeholder="Ingresa el término de búsqueda..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') handleSearch();
-                                }}
-                                className="flex-1"
-                            />
-                            <Button onClick={handleSearch} className="w-full sm:w-auto">
-                                <Search className="mr-2 h-4 w-4" />
+                            <div className="relative flex-1">
+                                <Input 
+                                    placeholder="Ingresa el término y presiona 'Buscar'..."
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') handleSearch();
+                                    }}
+                                />
+                                {searchTerm && (
+                                    <Button variant="ghost" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7" onClick={handleClearSearch}>
+                                        <X className="h-4 w-4 text-muted-foreground" />
+                                    </Button>
+                                )}
+                            </div>
+                            <Button onClick={handleSearch} disabled={isSearching} className="w-full sm:w-auto">
+                                {isSearching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
                                 Buscar
                             </Button>
                         </div>
@@ -187,20 +250,20 @@ export default function AuxiliaDashboardPage() {
                                 </TableRow>
                             </TableHeader>
                              <tbody>
-                                {isLoading ? (
+                                {isLoading || isSearching ? (
                                     Array.from({ length: 5 }).map((_, i) => (
                                         <TableRow key={`skeleton-${i}`}>
                                             <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
                                         </TableRow>
                                     ))
-                                ) : expedientes.length === 0 ? (
+                                ) : displayedExpedientes.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
-                                            {activeSearch ? 'No se encontraron expedientes que coincidan con su búsqueda.' : 'No se encontraron expedientes.'}
+                                            No se encontraron expedientes que coincidan con su búsqueda.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    expedientes.map(expediente => (
+                                    displayedExpedientes.map(expediente => (
                                         <React.Fragment key={expediente.id}>
                                             <TableRow 
                                                 onClick={() => setOpenExpediente(openExpediente === expediente.id ? null : expediente.id)}
@@ -232,6 +295,7 @@ export default function AuxiliaDashboardPage() {
                                                                 <TableBody>
                                                                     {expediente.prestaciones.map(prestacion => {
                                                                         const isFinalizado = prestacion.status?.trim().toUpperCase() === 'FINALIZADO';
+                                                                        const hasReport = !!prestacion.reportUrl;
                                                                         return (
                                                                         <TableRow key={prestacion.id}>
                                                                             <TableCell>{prestacion.serviceTypeName}</TableCell>
@@ -247,19 +311,19 @@ export default function AuxiliaDashboardPage() {
                                                                                     </Button>
                                                                                     <Button
                                                                                         size="sm"
+                                                                                        disabled={!isFinalizado || !hasReport}
                                                                                         className={cn(
-                                                                                            !isFinalizado 
-                                                                                            ? 'bg-gray-300 text-gray-500 cursor-not-allowed pointer-events-none opacity-60' 
-                                                                                            : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer pointer-events-auto'
+                                                                                            !isFinalizado && 'bg-gray-300 text-gray-500 cursor-not-allowed pointer-events-none opacity-60',
+                                                                                            isFinalizado && hasReport && 'bg-blue-600 hover:bg-blue-700 text-white',
+                                                                                            isFinalizado && !hasReport && 'bg-yellow-500 text-white cursor-wait'
                                                                                         )}
-                                                                                        disabled={!isFinalizado}
                                                                                         onClick={() => {
-                                                                                            if (isFinalizado && prestacion.reportUrl) {
+                                                                                            if (isFinalizado && hasReport) {
                                                                                                 window.open(prestacion.reportUrl, '_blank', 'noopener,noreferrer');
-                                                                                            } else if (isFinalizado) {
+                                                                                            } else if (isFinalizado && !hasReport) {
                                                                                                 toast({
                                                                                                     title: "Formulario en Proceso",
-                                                                                                    description: "El documento del formulario aún se está generando. Por favor, intente de nuevo en unos momentos.",
+                                                                                                    description: "El documento aún se está generando. Por favor, intente de nuevo en unos momentos.",
                                                                                                 });
                                                                                             }
                                                                                         }}
