@@ -191,7 +191,8 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 userName: 'WooCommerce Bot',
                 timestamp: serverTimestamp(),
                 eventType: 'CREACION',
-                description: `Servicio creado desde reserva online WC#${order.id}.`,
+                description: `Agendamiento GÉNESIS desde reserva online WooCommerce (Pedido #${order.id}).`,
+                attachments: [],
             });
             
             // "Vuelta" service
@@ -211,7 +212,8 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 userName: 'WooCommerce Bot',
                 timestamp: serverTimestamp(),
                 eventType: 'CREACION',
-                description: `Servicio creado desde reserva online WC#${order.id}.`,
+                description: `Agendamiento GÉNESIS desde reserva online WooCommerce (Pedido #${order.id}).`,
+                attachments: [],
             });
 
         } else { // Create one service
@@ -233,7 +235,8 @@ const createServiceFromBookingFlow = ai.defineFlow(
                 userName: 'WooCommerce Bot',
                 timestamp: serverTimestamp(),
                 eventType: 'CREACION',
-                description: `Servicio creado desde reserva online WC#${order.id}.`,
+                description: `Agendamiento GÉNESIS desde reserva online WooCommerce (Pedido #${order.id}).`,
+                attachments: [],
             });
         }
     }

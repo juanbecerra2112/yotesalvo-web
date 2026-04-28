@@ -8,8 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane } from 'lucide-react'
-import { useFirestore, useCollection, useMemoFirebase, useUser } from "@/firebase";
+import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
+import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format, parseISO } from "date-fns";
@@ -214,6 +215,7 @@ function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manuf
 
 export default function NewServicePage() {
     const firestore = useFirestore();
+    const storage = useStorage();
     const { user } = useUser();
     const { toast } = useToast();
     const router = useRouter();
@@ -611,7 +613,7 @@ export default function NewServicePage() {
 
 
     const onSubmit = async (data: any) => {
-        if (!firestore || !user) {
+        if (!firestore || !user || !storage) {
             toast({ variant: "destructive", title: "Error de Conexión", description: "No se ha podido conectar con la base de datos. Refresca la página." });
             return;
         }
@@ -630,6 +632,25 @@ export default function NewServicePage() {
         try {
             const batch = writeBatch(firestore);
             const newExpedienteId = await generateExpedienteId(firestore, companyId, companyName);
+
+            // --- UPLOAD GENESIS IMAGE ---
+            let genesisImageAttachment: { url: string; name: string; type: string; } | null = null;
+            if (aiImageFile) {
+                try {
+                    const resizedImage = await resizeImage(aiImageFile);
+                    const imageRef = ref(storage, `expediente_genesis/${newExpedienteId}/respaldo_original.jpg`);
+                    await uploadBytes(imageRef, resizedImage);
+                    const genesisImageUrl = await getDownloadURL(imageRef);
+                    genesisImageAttachment = {
+                        url: genesisImageUrl,
+                        name: 'respaldo_original.jpg',
+                        type: resizedImage.type || 'image/jpeg',
+                    };
+                } catch (uploadError) {
+                    console.error("Error uploading genesis image, proceeding without it.", uploadError);
+                    toast({ variant: 'destructive', title: 'Error de subida', description: 'No se pudo subir la imagen de respaldo, pero el servicio se creará de todas formas.' });
+                }
+            }
             
             let clientId = '';
             const clientName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
@@ -748,14 +769,17 @@ export default function NewServicePage() {
                 batch.set(newServiceRef, serviceData);
                 
                 const logRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
-                batch.set(logRef, {
+                const genesisLogPayload: any = {
                     serviceId: newServiceRef.id,
                     userId: user.uid,
-                    userName: user.displayName || user.email,
+                    userName: user.displayName || user.email || 'Sistema',
+                    userAvatar: user.photoURL,
                     timestamp: serverTimestamp(),
-                    eventType: 'CREACION',
-                    description: 'Expediente Creado Manualmente',
-                });
+                    eventType: genesisImageAttachment ? 'CREACION_CON_RESPALDO' : 'CREACION',
+                    description: genesisImageAttachment ? 'Agendamiento ingresado con respaldo de solicitud original adjunto.' : 'Expediente Creado Manualmente',
+                    attachments: genesisImageAttachment ? [genesisImageAttachment] : [],
+                };
+                batch.set(logRef, genesisLogPayload);
             }
     
             await batch.commit();
