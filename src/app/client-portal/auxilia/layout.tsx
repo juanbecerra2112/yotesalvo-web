@@ -1,7 +1,26 @@
+'use client';
+
 import Image from 'next/image';
 import { ReactNode } from 'react';
+import { useAuth } from '@/firebase';
+import { signOut } from 'firebase/auth';
+import { useRouter } from 'next/navigation';
+import { Button } from '@/components/ui/button';
+import { LogOut } from 'lucide-react';
 
 export default function ClientPortalLayout({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      router.push('/login');
+    } catch (error) {
+      console.error("Error signing out: ", error);
+    }
+  };
+
   return (
     <div className="min-h-screen w-full bg-slate-50 dark:bg-slate-900">
       <header className="bg-background shadow-sm border-b">
@@ -25,7 +44,13 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
                         className="object-contain"
                     />
                 </div>
-                <span className="font-semibold text-muted-foreground hidden sm:block">Portal Corporativo</span>
+                <div className="flex items-center gap-4">
+                  <span className="font-semibold text-muted-foreground hidden md:block">Portal Corporativo</span>
+                  <Button variant="outline" size="sm" onClick={handleLogout}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Cerrar Sesión
+                  </Button>
+                </div>
             </div>
         </div>
       </header>
