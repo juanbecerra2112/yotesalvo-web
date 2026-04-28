@@ -22,7 +22,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ChevronLeft, Loader2, FilePenLine, Trash2, PlusCircle, Mail, FileText } from 'lucide-react';
 
 import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
-import { sendReportByEmail } from '@/ai/flows/send-report-flow';
+import { sendAssignmentNotification } from '@/ai/flows/send-assignment-notification-flow';
 
 import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus, Company } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -80,6 +80,7 @@ const expedienteSchema = z.object({
   clientLastName2: z.string().optional(),
   clientRut: z.string().optional(),
   clientCompany: z.string().optional(),
+  companyId: z.string().optional(),
   clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
   clientPhoneCode: z.string().optional(),
   clientPhoneNumber: z.string().optional(),
@@ -90,7 +91,6 @@ const expedienteSchema = z.object({
   manufacturerId: z.string().optional(),
   modelId: z.string().optional(),
   prestaciones: z.array(prestacionSchema),
-  companyId: z.string().optional(),
 });
 
 type ExpedienteFormData = z.infer<typeof expedienteSchema>;
@@ -103,6 +103,7 @@ function EditPrestacionDialog({
   onSave,
   drivers,
   serviceTypes,
+  expedienteServices,
 }: {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
@@ -110,7 +111,11 @@ function EditPrestacionDialog({
   onSave: (data: any) => void;
   drivers: Driver[];
   serviceTypes: ServiceType[];
+  expedienteServices: RawService[] | null;
 }) {
+    const firestore = useFirestore();
+    const { user } = useUser();
+    const { toast } = useToast();
     const { handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
         resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true, createdAt: true})),
     });
@@ -132,8 +137,75 @@ function EditPrestacionDialog({
         }
     }, [prestacion, reset]);
 
-    const onSubmit = (data: any) => {
-        onSave(data);
+    const onSubmit = async (data: any) => {
+        if (!firestore || !user || !prestacion) return;
+
+        const prestacionToUpdate = prestacion;
+        
+        try {
+            const batch = writeBatch(firestore);
+            const serviceRef = doc(firestore, 'services', prestacionToUpdate.id);
+            
+            const originalPrestacion = expedienteServices?.find(p => p.id === prestacionToUpdate.id);
+            const changes = [];
+            if (originalPrestacion?.status !== data.status) changes.push(`Estado: ${data.status}`);
+            if (originalPrestacion?.driverId !== (data.driverId || null)) changes.push(`Colaborador cambiado.`);
+            
+            if (changes.length > 0) {
+                const logRef = doc(collection(firestore, 'services', prestacionToUpdate.id, 'logs'));
+                 batch.set(logRef, {
+                    serviceId: prestacionToUpdate.id,
+                    userId: user.uid,
+                    userName: user.displayName || user.email,
+                    timestamp: serverTimestamp(),
+                    eventType: 'EDICION',
+                    description: `Se modificó la prestación: ${changes.join(', ')}`,
+                });
+            }
+
+            const { scheduledDate, scheduledTime, ...restOfData } = data;
+            const finalDate = new Date(scheduledDate);
+            const [hours, minutes] = scheduledTime.split(':');
+            finalDate.setHours(parseInt(hours, 10));
+            finalDate.setMinutes(parseInt(minutes, 10));
+
+            const serviceType = serviceTypes?.find(st => st.id === data.serviceTypeId);
+            const driver = drivers?.find(d => d.id === data.driverId);
+            
+            const payload: any = {
+                ...restOfData,
+                scheduledStartTime: finalDate.toISOString(),
+                serviceTypeName: serviceType?.name || '',
+                driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+            };
+            
+            Object.keys(payload).forEach(key => payload[key] === undefined && delete payload[key]);
+
+            batch.update(serviceRef, payload);
+
+            await batch.commit();
+            toast({ title: 'Prestación actualizada correctamente.' });
+
+            if (data.driverId && (!originalPrestacion || originalPrestacion.driverId !== data.driverId)) {
+                console.log(`[Modal Trigger] Detected assignment for ${prestacionToUpdate.id}. Notifying...`);
+                try {
+                    await sendAssignmentNotification({ serviceId: prestacionToUpdate.id! });
+                } catch (notificationError: any) {
+                    console.error(`[Modal Trigger] Failed to send notification for ${prestacionToUpdate.id}:`, notificationError);
+                    toast({
+                        variant: "destructive",
+                        title: "Error de Notificación (no bloqueante)",
+                        description: `La prestación se guardó, pero la notificación por correo falló.`,
+                    });
+                }
+            }
+
+            setIsOpen(false);
+            onSave(data); // This is to update the parent form's state if needed.
+        } catch(e: any) {
+            console.error("Error updating prestacion:", e);
+            toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar la prestación: ${e.message}`});
+        }
     };
 
     if (!prestacion) return null;
@@ -302,7 +374,7 @@ export default function ServiceDetailsPage() {
         resolver: zodResolver(expedienteSchema),
         defaultValues: { prestaciones: [] }
     });
-     const { fields, append, remove, update, replace } = useFieldArray({
+     const { fields, append, remove, update } = useFieldArray({
         control,
         name: "prestaciones"
     });
@@ -409,13 +481,12 @@ export default function ServiceDetailsPage() {
             Object.keys(clientUpdates).forEach(key => clientUpdates[key as keyof typeof clientUpdates] === undefined && delete clientUpdates[key as keyof typeof clientUpdates]);
             batch.update(doc(firestore, 'clients', clientId), clientUpdates);
             
-            const vehicleUpdates = {
-                plateNumber: data.plateNumber?.toUpperCase() || '',
-                color: data.color?.toUpperCase() || '',
-                modelId: data.modelId || '',
+            const vehiclePayload = {
+                plateNumber: data.plateNumber ?? '',
+                color: data.color ?? '',
+                modelId: data.modelId ?? '',
             };
-            Object.keys(vehicleUpdates).forEach(key => vehicleUpdates[key as keyof typeof vehicleUpdates] === undefined && delete vehicleUpdates[key as keyof typeof vehicleUpdates]);
-            batch.update(doc(firestore, 'vehicles', vehicleId), vehicleUpdates);
+            batch.update(doc(firestore, 'vehicles', vehicleId), vehiclePayload);
             
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
             const modelName = models?.find(m => m.id === data.modelId)?.name || '';
@@ -516,17 +587,17 @@ export default function ServiceDetailsPage() {
                     totalPrice: Number(prestacion.totalPrice) || 0,
                     valorColaborador: Number(prestacion.valorColaborador) || 0,
                     updatedAt: new Date().toISOString(),
-                    contract: data.contract?.toUpperCase() || '',
-                    clientInternalId: data.clientInternalId?.toUpperCase() || '',
+                    contract: data.contract?.toUpperCase() ?? '',
+                    clientInternalId: data.clientInternalId?.toUpperCase() ?? '',
                     clientName: clientFullName,
                     clientPhone: fullPhoneNumber,
-                    clientEmail: data.clientEmail?.toLowerCase() || '',
-                    companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
-                    vehiclePlateNumber: data.plateNumber?.toUpperCase() || '',
+                    clientEmail: data.clientEmail?.toLowerCase() ?? '',
+                    companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() ?? '',
+                    vehiclePlateNumber: data.plateNumber?.toUpperCase() ?? '',
                     vehicleManufacturerName: manufacturerName,
                     vehicleModelName: modelName,
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-                    serviceTypeName: serviceType?.name || '',
+                    serviceTypeName: serviceType?.name ?? '',
                 };
 
                 if (scheduledStartTimeISO) {
@@ -535,7 +606,6 @@ export default function ServiceDetailsPage() {
 
                 const serviceRef = doc(firestore, 'services', prestacion.id!);
                 
-                // Sanitize object before sending to Firestore
                 Object.keys(serviceDocData).forEach(key => serviceDocData[key as keyof typeof serviceDocData] === undefined && delete (serviceDocData as any)[key]);
 
                 if (!initialServiceIds.includes(prestacion.id!)) { // Is new
@@ -547,6 +617,25 @@ export default function ServiceDetailsPage() {
             
             await batch.commit();
             toast({ title: "Expediente Actualizado", description: "Los cambios se han guardado exitosamente." });
+
+            for (const prestacion of data.prestaciones) {
+                if (!prestacion.id || !prestacion.driverId) continue;
+                const originalPrestacion = expedienteServices?.find(p => p.id === prestacion.id);
+                if (prestacion.driverId && (!originalPrestacion || originalPrestacion.driverId !== prestacion.driverId)) {
+                    console.log(`[Frontend Trigger] Detected new/changed assignment for ${prestacion.id}. Notifying...`);
+                    try {
+                        await sendAssignmentNotification({ serviceId: prestacion.id! });
+                    } catch (notificationError) {
+                        console.error(`[Frontend Trigger] Failed to send notification for ${prestacion.id}:`, notificationError);
+                        toast({
+                            variant: "destructive",
+                            title: "Error de Notificación (no bloqueante)",
+                            description: `El expediente se guardó, pero el correo de notificación falló.`,
+                        });
+                    }
+                }
+            }
+            
             router.refresh();
 
         } catch (error: any) {
@@ -599,7 +688,7 @@ export default function ServiceDetailsPage() {
             const payload: any = {
                 ...restOfData,
                 scheduledStartTime: finalDate.toISOString(),
-                serviceTypeName: serviceType?.name || '',
+                serviceTypeName: serviceType?.name ?? '',
                 driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
             };
             
@@ -609,6 +698,21 @@ export default function ServiceDetailsPage() {
 
             await batch.commit();
             toast({ title: 'Prestación actualizada correctamente.' });
+
+            if (data.driverId && (!originalPrestacion || originalPrestacion.driverId !== data.driverId)) {
+                console.log(`[Modal Trigger] Detected assignment for ${prestacionToUpdate.id}. Notifying...`);
+                try {
+                    await sendAssignmentNotification({ serviceId: prestacionToUpdate.id! });
+                } catch (notificationError: any) {
+                    console.error(`[Modal Trigger] Failed to send notification for ${prestacionToUpdate.id}:`, notificationError);
+                    toast({
+                        variant: "destructive",
+                        title: "Error de Notificación (no bloqueante)",
+                        description: `La prestación se guardó, pero la notificación por correo falló.`,
+                    });
+                }
+            }
+
             setIsEditDialogOpen(false);
             // Data will refresh automatically due to useCollection hook
         } catch(e: any) {
@@ -724,7 +828,7 @@ export default function ServiceDetailsPage() {
                                     name="manufacturerId"
                                     control={control}
                                     render={({ field }) => (
-                                        <Select onValueChange={value => { field.onChange(value); setValue('modelId', ''); }} value={field.value || ''}>
+                                        <Select onValueChange={value => { field.onChange(value); setValue('modelId', ''); }} value={field.value ?? ''}>
                                             <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                             <SelectContent>
                                                 {isLoadingManufacturers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
@@ -740,7 +844,7 @@ export default function ServiceDetailsPage() {
                                     name="modelId"
                                     control={control}
                                     render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value || ''} disabled={!selectedManufacturerId}>
+                                        <Select onValueChange={field.onChange} value={field.value ?? ''} disabled={!selectedManufacturerId}>
                                             <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                             <SelectContent>
                                                 {isLoadingModels ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
@@ -853,9 +957,13 @@ export default function ServiceDetailsPage() {
                 isOpen={isEditDialogOpen}
                 setIsOpen={setIsEditDialogOpen}
                 prestacion={selectedPrestacionForEdit.prestacion}
-                onSave={(data) => handlePrestacionSave(data)}
+                onSave={(data) => {
+                    update(selectedPrestacionForEdit.index, { ...fields[selectedPrestacionForEdit.index], ...data });
+                    setIsEditDialogOpen(false);
+                }}
                 drivers={drivers ?? []}
                 serviceTypes={serviceTypes ?? []}
+                expedienteServices={expedienteServices}
             />
         )}
       </>
