@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -138,7 +139,7 @@ export default function AuxiliaDashboardPage() {
             grouped.get(expedienteId)!.push(service);
         }
 
-        return Array.from(grouped.values()).map(serviceGroup => {
+        const expedientesArray = Array.from(grouped.values()).map(serviceGroup => {
             serviceGroup.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
             const mainService = serviceGroup[0];
             return {
@@ -151,11 +152,16 @@ export default function AuxiliaDashboardPage() {
                 prestaciones: serviceGroup,
                 expedienteStatus: getExpedienteStatus(serviceGroup),
             };
-        }).sort((a,b) => {
-             const dateA = a.prestaciones[0]?.scheduledStartTime ? parseISO(a.prestaciones[0].scheduledStartTime).getTime() : 0;
-             const dateB = b.prestaciones[0]?.scheduledStartTime ? parseISO(b.prestaciones[0].scheduledStartTime).getTime() : 0;
-             return dateB - dateA;
         });
+
+        // Sort by 'numulario' (clientInternalId) numerically in descending order.
+        expedientesArray.sort((a, b) => {
+            const idA = String(a.clientInternalId || '');
+            const idB = String(b.clientInternalId || '');
+            return idB.localeCompare(idA, undefined, { numeric: true, sensitivity: 'base' });
+        });
+        
+        return expedientesArray;
     };
 
     const initialExpedientes = useMemo(() => processServicesIntoExpedientes(initialServices), [initialServices]);
@@ -392,3 +398,4 @@ export default function AuxiliaDashboardPage() {
         </>
     );
 }
+
