@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo } from 'react';
@@ -7,6 +8,7 @@ import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useJsApiLoader } from '@react-google-maps/api';
+import { cn } from '@/lib/utils';
 
 import {
   Card,
@@ -65,7 +67,7 @@ export default function AuxiliaDashboardPage() {
     const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
 
     const { isLoaded, loadError } = useJsApiLoader({
-        id: 'google-maps-script', // IMPORTANT: Use a single ID for the entire app
+        id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: ['places'],
     });
@@ -241,14 +243,19 @@ export default function AuxiliaDashboardPage() {
                                                                                     <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
                                                                                         <History className="mr-2 h-4 w-4" /> Bitácora
                                                                                     </Button>
-                                                                                    <Button
+                                                                                     <Button
                                                                                         size="sm"
                                                                                         onClick={() => {
                                                                                             if (isFinalizado && prestacion.reportUrl) {
                                                                                                 window.open(prestacion.reportUrl, '_blank', 'noopener,noreferrer');
                                                                                             }
                                                                                         }}
-                                                                                        disabled={!isFinalizado || !prestacion.reportUrl}
+                                                                                        disabled={!isFinalizado}
+                                                                                        className={cn(
+                                                                                            !isFinalizado 
+                                                                                            ? 'bg-gray-300 text-gray-500 cursor-not-allowed pointer-events-none opacity-60' 
+                                                                                            : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer pointer-events-auto'
+                                                                                        )}
                                                                                     >
                                                                                         <FileText className="mr-2 h-4 w-4" /> Formulario
                                                                                     </Button>
