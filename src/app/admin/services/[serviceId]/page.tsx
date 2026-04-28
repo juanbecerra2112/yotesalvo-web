@@ -138,7 +138,7 @@ function EditPrestacionDialog({
     }, [prestacion, reset]);
 
     const onSubmit = async (data: any) => {
-        console.log("🚀 BOTÓN GUARDAR MODAL PRESIONADO - Iniciando proceso");
+        console.log("🚀 AHORA SÍ: Botón Guardar del Modal Presionado");
         if (!firestore || !user || !prestacion) return;
 
         const prestacionToUpdate = prestacion;
@@ -185,15 +185,15 @@ function EditPrestacionDialog({
             batch.update(serviceRef, payload);
 
             await batch.commit();
-            console.log("✅ DATO GUARDADO EN FIRESTORE. Llamando a API de correo...");
+            console.log("✅ FIRESTORE OK. Llamando API Notificación...");
             toast({ title: 'Prestación actualizada correctamente.' });
 
             if (data.driverId) {
-                 console.log("📨 LLAMADA A CORREO FINALIZADA");
                 try {
                     await sendAssignmentNotification({ serviceId: prestacionToUpdate.id! });
+                    console.log("📨 CORREO ENVIADO/LLAMADO CORRECTAMENTE");
                 } catch (notificationError: any) {
-                    console.error("❌ ERROR EN LLAMADA DE CORREO:", notificationError);
+                    console.error("❌ ERROR EN CORREO:", notificationError);
                     toast({
                         variant: "destructive",
                         title: "Error de Notificación (no bloqueante)",
@@ -228,8 +228,8 @@ function EditPrestacionDialog({
                     <DialogDescription>ID: {prestacion.id || 'Nueva Prestación'}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit(onSubmit)}>
-                    <ScrollArea className="max-h-[75vh] overflow-y-auto p-1">
-                        <div className="space-y-6 p-4">
+                    <ScrollArea className="max-h-[75vh] overflow-y-auto p-4">
+                        <div className="space-y-6">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="space-y-2">
                                     <Label>Estado</Label>
@@ -474,21 +474,22 @@ export default function ServiceDetailsPage() {
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             const clientFullName = [data.clientName, data.clientLastName1, data.clientLastName2].filter(Boolean).join(' ').trim().toUpperCase();
             
-            const clientUpdates = { 
+            const clientUpdates: {[k: string]: any} = { 
                 name: clientFullName || '', 
                 rut: data.clientRut?.toUpperCase() || '', 
                 company: data.clientCompany?.toUpperCase() || '', 
                 email: data.clientEmail || '', 
                 phone: fullPhoneNumber, 
             };
-            Object.keys(clientUpdates).forEach(key => clientUpdates[key as keyof typeof clientUpdates] === undefined && delete clientUpdates[key as keyof typeof clientUpdates]);
+            Object.keys(clientUpdates).forEach(key => clientUpdates[key] === undefined && delete clientUpdates[key]);
             batch.update(doc(firestore, 'clients', clientId), clientUpdates);
             
-            const vehiclePayload = {
+            const vehiclePayload: {[k: string]: any} = {
                 plateNumber: data.plateNumber ?? '',
                 color: data.color ?? '',
                 modelId: data.modelId ?? '',
             };
+            Object.keys(vehiclePayload).forEach(key => vehiclePayload[key] === undefined && delete vehiclePayload[key]);
             batch.update(doc(firestore, 'vehicles', vehicleId), vehiclePayload);
             
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
@@ -619,23 +620,18 @@ export default function ServiceDetailsPage() {
             }
             
             await batch.commit();
-            console.log("✅ EXPEDIENTE GUARDADO EN FIRESTORE. Verificando notificaciones...");
+            console.log("✅ FIRESTORE OK. Llamando API Notificación...");
             toast({ title: "Expediente Actualizado", description: "Los cambios se han guardado exitosamente." });
 
             for (const prestacion of data.prestaciones) {
                 if (prestacion.id && prestacion.driverId) {
                     const originalPrestacion = expedienteServices?.find(p => p.id === prestacion.id);
                     if (prestacion.driverId && (!originalPrestacion || originalPrestacion.driverId !== prestacion.driverId)) {
-                        console.log(`📨 [Expediente General] Llamando a API de correo para prestación ${prestacion.id}...`);
                         try {
                             await sendAssignmentNotification({ serviceId: prestacion.id! });
+                            console.log("📨 CORREO ENVIADO/LLAMADO CORRECTAMENTE para prestacion " + prestacion.id);
                         } catch (notificationError) {
-                            console.error(`❌ [Expediente General] ERROR EN LLAMADA DE CORREO para ${prestacion.id}:`, notificationError);
-                            toast({
-                                variant: "destructive",
-                                title: "Error de Notificación (no bloqueante)",
-                                description: `El expediente se guardó, pero el correo de notificación falló.`,
-                            });
+                            console.error("❌ ERROR EN CORREO para prestacion " + prestacion.id + ":", notificationError);
                         }
                     }
                 }
@@ -677,7 +673,7 @@ export default function ServiceDetailsPage() {
                 <header className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                         <Button asChild variant="outline" size="icon" className="h-7 w-7">
-                            <Link href="/admin/services">
+                            <Link href="/admin/monitor">
                                 <ChevronLeft className="h-4 w-4" />
                                 <span className="sr-only">Volver</span>
                             </Link>
@@ -897,3 +893,6 @@ export default function ServiceDetailsPage() {
       </>
     )
 }
+
+
+    
