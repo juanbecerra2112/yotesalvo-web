@@ -138,6 +138,7 @@ function EditPrestacionDialog({
     }, [prestacion, reset]);
 
     const onSubmit = async (data: any) => {
+        console.log("🚀 BOTÓN GUARDAR MODAL PRESIONADO - Iniciando proceso");
         if (!firestore || !user || !prestacion) return;
 
         const prestacionToUpdate = prestacion;
@@ -184,14 +185,15 @@ function EditPrestacionDialog({
             batch.update(serviceRef, payload);
 
             await batch.commit();
+            console.log("✅ DATO GUARDADO EN FIRESTORE. Llamando a API de correo...");
             toast({ title: 'Prestación actualizada correctamente.' });
 
-            if (data.driverId && (!originalPrestacion || originalPrestacion.driverId !== data.driverId)) {
-                console.log(`[Modal Trigger] Detected assignment for ${prestacionToUpdate.id}. Notifying...`);
+            if (data.driverId) {
+                 console.log("📨 LLAMADA A CORREO FINALIZADA");
                 try {
                     await sendAssignmentNotification({ serviceId: prestacionToUpdate.id! });
                 } catch (notificationError: any) {
-                    console.error(`[Modal Trigger] Failed to send notification for ${prestacionToUpdate.id}:`, notificationError);
+                    console.error("❌ ERROR EN LLAMADA DE CORREO:", notificationError);
                     toast({
                         variant: "destructive",
                         title: "Error de Notificación (no bloqueante)",
@@ -458,6 +460,7 @@ export default function ServiceDetailsPage() {
     }, [fields]);
 
     const onExpedienteSubmit = async (data: ExpedienteFormData) => {
+        console.log("🚀 BOTÓN GUARDAR GENERAL PRESIONADO - Iniciando proceso");
         if (!firestore || !service || !user || !expedienteServices) return;
         
         try {
@@ -616,22 +619,24 @@ export default function ServiceDetailsPage() {
             }
             
             await batch.commit();
+            console.log("✅ EXPEDIENTE GUARDADO EN FIRESTORE. Verificando notificaciones...");
             toast({ title: "Expediente Actualizado", description: "Los cambios se han guardado exitosamente." });
 
             for (const prestacion of data.prestaciones) {
-                if (!prestacion.id || !prestacion.driverId) continue;
-                const originalPrestacion = expedienteServices?.find(p => p.id === prestacion.id);
-                if (prestacion.driverId && (!originalPrestacion || originalPrestacion.driverId !== prestacion.driverId)) {
-                    console.log(`[Frontend Trigger] Detected new/changed assignment for ${prestacion.id}. Notifying...`);
-                    try {
-                        await sendAssignmentNotification({ serviceId: prestacion.id! });
-                    } catch (notificationError) {
-                        console.error(`[Frontend Trigger] Failed to send notification for ${prestacion.id}:`, notificationError);
-                        toast({
-                            variant: "destructive",
-                            title: "Error de Notificación (no bloqueante)",
-                            description: `El expediente se guardó, pero el correo de notificación falló.`,
-                        });
+                if (prestacion.id && prestacion.driverId) {
+                    const originalPrestacion = expedienteServices?.find(p => p.id === prestacion.id);
+                    if (prestacion.driverId && (!originalPrestacion || originalPrestacion.driverId !== prestacion.driverId)) {
+                        console.log(`📨 [Expediente General] Llamando a API de correo para prestación ${prestacion.id}...`);
+                        try {
+                            await sendAssignmentNotification({ serviceId: prestacion.id! });
+                        } catch (notificationError) {
+                            console.error(`❌ [Expediente General] ERROR EN LLAMADA DE CORREO para ${prestacion.id}:`, notificationError);
+                            toast({
+                                variant: "destructive",
+                                title: "Error de Notificación (no bloqueante)",
+                                description: `El expediente se guardó, pero el correo de notificación falló.`,
+                            });
+                        }
                     }
                 }
             }
@@ -641,83 +646,6 @@ export default function ServiceDetailsPage() {
         } catch (error: any) {
             console.error("Error updating expediente:", error);
             toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el expediente: ${error.message}` });
-        }
-    };
-    
-    const handlePrestacionSave = async (data: any) => {
-        if (!firestore || !user || !selectedPrestacionForEdit) return;
-
-        const prestacionToUpdate = fields[selectedPrestacionForEdit.index];
-        if (!prestacionToUpdate.id) {
-            update(selectedPrestacionForEdit.index, { ...prestacionToUpdate, ...data });
-            toast({ title: "Cambios en Borrador", description: "La nueva prestación se actualizó. Guarda el expediente para persistir." });
-            setIsEditDialogOpen(false);
-            return;
-        }
-
-        try {
-            const batch = writeBatch(firestore);
-            const serviceRef = doc(firestore, 'services', prestacionToUpdate.id);
-            
-            const originalPrestacion = expedienteServices?.find(p => p.id === prestacionToUpdate.id);
-            const changes = [];
-            if (originalPrestacion?.status !== data.status) changes.push(`Estado: ${data.status}`);
-            if (originalPrestacion?.driverId !== (data.driverId || null)) changes.push(`Colaborador cambiado.`);
-            
-            if (changes.length > 0) {
-                const logRef = doc(collection(firestore, 'services', prestacionToUpdate.id, 'logs'));
-                 batch.set(logRef, {
-                    serviceId: prestacionToUpdate.id,
-                    userId: user.uid,
-                    userName: user.displayName || user.email,
-                    timestamp: serverTimestamp(),
-                    eventType: 'EDICION',
-                    description: `Se modificó la prestación: ${changes.join(', ')}`,
-                });
-            }
-
-            const { scheduledDate, scheduledTime, ...restOfData } = data;
-            const finalDate = new Date(scheduledDate);
-            const [hours, minutes] = scheduledTime.split(':');
-            finalDate.setHours(parseInt(hours, 10));
-            finalDate.setMinutes(parseInt(minutes, 10));
-
-            const serviceType = serviceTypes?.find(st => st.id === data.serviceTypeId);
-            const driver = drivers?.find(d => d.id === data.driverId);
-            
-            const payload: any = {
-                ...restOfData,
-                scheduledStartTime: finalDate.toISOString(),
-                serviceTypeName: serviceType?.name ?? '',
-                driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-            };
-            
-            Object.keys(payload).forEach(key => payload[key] === undefined && delete payload[key]);
-
-            batch.update(serviceRef, payload);
-
-            await batch.commit();
-            toast({ title: 'Prestación actualizada correctamente.' });
-
-            if (data.driverId && (!originalPrestacion || originalPrestacion.driverId !== data.driverId)) {
-                console.log(`[Modal Trigger] Detected assignment for ${prestacionToUpdate.id}. Notifying...`);
-                try {
-                    await sendAssignmentNotification({ serviceId: prestacionToUpdate.id! });
-                } catch (notificationError: any) {
-                    console.error(`[Modal Trigger] Failed to send notification for ${prestacionToUpdate.id}:`, notificationError);
-                    toast({
-                        variant: "destructive",
-                        title: "Error de Notificación (no bloqueante)",
-                        description: `La prestación se guardó, pero la notificación por correo falló.`,
-                    });
-                }
-            }
-
-            setIsEditDialogOpen(false);
-            // Data will refresh automatically due to useCollection hook
-        } catch(e: any) {
-            console.error("Error updating prestacion:", e);
-            toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar la prestación: ${e.message}`});
         }
     };
     
