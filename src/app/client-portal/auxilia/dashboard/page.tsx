@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, where, orderBy, limit } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
@@ -53,7 +53,7 @@ const statusColors: Record<ServiceStatus, string> = {
 };
 
 const searchFields = [
-    { value: 'clientInternalId', label: 'Numulario' },
+    { value: 'clientInternalId', label: 'N° expediente' },
     { value: 'vehiclePlateNumber', label: 'Patente' },
     { value: 'clientName', label: 'Nombre Cliente' },
 ];
@@ -69,7 +69,7 @@ export default function AuxiliaDashboardPage() {
     const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
 
     const { isLoaded, loadError } = useJsApiLoader({
-        id: 'google-maps-script', // Unique ID to prevent multiple loads
+        id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: ['places'],
     });
@@ -88,8 +88,8 @@ export default function AuxiliaDashboardPage() {
         return query(
             collection(firestore, 'services'),
             where('companyName', '==', 'AUXILIA CLUB ASISTENCIA S.A.'),
-            orderBy('scheduledStartTime', 'desc'),
-            limit(50)
+            orderBy('clientInternalId', 'desc'),
+            limit(500)
         );
     }, [firestore, activeSearch]);
 
@@ -179,7 +179,7 @@ export default function AuxiliaDashboardPage() {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead className="w-12"></TableHead>
-                                    <TableHead>Numulario</TableHead>
+                                    <TableHead>N° expediente</TableHead>
                                     <TableHead>Cliente</TableHead>
                                     <TableHead>Marca</TableHead>
                                     <TableHead>Modelo</TableHead>
@@ -245,7 +245,7 @@ export default function AuxiliaDashboardPage() {
                                                                                     <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
                                                                                         <History className="mr-2 h-4 w-4" /> Bitácora
                                                                                     </Button>
-                                                                                     <Button
+                                                                                    <Button
                                                                                         size="sm"
                                                                                         className={cn(
                                                                                             !isFinalizado 
@@ -253,7 +253,7 @@ export default function AuxiliaDashboardPage() {
                                                                                             : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer pointer-events-auto'
                                                                                         )}
                                                                                         disabled={!isFinalizado}
-                                                                                         onClick={() => {
+                                                                                        onClick={() => {
                                                                                             if (isFinalizado && prestacion.reportUrl) {
                                                                                                 window.open(prestacion.reportUrl, '_blank', 'noopener,noreferrer');
                                                                                             } else if (isFinalizado) {
