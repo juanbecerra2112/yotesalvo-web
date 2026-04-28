@@ -65,7 +65,6 @@ export default function AuxiliaDashboardPage() {
     const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
 
     const { isLoaded, loadError } = useJsApiLoader({
-        id: 'google-maps-script', // IMPORTANT: Use a single ID to prevent multiple loads
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: ['places'],
     });
@@ -226,7 +225,9 @@ export default function AuxiliaDashboardPage() {
                                                                     </TableRow>
                                                                 </TableHeader>
                                                                 <TableBody>
-                                                                    {expediente.prestaciones.map(prestacion => (
+                                                                    {expediente.prestaciones.map(prestacion => {
+                                                                        const isFinalizado = prestacion.status?.trim().toUpperCase() === 'FINALIZADO';
+                                                                        return (
                                                                         <TableRow key={prestacion.id}>
                                                                             <TableCell>{prestacion.serviceTypeName}</TableCell>
                                                                             <TableCell>{format(parseISO(prestacion.scheduledStartTime), 'dd-MM-yyyy HH:mm')}</TableCell>
@@ -240,21 +241,20 @@ export default function AuxiliaDashboardPage() {
                                                                                         <History className="mr-2 h-4 w-4" /> Bitácora
                                                                                     </Button>
                                                                                     <Button
-                                                                                        variant="outline"
                                                                                         size="sm"
                                                                                         onClick={() => {
-                                                                                            if (prestacion.status === 'FINALIZADO' && prestacion.reportUrl) {
+                                                                                            if (isFinalizado && prestacion.reportUrl) {
                                                                                                 window.open(prestacion.reportUrl, '_blank', 'noopener,noreferrer');
                                                                                             }
                                                                                         }}
-                                                                                        disabled={prestacion.status !== 'FINALIZADO' || !prestacion.reportUrl}
+                                                                                        disabled={!isFinalizado || !prestacion.reportUrl}
                                                                                     >
                                                                                         <FileText className="mr-2 h-4 w-4" /> Formulario
                                                                                     </Button>
                                                                                 </div>
                                                                             </TableCell>
                                                                         </TableRow>
-                                                                    ))}
+                                                                    )})}
                                                                 </TableBody>
                                                             </Table>
                                                         </div>
