@@ -18,7 +18,7 @@ import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Clock, Flag, MapPin, Wrench } from 'lucide-react';
-import { GoogleMap, useJsApiLoader, DirectionsRenderer } from '@react-google-maps/api';
+import { GoogleMap, DirectionsRenderer } from '@react-google-maps/api';
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
@@ -47,6 +47,8 @@ interface ServiceDetailDialogProps {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   service: Service | null;
+  isLoaded: boolean;
+  loadError?: Error;
 }
 
 const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: React.ReactNode }) => (
@@ -59,12 +61,7 @@ const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType; label:
     </div>
 );
 
-export default function ServiceDetailDialog({ isOpen, setIsOpen, service }: ServiceDetailDialogProps) {
-  const { isLoaded, loadError } = useJsApiLoader({
-    id: 'google-maps-script',
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-    libraries: ['places'],
-  });
+export default function ServiceDetailDialog({ isOpen, setIsOpen, service, isLoaded, loadError }: ServiceDetailDialogProps) {
 
   const [directionsResponse, setDirectionsResponse] = useState<google.maps.DirectionsResult | null>(null);
 

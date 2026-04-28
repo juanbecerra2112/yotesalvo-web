@@ -1,16 +1,17 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, where, orderBy, limit } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { useJsApiLoader } from '@react-google-maps/api';
 
 import {
   Card,
-  CardContent,
   CardHeader,
+  CardContent,
 } from '@/components/ui/card';
 import {
   Table,
@@ -62,6 +63,12 @@ export default function AuxiliaDashboardPage() {
     const [searchField, setSearchField] = useState('clientInternalId');
     const [searchTerm, setSearchTerm] = useState('');
     const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
+
+    const { isLoaded, loadError } = useJsApiLoader({
+        id: 'google-maps-script', // IMPORTANT: Use a single ID to prevent multiple loads
+        googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
+        libraries: ['places'],
+    });
 
     const servicesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -175,7 +182,7 @@ export default function AuxiliaDashboardPage() {
                                     <TableHead>Patente</TableHead>
                                 </TableRow>
                             </TableHeader>
-                            <tbody>
+                             <tbody>
                                 {isLoading ? (
                                     Array.from({ length: 5 }).map((_, i) => (
                                         <TableRow key={`skeleton-${i}`}>
@@ -185,7 +192,7 @@ export default function AuxiliaDashboardPage() {
                                 ) : expedientes.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
-                                            No se encontraron expedientes que coincidan con su búsqueda.
+                                            No se encontraron expedientes.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
@@ -226,7 +233,7 @@ export default function AuxiliaDashboardPage() {
                                                                             <TableCell><Badge className={statusColors[prestacion.status]}>{prestacion.status}</Badge></TableCell>
                                                                             <TableCell className="text-right">
                                                                                 <div className="flex gap-2 justify-end">
-                                                                                     <Button variant="outline" size="sm" onClick={() => setDetailService(prestacion)}>
+                                                                                    <Button variant="outline" size="sm" onClick={() => setDetailService(prestacion)}>
                                                                                         <Eye className="mr-2 h-4 w-4" /> Vista
                                                                                     </Button>
                                                                                     <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
@@ -261,7 +268,13 @@ export default function AuxiliaDashboardPage() {
                 </Card>
             </div>
             <BitacoraDialog isOpen={!!openLogServiceId} setIsOpen={() => setOpenLogServiceId(null)} serviceId={openLogServiceId} />
-            <ServiceDetailDialog isOpen={!!detailService} setIsOpen={() => setDetailService(null)} service={detailService} />
+            <ServiceDetailDialog 
+                isOpen={!!detailService} 
+                setIsOpen={() => setDetailService(null)} 
+                service={detailService}
+                isLoaded={isLoaded}
+                loadError={loadError}
+            />
         </>
     );
 }
