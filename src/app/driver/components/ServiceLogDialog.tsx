@@ -12,8 +12,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Loader2, Send, Paperclip, X, FileText, Download } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { Loader2, Send, Paperclip, X, FileText, Download, MapPin } from 'lucide-react';
+import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Image from 'next/image';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -114,26 +114,49 @@ const LogContent = ({ serviceId }: { serviceId: string | null }) => {
                             <div className="rounded-lg border bg-background p-3 flex-1">
                                  <div className="flex justify-between items-center mb-1">
                                     <p className="font-semibold text-sm">{log.userName}</p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {log.timestamp ? formatDistanceToNow(log.timestamp.toDate(), { locale: es, addSuffix: true }) : ''}
-                                    </p>
+                                    <div className="text-right flex flex-col items-end gap-1">
+                                        <p className="text-xs text-muted-foreground">
+                                            {log.timestamp ? format(log.timestamp.toDate(), 'dd-MM-yyyy HH:mm:ss', { locale: es }) : ''}
+                                        </p>
+                                         {log.location && (
+                                            <a href={log.location} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
+                                                <MapPin className="h-3 w-3" />
+                                                <span>Ver Ubicación</span>
+                                            </a>
+                                        )}
+                                    </div>
                                 </div>
                                 <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
                                 {log.attachments && log.attachments.length > 0 && (
                                     <div className="mt-3 space-y-3">
                                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                            {log.attachments.map((att, index) => (
-                                                <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
-                                                    {att.type.startsWith('image/') ? (
-                                                        <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
-                                                    ) : (
-                                                        <div className="flex flex-col items-center justify-center gap-2 p-2 border rounded-md aspect-square bg-muted/50">
+                                            {log.attachments.map((att, index) => {
+                                                if (att.type === 'application/pdf') {
+                                                    return (
+                                                         <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="col-span-full sm:col-span-1">
+                                                            <Button variant="outline" className="w-full">
+                                                                <FileText className="mr-2 h-4 w-4" />
+                                                                {att.name || 'Abrir PDF'}
+                                                            </Button>
+                                                        </a>
+                                                    );
+                                                }
+                                                if (att.type.startsWith('image/')) {
+                                                    return (
+                                                        <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
+                                                            <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
+                                                        </a>
+                                                    );
+                                                }
+                                                return (
+                                                    <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group col-span-full sm:col-span-1">
+                                                        <div className="flex items-center justify-center gap-2 p-2 border rounded-md bg-muted/50 h-full">
                                                             <FileText className="h-8 w-8 text-muted-foreground" />
                                                             <span className="text-xs text-center text-muted-foreground truncate w-full">{att.name}</span>
                                                         </div>
-                                                    )}
-                                                </a>
-                                            ))}
+                                                    </a>
+                                                );
+                                            })}
                                         </div>
                                         <Button
                                             variant="outline"
