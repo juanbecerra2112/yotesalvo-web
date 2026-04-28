@@ -85,10 +85,10 @@ const expedienteSchema = z.object({
   clientPhoneNumber: z.string().optional(),
   clientInternalId: z.string().optional(),
   contract: z.string().optional(),
-  plateNumber: z.string().min(1, "La patente es requerida.").transform(val => val.toUpperCase()),
-  color: z.string().optional().transform(val => val ? val.toUpperCase() : val),
-  manufacturerId: z.string().min(1, "La marca es requerida."),
-  modelId: z.string().min(1, "El modelo es requerido."),
+  plateNumber: z.string().optional().transform(val => val ? val.toUpperCase() : ""),
+  color: z.string().optional().transform(val => val ? val.toUpperCase() : ""),
+  manufacturerId: z.string().optional(),
+  modelId: z.string().optional(),
   prestaciones: z.array(prestacionSchema),
   companyId: z.string().optional(),
 });
@@ -401,19 +401,21 @@ export default function ServiceDetailsPage() {
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             const clientFullName = `${data.clientName} ${data.clientLastName1 || ''} ${data.clientLastName2 || ''}`.trim().toUpperCase();
             
-            batch.update(doc(firestore, 'clients', clientId), { 
+            const clientUpdates = { 
                 name: clientFullName, 
                 rut: data.clientRut?.toUpperCase() || '', 
                 company: data.clientCompany?.toUpperCase() || '', 
                 email: data.clientEmail || '', 
                 phone: fullPhoneNumber, 
-            });
+            };
+            batch.update(doc(firestore, 'clients', clientId), clientUpdates);
             
-            batch.update(doc(firestore, 'vehicles', vehicleId), {
-                plateNumber: data.plateNumber.toUpperCase(),
+            const vehicleUpdates = {
+                plateNumber: data.plateNumber?.toUpperCase() || '',
                 color: data.color?.toUpperCase() || '',
-                modelId: data.modelId,
-            });
+                modelId: data.modelId || '',
+            };
+            batch.update(doc(firestore, 'vehicles', vehicleId), vehicleUpdates);
             
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
             const modelName = models?.find(m => m.id === data.modelId)?.name || '';
@@ -518,7 +520,7 @@ export default function ServiceDetailsPage() {
                     clientName: clientFullName,
                     clientPhone: fullPhoneNumber,
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
-                    vehiclePlateNumber: data.plateNumber.toUpperCase(),
+                    vehiclePlateNumber: data.plateNumber?.toUpperCase() || '',
                     vehicleManufacturerName: manufacturerName,
                     vehicleModelName: modelName,
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
@@ -530,10 +532,13 @@ export default function ServiceDetailsPage() {
                 }
 
                 const serviceRef = doc(firestore, 'services', prestacion.id!);
+                
+                // Sanitize object before sending to Firestore
+                Object.keys(serviceDocData).forEach(key => serviceDocData[key] === undefined && delete serviceDocData[key]);
+
                 if (!initialServiceIds.includes(prestacion.id!)) { // Is new
                     batch.set(serviceRef, { ...serviceDocData, createdAt: new Date().toISOString() });
                 } else { // Is update
-                    Object.keys(serviceDocData).forEach(key => serviceDocData[key] === undefined && delete serviceDocData[key]);
                     batch.update(serviceRef, serviceDocData);
                 }
             }
