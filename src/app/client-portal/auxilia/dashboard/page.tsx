@@ -237,7 +237,7 @@ export default function AuxiliaDashboardPage() {
                     </p>
                 </header>
 
-                <Card>
+                <Card className="overflow-hidden">
                     <CardHeader>
                         <div className="flex flex-col sm:flex-row gap-2">
                             <Select value={searchField} onValueChange={setSearchField}>
@@ -302,12 +302,12 @@ export default function AuxiliaDashboardPage() {
                                         <React.Fragment key={expediente.id}>
                                             <TableRow 
                                                 onClick={() => setOpenExpediente(openExpediente === expediente.id ? null : expediente.id)}
-                                                className="cursor-pointer border-b"
+                                                className="cursor-pointer border-b even:bg-slate-50 hover:bg-blue-50 transition-colors duration-150"
                                             >
                                                 <TableCell>
                                                     <ChevronDown className={`h-4 w-4 transition-transform ${openExpediente === expediente.id ? 'rotate-180' : ''}`} />
                                                 </TableCell>
-                                                <TableCell className="font-mono text-xs">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
+                                                <TableCell className="font-mono text-xs font-semibold text-slate-900">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
                                                 <TableCell>
                                                     <Badge className={cn('border', expedienteStatusColors[expediente.expedienteStatus])}>
                                                         {expediente.expedienteStatus}
@@ -350,11 +350,13 @@ export default function AuxiliaDashboardPage() {
                                                                                     <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
                                                                                         <History className="mr-2 h-4 w-4" /> Bitácora
                                                                                     </Button>
-                                                                                    <Button
+                                                                                     <Button
                                                                                         size="sm"
                                                                                         disabled={!isFinalizado || !hasReport}
                                                                                         className={cn(
-                                                                                            isFinalizado && hasReport ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-gray-300 text-gray-500 cursor-not-allowed opacity-60'
+                                                                                            isFinalizado && hasReport
+                                                                                                ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer pointer-events-auto'
+                                                                                                : 'bg-gray-300 text-gray-500 cursor-not-allowed pointer-events-none opacity-60'
                                                                                         )}
                                                                                         onClick={() => {
                                                                                             if (isFinalizado && hasReport) {
