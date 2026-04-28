@@ -154,7 +154,7 @@ export default function AuxiliaDashboardPage() {
             };
         });
 
-        // Sort by 'numulario' (clientInternalId) numerically in descending order.
+        // Sort by 'clientInternalId' numerically in descending order.
         expedientesArray.sort((a, b) => {
             const idA = String(a.clientInternalId || '');
             const idB = String(b.clientInternalId || '');
@@ -302,7 +302,7 @@ export default function AuxiliaDashboardPage() {
                                         <React.Fragment key={expediente.id}>
                                             <TableRow 
                                                 onClick={() => setOpenExpediente(openExpediente === expediente.id ? null : expediente.id)}
-                                                className="cursor-pointer border-b even:bg-slate-50 hover:bg-blue-50 transition-colors duration-150"
+                                                className="cursor-pointer border-b even:bg-orange-50 hover:bg-orange-100 transition-colors duration-150"
                                             >
                                                 <TableCell>
                                                     <ChevronDown className={`h-4 w-4 transition-transform ${openExpediente === expediente.id ? 'rotate-180' : ''}`} />

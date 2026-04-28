@@ -46,7 +46,9 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
                     />
                 </div>
                 <div className="flex items-center gap-4">
-                  <StatusBar />
+                  <div className="text-foreground">
+                    <StatusBar />
+                  </div>
                   <Button variant="outline" size="sm" onClick={handleLogout}>
                     <LogOut className="mr-2 h-4 w-4" />
                     Cerrar Sesión
