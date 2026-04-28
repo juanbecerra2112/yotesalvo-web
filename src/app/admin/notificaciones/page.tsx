@@ -30,6 +30,10 @@ import {
 import { PlusCircle, Trash2, Bell, Loader2 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+
 
 const notificationEvents = [
   { id: 'asignacion', label: 'Asignación de Servicio' },
@@ -40,12 +44,32 @@ const notificationEvents = [
   { id: 'agendaDiaria', label: 'Agenda del Día Siguiente' },
 ];
 
+const templateVariables = [
+    '{{conductor_nombre}}',
+    '{{prestacion}}',
+    '{{fecha}}',
+    '{{hora}}',
+    '{{origen}}',
+    '{{destino}}',
+    '{{vehiculo_marca}}',
+    '{{vehiculo_modelo}}',
+    '{{vehiculo_patente}}',
+    '{{cliente_nombre}}',
+];
+
+const defaultTemplates: Record<string, { subject: string, body: string }> = {
+    asignacion: {
+        subject: "NUEVA ASIGNACIÓN: {{prestacion}} - Patente: {{vehiculo_patente}}",
+        body: `Hola {{conductor_nombre}},\n\nSe te ha asignado un nuevo servicio logístico. Por favor, revisa los detalles a continuación y dirígete al punto de origen en la fecha y hora indicadas.\n\nDETALLES DEL SERVICIO:\n- Tipo de Prestación: {{prestacion}}\n- Fecha Programada: {{fecha}}\n- Hora Presentación: {{hora}}\n\nDATOS DEL VEHÍCULO:\n- Patente: {{vehiculo_patente}}\n- Marca y Modelo: {{vehiculo_marca}} {{vehiculo_modelo}}\n\nRUTA:\n- Origen: {{origen}}\n- Destino: {{destino}}\n\nDATOS DEL CLIENTE:\n- Nombre: {{cliente_nombre}}\n\nRecuerda ingresar a tu Portal de Colaborador en YoTeSalvo.cl para iniciar la bitácora, reportar el estado y subir las fotografías correspondientes al formulario de inspección.\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
+    }
+};
+
 export default function NotificationManagerPage() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
   const [selectedDriverId, setSelectedDriverId] = useState('');
   
-  const { control, watch, setValue, getValues, handleSubmit } = useForm({
+  const { control, watch, setValue, handleSubmit } = useForm({
     defaultValues: {
       whatsappPrincipal: '',
       emailOperativo: '',
@@ -64,6 +88,22 @@ export default function NotificationManagerPage() {
 
   const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
   const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+  
+  // State for Template Editor
+  const [selectedTemplateEvent, setSelectedTemplateEvent] = useState('asignacion');
+  const [templateSubject, setTemplateSubject] = useState('');
+  const [templateBody, setTemplateBody] = useState('');
+
+  useEffect(() => {
+    const template = defaultTemplates[selectedTemplateEvent];
+    if (template) {
+        setTemplateSubject(template.subject);
+        setTemplateBody(template.body);
+    } else {
+        setTemplateSubject('');
+        setTemplateBody('');
+    }
+  }, [selectedTemplateEvent]);
 
   const driverOptions = useMemo(() => {
     if (!drivers) return [];
@@ -99,119 +139,172 @@ export default function NotificationManagerPage() {
         </p>
       </header>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Selección de Colaborador</CardTitle>
-          <CardDescription>
-            Busca y selecciona al colaborador para configurar sus preferencias de notificación.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoadingDrivers ? (
-            <Skeleton className="h-10 w-full" />
-          ) : (
-            <Combobox
-              options={driverOptions}
-              value={selectedDriverId}
-              onChange={setSelectedDriverId}
-              placeholder="Buscar colaborador..."
-              searchPlaceholder="Escribe para buscar..."
-              notFoundMessage="No se encontraron colaboradores."
-            />
-          )}
-        </CardContent>
-      </Card>
-      
-      {selectedDriver && (
-        <form onSubmit={handleSubmit(onSubmit)}>
-            <div className="space-y-6">
-                <Card>
+       <Tabs defaultValue="preferences">
+        <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="preferences">Preferencias de Colaboradores</TabsTrigger>
+            <TabsTrigger value="templates">Editor de Plantillas</TabsTrigger>
+        </TabsList>
+        <TabsContent value="preferences" className="pt-6 space-y-6">
+            <Card>
+                <CardHeader>
+                <CardTitle>Selección de Colaborador</CardTitle>
+                <CardDescription>
+                    Busca y selecciona al colaborador para configurar sus preferencias de notificación.
+                </CardDescription>
+                </CardHeader>
+                <CardContent>
+                {isLoadingDrivers ? (
+                    <Skeleton className="h-10 w-full" />
+                ) : (
+                    <Combobox
+                    options={driverOptions}
+                    value={selectedDriverId}
+                    onChange={setSelectedDriverId}
+                    placeholder="Buscar colaborador..."
+                    searchPlaceholder="Escribe para buscar..."
+                    notFoundMessage="No se encontraron colaboradores."
+                    />
+                )}
+                </CardContent>
+            </Card>
+            
+            {selectedDriver && (
+                <form onSubmit={handleSubmit(onSubmit)}>
+                    <div className="space-y-6">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Canales de Destino</CardTitle>
+                                <CardDescription>Define los contactos principales y secundarios para las alertas.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-6">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <Label htmlFor="whatsappPrincipal">WhatsApp Principal</Label>
+                                        <Input id="whatsappPrincipal" {...control.register('whatsappPrincipal')} />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="emailOperativo">Email Operativo</Label>
+                                        <Input id="emailOperativo" type="email" {...control.register('emailOperativo')} />
+                                    </div>
+                                </div>
+                                <Separator />
+                                <div>
+                                    <h3 className="text-sm font-medium mb-2">Contactos en Copia (CC)</h3>
+                                    <div className="space-y-3">
+                                        {fields.map((field, index) => (
+                                            <div key={field.id} className="flex items-center gap-2">
+                                                <Controller
+                                                    name={`contactosCopia.${index}.type`}
+                                                    control={control}
+                                                    render={({ field }) => (
+                                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                            <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="email">Email</SelectItem>
+                                                                <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
+                                                    )}
+                                                />
+                                                <Input {...control.register(`contactosCopia.${index}.value`)} placeholder="Correo o número de teléfono" className="flex-1" />
+                                                <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                                            </div>
+                                        ))}
+                                        <Button type="button" variant="outline" size="sm" onClick={() => append({ type: 'email', value: '' })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Copia</Button>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Matriz de Eventos</CardTitle>
+                                <CardDescription>Activa o desactiva las notificaciones para cada evento y canal.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="overflow-x-auto">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead className="w-[250px] font-semibold">Evento</TableHead>
+                                                <TableHead className="text-center font-semibold">WhatsApp</TableHead>
+                                                <TableHead className="text-center font-semibold">Email</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {notificationEvents.map((event, index) => (
+                                                <TableRow key={event.id} className="even:bg-slate-50">
+                                                    <TableCell className="font-medium">{event.label}</TableCell>
+                                                    <TableCell className="text-center">
+                                                        <Controller name={`preferencias.${event.id}.whatsapp`} control={control} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />} />
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        <Controller name={`preferencias.${event.id}.email`} control={control} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />} />
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <div className="flex justify-end">
+                            <Button type="submit">
+                                Guardar Cambios
+                            </Button>
+                        </div>
+                    </div>
+                </form>
+            )}
+        </TabsContent>
+        <TabsContent value="templates" className="pt-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <Card className="lg:col-span-2">
                     <CardHeader>
-                        <CardTitle>Canales de Destino</CardTitle>
-                        <CardDescription>Define los contactos principales y secundarios para las alertas.</CardDescription>
+                        <CardTitle>Editor de Plantilla de Correo</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-6">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div className="space-y-2">
-                                <Label htmlFor="whatsappPrincipal">WhatsApp Principal</Label>
-                                <Input id="whatsappPrincipal" {...control.register('whatsappPrincipal')} />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="emailOperativo">Email Operativo</Label>
-                                <Input id="emailOperativo" type="email" {...control.register('emailOperativo')} />
-                            </div>
-                        </div>
-                        <Separator />
-                        <div>
-                            <h3 className="text-sm font-medium mb-2">Contactos en Copia (CC)</h3>
-                            <div className="space-y-3">
-                                {fields.map((field, index) => (
-                                    <div key={field.id} className="flex items-center gap-2">
-                                        <Controller
-                                            name={`contactosCopia.${index}.type`}
-                                            control={control}
-                                            render={({ field }) => (
-                                                <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                                    <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="email">Email</SelectItem>
-                                                        <SelectItem value="whatsapp">WhatsApp</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
-                                            )}
-                                        />
-                                        <Input {...control.register(`contactosCopia.${index}.value`)} placeholder="Correo o número de teléfono" className="flex-1" />
-                                        <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                                    </div>
-                                ))}
-                                <Button type="button" variant="outline" size="sm" onClick={() => append({ type: 'email', value: '' })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Copia</Button>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Matriz de Eventos</CardTitle>
-                        <CardDescription>Activa o desactiva las notificaciones para cada evento y canal.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="overflow-x-auto">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[250px] font-semibold">Evento</TableHead>
-                                        <TableHead className="text-center font-semibold">WhatsApp</TableHead>
-                                        <TableHead className="text-center font-semibold">Email</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {notificationEvents.map((event, index) => (
-                                        <TableRow key={event.id} className="even:bg-slate-50">
-                                            <TableCell className="font-medium">{event.label}</TableCell>
-                                            <TableCell className="text-center">
-                                                <Controller name={`preferencias.${event.id}.whatsapp`} control={control} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />} />
-                                            </TableCell>
-                                            <TableCell className="text-center">
-                                                <Controller name={`preferencias.${event.id}.email`} control={control} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />} />
-                                            </TableCell>
-                                        </TableRow>
+                         <div className="space-y-2">
+                            <Label htmlFor="template-event">Evento de Notificación</Label>
+                             <Select value={selectedTemplateEvent} onValueChange={setSelectedTemplateEvent}>
+                                <SelectTrigger id="template-event">
+                                    <SelectValue placeholder="Seleccionar evento..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {notificationEvents.map(event => (
+                                        <SelectItem key={event.id} value={event.id}>{event.label}</SelectItem>
                                     ))}
-                                </TableBody>
-                            </Table>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="template-subject">Asunto del Correo</Label>
+                            <Input id="template-subject" value={templateSubject} onChange={(e) => setTemplateSubject(e.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="template-body">Cuerpo del Correo</Label>
+                            <Textarea id="template-body" value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} className="min-h-[300px] font-mono text-xs leading-5" />
+                        </div>
+                         <div className="flex justify-end">
+                            <Button>Guardar Plantilla</Button>
                         </div>
                     </CardContent>
                 </Card>
-
-                 <div className="flex justify-end">
-                    <Button type="submit">
-                        Guardar Cambios
-                    </Button>
-                </div>
+                <Card className="lg:col-span-1 h-fit">
+                    <CardHeader>
+                        <CardTitle>Variables Disponibles</CardTitle>
+                        <CardDescription>Usa estas variables en tus plantillas. Serán reemplazadas con los datos reales.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-wrap gap-2">
+                        {templateVariables.map(variable => (
+                            <Badge key={variable} variant="secondary" className="font-mono">{variable}</Badge>
+                        ))}
+                    </CardContent>
+                </Card>
             </div>
-        </form>
-      )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
-
