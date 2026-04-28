@@ -29,7 +29,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
-import { DatePicker } from '@/components/ui/date-picker';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
@@ -228,7 +227,7 @@ function EditPrestacionDialog({
                     <DialogDescription>ID: {prestacion.id || 'Nueva Prestación'}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit(onSubmit)}>
-                    <ScrollArea className="max-h-[75vh] overflow-y-auto p-4">
+                    <ScrollArea className="max-h-[75vh] p-4">
                         <div className="space-y-6">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="space-y-2">
@@ -288,9 +287,25 @@ function EditPrestacionDialog({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label>Fecha</Label>
-                                    <Controller name="scheduledDate" control={control} render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />} />
+                                    <Controller
+                                        name="scheduledDate"
+                                        control={control}
+                                        render={({ field }) => {
+                                            const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
+                                            return (
+                                                <Input
+                                                    type="date"
+                                                    value={dateValue}
+                                                    onChange={(e) => {
+                                                        const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined;
+                                                        field.onChange(date);
+                                                    }}
+                                                />
+                                            );
+                                        }}
+                                    />
                                 </div>
-                                <div className="space-y-2">
+                                 <div className="space-y-2">
                                     <Label>Hora</Label>
                                     <Input type="time" {...register('scheduledTime')} />
                                 </div>
@@ -893,6 +908,3 @@ export default function ServiceDetailsPage() {
       </>
     )
 }
-
-
-    

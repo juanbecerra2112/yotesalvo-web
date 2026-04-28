@@ -16,7 +16,6 @@ import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import type { Company, ServiceType, VehicleManufacturer, ServiceStatus, Driver, VehicleModel } from "@/lib/types";
-import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
@@ -749,10 +748,10 @@ export default function NewServicePage() {
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
                     clientId: clientId,
-                    driverId: prestacion.driverId || null,
+                    driverId: user.uid, // Assign to coordinator
                     vehicleId: vehicleId,
-                    serviceTypeId: prestacion.serviceTypeId,
-                    status: prestacion.status,
+                    serviceTypeId: serviceTypeId,
+                    status: 'POR ASIGNAR',
                     scheduledStartTime: scheduledStartTimeISO,
                     origin: origin,
                     destination: destination,
@@ -766,8 +765,8 @@ export default function NewServicePage() {
                     clientName: clientName,
                     clientPhone: fullPhoneNumber,
                     clientEmail: data.clientEmail.toLowerCase(),
-                    companyName: companyName,
-                    driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+                    companyName: 'YOTESALVO.CL',
+                    driverName: user.displayName || user.email,
                     serviceTypeName: serviceType?.name || '',
                     vehiclePlateNumber: plateNumber,
                     vehicleManufacturerName: manufacturer?.name || '',
@@ -1138,7 +1137,19 @@ export default function NewServicePage() {
                                             <Controller
                                                 name={`prestaciones.${index}.scheduledDate`}
                                                 control={control}
-                                                render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />}
+                                                render={({ field }) => {
+                                                    const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
+                                                    return (
+                                                        <Input
+                                                            type="date"
+                                                            value={dateValue}
+                                                            onChange={(e) => {
+                                                                const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined;
+                                                                field.onChange(date);
+                                                            }}
+                                                        />
+                                                    );
+                                                }}
                                             />
                                         </div>
                                         <div className="space-y-2"><Label>Hora Pactada</Label><Input type="time" {...register(`prestaciones.${index}.scheduledTime`)} /></div>

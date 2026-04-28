@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Briefcase } from 'lucide-react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch } from "firebase/firestore";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } => } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';
@@ -19,7 +19,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
-import { DatePicker } from "@/components/ui/date-picker";
+import { format } from 'date-fns';
 
 const paradaSchema = z.object({
     address: z.string().min(1, "La dirección de la parada es requerida."),
@@ -323,10 +323,22 @@ export default function InternalServicePage() {
                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                             <Label>Fecha</Label>
-                             <Controller
+                            <Controller
                                 name="scheduledDate"
                                 control={control}
-                                render={({ field }) => <DatePicker date={field.value} setDate={field.onChange} />}
+                                render={({ field }) => {
+                                    const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
+                                    return (
+                                        <Input
+                                            type="date"
+                                            value={dateValue}
+                                            onChange={(e) => {
+                                                const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined;
+                                                field.onChange(date);
+                                            }}
+                                        />
+                                    );
+                                }}
                             />
                             {errors.scheduledDate && <p className="text-sm font-medium text-destructive">{errors.scheduledDate.message}</p>}
                         </div>
