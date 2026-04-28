@@ -87,7 +87,8 @@ const expedienteSchema = z.object({
   color: z.string().optional(),
   manufacturerId: z.string().min(1, "La marca es requerida."),
   modelId: z.string().min(1, "El modelo es requerido."),
-  prestaciones: z.array(prestacionSchema)
+  prestaciones: z.array(prestacionSchema),
+  companyId: z.string().optional(),
 });
 
 type ExpedienteFormData = z.infer<typeof expedienteSchema>;
@@ -404,7 +405,13 @@ export default function ServiceDetailsPage() {
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             
             batch.update(doc(firestore, 'clients', clientId), { name: data.clientName.toUpperCase(), rut: data.clientRut?.toUpperCase() || '', company: data.clientCompany?.toUpperCase() || '', email: data.clientEmail || '', phone: fullPhoneNumber, });
-            batch.update(doc(firestore, 'vehicles', vehicleId), { plateNumber: data.plateNumber.toUpperCase(), color: data.color?.toUpperCase() || '', modelId: data.modelId, });
+            
+            // --- FIX: Update Vehicle Document ---
+            batch.update(doc(firestore, 'vehicles', vehicleId), {
+                plateNumber: data.plateNumber.toUpperCase(),
+                color: data.color?.toUpperCase() || '',
+                modelId: data.modelId,
+            });
             
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
             const modelName = models?.find(m => m.id === data.modelId)?.name || '';
@@ -443,7 +450,6 @@ export default function ServiceDetailsPage() {
                 } else { // It's new
                      const newServiceRef = doc(collection(firestore, 'services'));
                      prestacion.id = newServiceRef.id; // Assign ID for subsequent steps
-                     // The actual set operation will happen below in the main loop
                      
                      const newLogRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
                      batch.set(newLogRef, {
@@ -526,7 +532,6 @@ export default function ServiceDetailsPage() {
                 if (!initialServiceIds.includes(prestacion.id!)) { // Is new
                     batch.set(serviceRef, { ...serviceDocData, createdAt: new Date().toISOString() });
                 } else { // Is update
-                    // Remove undefined keys before updating to avoid Firestore errors
                     Object.keys(serviceDocData).forEach(key => serviceDocData[key] === undefined && delete serviceDocData[key]);
                     batch.update(serviceRef, serviceDocData);
                 }
