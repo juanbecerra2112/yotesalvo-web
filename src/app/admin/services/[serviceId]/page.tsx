@@ -66,11 +66,11 @@ const prestacionSchema = z.object({
   valorColaborador: z.coerce.number().optional(),
   notes: z.string().optional(),
   // Add fields that are not directly edited but needed for context
-  clientId: z.string(),
-  vehicleId: z.string(),
-  clientName: z.string(),
+  clientId: z.string().optional(),
+  vehicleId: z.string().optional(),
+  clientName: z.string().optional(),
   driverName: z.string().optional(),
-  serviceTypeName: z.string(),
+  serviceTypeName: z.string().optional(),
   createdAt: z.string().optional(),
 });
 
@@ -106,13 +106,12 @@ function EditPrestacionDialog({
 }: {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  prestacion: any | null; // This will be a prestacion from the form state
+  prestacion: any | null;
   onSave: (data: any) => void;
   drivers: Driver[];
   serviceTypes: ServiceType[];
 }) {
-    const { toast } = useToast();
-    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
+    const { handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
         resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true, createdAt: true})),
     });
 
@@ -135,7 +134,6 @@ function EditPrestacionDialog({
 
     const onSubmit = (data: any) => {
         onSave(data);
-        setIsOpen(false);
     };
 
     if (!prestacion) return null;
@@ -156,7 +154,7 @@ function EditPrestacionDialog({
                     <DialogDescription>ID: {prestacion.id || 'Nueva Prestación'}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit(onSubmit)}>
-                    <ScrollArea className="max-h-[70vh] p-1">
+                    <ScrollArea className="max-h-[75vh] overflow-y-auto p-1">
                         <div className="space-y-6 p-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="space-y-2">
@@ -257,7 +255,7 @@ function EditPrestacionDialog({
                 </form>
             </DialogContent>
         </Dialog>
-    );
+    )
 }
 
 export default function ServiceDetailsPage() {
@@ -289,7 +287,6 @@ export default function ServiceDetailsPage() {
     const vehiclesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicles') : null, [firestore, user]);
     const modelsQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleModels') : null, [firestore, user]);
     const manufacturersQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, user]);
-    const serviceTypesQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'serviceTypes') : null, [firestore, user]);
     const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
     const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
 
@@ -399,7 +396,7 @@ export default function ServiceDetailsPage() {
             const clientId = mainService.clientId;
             const vehicleId = mainService.vehicleId;
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
-            const clientFullName = `${data.clientName} ${data.clientLastName1 || ''} ${data.clientLastName2 || ''}`.trim().toUpperCase();
+            const clientFullName = [data.clientName, data.clientLastName1, data.clientLastName2].filter(Boolean).join(' ').trim().toUpperCase();
             
             const clientUpdates = { 
                 name: clientFullName, 
@@ -445,6 +442,7 @@ export default function ServiceDetailsPage() {
                             serviceId: prestacion.id,
                             userId: user.uid,
                             userName: user.displayName || user.email,
+                            userAvatar: user.photoURL,
                             timestamp: serverTimestamp(),
                             eventType: 'EDICION',
                             description: `Se modificó la prestación "${serviceTypeName}":\n- ${changes.join('\n- ')}`,
@@ -519,6 +517,7 @@ export default function ServiceDetailsPage() {
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     clientName: clientFullName,
                     clientPhone: fullPhoneNumber,
+                    clientEmail: data.clientEmail?.toLowerCase() || '',
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() || '',
                     vehiclePlateNumber: data.plateNumber?.toUpperCase() || '',
                     vehicleManufacturerName: manufacturerName,
@@ -534,7 +533,7 @@ export default function ServiceDetailsPage() {
                 const serviceRef = doc(firestore, 'services', prestacion.id!);
                 
                 // Sanitize object before sending to Firestore
-                Object.keys(serviceDocData).forEach(key => serviceDocData[key] === undefined && delete serviceDocData[key]);
+                Object.keys(serviceDocData).forEach(key => serviceDocData[key] === undefined && delete (serviceDocData as any)[key]);
 
                 if (!initialServiceIds.includes(prestacion.id!)) { // Is new
                     batch.set(serviceRef, { ...serviceDocData, createdAt: new Date().toISOString() });
@@ -550,6 +549,68 @@ export default function ServiceDetailsPage() {
         } catch (error: any) {
             console.error("Error updating expediente:", error);
             toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el expediente: ${error.message}` });
+        }
+    };
+    
+    const handlePrestacionSave = async (data: any) => {
+        if (!firestore || !user || !selectedPrestacionForEdit) return;
+
+        const prestacionToUpdate = fields[selectedPrestacionForEdit.index];
+        if (!prestacionToUpdate.id) {
+            update(selectedPrestacionForEdit.index, { ...prestacionToUpdate, ...data });
+            toast({ title: "Cambios en Borrador", description: "La nueva prestación se actualizó. Guarda el expediente para persistir." });
+            setIsEditDialogOpen(false);
+            return;
+        }
+
+        try {
+            const batch = writeBatch(firestore);
+            const serviceRef = doc(firestore, 'services', prestacionToUpdate.id);
+            
+            const originalPrestacion = expedienteServices?.find(p => p.id === prestacionToUpdate.id);
+            const changes = [];
+            if (originalPrestacion?.status !== data.status) changes.push(`Estado: ${data.status}`);
+            if (originalPrestacion?.driverId !== (data.driverId || null)) changes.push(`Colaborador cambiado.`);
+            
+            if (changes.length > 0) {
+                const logRef = doc(collection(firestore, 'services', prestacionToUpdate.id, 'logs'));
+                 batch.set(logRef, {
+                    serviceId: prestacionToUpdate.id,
+                    userId: user.uid,
+                    userName: user.displayName || user.email,
+                    timestamp: serverTimestamp(),
+                    eventType: 'EDICION',
+                    description: `Se modificó la prestación: ${changes.join(', ')}`,
+                });
+            }
+
+            const { scheduledDate, scheduledTime, ...restOfData } = data;
+            const finalDate = new Date(scheduledDate);
+            const [hours, minutes] = scheduledTime.split(':');
+            finalDate.setHours(parseInt(hours, 10));
+            finalDate.setMinutes(parseInt(minutes, 10));
+
+            const serviceType = serviceTypes?.find(st => st.id === data.serviceTypeId);
+            const driver = drivers?.find(d => d.id === data.driverId);
+            
+            const payload = {
+                ...restOfData,
+                scheduledStartTime: finalDate.toISOString(),
+                serviceTypeName: serviceType?.name || '',
+                driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+            };
+            
+            Object.keys(payload).forEach(key => payload[key] === undefined && delete (payload as any)[key]);
+
+            batch.update(serviceRef, payload);
+
+            await batch.commit();
+            toast({ title: 'Prestación actualizada correctamente.' });
+            setIsEditDialogOpen(false);
+            // Data will refresh automatically due to useCollection hook
+        } catch(e: any) {
+            console.error("Error updating prestacion:", e);
+            toast({ variant: 'destructive', title: 'Error', description: `No se pudo actualizar la prestación: ${e.message}`});
         }
     };
     
@@ -649,7 +710,6 @@ export default function ServiceDetailsPage() {
                              <div className="space-y-2">
                                 <Label>Patente</Label>
                                 <Input {...register('plateNumber')} />
-                                {errors.plateNumber && <p className="text-sm font-medium text-destructive">{errors.plateNumber.message}</p>}
                             </div>
                             <div className="space-y-2">
                                 <Label>Color</Label>
@@ -661,7 +721,7 @@ export default function ServiceDetailsPage() {
                                     name="manufacturerId"
                                     control={control}
                                     render={({ field }) => (
-                                        <Select onValueChange={value => { field.onChange(value); setValue('modelId', ''); }} value={field.value}>
+                                        <Select onValueChange={value => { field.onChange(value); setValue('modelId', ''); }} value={field.value || ''}>
                                             <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                             <SelectContent>
                                                 {isLoadingManufacturers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
@@ -670,7 +730,6 @@ export default function ServiceDetailsPage() {
                                         </Select>
                                     )}
                                 />
-                                {errors.manufacturerId && <p className="text-sm font-medium text-destructive">{errors.manufacturerId.message}</p>}
                             </div>
                             <div className="space-y-2">
                                 <Label>Modelo</Label>
@@ -678,7 +737,7 @@ export default function ServiceDetailsPage() {
                                     name="modelId"
                                     control={control}
                                     render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value} disabled={!selectedManufacturerId}>
+                                        <Select onValueChange={field.onChange} value={field.value || ''} disabled={!selectedManufacturerId}>
                                             <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                             <SelectContent>
                                                 {isLoadingModels ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
@@ -690,7 +749,6 @@ export default function ServiceDetailsPage() {
                                         </Select>
                                     )}
                                 />
-                                {errors.modelId && <p className="text-sm font-medium text-destructive">{errors.modelId.message}</p>}
                             </div>
                         </div>
                     </CardContent>
@@ -792,10 +850,7 @@ export default function ServiceDetailsPage() {
                 isOpen={isEditDialogOpen}
                 setIsOpen={setIsEditDialogOpen}
                 prestacion={selectedPrestacionForEdit.prestacion}
-                onSave={(data) => {
-                    const originalPrestacion = getValues(`prestaciones.${selectedPrestacionForEdit.index}`);
-                    update(selectedPrestacionForEdit.index, {...originalPrestacion, ...data});
-                }}
+                onSave={(data) => handlePrestacionSave(data)}
                 drivers={drivers ?? []}
                 serviceTypes={serviceTypes ?? []}
             />
@@ -803,3 +858,5 @@ export default function ServiceDetailsPage() {
       </>
     )
 }
+
+```
