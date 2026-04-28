@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, where, orderBy, limit } from 'firebase/firestore';
 import type { Service, ServiceStatus } from '@/lib/types';
@@ -9,6 +9,7 @@ import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useJsApiLoader } from '@react-google-maps/api';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
 
 import {
   Card,
@@ -59,6 +60,7 @@ const searchFields = [
 
 export default function AuxiliaDashboardPage() {
     const firestore = useFirestore();
+    const { toast } = useToast();
     const [openLogServiceId, setOpenLogServiceId] = useState<string | null>(null);
     const [detailService, setDetailService] = useState<Service | null>(null);
 
@@ -67,7 +69,7 @@ export default function AuxiliaDashboardPage() {
     const [activeSearch, setActiveSearch] = useState<{ field: string; term: string } | null>(null);
 
     const { isLoaded, loadError } = useJsApiLoader({
-        id: 'google-maps-script',
+        id: 'google-maps-script', // Unique ID to prevent multiple loads
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: ['places'],
     });
@@ -234,7 +236,7 @@ export default function AuxiliaDashboardPage() {
                                                                         <TableRow key={prestacion.id}>
                                                                             <TableCell>{prestacion.serviceTypeName}</TableCell>
                                                                             <TableCell>{format(parseISO(prestacion.scheduledStartTime), 'dd-MM-yyyy HH:mm')}</TableCell>
-                                                                            <TableCell><Badge className={statusColors[prestacion.status]}>{prestacion.status}</Badge></TableCell>
+                                                                            <TableCell><Badge className={cn('border', statusColors[prestacion.status])}>{prestacion.status}</Badge></TableCell>
                                                                             <TableCell className="text-right">
                                                                                 <div className="flex gap-2 justify-end">
                                                                                     <Button variant="outline" size="sm" onClick={() => setDetailService(prestacion)}>
@@ -245,17 +247,22 @@ export default function AuxiliaDashboardPage() {
                                                                                     </Button>
                                                                                      <Button
                                                                                         size="sm"
-                                                                                        onClick={() => {
-                                                                                            if (isFinalizado && prestacion.reportUrl) {
-                                                                                                window.open(prestacion.reportUrl, '_blank', 'noopener,noreferrer');
-                                                                                            }
-                                                                                        }}
-                                                                                        disabled={!isFinalizado}
                                                                                         className={cn(
                                                                                             !isFinalizado 
                                                                                             ? 'bg-gray-300 text-gray-500 cursor-not-allowed pointer-events-none opacity-60' 
                                                                                             : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer pointer-events-auto'
                                                                                         )}
+                                                                                        disabled={!isFinalizado}
+                                                                                         onClick={() => {
+                                                                                            if (isFinalizado && prestacion.reportUrl) {
+                                                                                                window.open(prestacion.reportUrl, '_blank', 'noopener,noreferrer');
+                                                                                            } else if (isFinalizado) {
+                                                                                                toast({
+                                                                                                    title: "Formulario en Proceso",
+                                                                                                    description: "El documento del formulario aún se está generando. Por favor, intente de nuevo en unos momentos.",
+                                                                                                });
+                                                                                            }
+                                                                                        }}
                                                                                     >
                                                                                         <FileText className="mr-2 h-4 w-4" /> Formulario
                                                                                     </Button>
