@@ -239,15 +239,17 @@ export default function AuxiliaDashboardPage() {
                                                                                     <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
                                                                                         <History className="mr-2 h-4 w-4" /> Bitácora
                                                                                     </Button>
-                                                                                    <Button 
-                                                                                        variant="outline" 
-                                                                                        size="sm" 
-                                                                                        asChild 
-                                                                                        disabled={prestacion.status !== 'FINALIZADO'}
+                                                                                    <Button
+                                                                                        variant="outline"
+                                                                                        size="sm"
+                                                                                        onClick={() => {
+                                                                                            if (prestacion.status === 'FINALIZADO' && prestacion.reportUrl) {
+                                                                                                window.open(prestacion.reportUrl, '_blank', 'noopener,noreferrer');
+                                                                                            }
+                                                                                        }}
+                                                                                        disabled={prestacion.status !== 'FINALIZADO' || !prestacion.reportUrl}
                                                                                     >
-                                                                                        <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
-                                                                                            <FileText className="mr-2 h-4 w-4" /> Formulario
-                                                                                        </a>
+                                                                                        <FileText className="mr-2 h-4 w-4" /> Formulario
                                                                                     </Button>
                                                                                 </div>
                                                                             </TableCell>
