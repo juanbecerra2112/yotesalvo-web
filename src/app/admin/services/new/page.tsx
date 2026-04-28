@@ -31,6 +31,8 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { handoffState } from "@/lib/handoff";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { generateExpedienteId } from "@/lib/firestore-utils";
+import { useJsApiLoader } from '@react-google-maps/api';
+import { Skeleton } from "@/components/ui/skeleton";
 
 
 const CONVENIO_PLANTS = [
@@ -240,6 +242,12 @@ export default function NewServicePage() {
     // Suggestion State
     const [suggestions, setSuggestions] = useState<Record<number, { name: string; address: string; distance: number } | null>>({});
     const [isSuggesting, setIsSuggesting] = useState<Record<number, boolean>>({});
+    
+    const { isLoaded } = useJsApiLoader({
+        id: 'google-map-script-new-service',
+        googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
+        libraries: ['places'],
+    });
 
     // React Hook Form setup
     const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting }, reset } = useForm({
@@ -793,6 +801,22 @@ export default function NewServicePage() {
             toast({ variant: "destructive", title: "Error al Guardar", description: error.message || 'Ocurrió un error inesperado al guardar el servicio.' });
         }
     };
+    
+    if (!isLoaded) {
+        return (
+            <div className="flex flex-col gap-6">
+                 <header className="flex items-center gap-4">
+                    <Skeleton className="h-9 w-9" />
+                    <Skeleton className="h-6 w-48" />
+                </header>
+                <div className="space-y-6">
+                    <Card><CardHeader><Skeleton className="h-6 w-32" /></CardHeader><CardContent><Skeleton className="h-24" /></CardContent></Card>
+                    <Card><CardHeader><Skeleton className="h-6 w-32" /></CardHeader><CardContent><Skeleton className="h-24" /></CardContent></Card>
+                    <Card><CardHeader><Skeleton className="h-6 w-32" /></CardHeader><CardContent><Skeleton className="h-24" /></CardContent></Card>
+                </div>
+            </div>
+        );
+    }
 
     return (
       <>
