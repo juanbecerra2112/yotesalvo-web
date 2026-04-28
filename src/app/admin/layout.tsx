@@ -42,6 +42,7 @@ import {
   Shield,
   BarChart,
   Mail,
+  Bell,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -76,6 +77,7 @@ const navItems = [
     { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
     { href: '/admin/companies', icon: Building, label: 'Empresa' },
     { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
+    { href: '/admin/notificaciones', icon: Bell, label: 'Notificaciones' },
 ];
 
 function FullPageLoader() {
