@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -12,8 +11,6 @@ import {
   Card,
   CardContent,
   CardHeader,
-  CardTitle,
-  CardDescription,
 } from '@/components/ui/card';
 import {
   Table,
@@ -26,8 +23,9 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChevronDown, History, FileText, Search } from 'lucide-react';
+import { ChevronDown, History, FileText, Search, Eye } from 'lucide-react';
 import BitacoraDialog from './components/BitacoraDialog';
+import ServiceDetailDialog from './components/ServiceDetailDialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -59,7 +57,7 @@ const searchFields = [
 export default function AuxiliaDashboardPage() {
     const firestore = useFirestore();
     const [openLogServiceId, setOpenLogServiceId] = useState<string | null>(null);
-    const [openExpediente, setOpenExpediente] = useState<string | null>(null);
+    const [detailService, setDetailService] = useState<Service | null>(null);
 
     const [searchField, setSearchField] = useState('clientInternalId');
     const [searchTerm, setSearchTerm] = useState('');
@@ -125,23 +123,21 @@ export default function AuxiliaDashboardPage() {
         });
     }, [services]);
 
+    const [openExpediente, setOpenExpediente] = useState<string | null>(null);
+
     return (
         <>
             <div className="space-y-6">
                 <header>
-                    <h1 className="text-3xl font-bold tracking-tight">Monitor de Expedientes - Auxilia</h1>
+                    <h1 className="text-3xl font-bold tracking-tight">Monitor de Expedientes</h1>
                     <p className="text-muted-foreground">
-                        Visualización en tiempo real de los servicios solicitados.
+                        Visualización en tiempo real de los servicios solicitados para Auxilia.
                     </p>
                 </header>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle>Búsqueda de Expedientes</CardTitle>
-                        <CardDescription>
-                            Por defecto se muestran los últimos 50 servicios. Utilice la búsqueda para encontrar un expediente histórico.
-                        </CardDescription>
-                        <div className="flex flex-col sm:flex-row gap-2 pt-4">
+                        <div className="flex flex-col sm:flex-row gap-2">
                             <Select value={searchField} onValueChange={setSearchField}>
                                 <SelectTrigger className="w-full sm:w-48">
                                     <SelectValue />
@@ -193,71 +189,71 @@ export default function AuxiliaDashboardPage() {
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    expedientes.map(expediente => {
-                                        const isOpen = openExpediente === expediente.id;
-                                        return (
-                                            <React.Fragment key={expediente.id}>
-                                                <TableRow 
-                                                    onClick={() => setOpenExpediente(isOpen ? null : expediente.id)}
-                                                    className="cursor-pointer"
-                                                >
-                                                    <TableCell>
-                                                        <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                                                    </TableCell>
-                                                    <TableCell className="font-mono text-xs">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
-                                                    <TableCell>{expediente.clientName}</TableCell>
-                                                    <TableCell>{expediente.vehicleManufacturerName}</TableCell>
-                                                    <TableCell>{expediente.vehicleModelName}</TableCell>
-                                                    <TableCell className="font-mono">{expediente.vehiclePlateNumber}</TableCell>
-                                                </TableRow>
-                                                {isOpen && (
-                                                    <TableRow>
-                                                        <TableCell colSpan={6} className="p-0">
-                                                            <div className="p-4 bg-muted/50">
-                                                                <h4 className="font-semibold mb-2 ml-2">Prestaciones del Expediente</h4>
-                                                                <Table>
-                                                                    <TableHeader>
-                                                                        <TableRow>
-                                                                            <TableHead>Prestación</TableHead>
-                                                                            <TableHead>Fecha Programada</TableHead>
-                                                                            <TableHead>Estado</TableHead>
-                                                                            <TableHead className="text-right">Acciones</TableHead>
+                                    expedientes.map(expediente => (
+                                        <React.Fragment key={expediente.id}>
+                                            <TableRow 
+                                                onClick={() => setOpenExpediente(openExpediente === expediente.id ? null : expediente.id)}
+                                                className="cursor-pointer border-b"
+                                            >
+                                                <TableCell>
+                                                    <ChevronDown className={`h-4 w-4 transition-transform ${openExpediente === expediente.id ? 'rotate-180' : ''}`} />
+                                                </TableCell>
+                                                <TableCell className="font-mono text-xs">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
+                                                <TableCell>{expediente.clientName}</TableCell>
+                                                <TableCell>{expediente.vehicleManufacturerName}</TableCell>
+                                                <TableCell>{expediente.vehicleModelName}</TableCell>
+                                                <TableCell className="font-mono">{expediente.vehiclePlateNumber}</TableCell>
+                                            </TableRow>
+                                            {openExpediente === expediente.id && (
+                                                <TableRow>
+                                                    <TableCell colSpan={6} className="p-0">
+                                                        <div className="p-4 bg-muted/50">
+                                                            <h4 className="font-semibold mb-2 ml-2">Prestaciones del Expediente</h4>
+                                                            <Table>
+                                                                <TableHeader>
+                                                                    <TableRow>
+                                                                        <TableHead>Prestación</TableHead>
+                                                                        <TableHead>Fecha Programada</TableHead>
+                                                                        <TableHead>Estado</TableHead>
+                                                                        <TableHead className="text-right">Acciones</TableHead>
+                                                                    </TableRow>
+                                                                </TableHeader>
+                                                                <TableBody>
+                                                                    {expediente.prestaciones.map(prestacion => (
+                                                                        <TableRow key={prestacion.id}>
+                                                                            <TableCell>{prestacion.serviceTypeName}</TableCell>
+                                                                            <TableCell>{format(parseISO(prestacion.scheduledStartTime), 'dd-MM-yyyy HH:mm')}</TableCell>
+                                                                            <TableCell><Badge className={statusColors[prestacion.status]}>{prestacion.status}</Badge></TableCell>
+                                                                            <TableCell className="text-right">
+                                                                                <div className="flex gap-2 justify-end">
+                                                                                     <Button variant="outline" size="sm" onClick={() => setDetailService(prestacion)}>
+                                                                                        <Eye className="mr-2 h-4 w-4" /> Vista
+                                                                                    </Button>
+                                                                                    <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
+                                                                                        <History className="mr-2 h-4 w-4" /> Bitácora
+                                                                                    </Button>
+                                                                                    <Button 
+                                                                                        variant="outline" 
+                                                                                        size="sm" 
+                                                                                        asChild 
+                                                                                        disabled={prestacion.status !== 'FINALIZADO'}
+                                                                                    >
+                                                                                        <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
+                                                                                            <FileText className="mr-2 h-4 w-4" /> Formulario
+                                                                                        </a>
+                                                                                    </Button>
+                                                                                </div>
+                                                                            </TableCell>
                                                                         </TableRow>
-                                                                    </TableHeader>
-                                                                    <TableBody>
-                                                                        {expediente.prestaciones.map(prestacion => (
-                                                                            <TableRow key={prestacion.id}>
-                                                                                <TableCell>{prestacion.serviceTypeName}</TableCell>
-                                                                                <TableCell>{format(parseISO(prestacion.scheduledStartTime), 'dd-MM-yyyy HH:mm')}</TableCell>
-                                                                                <TableCell><Badge className={statusColors[prestacion.status]}>{prestacion.status}</Badge></TableCell>
-                                                                                <TableCell className="text-right">
-                                                                                    <div className="flex gap-2 justify-end">
-                                                                                        <Button variant="outline" size="sm" onClick={() => setOpenLogServiceId(prestacion.id)}>
-                                                                                            <History className="mr-2 h-4 w-4" /> Bitácora
-                                                                                        </Button>
-                                                                                        <Button 
-                                                                                            variant="outline" 
-                                                                                            size="sm" 
-                                                                                            asChild 
-                                                                                            disabled={prestacion.status !== 'FINALIZADO' || !prestacion.reportUrl}
-                                                                                        >
-                                                                                            <a href={prestacion.reportUrl || '#'} target="_blank" rel="noopener noreferrer">
-                                                                                                <FileText className="mr-2 h-4 w-4" /> Formulario
-                                                                                            </a>
-                                                                                        </Button>
-                                                                                    </div>
-                                                                                </TableCell>
-                                                                            </TableRow>
-                                                                        ))}
-                                                                    </TableBody>
-                                                                </Table>
-                                                            </div>
-                                                        </TableCell>
-                                                    </TableRow>
-                                                )}
-                                            </React.Fragment>
-                                        );
-                                    })
+                                                                    ))}
+                                                                </TableBody>
+                                                            </Table>
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                        </React.Fragment>
+                                    ))
                                 )}
                             </tbody>
                         </Table>
@@ -265,6 +261,7 @@ export default function AuxiliaDashboardPage() {
                 </Card>
             </div>
             <BitacoraDialog isOpen={!!openLogServiceId} setIsOpen={() => setOpenLogServiceId(null)} serviceId={openLogServiceId} />
+            <ServiceDetailDialog isOpen={!!detailService} setIsOpen={() => setDetailService(null)} service={detailService} />
         </>
     );
 }
