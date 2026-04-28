@@ -39,6 +39,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+type ExpedienteStatus = 'INGRESADO' | 'EN CURSO' | 'FINALIZADO';
+
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
     'CERRADO': 'bg-green-100 text-green-800 border-green-200',
@@ -52,11 +54,37 @@ const statusColors: Record<ServiceStatus, string> = {
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
 
+const expedienteStatusColors: Record<ExpedienteStatus, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
+    'EN CURSO': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+    'INGRESADO': 'bg-gray-200 text-gray-700 border-gray-300',
+};
+
+
 const searchFields = [
     { value: 'clientInternalId', label: 'N° expediente' },
     { value: 'vehiclePlateNumber', label: 'Patente' },
     { value: 'clientName', label: 'Nombre Cliente' },
 ];
+
+const getExpedienteStatus = (prestaciones: Service[]): ExpedienteStatus => {
+    if (!prestaciones || prestaciones.length === 0) {
+      return 'INGRESADO';
+    }
+  
+    const total = prestaciones.length;
+    const finalizadosCount = prestaciones.filter(
+      p => p.status?.trim().toUpperCase() === 'FINALIZADO'
+    ).length;
+  
+    if (finalizadosCount === 0) {
+        return 'INGRESADO';
+    } else if (finalizadosCount === total) {
+      return 'FINALIZADO';
+    } else {
+      return 'EN CURSO';
+    }
+};
 
 interface Expediente {
   id: string;
@@ -66,6 +94,7 @@ interface Expediente {
   vehicleModelName?: string;
   vehiclePlateNumber?: string;
   prestaciones: Service[];
+  expedienteStatus: ExpedienteStatus;
 }
 
 export default function AuxiliaDashboardPage() {
@@ -80,7 +109,7 @@ export default function AuxiliaDashboardPage() {
     const [displayedExpedientes, setDisplayedExpedientes] = useState<Expediente[]>([]);
     
     const { isLoaded, loadError } = useJsApiLoader({
-        id: 'google-maps-script',
+        id: 'google-maps-script-auxilia',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: ['places'],
     });
@@ -120,6 +149,7 @@ export default function AuxiliaDashboardPage() {
                 vehicleModelName: mainService.vehicleModelName,
                 vehiclePlateNumber: mainService.vehiclePlateNumber,
                 prestaciones: serviceGroup,
+                expedienteStatus: getExpedienteStatus(serviceGroup),
             };
         }).sort((a,b) => {
              const dateA = a.prestaciones[0]?.scheduledStartTime ? parseISO(a.prestaciones[0].scheduledStartTime).getTime() : 0;
@@ -131,8 +161,10 @@ export default function AuxiliaDashboardPage() {
     const initialExpedientes = useMemo(() => processServicesIntoExpedientes(initialServices), [initialServices]);
 
     useEffect(() => {
-        setDisplayedExpedientes(initialExpedientes);
-    }, [initialExpedientes]);
+        if (!isSearching) {
+            setDisplayedExpedientes(initialExpedientes);
+        }
+    }, [initialExpedientes, isSearching]);
 
     const handleSearch = async () => {
         if (!searchTerm.trim()) {
@@ -142,14 +174,11 @@ export default function AuxiliaDashboardPage() {
 
         setIsSearching(true);
         
-        // Phase 1: Local Search
         const lowercasedFilter = searchTerm.toLowerCase();
-        const localResults = initialExpedientes.filter(expediente => 
-            expediente.prestaciones.some(service => {
-                const value = service[searchField as keyof Service] as string | undefined;
-                return value?.toLowerCase().includes(lowercasedFilter);
-            })
-        );
+        const localResults = initialExpedientes.filter(expediente => {
+            const searchTarget = expediente[searchField as keyof Expediente] as string | undefined;
+             return searchTarget?.toLowerCase().includes(lowercasedFilter);
+        });
         
         if (localResults.length > 0) {
             setDisplayedExpedientes(localResults);
@@ -157,7 +186,6 @@ export default function AuxiliaDashboardPage() {
             return;
         }
 
-        // Phase 2: Remote Search
         toast({ title: 'Búsqueda local sin resultados.', description: 'Buscando en registros históricos...' });
         
         try {
@@ -243,6 +271,7 @@ export default function AuxiliaDashboardPage() {
                                 <TableRow>
                                     <TableHead className="w-12"></TableHead>
                                     <TableHead>N° expediente</TableHead>
+                                    <TableHead>Estado</TableHead>
                                     <TableHead>Cliente</TableHead>
                                     <TableHead>Marca</TableHead>
                                     <TableHead>Modelo</TableHead>
@@ -253,13 +282,13 @@ export default function AuxiliaDashboardPage() {
                                 {isLoading || isSearching ? (
                                     Array.from({ length: 5 }).map((_, i) => (
                                         <TableRow key={`skeleton-${i}`}>
-                                            <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                                            <TableCell colSpan={7}><Skeleton className="h-8 w-full" /></TableCell>
                                         </TableRow>
                                     ))
                                 ) : displayedExpedientes.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
-                                            No se encontraron expedientes que coincidan con su búsqueda.
+                                        <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
+                                            {searchTerm ? "No se encontraron expedientes que coincidan con su búsqueda." : "No hay expedientes recientes."}
                                         </TableCell>
                                     </TableRow>
                                 ) : (
@@ -273,6 +302,11 @@ export default function AuxiliaDashboardPage() {
                                                     <ChevronDown className={`h-4 w-4 transition-transform ${openExpediente === expediente.id ? 'rotate-180' : ''}`} />
                                                 </TableCell>
                                                 <TableCell className="font-mono text-xs">{expediente.clientInternalId || expediente.id.substring(0, 7)}</TableCell>
+                                                <TableCell>
+                                                    <Badge className={cn('border', expedienteStatusColors[expediente.expedienteStatus])}>
+                                                        {expediente.expedienteStatus}
+                                                    </Badge>
+                                                </TableCell>
                                                 <TableCell>{expediente.clientName}</TableCell>
                                                 <TableCell>{expediente.vehicleManufacturerName}</TableCell>
                                                 <TableCell>{expediente.vehicleModelName}</TableCell>
@@ -280,7 +314,7 @@ export default function AuxiliaDashboardPage() {
                                             </TableRow>
                                             {openExpediente === expediente.id && (
                                                 <TableRow>
-                                                    <TableCell colSpan={6} className="p-0">
+                                                    <TableCell colSpan={7} className="p-0">
                                                         <div className="p-4 bg-muted/50">
                                                             <h4 className="font-semibold mb-2 ml-2">Prestaciones del Expediente</h4>
                                                             <Table>
@@ -296,6 +330,7 @@ export default function AuxiliaDashboardPage() {
                                                                     {expediente.prestaciones.map(prestacion => {
                                                                         const isFinalizado = prestacion.status?.trim().toUpperCase() === 'FINALIZADO';
                                                                         const hasReport = !!prestacion.reportUrl;
+
                                                                         return (
                                                                         <TableRow key={prestacion.id}>
                                                                             <TableCell>{prestacion.serviceTypeName}</TableCell>
@@ -313,9 +348,7 @@ export default function AuxiliaDashboardPage() {
                                                                                         size="sm"
                                                                                         disabled={!isFinalizado || !hasReport}
                                                                                         className={cn(
-                                                                                            !isFinalizado && 'bg-gray-300 text-gray-500 cursor-not-allowed pointer-events-none opacity-60',
-                                                                                            isFinalizado && hasReport && 'bg-blue-600 hover:bg-blue-700 text-white',
-                                                                                            isFinalizado && !hasReport && 'bg-yellow-500 text-white cursor-wait'
+                                                                                            isFinalizado && hasReport ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-gray-300 text-gray-500 cursor-not-allowed opacity-60'
                                                                                         )}
                                                                                         onClick={() => {
                                                                                             if (isFinalizado && hasReport) {
