@@ -399,12 +399,13 @@ export default function ServiceDetailsPage() {
             const clientFullName = [data.clientName, data.clientLastName1, data.clientLastName2].filter(Boolean).join(' ').trim().toUpperCase();
             
             const clientUpdates = { 
-                name: clientFullName, 
+                name: clientFullName || '', 
                 rut: data.clientRut?.toUpperCase() || '', 
                 company: data.clientCompany?.toUpperCase() || '', 
                 email: data.clientEmail || '', 
                 phone: fullPhoneNumber, 
             };
+            Object.keys(clientUpdates).forEach(key => clientUpdates[key as keyof typeof clientUpdates] === undefined && delete clientUpdates[key as keyof typeof clientUpdates]);
             batch.update(doc(firestore, 'clients', clientId), clientUpdates);
             
             const vehicleUpdates = {
@@ -412,6 +413,7 @@ export default function ServiceDetailsPage() {
                 color: data.color?.toUpperCase() || '',
                 modelId: data.modelId || '',
             };
+            Object.keys(vehicleUpdates).forEach(key => vehicleUpdates[key as keyof typeof vehicleUpdates] === undefined && delete vehicleUpdates[key as keyof typeof vehicleUpdates]);
             batch.update(doc(firestore, 'vehicles', vehicleId), vehicleUpdates);
             
             const manufacturerName = manufacturers?.find(m => m.id === data.manufacturerId)?.name || '';
@@ -533,7 +535,7 @@ export default function ServiceDetailsPage() {
                 const serviceRef = doc(firestore, 'services', prestacion.id!);
                 
                 // Sanitize object before sending to Firestore
-                Object.keys(serviceDocData).forEach(key => serviceDocData[key] === undefined && delete (serviceDocData as any)[key]);
+                Object.keys(serviceDocData).forEach(key => serviceDocData[key as keyof typeof serviceDocData] === undefined && delete (serviceDocData as any)[key]);
 
                 if (!initialServiceIds.includes(prestacion.id!)) { // Is new
                     batch.set(serviceRef, { ...serviceDocData, createdAt: new Date().toISOString() });
@@ -593,14 +595,14 @@ export default function ServiceDetailsPage() {
             const serviceType = serviceTypes?.find(st => st.id === data.serviceTypeId);
             const driver = drivers?.find(d => d.id === data.driverId);
             
-            const payload = {
+            const payload: any = {
                 ...restOfData,
                 scheduledStartTime: finalDate.toISOString(),
                 serviceTypeName: serviceType?.name || '',
                 driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
             };
             
-            Object.keys(payload).forEach(key => payload[key] === undefined && delete (payload as any)[key]);
+            Object.keys(payload).forEach(key => payload[key] === undefined && delete payload[key]);
 
             batch.update(serviceRef, payload);
 
@@ -841,7 +843,7 @@ export default function ServiceDetailsPage() {
                     </CardContent>
                 </Card>
 
-                <ServiceLogDialog serviceId={serviceId} inline />
+                <ServiceLogDialog serviceId={expedienteId} inline />
             </div>
         </form>
         
@@ -858,5 +860,3 @@ export default function ServiceDetailsPage() {
       </>
     )
 }
-
-```
