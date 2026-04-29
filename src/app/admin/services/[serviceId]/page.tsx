@@ -157,6 +157,7 @@ function EditPrestacionDialog({
                     serviceId: prestacionToUpdate.id,
                     userId: user.uid,
                     userName: user.displayName || user.email,
+                    userAvatar: user.photoURL,
                     timestamp: serverTimestamp(),
                     eventType: 'EDICION',
                     description: `Se modificó la prestación: ${changes.join(', ')}`,
@@ -227,8 +228,8 @@ function EditPrestacionDialog({
                     <DialogDescription>ID: {prestacion.id || 'Nueva Prestación'}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit(onSubmit)}>
-                    <ScrollArea className="max-h-[75vh] p-4">
-                        <div className="space-y-6">
+                    <ScrollArea className="max-h-[70vh] p-1">
+                        <div className="space-y-6 p-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="space-y-2">
                                     <Label>Estado</Label>
