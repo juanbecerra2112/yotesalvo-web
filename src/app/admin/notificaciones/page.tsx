@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, doc, query, where, getDoc, setDoc } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { collection, doc, query, where, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
-import type { Driver } from '@/lib/types';
+import type { Driver, NotificationSettings } from '@/lib/types';
 import {
   Card,
   CardContent,
@@ -63,16 +63,19 @@ export default function NotificationManagerPage() {
   const { user, isUserLoading } = useUser();
   const { toast } = useToast();
   const [selectedDriverId, setSelectedDriverId] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   
-  const { control, watch, setValue, handleSubmit } = useForm({
+  const defaultPreferences = useMemo(() => notificationEvents.reduce((acc, event) => {
+    (acc as any)[event.id] = { whatsapp: false, email: false };
+    return acc;
+  }, {} as Record<string, { whatsapp: boolean, email: boolean }>), []);
+
+  const { control, watch, setValue, handleSubmit, reset } = useForm({
     defaultValues: {
       whatsappPrincipal: '',
       emailOperativo: '',
       contactosCopia: [] as { type: string; value: string }[],
-      preferencias: notificationEvents.reduce((acc, event) => {
-        (acc as any)[event.id] = { whatsapp: false, email: false };
-        return acc;
-      }, {} as Record<string, { whatsapp: boolean, email: boolean }>)
+      preferencias: defaultPreferences
     },
   });
 
@@ -177,16 +180,51 @@ export default function NotificationManagerPage() {
   }, [drivers, selectedDriverId]);
 
   useEffect(() => {
-      if (selectedDriver) {
-          setValue('whatsappPrincipal', selectedDriver.phone || '');
-          setValue('emailOperativo', selectedDriver.email || '');
-          // Here you would fetch and set saved notification preferences
-      }
-  }, [selectedDriver, setValue]);
+    if (selectedDriver) {
+        const settings = selectedDriver.notificationSettings as NotificationSettings | undefined;
+        reset({
+            whatsappPrincipal: settings?.whatsappPrincipal || selectedDriver.phone || '',
+            emailOperativo: settings?.emailOperativo || selectedDriver.email || '',
+            contactosCopia: settings?.contactosCopia || [],
+            preferencias: settings?.preferencias ? { ...defaultPreferences, ...settings.preferencias } : defaultPreferences,
+        });
+    } else {
+        reset({
+            whatsappPrincipal: '',
+            emailOperativo: '',
+            contactosCopia: [],
+            preferencias: defaultPreferences,
+        });
+    }
+  }, [selectedDriver, reset, defaultPreferences]);
 
-  const onSubmit = (data: any) => {
-      console.log('Guardando preferencias para:', selectedDriverId, data);
-      // Here you would implement the logic to save the data to Firestore
+
+  const onSubmit = async (data: any) => {
+      if (!firestore || !selectedDriverId) {
+          toast({ variant: 'destructive', title: 'Error', description: 'Por favor, selecciona un colaborador.' });
+          return;
+      }
+
+      setIsSaving(true);
+      try {
+          const driverRef = doc(firestore, 'drivers', selectedDriverId);
+          
+          const notificationSettings = {
+              whatsappPrincipal: data.whatsappPrincipal,
+              emailOperativo: data.emailOperativo,
+              contactosCopia: data.contactosCopia,
+              preferencias: data.preferencias,
+          };
+          
+          await updateDoc(driverRef, { notificationSettings });
+
+          toast({ title: 'Preferencias Guardadas', description: 'La configuración de notificación ha sido guardada.' });
+      } catch (error: any) {
+          console.error("Error saving notification preferences:", error);
+          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar la configuración.' });
+      } finally {
+          setIsSaving(false);
+      }
   };
 
   return (
@@ -291,7 +329,7 @@ export default function NotificationManagerPage() {
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {notificationEvents.map((event, index) => (
+                                            {notificationEvents.map((event) => (
                                                 <TableRow key={event.id} className="even:bg-slate-50">
                                                     <TableCell className="font-medium">{event.label}</TableCell>
                                                     <TableCell className="text-center">
@@ -309,7 +347,8 @@ export default function NotificationManagerPage() {
                         </Card>
 
                         <div className="flex justify-end">
-                            <Button type="submit">
+                            <Button type="submit" disabled={isSaving}>
+                                {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                 Guardar Cambios
                             </Button>
                         </div>

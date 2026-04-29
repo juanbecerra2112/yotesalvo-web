@@ -23,6 +23,18 @@ export interface Client {
   rut?: string;
 }
 
+export interface NotificationPreferences {
+    whatsapp: boolean;
+    email: boolean;
+}
+
+export interface NotificationSettings {
+    whatsappPrincipal: string;
+    emailOperativo: string;
+    contactosCopia: { type: 'email' | 'whatsapp'; value: string }[];
+    preferencias: Record<string, NotificationPreferences>;
+}
+
 export interface Driver {
   id: string;
   name: string;
@@ -43,6 +55,7 @@ export interface Driver {
   collaboratorType?: 'CONDUCTOR' | 'LAVADOR' | 'ADMINISTRATIVO' | 'ADMINISTRADOR';
   idCardExpirationDate?: string; // ISO String
   licenseExpirationDate?: string; // ISO String
+  notificationSettings?: NotificationSettings;
 }
 
 export interface VehicleManufacturer {
