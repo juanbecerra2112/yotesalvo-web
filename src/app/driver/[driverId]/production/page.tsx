@@ -4,20 +4,23 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
-import { collection, query, where, doc, updateDoc, writeBatch } from 'firebase/firestore';
-import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, parseISO } from 'date-fns';
+import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser, useDoc } from '@/firebase';
+import { collection, writeBatch, doc, query, where, updateDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { startOfMonth, endOfMonth, format, subMonths, isWithinInterval, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
-import type { Service, ServiceType, TaxiMovil } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Wrench, DollarSign, Calendar, FileText, Edit2, History, Loader2, Checkbox } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import type { Service, TaxiMovil } from '@/lib/types';
+
+// Components
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft, Edit2, History, Car, Clock, Flag, MapPin, User } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 import ServiceLogDialog from '../../components/ServiceLogDialog';
@@ -25,8 +28,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Car, Clock, Flag, MapPin, User } from 'lucide-react';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { Checkbox } from '@/components/ui/checkbox';
 
 
 const formatCurrency = (value: number) => {
@@ -154,6 +156,24 @@ export default function DriverProductionPage() {
         setSelectedServices(sortedServices.map(s => s.id));
     }, [sortedServices]);
 
+    const handleValorChange = (serviceId: string, newValue: number | undefined) => {
+        setTableData(prevData => prevData.map(service => service.id === serviceId ? { ...service, valorColaborador: newValue ?? 0 } : service));
+    };
+
+    const handleSaveValue = async (serviceId: string, newValue: number | undefined) => {
+        if (!firestore) return;
+        setEditingService(null);
+        const valueToSave = newValue ?? 0;
+        handleValorChange(serviceId, valueToSave);
+        try {
+            await updateDoc(doc(firestore, 'services', serviceId), { valorColaborador: valueToSave });
+        } catch (error) {
+            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar el nuevo valor.' });
+            const originalService = sortedServices.find(s => s.id === serviceId);
+            if (originalService) handleValorChange(serviceId, originalService.valorColaborador);
+        }
+    };
+    
     const productionData = useMemo(() => {
         if (!isCoordinator) return [];
         const grouped = new Map<string, Service[]>();
@@ -204,25 +224,6 @@ export default function DriverProductionPage() {
         return options;
     }, []);
 
-    // --- Handlers ---
-    const handleValorChange = (serviceId: string, newValue: number | undefined) => {
-        setTableData(prevData => prevData.map(service => service.id === serviceId ? { ...service, valorColaborador: newValue ?? 0 } : service));
-    };
-
-    const handleSaveValue = async (serviceId: string, newValue: number | undefined) => {
-        if (!firestore) return;
-        setEditingService(null);
-        const valueToSave = newValue ?? 0;
-        handleValorChange(serviceId, valueToSave);
-        try {
-            await updateDoc(doc(firestore, 'services', serviceId), { valorColaborador: valueToSave });
-        } catch (error) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar el nuevo valor.' });
-            const originalService = sortedServices.find(s => s.id === serviceId);
-            if (originalService) handleValorChange(serviceId, originalService.valorColaborador);
-        }
-    };
-    
     const handleGenerateInvoice = async () => {
         if (!firestore || !storage || selectedServices.length === 0 || !invoiceNumber || !invoiceFile) {
             toast({ variant: 'destructive', title: 'Error', description: 'Faltan datos para generar la factura.' });
@@ -250,6 +251,7 @@ export default function DriverProductionPage() {
             setInvoiceFile(null);
             setIsDialogOpen(false);
         } catch (error: any) {
+            console.error("Error generating invoice:", error);
             toast({ variant: 'destructive', title: 'Error', description: `No se pudo generar la factura: ${error.message}` });
         } finally {
             setIsGenerating(false);
@@ -327,7 +329,17 @@ export default function DriverProductionPage() {
                                                 <Table>
                                                     <TableHeader>
                                                         <TableRow>
-                                                            <TableHead className="w-12"><Checkbox checked={services.length > 0 && services.every(s => selectedServices.includes(s.id))} onCheckedChange={(checked) => {const serviceIds = services.map(s => s.id); if (checked) {setSelectedServices(prev => [...new Set([...prev, ...serviceIds])]);} else {setSelectedServices(prev => prev.filter(id => !serviceIds.includes(id)));}}}/></TableHead>
+                                                            <TableHead className="w-12"><Checkbox 
+                                                                checked={services.length > 0 && services.every(s => selectedServices.includes(s.id))}
+                                                                onCheckedChange={(checked) => {
+                                                                    const serviceIds = services.map(s => s.id);
+                                                                    if (checked) {
+                                                                        setSelectedServices(prev => [...new Set([...prev, ...serviceIds])]);
+                                                                    } else {
+                                                                        setSelectedServices(prev => prev.filter(id => !serviceIds.includes(id)));
+                                                                    }
+                                                                }}
+                                                            /></TableHead>
                                                             <TableHead>Fecha</TableHead>
                                                             <TableHead>Tipo Servicio</TableHead>
                                                             <TableHead>ID Cliente</TableHead>
@@ -340,7 +352,16 @@ export default function DriverProductionPage() {
                                                     <TableBody>
                                                         {services.map(service => (
                                                             <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'} className={cn("transition-opacity duration-200", !selectedServices.includes(service.id) && "opacity-40 hover:opacity-100")}>
-                                                                <TableCell><Checkbox checked={selectedServices.includes(service.id)} onCheckedChange={(checked) => {if (checked) {setSelectedServices(prev => [...prev, service.id]);} else {setSelectedServices(prev => prev.filter(id => id !== service.id));}}}/></TableCell>
+                                                                <TableCell><Checkbox 
+                                                                    checked={selectedServices.includes(service.id)}
+                                                                    onCheckedChange={(checked) => {
+                                                                        if (checked) {
+                                                                            setSelectedServices(prev => [...prev, service.id]);
+                                                                        } else {
+                                                                            setSelectedServices(prev => prev.filter(id => id !== service.id));
+                                                                        }
+                                                                    }}
+                                                                /></TableCell>
                                                                 <TableCell>{format(parseISO(service.scheduledStartTime), 'dd-MM-yy HH:mm')}</TableCell>
                                                                 <TableCell>{service.serviceTypeName}</TableCell>
                                                                 <TableCell>{service.clientInternalId || 'N/A'}</TableCell>
@@ -348,7 +369,17 @@ export default function DriverProductionPage() {
                                                                 <TableCell>{service.status}</TableCell>
                                                                 <TableCell className="text-right">
                                                                     {editingService === service.id ? (
-                                                                        <FormattedNumberInput value={service.valorColaborador} onValueChange={(val) => handleValorChange(service.id, val)} onBlur={(e) => handleSaveValue(service.id, parseCurrency(e.target.value))} onKeyDown={(e) => {if (e.key === 'Enter') handleSaveValue(service.id, parseCurrency((e.target as HTMLInputElement).value)); if (e.key === 'Escape') setEditingService(null);}} autoFocus className="w-28 text-right" />
+                                                                        <FormattedNumberInput
+                                                                            value={service.valorColaborador}
+                                                                            onValueChange={(val) => handleValorChange(service.id, val)}
+                                                                            onBlur={(e) => handleSaveValue(service.id, parseCurrency(e.target.value))}
+                                                                            onKeyDown={(e) => {
+                                                                                if (e.key === 'Enter') handleSaveValue(service.id, parseCurrency((e.target as HTMLInputElement).value));
+                                                                                if (e.key === 'Escape') setEditingService(null);
+                                                                            }}
+                                                                            autoFocus
+                                                                            className="w-28 text-right"
+                                                                        />
                                                                     ) : (
                                                                         <div className="flex items-center justify-end gap-1"><span className="font-mono">{formatCurrency(service.valorColaborador || 0)}</span><Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setEditingService(service.id)}><Edit2 className="h-3 w-3" /></Button></div>
                                                                     )}
