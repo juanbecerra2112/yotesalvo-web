@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
@@ -14,7 +14,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Wrench, DollarSign, Calendar } from 'lucide-react';
+import { ArrowLeft, Wrench, DollarSign, Calendar, FileText } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 
 export default function DriverProductionPage() {
@@ -46,7 +48,7 @@ export default function DriverProductionPage() {
             ? query(
                 collection(firestore, 'services'),
                 where('driverId', '==', driverId),
-                where('status', 'in', ['FINALIZADO', 'CERRADO'])
+                where('status', 'in', ['FINALIZADO', 'CERRADO', 'FALLIDO'])
               )
             : null,
         [firestore, user, driverId]
@@ -145,25 +147,39 @@ export default function DriverProductionPage() {
                     </div>
                 ) : filteredServices.length > 0 ? (
                     <div className="space-y-4">
-                        {filteredServices.map(service => (
+                        {filteredServices.map(service => {
+                            const isFailed = service.status === 'FALLIDO';
+                            return (
                             <Card key={service.id}>
                                 <CardHeader>
                                     <div className="flex justify-between items-start">
                                         <CardTitle className="text-base">{service.serviceTypeName}</CardTitle>
-                                        <div className="text-lg font-bold text-primary">
-                                            {(service.valorColaborador || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
-                                        </div>
+                                        <Badge variant={isFailed ? 'destructive' : 'secondary'}>
+                                            {service.status}
+                                        </Badge>
                                     </div>
                                     <CardDescription>Patente: {service.vehiclePlateNumber}</CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-1 text-sm">
                                     <p className="font-medium">Cliente: {service.clientName}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {format(parseISO(service.scheduledStartTime), "dd 'de' MMMM, yyyy", { locale: es })}
+                                    </p>
                                 </CardContent>
-                                <CardFooter className="text-xs text-muted-foreground pt-4">
-                                    {format(parseISO(service.scheduledStartTime), "dd 'de' MMMM, yyyy", { locale: es })}
+                                <CardFooter className="flex justify-between items-center pt-4">
+                                    <div className={cn("text-lg font-bold", isFailed ? 'text-destructive' : 'text-primary')}>
+                                        {(service.valorColaborador || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                    </div>
+                                    <Button asChild variant="outline" size="sm">
+                                        <Link href={`/driver/${driverId}/service/${service.id}`}>
+                                            <FileText className="mr-2 h-4 w-4" />
+                                            Ver Detalle
+                                        </Link>
+                                    </Button>
                                 </CardFooter>
                             </Card>
-                        ))}
+                            )
+                        })}
                     </div>
                 ) : (
                     <Card className="text-center p-8">
