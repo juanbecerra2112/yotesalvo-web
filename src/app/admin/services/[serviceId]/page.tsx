@@ -85,8 +85,8 @@ const expedienteSchema = z.object({
   clientPhoneNumber: z.string().optional(),
   clientInternalId: z.string().optional(),
   contract: z.string().optional(),
-  plateNumber: z.string().optional(),
-  color: z.string().optional(),
+  plateNumber: z.string().optional().transform(v => (v || '').toUpperCase()),
+  color: z.string().optional().transform(v => (v || '').toUpperCase()),
   vehicleManufacturerName: z.string().optional(),
   vehicleModelName: z.string().optional(),
   prestaciones: z.array(prestacionSchema),
@@ -203,8 +203,11 @@ function EditPrestacionDialog({
             await batch.commit();
             
             toast({ title: 'Prestación actualizada correctamente.' });
+            
+            const originalDriverId = originalPrestacion?.driverId || null;
+            const newDriverId = data.driverId || null;
 
-            if (data.driverId) {
+            if (newDriverId && newDriverId !== originalDriverId) {
                 try {
                     await sendAssignmentNotification({ serviceId: prestacionToUpdate.id! });
                     
@@ -488,7 +491,7 @@ export default function ServiceDetailsPage() {
             if (!mainService) throw new Error("No hay servicio principal en el expediente.");
             
             const clientId = mainService.clientId;
-            const vehicleId = mainService.vehicleId;
+            let vehicleId = mainService.vehicleId;
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             const clientFullName = [data.clientName, data.clientLastName1, data.clientLastName2].filter(Boolean).join(' ').trim().toUpperCase();
             
@@ -502,11 +505,31 @@ export default function ServiceDetailsPage() {
             Object.keys(clientUpdates).forEach(key => clientUpdates[key] === undefined && delete clientUpdates[key]);
             batch.update(doc(firestore, 'clients', clientId), clientUpdates);
             
-            if (vehicleId) {
-                batch.update(doc(firestore, 'vehicles', vehicleId), {
-                    color: data.color?.toUpperCase()
-                });
+            // --- VEHICLE LOGIC ---
+            if (data.plateNumber) {
+                const vehiclesRef = collection(firestore, 'vehicles');
+                const q = query(vehiclesRef, where("plateNumber", "==", data.plateNumber));
+                const querySnapshot = await getDocs(q);
+
+                if (!querySnapshot.empty) { // Vehicle exists, update it
+                    vehicleId = querySnapshot.docs[0].id;
+                    const vehicleUpdates: { [k: string]: any } = {};
+                    if(data.color) vehicleUpdates.color = data.color;
+                    // Note: We are not updating manufacturer/model here as it's denormalized on service
+                    if(Object.keys(vehicleUpdates).length > 0) {
+                        batch.update(doc(vehiclesRef, vehicleId), vehicleUpdates);
+                    }
+                } else { // New vehicle, create it
+                    const newVehicleRef = doc(vehiclesRef);
+                    vehicleId = newVehicleRef.id;
+                    batch.set(newVehicleRef, {
+                        plateNumber: data.plateNumber,
+                        color: data.color || '',
+                        modelId: '', // We don't have a reliable model ID here, so it's left blank
+                    });
+                }
             }
+            // --- END VEHICLE LOGIC ---
             
             const newPrestacionesMap = new Map(data.prestaciones.map(p => [p.id, p]));
 

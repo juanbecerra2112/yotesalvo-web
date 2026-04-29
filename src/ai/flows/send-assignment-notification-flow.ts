@@ -10,6 +10,8 @@ import { initializeFirebase } from '@/firebase/config';
 import { sendEmail } from '@/services/email';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import type { Driver, NotificationSettings } from '@/lib/types';
+
 
 const SendAssignmentNotificationInputSchema = z.object({
   serviceId: z.string().describe("The ID of the service to send a notification for."),
@@ -61,8 +63,25 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         if (!driverSnap.exists()) {
             throw new Error(`Colaborador con ID ${service.driverId} no encontrado.`);
         }
-        const driver = driverSnap.data();
+        const driver = driverSnap.data() as Driver;
         console.log(`Datos del colaborador "${driver.name}" recuperados.`);
+
+        // --- START: CHECK NOTIFICATION PREFERENCES ---
+        const settings = driver.notificationSettings as NotificationSettings | undefined;
+        if (!settings?.preferencias?.asignacion?.email) {
+            const skipMessage = `Notificación por correo para 'asignacion' está desactivada para ${driver.name}.`;
+            console.log(`✅ ${skipMessage}`);
+            await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
+                serviceId,
+                userId: 'SYSTEM',
+                userName: 'Sistema Automático',
+                timestamp: serverTimestamp(),
+                eventType: 'NOTIFICACION_OMITIDA',
+                description: `Se omitió el envío de correo de asignación a ${driver.email} porque las preferencias están desactivadas.`,
+            });
+            return { success: true, message: skipMessage };
+        }
+        // --- END: CHECK NOTIFICATION PREFERENCES ---
         
         // 2. Fetch Template
         console.log("2. Obteniendo plantilla de correo...");
@@ -103,7 +122,7 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         console.log("✅ Variables reemplazadas. Asunto final:", subject);
 
         // 4. Get recipient email
-        const recipientEmail = driver.emailOperativo || driver.email;
+        const recipientEmail = settings?.emailOperativo || driver.email;
         if (!recipientEmail) {
             throw new Error(`El colaborador ${driver.name} no tiene un email configurado.`);
         }
