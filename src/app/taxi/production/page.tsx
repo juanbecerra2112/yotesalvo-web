@@ -4,7 +4,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser } from '@/firebase';
-import { collection, writeBatch, doc, query, where } from 'firebase/firestore';
+import { collection, writeBatch, doc, query, where, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { startOfMonth, endOfMonth, format, subMonths, isWithinInterval, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -28,6 +28,7 @@ import { FormattedNumberInput } from '@/components/ui/formatted-number-input';
 import { Badge } from '@/components/ui/badge';
 import ServiceLogDialog from '../../driver/components/ServiceLogDialog';
 import { Separator } from '@/components/ui/separator';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 
 const formatCurrency = (value: number) => {
@@ -40,6 +41,45 @@ const formatCurrency = (value: number) => {
 // Define a local type for the editable data structure
 type EditableServiceData = Service & {
     // any local-only editable fields can go here if needed
+};
+
+const ServiceDetailDialog = ({ isOpen, setIsOpen, service, movil }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null, movil: TaxiMovil | null }) => {
+    if (!service) return null;
+
+    const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType, label: string, value: React.ReactNode }) => (
+        <div className="flex items-start gap-3 text-sm">
+            <Icon className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+            <div className="flex flex-col">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="font-medium break-words">{value || 'N/A'}</span>
+            </div>
+        </div>
+    );
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent className="max-w-lg">
+            <DialogHeader>
+            <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
+            <DialogDescription>ID de Servicio: {service.prestacionIdentifier || service.id.substring(0, 7)}</DialogDescription>
+            </DialogHeader>
+            <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto pr-4">
+                <InfoRow icon={Clock} label="Fecha y Hora" value={format(parseISO(service.scheduledStartTime), "d 'de' MMMM, yyyy HH:mm 'hrs.'", { locale: es })} />
+                <InfoRow icon={User} label="Cliente" value={service.clientName} />
+                <InfoRow icon={MapPin} label="Origen" value={service.origin} />
+                <InfoRow icon={Flag} label="Destino" value={service.destination} />
+                <Separator />
+                <InfoRow icon={Car} label="Móvil Asignado" value={movil?.nombreMovil || 'Sin Asignar'} />
+                <Separator />
+                <h4 className="font-semibold">Notas y Observaciones</h4>
+                <p className="text-sm text-muted-foreground whitespace-pre-wrap">{service.notes || 'Sin notas.'}</p>
+            </div>
+            <DialogFooter>
+            <DialogClose asChild><Button variant="outline">Cerrar</Button></DialogClose>
+            </DialogFooter>
+        </DialogContent>
+        </Dialog>
+    );
 };
 
 export default function TaxiProductionPage() {
@@ -97,7 +137,7 @@ export default function TaxiProductionPage() {
                 const serviceDate = parseISO(service.scheduledStartTime);
                 return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
             })
-            .sort((a, b) => parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime());
+            .sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
     }, [services, selectedMonth]);
 
     useEffect(() => {
@@ -128,12 +168,14 @@ export default function TaxiProductionPage() {
     const handleSaveValue = async (serviceId: string, newValue: number | undefined) => {
         if (!firestore) return;
         
-        handleValorChange(serviceId, newValue);
         setEditingService(null);
+        const valueToSave = newValue ?? 0;
         
+        handleValorChange(serviceId, valueToSave);
+
         const serviceRef = doc(firestore, 'services', serviceId);
         try {
-            await updateDoc(serviceRef, { valorColaborador: newValue ?? 0 });
+            await updateDoc(serviceRef, { valorColaborador: valueToSave });
         } catch (error) {
             toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar el nuevo valor.' });
             const originalService = sortedServices.find(s => s.id === serviceId);
@@ -211,45 +253,6 @@ export default function TaxiProductionPage() {
         }
     };
     
-    const ServiceDetailDialog = ({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null }) => {
-        if (!service) return null;
-
-        const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType, label: string, value: React.ReactNode }) => (
-            <div className="flex items-start gap-3 text-sm">
-                <Icon className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
-                <div className="flex flex-col">
-                    <span className="text-muted-foreground">{label}</span>
-                    <span className="font-medium break-words">{value || 'N/A'}</span>
-                </div>
-            </div>
-        );
-
-        return (
-            <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-lg">
-                <DialogHeader>
-                <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
-                <DialogDescription>ID de Servicio: {service.prestacionIdentifier || service.id.substring(0, 7)}</DialogDescription>
-                </DialogHeader>
-                <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto pr-4">
-                    <InfoRow icon={Clock} label="Fecha y Hora" value={format(parseISO(service.scheduledStartTime), "d 'de' MMMM, yyyy HH:mm 'hrs.'", { locale: es })} />
-                    <InfoRow icon={User} label="Cliente" value={service.clientName} />
-                    <InfoRow icon={MapPin} label="Origen" value={service.origin} />
-                    <InfoRow icon={Flag} label="Destino" value={service.destination} />
-                    <Separator />
-                    <InfoRow icon={Car} label="Móvil Asignado" value={movilMap.get(service.assignedMovilId || '')?.nombreMovil || 'Sin Asignar'} />
-                    <Separator />
-                    <h4 className="font-semibold">Notas y Observaciones</h4>
-                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">{service.notes || 'Sin notas.'}</p>
-                </div>
-                <DialogFooter>
-                <DialogClose asChild><Button variant="outline">Cerrar</Button></DialogClose>
-                </DialogFooter>
-            </DialogContent>
-            </Dialog>
-        );
-    };
-
     return (
         <>
             <div className="flex flex-col gap-6">
@@ -373,10 +376,8 @@ export default function TaxiProductionPage() {
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {tableData.map((service, serviceIndex) => {
-                                            const isManualClose = (service.status === 'FINALIZADO' || service.status === 'CERRADO') && !service.serviceFormEntryId;
+                                        {tableData.map((service) => {
                                             const movil = movilMap.get(service.assignedMovilId || '');
-                                            
                                             return (
                                                 <TableRow key={service.id} data-state={selectedServices.includes(service.id) ? 'selected' : 'unselected'} className={cn("transition-opacity duration-200", !selectedServices.includes(service.id) && "opacity-40 hover:opacity-100")}>
                                                     <TableCell><Checkbox 
@@ -393,13 +394,10 @@ export default function TaxiProductionPage() {
                                                     <TableCell>{service.serviceTypeName}</TableCell>
                                                     <TableCell>{service.clientInternalId || 'N/A'}</TableCell>
                                                     <TableCell>{service.clientName}</TableCell>
-                                                    <TableCell>
-                                                        {movil?.nombreMovil || 'Sin Asignar'}
-                                                        {isManualClose && <Badge variant="destructive" className="ml-2">Cierre Manual</Badge>}
-                                                    </TableCell>
+                                                    <TableCell>{movil?.nombreMovil || 'Sin Asignar'}</TableCell>
                                                     <TableCell>{service.status}</TableCell>
                                                     <TableCell className="text-right">
-                                                         {editingService === service.id ? (
+                                                        {editingService === service.id ? (
                                                             <FormattedNumberInput
                                                                 value={service.valorColaborador}
                                                                 onValueChange={(val) => handleValorChange(service.id, val)}
@@ -424,11 +422,6 @@ export default function TaxiProductionPage() {
                                                         <div className="flex items-center justify-end gap-1">
                                                             <Button variant="outline" size="sm" onClick={() => setDetailService(service)}>Detalle</Button>
                                                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setLogServiceId(service.id)}><History className="h-4 w-4" /></Button>
-                                                            {service.serviceFormEntryId && (
-                                                                <Button asChild variant="ghost" size="icon" className="h-8 w-8">
-                                                                    <Link href={`/taxi/service/${service.id}/report`} target="_blank"><FileText className="h-4 w-4" /></Link>
-                                                                </Button>
-                                                            )}
                                                         </div>
                                                     </TableCell>
                                                 </TableRow>
@@ -471,9 +464,7 @@ export default function TaxiProductionPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-            
-            <ServiceDetailDialog isOpen={!!detailService} setIsOpen={() => setDetailService(null)} service={detailService} />
-            
+            <ServiceDetailDialog isOpen={!!detailService} setIsOpen={() => setDetailService(null)} service={detailService} movil={detailService ? movilMap.get(detailService.assignedMovilId || '') || null : null} />
             <ServiceLogDialog
                 isOpen={!!logServiceId}
                 setIsOpen={() => setLogServiceId(null)}
