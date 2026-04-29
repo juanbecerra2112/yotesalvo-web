@@ -448,10 +448,10 @@ export default function ServiceDetailsPage() {
             clientPhoneNumber: client?.phone?.split(' ').slice(1).join(' ') || '',
             clientInternalId: mainService.clientInternalId || '',
             contract: mainService.contract || '',
-            plateNumber: mainService.vehiclePlateNumber || '',
-            color: vehicle?.color || '',
-            vehicleManufacturerName: mainService.vehicleManufacturerName || '',
-            vehicleModelName: mainService.vehicleModelName || '',
+            plateNumber: mainService.vehiclePlateNumber,
+            color: vehicle?.color,
+            vehicleManufacturerName: mainService.vehicleManufacturerName,
+            vehicleModelName: mainService.vehicleModelName,
             prestaciones: sortedExpedienteServices.map(s => {
                 const serviceDate = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date();
                 return {
@@ -502,9 +502,9 @@ export default function ServiceDetailsPage() {
             Object.keys(clientUpdates).forEach(key => clientUpdates[key] === undefined && delete clientUpdates[key]);
             batch.update(doc(firestore, 'clients', clientId), clientUpdates);
             
-            if (vehicleId && data.color) {
+            if (vehicleId) {
                 batch.update(doc(firestore, 'vehicles', vehicleId), {
-                    color: data.color.toUpperCase()
+                    color: data.color?.toUpperCase()
                 });
             }
             
@@ -610,9 +610,9 @@ export default function ServiceDetailsPage() {
                     clientPhone: fullPhoneNumber,
                     clientEmail: data.clientEmail?.toLowerCase() ?? '',
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() ?? '',
-                    vehiclePlateNumber: data.plateNumber?.toUpperCase() ?? '',
-                    vehicleManufacturerName: data.vehicleManufacturerName?.toUpperCase() ?? '',
-                    vehicleModelName: data.vehicleModelName?.toUpperCase() ?? '',
+                    vehiclePlateNumber: data.plateNumber,
+                    vehicleManufacturerName: data.vehicleManufacturerName,
+                    vehicleModelName: data.vehicleModelName,
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
                     serviceTypeName: serviceType?.name ?? '',
                 };
