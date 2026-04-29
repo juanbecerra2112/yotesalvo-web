@@ -115,7 +115,7 @@ function EditPrestacionDialog({
     const firestore = useFirestore();
     const { user } = useUser();
     const { toast } = useToast();
-    const { handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
+    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
         resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true, createdAt: true})),
     });
 
