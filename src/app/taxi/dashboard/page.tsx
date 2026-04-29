@@ -20,6 +20,7 @@ import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/comp
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
 import { StatusBar } from '@/components/ui/status-bar';
 import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
+import NotificationButton from '@/components/ui/NotificationButton';
 
 
 // The generic UID for the moviles@yotesalvo.cl user
@@ -147,6 +148,7 @@ export default function TaxiDashboardPage() {
                             </div>
                             <div className="flex items-center gap-4">
                                 <StatusBar />
+                                {movilId && <NotificationButton userId={movilId} collectionName="taxi_moviles" />}
                                 <Button variant="ghost" size="sm" onClick={handleLogout}><LogOut className="mr-2 h-4 w-4" /> Salir</Button>
                             </div>
                         </div>

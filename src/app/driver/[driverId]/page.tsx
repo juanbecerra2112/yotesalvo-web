@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import Link from 'next/link';
@@ -7,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane, Wrench, Calendar, Flag, Navigation } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, Car, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -26,6 +24,8 @@ import { BotonRastrearVuelo } from '../components/flight-status-card';
 import { Separator } from '@/components/ui/separator';
 import CoordinatorDashboard from '../components/CoordinatorDashboard';
 import { StatusBar } from '@/components/ui/status-bar';
+import NotificationButton from '@/components/ui/NotificationButton';
+
 
 const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-500',
@@ -488,6 +488,7 @@ export default function DriverDashboard() {
                             </div>
                             <div className="flex items-center gap-4">
                                 <StatusBar />
+                                {user && <NotificationButton userId={user.uid} collectionName="drivers" />}
                                 <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
                                     <LogOut className="h-5 w-5" />
                                 </Button>
@@ -521,6 +522,7 @@ export default function DriverDashboard() {
                         </div>
                         <div className="flex items-center gap-4">
                             <StatusBar />
+                             {user && <NotificationButton userId={user.uid} collectionName="drivers" />}
                             <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
                                 <LogOut className="h-5 w-5" />
                             </Button>

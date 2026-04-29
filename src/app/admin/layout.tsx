@@ -55,6 +55,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBar } from '@/components/ui/status-bar';
+import NotificationButton from '@/components/ui/NotificationButton';
 
 
 const navItems = [
@@ -218,6 +219,7 @@ export default function AdminLayout({
           </Link>
           <div className="flex-1" />
           <StatusBar />
+          {user && <NotificationButton userId={user.uid} collectionName="roles_admin" />}
           <UserMenu />
         </header>
         <main className="flex-1 p-4 sm:p-6 overflow-y-auto">

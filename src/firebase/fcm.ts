@@ -8,9 +8,10 @@ import { initializeFirebase } from '@/firebase/config';
  * Requests notification permission from the user and saves the FCM token to their Firestore document.
  * This function should only be called on the client-side.
  * @param userId - The UID of the user to associate the token with.
+ * @param collectionName - The name of the Firestore collection where the user's document is stored (e.g., 'drivers', 'roles_admin').
  * @returns The FCM token if permission is granted, otherwise null.
  */
-export const requestForToken = async (userId: string) => {
+export const requestForToken = async (userId: string, collectionName: string) => {
   if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     try {
       const { firebaseApp, firestore } = initializeFirebase();
@@ -33,13 +34,13 @@ export const requestForToken = async (userId: string) => {
       if (currentToken) {
         console.log('FCM Token received:', currentToken);
         
-        // Save the token to the user's document in the 'drivers' collection.
-        const userDocRef = doc(firestore, 'drivers', userId);
+        // Save the token to the user's document in the specified collection.
+        const userDocRef = doc(firestore, collectionName, userId);
         await updateDoc(userDocRef, {
           fcmToken: currentToken,
         });
 
-        console.log('FCM token saved successfully for user:', userId);
+        console.log(`FCM token saved successfully for user ${userId} in ${collectionName}.`);
         return currentToken;
 
       } else {

@@ -2,15 +2,18 @@
 
 import Image from 'next/image';
 import { ReactNode } from 'react';
-import { useAuth } from '@/firebase';
+import { useAuth, useUser } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { LogOut } from 'lucide-react';
+import { LogOut, Bell } from 'lucide-react';
 import { StatusBar } from '@/components/ui/status-bar';
+import NotificationButton from '@/components/ui/NotificationButton';
+
 
 export default function ClientPortalLayout({ children }: { children: ReactNode }) {
   const auth = useAuth();
+  const { user } = useUser();
   const router = useRouter();
 
   const handleLogout = async () => {
@@ -49,6 +52,7 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
                   <div className="text-foreground">
                     <StatusBar />
                   </div>
+                  {user && <NotificationButton userId={user.uid} collectionName="clients" />}
                   <Button variant="outline" size="sm" onClick={handleLogout}>
                     <LogOut className="mr-2 h-4 w-4" />
                     Cerrar Sesión
