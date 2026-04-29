@@ -4,13 +4,13 @@ import React, { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
 import type { TaxiMovil } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Check } from 'lucide-react';
 import Image from 'next/image';
 
 interface TaxiLoginScreenProps {
@@ -40,6 +40,7 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
         }
         if (pin !== selectedMovil.pinAcceso) {
             setError('PIN incorrecto. Inténtalo de nuevo.');
+            setPin('');
             setIsLoggingIn(false);
             return;
         }
@@ -60,21 +61,30 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
                     <CardDescription>Ingresa para ver tus servicios asignados.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                    <div className="space-y-2 mb-2">
-                        <Select value={selectedMovilId} onValueChange={setSelectedMovilId} disabled={isLoadingMoviles}>
-                            <SelectTrigger>
-                                <SelectValue placeholder="Selecciona tu móvil..." />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {isLoadingMoviles ? (
-                                    <SelectItem value="loading" disabled>Cargando móviles...</SelectItem>
-                                ) : (
-                                    sortedMoviles.map(movil => (
-                                        <SelectItem key={movil.id} value={movil.id}>{movil.patente} - {movil.nombreMovil}</SelectItem>
-                                    ))
-                                )}
-                            </SelectContent>
-                        </Select>
+                    <div className="space-y-3">
+                        {isLoadingMoviles ? (
+                            <>
+                                <Skeleton className="h-16 w-full" />
+                                <Skeleton className="h-16 w-full" />
+                            </>
+                        ) : (
+                            sortedMoviles.map(movil => (
+                                <button
+                                    key={movil.id}
+                                    type="button"
+                                    className={cn(
+                                        "w-full p-4 h-auto justify-between items-center text-left transition-all border-2 rounded-xl flex",
+                                        selectedMovilId === movil.id
+                                            ? "border-destructive bg-destructive/10 text-destructive font-semibold"
+                                            : "bg-background border-input hover:bg-accent/50"
+                                    )}
+                                    onClick={() => setSelectedMovilId(movil.id)}
+                                >
+                                    <span>{movil.patente} - {movil.nombreMovil}</span>
+                                    {selectedMovilId === movil.id && <Check className="h-5 w-5" />}
+                                </button>
+                            ))
+                        )}
                     </div>
                     <div className="space-y-2 flex flex-col items-center">
                         <InputOTP maxLength={4} value={pin} onChange={setPin}>
