@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -553,7 +554,7 @@ export default function NewServicePage() {
 
         } catch (error) {
             console.error("Error analyzing with AI:", error);
-            toast({ variant: 'destructive', title: "Error de IA", description: "No se pudo analizar la imagen. Inténtalo de nuevo." });
+            toast({ variant: "destructive", title: "Error de IA", description: "No se pudo analizar la imagen. Inténtalo de nuevo." });
         } finally {
             setIsAnalyzing(false);
         }
@@ -694,21 +695,35 @@ export default function NewServicePage() {
             }
     
             let vehicleId = '';
-            const plateNumber = data.vehiclePlate.toUpperCase();
+            const plateNumber = data.vehiclePlate?.toUpperCase();
             if (plateNumber) {
                 const vehiclesRef = collection(firestore, 'vehicles');
                 const vehicleQuery = query(vehiclesRef, where("plateNumber", "==", plateNumber));
                 const vehicleSnapshot = await getDocs(vehicleQuery);
     
                 if (!vehicleSnapshot.empty) {
-                    vehicleId = vehicleSnapshot.docs[0].id;
+                    const vehicleDoc = vehicleSnapshot.docs[0];
+                    vehicleId = vehicleDoc.id;
+                    const vehicleData = vehicleDoc.data();
+
+                    const updates: { [key: string]: any } = {};
+                    if (data.vehicleColor && vehicleData.color?.toUpperCase() !== data.vehicleColor.toUpperCase()) {
+                        updates.color = data.vehicleColor.toUpperCase();
+                    }
+                    if (data.vehicleModelId && vehicleData.modelId !== data.vehicleModelId) {
+                        updates.modelId = data.vehicleModelId;
+                    }
+
+                    if (Object.keys(updates).length > 0) {
+                        batch.update(doc(firestore, 'vehicles', vehicleId), updates);
+                    }
                 } else {
                     const newVehicleRef = doc(vehiclesRef);
                     vehicleId = newVehicleRef.id;
                     batch.set(newVehicleRef, {
                         plateNumber: plateNumber,
-                        color: data.vehicleColor.toUpperCase(),
-                        modelId: data.vehicleModelId,
+                        color: data.vehicleColor.toUpperCase() || '',
+                        modelId: data.vehicleModelId || '',
                         vin: '',
                         currentMileage: 0,
                         isActive: true,
@@ -750,7 +765,7 @@ export default function NewServicePage() {
                     clientId: clientId,
                     driverId: user.uid, // Assign to coordinator
                     vehicleId: vehicleId,
-                    serviceTypeId: serviceTypeId,
+                    serviceTypeId: prestacion.serviceTypeId,
                     status: 'POR ASIGNAR',
                     scheduledStartTime: scheduledStartTimeISO,
                     origin: origin,
@@ -765,7 +780,7 @@ export default function NewServicePage() {
                     clientName: clientName,
                     clientPhone: fullPhoneNumber,
                     clientEmail: data.clientEmail.toLowerCase(),
-                    companyName: 'YOTESALVO.CL',
+                    companyName: companyName,
                     driverName: user.displayName || user.email,
                     serviceTypeName: serviceType?.name || '',
                     vehiclePlateNumber: plateNumber,
