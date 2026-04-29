@@ -218,7 +218,10 @@ export default function CorreoAuxiliaPage() {
             provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
             provider.addScope('https://www.googleapis.com/auth/gmail.send');
             provider.addScope('https://www.googleapis.com/auth/gmail.modify');
-            provider.setCustomParameters({ prompt: 'select_account consent' });
+            provider.setCustomParameters({ 
+                prompt: 'select_account consent',
+                access_type: 'offline' // Request refresh token
+            });
             
             const result = await signInWithPopup(auth, provider);
             const credential = GoogleAuthProvider.credentialFromResult(result);
