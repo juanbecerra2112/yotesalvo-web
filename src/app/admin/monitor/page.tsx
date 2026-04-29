@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -227,17 +225,19 @@ function AssignDriverDialog({
             
             if (newDriverId && newDriverId !== originalDriverId) {
                 toast({ title: "Asignación Guardada", description: "Enviando notificación al colaborador..." });
-                try {
-                    await sendAssignmentNotification({ serviceId: service.id });
+                
+                const result = await sendAssignmentNotification({ serviceId: service.id });
+                
+                if (result.success) {
                     toast({
                         title: "¡Éxito!",
                         description: "El colaborador ha sido asignado y notificado por correo.",
                     });
-                } catch (notificationError: any) {
-                     toast({
+                } else {
+                    toast({
                         variant: "destructive",
-                        title: "Asignación Guardada, pero notificación falló",
-                        description: `El servicio fue asignado, pero hubo un error al enviar la notificación.`,
+                        title: "Error de Notificación",
+                        description: result.message || "El servicio fue asignado, pero la notificación falló.",
                     });
                 }
             } else {
@@ -902,22 +902,25 @@ function BulkAssignDriverDialog({
             toast({ title: "Asignación Masiva Exitosa", description: `Notificando ${selectedServiceIds.length} servicios...` });
             
             let successCount = 0;
+            let errorCount = 0;
+
             for (const serviceId of selectedServiceIds) {
-                try {
-                    await sendAssignmentNotification({ serviceId });
+                const result = await sendAssignmentNotification({ serviceId });
+                if (result.success) {
                     successCount++;
-                } catch (e) {
-                    console.error(`Error de notificación masiva para servicio ${serviceId}:`, e);
+                } else {
+                    errorCount++;
+                    console.error(`Error de notificación masiva para servicio ${serviceId}:`, result.message);
                 }
             }
 
-            if (successCount === selectedServiceIds.length) {
+            if (errorCount === 0) {
                 toast({ title: '¡Éxito Total!', description: `Se asignaron y notificaron ${successCount} servicios.` });
             } else {
                  toast({
                     variant: 'destructive',
                     title: 'Éxito Parcial',
-                    description: `Se asignaron ${selectedServiceIds.length} servicios, pero ${selectedServiceIds.length - successCount} notificaciones fallaron. Revisa la consola.`,
+                    description: `Se asignaron ${selectedServiceIds.length} servicios. Éxito: ${successCount}. Fallos: ${errorCount}.`,
                 });
             }
 
