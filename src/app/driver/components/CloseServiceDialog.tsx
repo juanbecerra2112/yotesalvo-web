@@ -122,9 +122,11 @@ export default function CloseServiceDialog({ isOpen, setIsOpen, service, actionT
             const serviceData = serviceSnap.data();
 
             const finalReason = reason || (actionType === 'FINALIZAR' ? 'Finalizado por coordinadora.' : 'Sin motivo.');
+            
+            const finalStatus = actionType === 'FINALIZAR' ? 'FINALIZADO' : actionType;
 
             const updates: any = {
-                status: actionType,
+                status: finalStatus,
                 notes: `[${actionType}] ${finalReason}. ${serviceData?.notes || ''}`.trim(),
                 actualEndTime: serverTimestamp(),
             };
@@ -152,7 +154,7 @@ export default function CloseServiceDialog({ isOpen, setIsOpen, service, actionT
             });
 
             await batch.commit();
-            toast({ title: 'Acción completada', description: `El servicio ha sido actualizado a: ${actionType}.` });
+            toast({ title: 'Acción completada', description: `El servicio ha sido actualizado a: ${finalStatus}.` });
             onSuccess();
             handleClose();
         } catch (err: any) {
