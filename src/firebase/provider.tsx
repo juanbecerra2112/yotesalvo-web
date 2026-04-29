@@ -4,7 +4,7 @@ import React, { DependencyList, createContext, useContext, ReactNode, useMemo, u
 import { useRouter } from 'next/navigation';
 import { FirebaseApp } from 'firebase/app';
 import { Firestore } from 'firebase/firestore';
-import { Auth, User, onAuthStateChanged, signOut, getIdTokenResult } from 'firebase/auth';
+import { Auth, User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { FirebaseStorage } from 'firebase/storage';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
 import { useToast } from '@/hooks/use-toast';
@@ -70,10 +70,6 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
   const router = useRouter();
   const { toast } = useToast();
 
-  // NOTE: Persistence is now set to the default ('local') by removing the
-  // previous `setPersistence(auth, browserSessionPersistence)` call.
-  // This keeps the user signed in across browser sessions.
-
   // Manage user state and session timeout
   useEffect(() => {
     if (!auth) {
@@ -81,41 +77,50 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       return;
     }
 
-    let sessionCheckInterval: NodeJS.Timeout | undefined;
+    let inactivityTimeout: NodeJS.Timeout | undefined;
+
+    const logoutUser = () => {
+        console.log("Session expired due to inactivity. Signing out.");
+        toast({
+            variant: "destructive",
+            title: "Sesión Expirada",
+            description: "Su sesión ha expirado por inactividad. Por favor, inicie sesión de nuevo.",
+        });
+        signOut(auth).then(() => router.push('/login'));
+    };
+
+    const resetInactivityTimer = () => {
+        if (inactivityTimeout) {
+            clearTimeout(inactivityTimeout);
+        }
+        // Set a new timeout for 2 hours (7200000 ms)
+        inactivityTimeout = setTimeout(logoutUser, 7200000);
+    };
+    
+    const events: (keyof WindowEventMap)[] = ['mousemove', 'keydown', 'click', 'scroll'];
+    const addEventListeners = () => events.forEach(event => window.addEventListener(event, resetInactivityTimer));
+    const removeEventListeners = () => events.forEach(event => window.removeEventListener(event, resetInactivityTimer));
+
 
     const unsubscribe = onAuthStateChanged(
       auth,
       (firebaseUser) => {
         setUserAuthState({ user: firebaseUser, isUserLoading: false, userError: null });
         
-        if (sessionCheckInterval) {
-          clearInterval(sessionCheckInterval);
-        }
-
+        // Clear any existing timers or listeners
+        if (inactivityTimeout) clearTimeout(inactivityTimeout);
+        removeEventListeners();
+        
         if (firebaseUser) {
-          sessionCheckInterval = setInterval(async () => {
-            try {
-              const idTokenResult = await getIdTokenResult(firebaseUser, true); // Force refresh
-              const authTime = new Date(idTokenResult.authTime).getTime();
-              const twoHoursInMillis = 2 * 60 * 60 * 1000;
-              const currentTime = new Date().getTime();
-
-              if (currentTime - authTime > twoHoursInMillis) {
-                console.log("Session expired due to 2-hour limit. Signing out.");
-                toast({
-                  variant: "destructive",
-                  title: "Sesión Expirada",
-                  description: "Su sesión ha expirado por seguridad. Por favor, inicie sesión de nuevo.",
-                });
-                await signOut(auth);
-                router.push('/login');
-              }
-            } catch (error) {
-              console.error("Error checking session expiration, signing out as a precaution:", error);
-              await signOut(auth);
-              router.push('/login');
+            // VIP Exception: Do not apply inactivity logout for this specific user.
+            if (firebaseUser.email === 'agendamiento.auxilia@yotesalvo.cl') {
+                console.log("Persistent session for agendamiento.auxilia@yotesalvo.cl. Inactivity timer disabled.");
+                return;
             }
-          }, 60 * 1000); // Check every minute
+            
+            // For all other users, start the inactivity timer.
+            resetInactivityTimer();
+            addEventListeners();
         }
       },
       (error) => {
@@ -124,13 +129,15 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       }
     );
 
+    // Cleanup function for when the component unmounts
     return () => {
       unsubscribe();
-      if (sessionCheckInterval) {
-        clearInterval(sessionCheckInterval);
+      if (inactivityTimeout) {
+        clearTimeout(inactivityTimeout);
       }
+      removeEventListeners();
     };
-  }, [auth, router, toast]);
+  }, [auth, router, toast]); // Dependencies for the main useEffect
 
   const contextValue = useMemo((): FirebaseContextState => {
     const servicesAvailable = !!(firebaseApp && firestore && auth && storage);
