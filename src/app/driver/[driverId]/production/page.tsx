@@ -8,7 +8,6 @@ import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebas
 import { collection, query, where } from 'firebase/firestore';
 import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
-
 import type { Service } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,16 +16,25 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowLeft, Wrench, DollarSign, Calendar, FileText } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-
+import TaxiProductionPage from '@/app/admin/taxi-production/page';
 
 export default function DriverProductionPage() {
     const params = useParams();
     const driverId = params.driverId as string;
+    
+    // Hardcoded Coordinator UID for conditional rendering
+    const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
+
+    // --- Render correct view based on user role ---
+    if (driverId === COORDINATOR_UID) {
+        return <TaxiProductionPage />;
+    }
+    
+    // --- Regular Driver Production View Logic ---
+    console.log("Filtrando producción para el ID:", driverId);
+    
     const firestore = useFirestore();
     const { user, isUserLoading } = useUser();
-
-    console.log("Filtrando producción para el ID:", driverId);
-
     const [selectedMonth, setSelectedMonth] = useState(startOfMonth(new Date()));
 
     const monthOptions = useMemo(() => {
@@ -44,14 +52,14 @@ export default function DriverProductionPage() {
     }, []);
 
     const servicesQuery = useMemoFirebase(() =>
-        (firestore && user && driverId)
+        (firestore && driverId)
             ? query(
                 collection(firestore, 'services'),
                 where('driverId', '==', driverId),
                 where('status', 'in', ['FINALIZADO', 'CERRADO', 'FALLIDO'])
               )
             : null,
-        [firestore, user, driverId]
+        [firestore, driverId]
     );
     const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
