@@ -37,7 +37,7 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
     outputSchema: SendAssignmentNotificationOutputSchema,
   },
   async ({ serviceId }) => {
-    console.log("🔥 Trigger de Notificación de Asignación iniciado para Servicio ID:", serviceId);
+    console.log('📧 [EMAIL-DEBUG] Iniciando flujo para servicio ID:', serviceId);
     
     const { firestore } = initializeFirebase();
     if (!firestore) throw new Error("Firestore is not initialized.");
@@ -68,9 +68,12 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
 
         // --- START: CHECK NOTIFICATION PREFERENCES ---
         const settings = driver.notificationSettings as NotificationSettings | undefined;
+        console.log('📧 [EMAIL-DEBUG] Preferencias crudas del colaborador obtenidas:', JSON.stringify(settings));
+        
+        console.log('📧 [EMAIL-DEBUG] ¿Tiene el correo activado para asignación?:', settings?.preferencias?.asignacion?.email);
         if (!settings?.preferencias?.asignacion?.email) {
             const skipMessage = `Notificación por correo para 'asignacion' está desactivada para ${driver.name}.`;
-            console.log(`✅ ${skipMessage}`);
+            console.warn(`[EMAIL-DEBUG] Envío abortado por preferencias: ${skipMessage}`);
             await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
                 serviceId,
                 userId: 'SYSTEM',
@@ -123,18 +126,19 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
 
         // 4. Get recipient email
         const recipientEmail = settings?.emailOperativo || driver.email;
+        console.log('📧 [EMAIL-DEBUG] Email de destino resuelto:', recipientEmail);
         if (!recipientEmail) {
             throw new Error(`El colaborador ${driver.name} no tiene un email configurado.`);
         }
         
         // 5. Send Email
-        console.log(`✉️ Intentando enviar correo a: ${recipientEmail}`);
+        console.log('📧 [EMAIL-DEBUG] Intentando disparar sendEmail ahora...');
         await sendEmail({
             to: recipientEmail,
             subject: subject,
             html: htmlBody
         });
-        console.log("✅ Llamada al servicio de correo completada.");
+        console.log('✅ [EMAIL-DEBUG] sendEmail ejecutado sin lanzar errores.');
 
         // 6. Log to Bitácora
         console.log("6. Registrando evento en bitácora...");
@@ -151,7 +155,7 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         return { success: true, message: `Correo de asignación enviado a ${recipientEmail}.` };
 
     } catch (error: any) {
-      console.error("❌ ERROR CRÍTICO AL ENVIAR CORREO:", error);
+      console.error('❌ [EMAIL-DEBUG] Fallo crítico:', error.message, error.stack);
       // Also log the error to the service bitacora if possible
       if (firestore) {
          try {
