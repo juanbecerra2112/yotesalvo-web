@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Briefcase } from 'lucide-react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch } from "firebase/firestore";
-import { useState, useMemo, useEffect } => } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';

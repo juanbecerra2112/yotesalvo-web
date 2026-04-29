@@ -32,7 +32,13 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { DatePicker } from '@/components/ui/date-picker';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -309,7 +315,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                         Producción Mensual
                     </Link>
                 </Button>
-                <Button asChild variant="outline">
+                 <Button asChild variant="outline">
                     <Link href={`/driver/${coordinatorId}/pending-services`}>
                         <Clock className="mr-2 h-4 w-4" />
                         Cierres Pendientes
@@ -327,8 +333,16 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
             </CardHeader>
             <CardContent>
                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <DatePicker date={dateFrom} setDate={setDateFrom} />
-                    <DatePicker date={dateTo} setDate={setDateTo} />
+                    <Input
+                        type="date"
+                        value={dateFrom ? format(dateFrom, 'yyyy-MM-dd') : ''}
+                        onChange={(e) => setDateFrom(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+                    />
+                    <Input
+                        type="date"
+                        value={dateTo ? format(dateTo, 'yyyy-MM-dd') : ''}
+                        onChange={(e) => setDateTo(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+                    />
                     <Input placeholder="Buscar por cliente, origen, destino..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                 </div>
                  <Table>
