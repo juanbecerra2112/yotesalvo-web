@@ -36,7 +36,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 
 // Define the raw types as they are in Firestore
-type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; createdAt?: string; };
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; createdAt?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 interface RawVehicleModel {
     id: string;
@@ -85,8 +85,8 @@ const expedienteSchema = z.object({
   clientPhoneNumber: z.string().optional(),
   clientInternalId: z.string().optional(),
   contract: z.string().optional(),
-  plateNumber: z.string().optional().transform(val => val ? val.toUpperCase() : ""),
-  color: z.string().optional().transform(val => val ? val.toUpperCase() : ""),
+  plateNumber: z.string().optional(),
+  color: z.string().optional(),
   manufacturerId: z.string().optional(),
   modelId: z.string().optional(),
   prestaciones: z.array(prestacionSchema),
@@ -516,8 +516,8 @@ export default function ServiceDetailsPage() {
             batch.update(doc(firestore, 'clients', clientId), clientUpdates);
             
             const vehiclePayload: {[k: string]: any} = {
-                plateNumber: data.plateNumber ?? '',
-                color: data.color ?? '',
+                plateNumber: data.plateNumber?.toUpperCase() ?? '',
+                color: data.color?.toUpperCase() ?? '',
                 modelId: data.modelId ?? '',
             };
             Object.keys(vehiclePayload).forEach(key => vehiclePayload[key] === undefined && delete vehiclePayload[key]);
@@ -923,5 +923,3 @@ export default function ServiceDetailsPage() {
       </>
     )
 }
-
-    
