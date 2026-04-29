@@ -89,6 +89,7 @@ import { AddressMapTooltip } from './components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { sendAssignmentNotification } from '@/ai/flows/send-assignment-notification-flow';
 
 
 // +++ NEW HELPER FUNCTIONS AND DATA FOR PRT SUGGESTION +++
@@ -200,11 +201,14 @@ function AssignDriverDialog({
         }
     }, [service]);
     
-    const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${a.lastName1 || ''}`.trim() })), [drivers]);
 
     const handleSave = async () => {
         if (!service || !firestore) return;
         
+        const originalDriverId = service.driverId || '';
+        const newDriverId = selectedDriverId || '';
+
         setIsSubmitting(true);
         try {
             const serviceRef = doc(firestore, 'services', service.id);
@@ -220,8 +224,26 @@ function AssignDriverDialog({
             }
 
             await updateDoc(serviceRef, dataToUpdate);
+            
+            if (newDriverId && newDriverId !== originalDriverId) {
+                toast({ title: "Asignación Guardada", description: "Enviando notificación al colaborador..." });
+                try {
+                    await sendAssignmentNotification({ serviceId: service.id });
+                    toast({
+                        title: "¡Éxito!",
+                        description: "El colaborador ha sido asignado y notificado por correo.",
+                    });
+                } catch (notificationError: any) {
+                     toast({
+                        variant: "destructive",
+                        title: "Asignación Guardada, pero notificación falló",
+                        description: `El servicio fue asignado, pero hubo un error al enviar la notificación.`,
+                    });
+                }
+            } else {
+                 toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
+            }
 
-            toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
             setIsOpen(false);
         } catch (error: any) {
             console.error("Error assigning driver:", error);
@@ -877,7 +899,28 @@ function BulkAssignDriverDialog({
 
             await batch.commit();
 
-            toast({ title: "Asignación Masiva Exitosa", description: `${selectedServiceIds.length} servicios han sido asignados.` });
+            toast({ title: "Asignación Masiva Exitosa", description: `Notificando ${selectedServiceIds.length} servicios...` });
+            
+            let successCount = 0;
+            for (const serviceId of selectedServiceIds) {
+                try {
+                    await sendAssignmentNotification({ serviceId });
+                    successCount++;
+                } catch (e) {
+                    console.error(`Error de notificación masiva para servicio ${serviceId}:`, e);
+                }
+            }
+
+            if (successCount === selectedServiceIds.length) {
+                toast({ title: '¡Éxito Total!', description: `Se asignaron y notificaron ${successCount} servicios.` });
+            } else {
+                 toast({
+                    variant: 'destructive',
+                    title: 'Éxito Parcial',
+                    description: `Se asignaron ${selectedServiceIds.length} servicios, pero ${selectedServiceIds.length - successCount} notificaciones fallaron. Revisa la consola.`,
+                });
+            }
+
             onSuccess();
         } catch (error: any) {
             console.error("Error bulk assigning driver:", error);
