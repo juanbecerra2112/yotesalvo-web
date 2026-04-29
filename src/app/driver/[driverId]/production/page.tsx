@@ -10,7 +10,7 @@ import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, parseISO
 import { es } from 'date-fns/locale';
 
 import type { Service } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -102,9 +102,7 @@ export default function DriverProductionPage() {
                         </SelectTrigger>
                         <SelectContent>
                             {monthOptions.map(option => (
-                                <SelectItem key={option.value} value={option.value}>
-                                    {option.label}
-                                </SelectItem>
+                                <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
