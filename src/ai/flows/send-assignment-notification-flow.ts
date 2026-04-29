@@ -44,14 +44,12 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
 
     try {
         // 1. Fetch Service and related data
-        console.log("1. Obteniendo datos del servicio...");
         const serviceRef = doc(firestore, 'services', serviceId);
         const serviceSnap = await getDoc(serviceRef);
         if (!serviceSnap.exists()) {
             throw new Error(`Servicio con ID ${serviceId} no encontrado.`);
         }
         const service = serviceSnap.data();
-        console.log("Datos del servicio recuperados.");
 
         if (!service.driverId) {
             console.warn("⚠️ Notificación omitida: El servicio no tiene un colaborador asignado.");
@@ -64,33 +62,36 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
             throw new Error(`Colaborador con ID ${service.driverId} no encontrado.`);
         }
         const driver = driverSnap.data() as Driver;
-        console.log(`Datos del colaborador "${driver.name}" recuperados.`);
 
         // --- START: CHECK NOTIFICATION PREFERENCES ---
         const settings = driver.notificationSettings as NotificationSettings | undefined;
         console.log('📧 [EMAIL-DEBUG] Preferencias crudas del colaborador obtenidas:', JSON.stringify(settings));
         
-        console.log('📧 [EMAIL-DEBUG] ¿Tiene el correo activado para asignación?:', settings?.preferencias?.asignacion?.email);
-        if (!settings?.preferencias?.asignacion?.email) {
-            const skipMessage = `Notificación por correo para 'asignacion' está desactivada para ${driver.name}.`;
-            console.warn(`[EMAIL-DEBUG] Envío abortado por preferencias: ${skipMessage}`);
-            await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
-                serviceId,
-                userId: 'SYSTEM',
-                userName: 'Sistema Automático',
-                timestamp: serverTimestamp(),
-                eventType: 'NOTIFICACION_OMITIDA',
-                description: `Se omitió el envío de correo de asignación a ${driver.email} porque las preferencias están desactivadas.`,
-            });
-            return { success: true, message: skipMessage };
+        const canSendEmail = settings?.preferencias?.asignacion?.email;
+        console.log('📧 [EMAIL-DEBUG] ¿Tiene el correo activado para asignación?:', canSendEmail);
+
+        if (!canSendEmail) {
+            console.warn(`[EMAIL-DEBUG] Envío abortado por preferencias: El colaborador ${driver.name} tiene desactivadas las notificaciones por correo.`);
+            // Intentar loguear la omisión (esto también podría fallar si no hay permisos)
+            try {
+              await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
+                  serviceId,
+                  userId: 'SYSTEM',
+                  userName: 'Sistema Automático',
+                  timestamp: serverTimestamp(),
+                  eventType: 'NOTIFICACION_OMITIDA',
+                  description: `Se omitió el envío de correo de asignación a ${driver.email} porque las preferencias están desactivadas.`,
+              });
+            } catch (e) {
+              console.error('📧 [EMAIL-DEBUG] No se pudo escribir log de omisión por falta de permisos.');
+            }
+            return { success: true, message: "Envío omitido por preferencias del usuario." };
         }
         // --- END: CHECK NOTIFICATION PREFERENCES ---
         
         // 2. Fetch Template
-        console.log("2. Obteniendo plantilla de correo...");
         const templateRef = doc(firestore, 'plantillas_notificaciones', 'asignacion');
         const templateSnap = await getDoc(templateRef);
-        console.log("✅ Plantilla de correo 'asignacion' recuperada:", templateSnap.exists() ? "SÍ" : "NO");
 
         if (!templateSnap.exists()) {
             throw new Error("La plantilla de correo 'asignacion' no se encuentra en Firestore.");
@@ -100,7 +101,6 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         let body = template.cuerpo || "Se le ha asignado un nuevo servicio.";
 
         // 3. Replace variables
-        console.log("3. Reemplazando variables en la plantilla...");
         const scheduledDate = service.scheduledStartTime ? new Date(service.scheduledStartTime) : new Date();
         const replacements: Record<string, string> = {
             '{{conductor_nombre}}': driver.name || 'Colaborador',
@@ -122,11 +122,11 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         }
 
         const htmlBody = body.replace(/\n/g, '<br>');
-        console.log("✅ Variables reemplazadas. Asunto final:", subject);
 
         // 4. Get recipient email
         const recipientEmail = settings?.emailOperativo || driver.email;
         console.log('📧 [EMAIL-DEBUG] Email de destino resuelto:', recipientEmail);
+
         if (!recipientEmail) {
             throw new Error(`El colaborador ${driver.name} no tiene un email configurado.`);
         }
@@ -141,36 +141,23 @@ const sendAssignmentNotificationFlow = ai.defineFlow(
         console.log('✅ [EMAIL-DEBUG] sendEmail ejecutado sin lanzar errores.');
 
         // 6. Log to Bitácora
-        console.log("6. Registrando evento en bitácora...");
-        await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
-            serviceId,
-            userId: 'SYSTEM',
-            userName: 'Sistema Automático',
-            timestamp: serverTimestamp(),
-            eventType: 'NOTIFICACION_ASIGNACION',
-            description: `Se envió correo de asignación a ${recipientEmail}.`,
-        });
-        console.log("✅ Evento registrado en bitácora.");
+        try {
+          await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
+              serviceId,
+              userId: 'SYSTEM',
+              userName: 'Sistema Automático',
+              timestamp: serverTimestamp(),
+              eventType: 'NOTIFICACION_ASIGNACION',
+              description: `Se envió correo de asignación a ${recipientEmail}.`,
+          });
+        } catch (e) {
+          console.error('📧 [EMAIL-DEBUG] No se pudo escribir log de éxito por falta de permisos.');
+        }
 
         return { success: true, message: `Correo de asignación enviado a ${recipientEmail}.` };
 
     } catch (error: any) {
       console.error('❌ [EMAIL-DEBUG] Fallo crítico:', error.message, error.stack);
-      // Also log the error to the service bitacora if possible
-      if (firestore) {
-         try {
-            await addDoc(collection(firestore, 'services', serviceId, 'logs'), {
-                serviceId,
-                userId: 'SYSTEM_ERROR',
-                userName: 'Sistema de Notificaciones',
-                timestamp: serverTimestamp(),
-                eventType: 'ERROR_NOTIFICACION',
-                description: `Fallo al enviar correo de asignación: ${error.message}`,
-            });
-         } catch (logError) {
-            console.error("Failed to write error log to bitacora:", logError);
-         }
-      }
       return { success: false, message: error.message };
     }
   }

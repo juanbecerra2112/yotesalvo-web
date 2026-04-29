@@ -178,113 +178,122 @@ const serviceStatuses: ServiceStatus[] = [
 ];
 
 function AssignDriverDialog({
-  isOpen,
-  setIsOpen,
-  service,
-  drivers,
-}: {
-  isOpen: boolean;
-  setIsOpen: (open: boolean) => void;
-  service: FullService | null;
-  drivers: Driver[];
-}) {
-    const firestore = useFirestore();
-    const { toast } = useToast();
-    const [selectedDriverId, setSelectedDriverId] = useState<string>('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    useEffect(() => {
-        if (service) {
-            setSelectedDriverId(service.driverId || '');
-        }
-    }, [service]);
-    
-    const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
-
-    const handleSave = async () => {
-        if (!service || !firestore) return;
-        
-        const originalDriverId = service.driverId || '';
-        const newDriverId = selectedDriverId || '';
-
-        setIsSubmitting(true);
-        try {
-            const serviceRef = doc(firestore, 'services', service.id);
-            const selectedDriver = drivers.find(d => d.id === selectedDriverId);
-            
-            const dataToUpdate: any = {
-                driverId: selectedDriverId || null,
-                driverName: selectedDriver ? `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-            };
-
-            if (service.status === 'POR ASIGNAR' && selectedDriverId) {
-                dataToUpdate.status = 'ASIGNADO';
-            }
-
-            await updateDoc(serviceRef, dataToUpdate);
-            
-            if (newDriverId && newDriverId !== originalDriverId) {
-                toast({ title: "Asignación Guardada", description: "Enviando notificación al colaborador..." });
-                
-                const result = await sendAssignmentNotification({ serviceId: service.id });
-                
-                if (result.success) {
-                    toast({
-                        title: "¡Éxito!",
-                        description: "El colaborador ha sido asignado y notificado por correo.",
-                    });
-                } else {
-                    toast({
-                        variant: "destructive",
-                        title: "Error de Notificación",
-                        description: result.message || "El servicio fue asignado, pero la notificación falló.",
-                    });
-                }
-            } else {
-                 toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
-            }
-
-            setIsOpen(false);
-        } catch (error: any) {
-            console.error("Error assigning driver:", error);
-            toast({ variant: 'destructive', title: "Error", description: `No se pudo asignar el colaborador: ${error.message}` });
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-
-    if (!service) return null;
-
-    return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>Asignar Colaborador</DialogTitle>
-                    <DialogDescription>
-                        Servicio: {service.serviceType.name} para {service.client.name}
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="py-4">
-                    <Label>Colaborador</Label>
-                    <Combobox
-                        options={driverOptions}
-                        value={selectedDriverId}
-                        onChange={setSelectedDriverId}
-                        placeholder="-- Seleccionar Colaborador --"
-                        searchPlaceholder="Buscar colaborador..."
-                    />
-                </div>
-                <DialogFooter>
-                    <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={isSubmitting}>
-                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Guardar Asignación
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
+    isOpen,
+    setIsOpen,
+    service,
+    drivers,
+  }: {
+    isOpen: boolean;
+    setIsOpen: (open: boolean) => void;
+    service: FullService | null;
+    drivers: Driver[];
+  }) {
+      const firestore = useFirestore();
+      const { toast } = useToast();
+      const [selectedDriverId, setSelectedDriverId] = useState<string>('');
+      const [isSubmitting, setIsSubmitting] = useState(false);
+  
+      useEffect(() => {
+          if (service) {
+              setSelectedDriverId(service.driverId || '');
+          }
+      }, [service]);
+      
+      const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
+  
+      const handleSave = async () => {
+          if (!service || !firestore) return;
+          
+          const originalDriverId = service.driverId || '';
+          const newDriverId = selectedDriverId || '';
+  
+          setIsSubmitting(true);
+          try {
+              const serviceRef = doc(firestore, 'services', service.id);
+              const selectedDriver = drivers.find(d => d.id === selectedDriverId);
+              
+              const dataToUpdate: any = {
+                  driverId: selectedDriverId || null,
+                  driverName: selectedDriver ? `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+              };
+  
+              if (service.status === 'POR ASIGNAR' && selectedDriverId) {
+                  dataToUpdate.status = 'ASIGNADO';
+              }
+  
+              await updateDoc(serviceRef, dataToUpdate);
+              
+              if (newDriverId && newDriverId !== originalDriverId) {
+                  toast({ title: "Asignación Guardada", description: "Evaluando envío de notificación..." });
+                  
+                  try {
+                      const result = await sendAssignmentNotification({ serviceId: service.id });
+                      
+                      if (result.success === true) {
+                          toast({
+                              title: "Reporte de Notificación",
+                              // ¡MAGIA! Ahora mostramos lo que realmente dijo el servidor:
+                              description: result.message || "Proceso de notificación finalizado.",
+                          });
+                      } else {
+                          toast({
+                              variant: "destructive",
+                              title: "Error de Notificación",
+                              description: result.message || "El servicio fue asignado, pero la notificación falló.",
+                          });
+                      }
+                  } catch (notificationError: any) {
+                       toast({
+                          variant: "destructive",
+                          title: "Fallo Crítico al Notificar",
+                          description: `Error: ${notificationError.message}`,
+                      });
+                  }
+              } else {
+                   toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
+              }
+  
+              setIsOpen(false);
+          } catch (error: any) {
+              console.error("Error assigning driver:", error);
+              toast({ variant: 'destructive', title: "Error", description: `No se pudo asignar el colaborador: ${error.message}` });
+          } finally {
+              setIsSubmitting(false);
+          }
+      };
+  
+      if (!service) return null;
+  
+      return (
+          <Dialog open={isOpen} onOpenChange={setIsOpen}>
+              <DialogContent className="max-w-md">
+                  <DialogHeader>
+                      <DialogTitle>Asignar Colaborador</DialogTitle>
+                      <DialogDescription>
+                          Servicio: {service.serviceType.name} para {service.client.name}
+                      </DialogDescription>
+                  </DialogHeader>
+                  <div className="py-4">
+                      <Label>Colaborador</Label>
+                      <Combobox
+                          options={driverOptions}
+                          value={selectedDriverId}
+                          onChange={setSelectedDriverId}
+                          placeholder="-- Seleccionar Colaborador --"
+                          searchPlaceholder="Buscar colaborador..."
+                      />
+                  </div>
+                  <DialogFooter>
+                      <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+                      <Button onClick={handleSave} disabled={isSubmitting}>
+                          {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                          Guardar Asignación
+                      </Button>
+                  </DialogFooter>
+              </DialogContent>
+          </Dialog>
+      );
+  }
 
 const editServiceSchema = z.object({
   status: z.enum(serviceStatuses),
