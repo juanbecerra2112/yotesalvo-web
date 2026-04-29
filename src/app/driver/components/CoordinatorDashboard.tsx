@@ -49,6 +49,7 @@ import {
   DialogFooter,
   DialogClose
 } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import {
   Loader2,
@@ -303,19 +304,19 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                 <CardTitle>Acciones de Coordinación</CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Button asChild variant="outline">
+                <Button asChild variant="outline" className="h-12 text-base shadow-sm">
                     <Link href={`/driver/${coordinatorId}/moviles`}>
                         <Briefcase className="mr-2 h-4 w-4" />
                         Gestionar Móviles
                     </Link>
                 </Button>
-                <Button asChild variant="outline">
+                <Button asChild variant="outline" className="h-12 text-base shadow-sm">
                     <Link href={`/driver/${coordinatorId}/production`}>
                         <BarChart className="mr-2 h-4 w-4" />
                         Producción Mensual
                     </Link>
                 </Button>
-                 <Button asChild variant="outline">
+                 <Button asChild variant="outline" className="h-12 text-base shadow-sm">
                     <Link href={`/driver/${coordinatorId}/pending-services`}>
                         <Clock className="mr-2 h-4 w-4" />
                         Cierres Pendientes
@@ -349,9 +350,9 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                     <TableHeader>
                         <TableRow>
                             <TableHead>Hora</TableHead>
-                            <TableHead>Servicio</TableHead>
-                            <TableHead>Cliente</TableHead>
-                            <TableHead>Ruta</TableHead>
+                            <TableHead className="min-w-[150px]">Servicio</TableHead>
+                            <TableHead className="min-w-[150px]">Cliente</TableHead>
+                            <TableHead className="min-w-[300px]">Ruta</TableHead>
                             <TableHead>Móvil / Conductor</TableHead>
                             <TableHead>Estado</TableHead>
                             <TableHead className="text-right">Acciones</TableHead>

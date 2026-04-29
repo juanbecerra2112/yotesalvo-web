@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import Link from 'next/link';
@@ -102,6 +103,7 @@ export default function DriverDashboard() {
 
     // Hardcoded Coordinator UID
     const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
+    const isCoordinator = driverId === COORDINATOR_UID;
 
     useEffect(() => {
         setIsClient(true);
@@ -381,7 +383,7 @@ export default function DriverDashboard() {
     
     // --- START: Main Content Rendering ---
     const mainContent = (
-      <div className="container mx-auto max-w-2xl p-4 space-y-6">
+      <div className={cn("container mx-auto p-4 space-y-6", isCoordinator ? "max-w-7xl" : "max-w-2xl")}>
         <div className="flex justify-center items-center pt-4">
             <Image
                 src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31"
@@ -468,11 +470,11 @@ export default function DriverDashboard() {
     );
     
     // If user is the coordinator, show their specific dashboard.
-    if (user?.uid === COORDINATOR_UID) {
+    if (isCoordinator) {
         return (
              <div className="flex flex-col min-h-screen">
                 <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
-                    <div className="container mx-auto max-w-4xl">
+                    <div className={cn("container mx-auto", isCoordinator ? "max-w-7xl" : "max-w-2xl")}>
                         <div className="flex items-center justify-between gap-4">
                             <div className="flex items-center gap-4">
                                 <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
@@ -494,7 +496,7 @@ export default function DriverDashboard() {
                     </div>
                 </header>
                 <main className="flex-1 overflow-y-auto">
-                    <div className="container mx-auto max-w-4xl p-4 space-y-6">
+                    <div className={cn("container mx-auto p-4 space-y-6", isCoordinator ? "max-w-7xl" : "max-w-2xl")}>
                         <CoordinatorDashboard coordinatorId={user.uid} />
                     </div>
                 </main>
@@ -505,7 +507,7 @@ export default function DriverDashboard() {
     return (
         <div className="flex flex-col min-h-screen">
             <header className="sticky top-0 z-10 bg-primary text-primary-foreground p-4 shadow-md">
-                 <div className="container mx-auto max-w-2xl">
+                 <div className={cn("container mx-auto", isCoordinator ? "max-w-7xl" : "max-w-2xl")}>
                     <div className="flex items-center justify-between gap-4">
                         <div className="flex items-center gap-4">
                             <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
