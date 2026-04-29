@@ -53,17 +53,17 @@ const serviceStatuses: ServiceStatus[] = [
 const prestacionSchema = z.object({
   id: z.string().optional(),
   status: z.enum(serviceStatuses),
-  serviceTypeId: z.string().min(1, 'La prestación es requerida.'),
-  prestacionIdentifier: z.string().optional(),
-  driverId: z.string().optional(),
-  flightNumber: z.string().optional(),
-  origin: z.string().optional(),
-  destination: z.string().optional(),
+  serviceTypeId: z.string().optional().or(z.literal('')),
+  prestacionIdentifier: z.string().optional().or(z.literal('')),
+  driverId: z.string().optional().or(z.literal('')),
+  flightNumber: z.string().optional().or(z.literal('')),
+  origin: z.string().optional().or(z.literal('')),
+  destination: z.string().optional().or(z.literal('')),
   scheduledDate: z.date().optional(),
-  scheduledTime: z.string().optional(),
+  scheduledTime: z.string().optional().or(z.literal('')),
   totalPrice: z.coerce.number().optional(),
   valorColaborador: z.coerce.number().optional(),
-  notes: z.string().optional(),
+  notes: z.string().optional().or(z.literal('')),
   // Add fields that are not directly edited but needed for context
   clientId: z.string().optional(),
   vehicleId: z.string().optional(),
@@ -163,24 +163,41 @@ function EditPrestacionDialog({
                     description: `Se modificó la prestación: ${changes.join(', ')}`,
                 });
             }
-
+            
             const { scheduledDate, scheduledTime, ...restOfData } = data;
-            const finalDate = new Date(scheduledDate);
-            const [hours, minutes] = scheduledTime.split(':');
-            finalDate.setHours(parseInt(hours, 10));
-            finalDate.setMinutes(parseInt(minutes, 10));
+
+            const cleanRestOfData = Object.fromEntries(
+                Object.entries(restOfData).filter(([, value]) => value !== '' && value !== undefined && value !== null)
+            );
+
+            const payload: any = { ...cleanRestOfData };
+
+            if(scheduledDate && scheduledTime) {
+                const finalDate = new Date(scheduledDate);
+                const [hours, minutes] = scheduledTime.split(':');
+                if (!isNaN(parseInt(hours)) && !isNaN(parseInt(minutes))) {
+                    finalDate.setHours(parseInt(hours, 10));
+                    finalDate.setMinutes(parseInt(minutes, 10));
+                    payload.scheduledStartTime = finalDate.toISOString();
+                }
+            }
 
             const serviceType = serviceTypes?.find(st => st.id === data.serviceTypeId);
             const driver = drivers?.find(d => d.id === data.driverId);
-            
-            const payload: any = {
-                ...restOfData,
-                scheduledStartTime: finalDate.toISOString(),
-                serviceTypeName: serviceType?.name || '',
-                driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-            };
-            
-            Object.keys(payload).forEach(key => payload[key] === undefined && delete payload[key]);
+
+            if(data.serviceTypeId) {
+                payload.serviceTypeId = data.serviceTypeId;
+                payload.serviceTypeName = serviceType?.name || '';
+            }
+
+            if(data.hasOwnProperty('driverId')) {
+                payload.driverId = data.driverId || null;
+                payload.driverName = driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR';
+            }
+
+            // Always include status, even if unchanged
+            payload.status = data.status;
+
 
             batch.update(serviceRef, payload);
 
