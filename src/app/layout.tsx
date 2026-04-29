@@ -27,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="es" suppressHydrationWarning>
       <body className={cn("font-body antialiased bg-background text-foreground min-h-screen", inter.variable)}>
         <ThemeProvider
           attribute="class"

@@ -7,8 +7,8 @@ const firebaseConfig = {
   authDomain: "studio-4369444708-bebcc.firebaseapp.com",
   projectId: "studio-4369444708-bebcc",
   storageBucket: "studio-4369444708-bebcc.firebasestorage.app",
-  messagingSenderId: "T1043178029259",
-  appId: "TU_APP_ID"
+  messagingSenderId: "1043178029259",
+  appId: "1:408697943268:web:b1d723223192c7329d7e35"
 };
 
 firebase.initializeApp(firebaseConfig);
