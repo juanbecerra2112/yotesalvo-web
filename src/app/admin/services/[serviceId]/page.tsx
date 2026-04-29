@@ -36,6 +36,44 @@ import { Textarea } from '@/components/ui/textarea';
 
 
 // Define the raw types as they are in Firestore
+type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string;![CDATA[
+
+'use client';
+
+import React, { useMemo, useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { doc, collection, query, addDoc, serverTimestamp, Timestamp, where, getDocs, updateDoc, writeBatch, deleteDoc, orderBy } from 'firebase/firestore';
+import { useForm, useFieldArray, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import { format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { useParams, useRouter } from 'next/navigation';
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/hooks/use-toast';
+import { ChevronLeft, Loader2, FilePenLine, Trash2, PlusCircle, Mail, FileText } from 'lucide-react';
+
+import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
+import { sendAssignmentNotification } from '@/ai/flows/send-assignment-notification-flow';
+
+import type { Service, Client, Driver, Vehicle, VehicleModel, VehicleManufacturer, ServiceType, ServiceStatus, Company } from '@/lib/types';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Combobox } from '@/components/ui/combobox';
+import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/utils';
+import { Textarea } from '@/components/ui/textarea';
+
+
+// Define the raw types as they are in Firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & { id: string; clientId: string; driverId: string; vehicleId: string; serviceTypeId: string; expedienteId?: string; clientInternalId?: string; serviceFormEntryId?: string; reportUrl?: string; createdAt?: string; };
 type RawVehicle = Omit<Vehicle, 'id' | 'model' | 'plateNumber'> & { id: string; modelId: string; plateNumber: string; };
 interface RawVehicleModel {
@@ -52,7 +90,7 @@ const serviceStatuses: ServiceStatus[] = [
 
 const prestacionSchema = z.object({
   id: z.string().optional(),
-  status: z.enum(serviceStatuses),
+  status: z.enum(serviceStatuses).optional().or(z.literal('')),
   serviceTypeId: z.string().optional().or(z.literal('')),
   prestacionIdentifier: z.string().optional().or(z.literal('')),
   driverId: z.string().optional().or(z.literal('')),
@@ -165,7 +203,7 @@ function EditPrestacionDialog({
             }
             
             const { scheduledDate, scheduledTime, ...restOfData } = data;
-
+            
             const cleanRestOfData = Object.fromEntries(
                 Object.entries(restOfData).filter(([, value]) => value !== '' && value !== undefined && value !== null)
             );
