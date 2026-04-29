@@ -18,21 +18,25 @@ interface EmailOptions {
 export async function sendEmail({ to, subject, html, attachments }: EmailOptions) {
     const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
 
-    // Throw an error if SMTP configuration is missing, instead of simulating.
+    // Log de configuración (ocultando el password por seguridad)
+    console.log(`[sendEmail] Configuración detectada -> Host: ${SMTP_HOST}, Puerto: ${SMTP_PORT}, Usuario: ${SMTP_USER}`);
+
     if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-        const errorMessage = "Configuración SMTP incompleta. Revisa las variables de entorno.";
-        console.error(`❌ ERROR CRÍTICO DE CONFIGURACIÓN: ${errorMessage}`);
+        const errorMessage = "Configuración SMTP incompleta en el archivo .env. Revisa SMTP_HOST, SMTP_PORT, SMTP_USER y SMTP_PASS.";
+        console.error(`❌ [sendEmail] ERROR DE CONFIGURACIÓN: ${errorMessage}`);
         throw new Error(errorMessage);
     }
     
     const transporter = nodemailer.createTransport({
         host: SMTP_HOST,
         port: parseInt(SMTP_PORT, 10),
-        secure: parseInt(SMTP_PORT, 10) === 465, // true for 465, false for other ports
+        secure: parseInt(SMTP_PORT, 10) === 465, // true para 465, false para otros como 587 (STARTTLS)
         auth: {
             user: SMTP_USER,
             pass: SMTP_PASS,
         },
+        // Añadimos un timeout para evitar que la petición quede colgada si el servidor no responde
+        connectionTimeout: 10000, 
     });
 
     const mailOptions = {
@@ -44,11 +48,18 @@ export async function sendEmail({ to, subject, html, attachments }: EmailOptions
     };
 
     try {
+        console.log(`[sendEmail] Enviando correo a ${to} con asunto: "${subject}"...`);
         const info = await transporter.sendMail(mailOptions);
-        console.log("Email sent: " + info.response);
+        console.log("✅ [sendEmail] Respuesta del servidor SMTP:", info.response);
+        console.log("✅ [sendEmail] Message ID:", info.messageId);
         return info;
-    } catch (error) {
-        console.error("❌ ERROR CRÍTICO AL ENVIAR CORREO:", error);
-        throw new Error("No se pudo enviar el correo electrónico.");
+    } catch (error: any) {
+        console.error("❌ [sendEmail] ERROR AL ENVIAR CORREO:", error.message);
+        if (error.code === 'EAUTH') {
+            console.error("   -> Error de autenticación: Revisa que el usuario y contraseña SMTP sean correctos.");
+        } else if (error.code === 'ESOCKET') {
+            console.error("   -> Error de conexión: Revisa el Host y el Puerto. ¿El puerto está abierto en el servidor?");
+        }
+        throw error; // Re-lanzamos el error para que el flujo (flow) lo capture en su bitácora
     }
 }
