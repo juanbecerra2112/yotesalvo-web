@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -791,17 +792,18 @@ export default function NewServicePage() {
                 batch.set(newServiceRef, serviceData);
                 
                 const logRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
-                const genesisLogPayload: any = {
+                
+                const logData: any = {
                     serviceId: newServiceRef.id,
                     userId: user.uid,
                     userName: user.displayName || user.email || 'Sistema',
                     userAvatar: user.photoURL,
                     timestamp: serverTimestamp(),
                     eventType: genesisImageAttachment ? 'CREACION_CON_RESPALDO' : 'CREACION',
-                    description: genesisImageAttachment ? 'Agendamiento ingresado con respaldo de solicitud original adjunto.' : 'Expediente Creado Manualmente',
+                    description: "Expediente creado en el sistema.",
                     attachments: genesisImageAttachment ? [genesisImageAttachment] : [],
                 };
-                batch.set(logRef, genesisLogPayload);
+                batch.set(logRef, logData);
             }
     
             await batch.commit();
