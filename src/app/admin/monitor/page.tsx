@@ -176,6 +176,77 @@ const serviceStatuses: ServiceStatus[] = [
   'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
 ];
 
+async function notifyDriver(
+    firestore: any,
+    service: FullService,
+    driver: Driver,
+    templateId: 'asignacion' | 'desasignacion' | 'finalizacion',
+    user: any
+): Promise<{ success: boolean; message: string }> {
+    const settings = driver.notificationSettings;
+    const preference = settings?.preferencias?.[templateId]?.email;
+
+    if (!preference) {
+        console.warn(`[NOTIFY] Envío omitido por preferencias para ${driver.name} (Template: ${templateId})`);
+        return { success: true, message: "Envío omitido por preferencias del usuario." };
+    }
+
+    try {
+        const templateRef = doc(firestore, 'plantillas_notificaciones', templateId);
+        const templateSnap = await getDoc(templateRef);
+        if (!templateSnap.exists()) throw new Error(`La plantilla '${templateId}' no existe.`);
+
+        const template = templateSnap.data();
+        let subject = template.asunto || "Notificación de Servicio";
+        let body = template.cuerpo || "Detalle del servicio.";
+
+        const scheduledDate = service.scheduledStartTime ? new Date(service.scheduledStartTime) : new Date();
+        const replacements: Record<string, string> = {
+            '{{conductor_nombre}}': driver.name || 'Colaborador',
+            '{{prestacion}}': service.serviceType?.name || 'N/A',
+            '{{fecha}}': format(scheduledDate, 'dd-MM-yyyy', { locale: es }),
+            '{{hora}}': format(scheduledDate, 'HH:mm', { locale: es }),
+            '{{origen}}': service.origin || 'N/A',
+            '{{destino}}': service.destination || 'N/A',
+            '{{vehiculo_marca}}': service.vehicle?.model?.manufacturer?.name || '',
+            '{{vehiculo_modelo}}': service.vehicle?.model?.name || '',
+            '{{vehiculo_patente}}': service.vehicle?.plateNumber || 'N/A',
+            '{{cliente_nombre}}': service.client?.name || 'N/A',
+            '{{cliente_telefono}}': service.client?.phone || 'N/A',
+            '{{cliente_email}}': service.client?.email || 'N/A',
+            '{{cliente_id}}': service.prestacionIdentifier || service.id || 'N/A',
+            '{{driver_id}}': driver.id,
+        };
+
+        for (const [key, value] of Object.entries(replacements)) {
+            const regex = new RegExp(key.replace(/([\{\}])/g, '\\$1'), 'g');
+            subject = subject.replace(regex, value);
+            body = body.replace(regex, value);
+        }
+
+        const htmlBody = body.replace(/\n/g, '<br>');
+        const recipientEmail = settings?.emailOperativo || driver.email;
+
+        if (!recipientEmail) throw new Error("No hay email de destino.");
+
+        await sendEmail({ to: recipientEmail, subject, html: htmlBody });
+
+        await addDoc(collection(firestore, 'services', service.id, 'logs'), {
+            serviceId: service.id,
+            userId: user?.uid || 'SYSTEM',
+            userName: user?.displayName || 'Sistema',
+            timestamp: serverTimestamp(),
+            eventType: `NOTIFICACION_${templateId.toUpperCase()}`,
+            description: `Se envió correo de ${templateId} a ${recipientEmail}.`,
+        });
+
+        return { success: true, message: `Correo de ${templateId} enviado.` };
+    } catch (e: any) {
+        console.error(`[NOTIFY] Error en notificación ${templateId}:`, e);
+        return { success: false, message: e.message };
+    }
+}
+
 function AssignDriverDialog({
     isOpen,
     setIsOpen,
@@ -204,8 +275,8 @@ function AssignDriverDialog({
       const handleSave = async () => {
           if (!service || !firestore) return;
           
-          const originalDriverId = service.driverId || '';
-          const newDriverId = selectedDriverId || '';
+          const originalDriverId = service.driverId || null;
+          const newDriverId = selectedDriverId || null;
   
           setIsSubmitting(true);
           try {
@@ -223,83 +294,21 @@ function AssignDriverDialog({
   
               await updateDoc(serviceRef, dataToUpdate);
               
-              if (newDriverId && newDriverId !== originalDriverId && selectedDriver) {
-                  // --- FRONTEND AUTHENTICATED NOTIFICATION LOGIC ---
-                  const settings = selectedDriver.notificationSettings;
-                  const canSendEmail = settings?.preferencias?.asignacion?.email;
-
-                  if (canSendEmail) {
-                      // 1. Fetch Template
-                      const templateRef = doc(firestore, 'plantillas_notificaciones', 'asignacion');
-                      const templateSnap = await getDoc(templateRef);
-                      
-                      if (templateSnap.exists()) {
-                          const template = templateSnap.data();
-                          let subject = template.asunto || "Asignación de Servicio";
-                          let body = template.cuerpo || "Se le ha asignado un nuevo servicio.";
-
-                          // 2. Replace variables
-                          const scheduledDate = service.scheduledStartTime ? new Date(service.scheduledStartTime) : new Date();
-                          const replacements: Record<string, string> = {
-                              '{{conductor_nombre}}': selectedDriver.name || 'Colaborador',
-                              '{{prestacion}}': service.serviceType.name || 'N/A',
-                              '{{fecha}}': format(scheduledDate, 'dd-MM-yyyy', { locale: es }),
-                              '{{hora}}': format(scheduledDate, 'HH:mm', { locale: es }),
-                              '{{origen}}': service.origin || 'N/A',
-                              '{{destino}}': service.destination || 'N/A',
-                              '{{vehiculo_marca}}': service.vehicle.model.manufacturer.name || '',
-                              '{{vehiculo_modelo}}': service.vehicle.model.name || '',
-                              '{{vehiculo_patente}}': service.vehicle.plateNumber || 'N/A',
-                              '{{cliente_nombre}}': service.client.name || 'N/A',
-                              '{{cliente_telefono}}': service.client.phone || 'N/A',
-                              '{{cliente_email}}': service.client.email || 'N/A',
-                              '{{cliente_id}}': service.prestacionIdentifier || service.id || 'N/A',
-                          };
-
-                          for (const [key, value] of Object.entries(replacements)) {
-                              const regex = new RegExp(key.replace(/([\{\}])/g, '\\$1'), 'g');
-                              subject = subject.replace(regex, value);
-                              body = body.replace(regex, value);
-                          }
-
-                          const htmlBody = body.replace(/\n/g, '<br>');
-                          const recipientEmail = settings?.emailOperativo || selectedDriver.email;
-
-                          if (recipientEmail) {
-                              // 3. Send Email directly
-                              await sendEmail({
-                                  to: recipientEmail,
-                                  subject: subject,
-                                  html: htmlBody
-                              });
-
-                              // 4. Log to Bitácora
-                              await addDoc(collection(firestore, 'services', service.id, 'logs'), {
-                                  serviceId: service.id,
-                                  userId: user?.uid || 'SYSTEM',
-                                  userName: user?.displayName || 'Sistema',
-                                  timestamp: serverTimestamp(),
-                                  eventType: 'NOTIFICACION_ASIGNACION',
-                                  description: `Se envió correo de asignación a ${recipientEmail} (Procesado por Frontend).`,
-                              });
-
-                              toast({ title: "Asignación Guardada", description: `Notificación enviada a ${recipientEmail}.` });
-                          }
-                      }
-                  } else {
-                       // Log omission
-                       await addDoc(collection(firestore, 'services', service.id, 'logs'), {
-                            serviceId: service.id,
-                            userId: user?.uid || 'SYSTEM',
-                            userName: user?.displayName || 'Sistema',
-                            timestamp: serverTimestamp(),
-                            eventType: 'NOTIFICACION_OMITIDA',
-                            description: `Se omitió el envío de correo de asignación a ${selectedDriver.name} por preferencias del usuario.`,
-                        });
-                        toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado. (Notificaciones desactivadas por el usuario)" });
+              if (newDriverId !== originalDriverId) {
+                  // Notify NEW driver
+                  if (selectedDriver) {
+                      const res = await notifyDriver(firestore, service, selectedDriver, 'asignacion', user);
+                      if (res.success) toast({ title: "Asignación Exitosa", description: res.message });
+                      else toast({ variant: 'destructive', title: "Error en Notificación", description: res.message });
                   }
-              } else {
-                   toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
+                  
+                  // Notify OLD driver (Desasignación)
+                  if (originalDriverId) {
+                      const oldDriver = drivers.find(d => d.id === originalDriverId);
+                      if (oldDriver) {
+                          await notifyDriver(firestore, service, oldDriver, 'desasignacion', user);
+                      }
+                  }
               }
   
               setIsOpen(false);
@@ -384,6 +393,7 @@ function EditServiceDialog({
 }) {
     const firestore = useFirestore();
     const { toast } = useToast();
+    const { user } = useUser();
     const { register, handleSubmit, control, reset, watch, getValues, setValue, formState: { isSubmitting, errors } } = useForm<EditServiceFormData>({
         resolver: zodResolver(editServiceSchema),
     });
@@ -391,7 +401,6 @@ function EditServiceDialog({
     const [isSuggesting, setIsSuggesting] = useState(false);
     const [suggestion, setSuggestion] = useState<{ name: string; address: string; distance: number } | null>(null);
 
-    // Prepare options for Combobox
     const clientOptions = useMemo(() => [...clients].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(c => ({ value: c.id, label: c.name })), [clients]);
     const driverOptions = useMemo(() => [...drivers].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
     const serviceTypeOptions = useMemo(() => [...serviceTypes].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
@@ -413,19 +422,15 @@ function EditServiceDialog({
             let serviceDate: Date;
     
             if (service.scheduledStartTime && typeof (service.scheduledStartTime as any).toDate === 'function') {
-                // Handle Firestore Timestamp
                 serviceDate = (service.scheduledStartTime as any).toDate();
             } else if (typeof service.scheduledStartTime === 'string') {
-                // Handle ISO string or other string formats
                 serviceDate = parseISO(service.scheduledStartTime);
             } else {
-                // Fallback for unexpected types
                 serviceDate = new Date();
             }
 
-            // Ensure the date is valid before setting it
             if (isNaN(serviceDate.getTime())) {
-                serviceDate = new Date(); // Fallback to current date if parsing failed
+                serviceDate = new Date();
             }
             
             reset({
@@ -455,35 +460,25 @@ function EditServiceDialog({
         setSuggestion(null);
         const originAddress = getValues('origin');
         if (!originAddress) {
-            toast({
-                variant: 'destructive',
-                title: 'Falta Origen',
-                description: 'Por favor, ingresa una dirección de origen para poder sugerir una planta.',
-            });
+            toast({ variant: 'destructive', title: 'Falta Origen', description: 'Por favor, ingresa una dirección de origen.' });
             setIsSuggesting(false);
             return;
         }
 
         const originCoords = await getCoordinates(originAddress);
         if (!originCoords) {
-            toast({
-                variant: 'destructive',
-                title: 'Error de Geocodificación',
-                description: 'No se pudo encontrar la dirección de origen. Intenta con una dirección más específica.',
-            });
+            toast({ variant: 'destructive', title: 'Error de Geocodificación', description: 'No se pudo encontrar la dirección de origen.' });
             setIsSuggesting(false);
             return;
         }
 
         let closestPlant: { name: string; address: string; distance: number } | null = null;
-        
         for (const plant of CONVENIO_PLANTS) {
             const distance = haversineDistance(originCoords, plant.coords);
             if (!closestPlant || distance < closestPlant.distance) {
                 closestPlant = { ...plant, distance };
             }
         }
-        
         setSuggestion(closestPlant);
         setIsSuggesting(false);
     };
@@ -493,31 +488,15 @@ function EditServiceDialog({
     
         try {
             const batch = writeBatch(firestore);
-    
             const serviceRef = doc(firestore, 'services', service.id);
     
-            const { scheduledDate, scheduledTime, clientRut, clientPhone, clientEmail, ...restOfData } = data;
-            
-            let finalDate: Date;
-    
-            // --- Defensive date handling ---
-            let dateObject: Date;
-            if (scheduledDate instanceof Date && !isNaN(scheduledDate.getTime())) {
-                dateObject = scheduledDate;
-            } else if (typeof scheduledDate === 'string') {
-                // Attempt to parse string, which might be ISO
-                dateObject = parseISO(scheduledDate);
-            } else {
-                toast({ variant: 'destructive', title: 'Error de Fecha', description: 'Formato de fecha de entrada inválido. No se puede guardar.' });
-                return; // Stop submission
-            }
+            const originalDriverId = service.driverId || null;
+            const newDriverId = data.driverId || null;
+            const originalStatus = service.status;
+            const newStatus = data.status;
 
-            if (isNaN(dateObject.getTime())) {
-                toast({ variant: 'destructive', title: 'Error de Fecha', description: 'La fecha seleccionada no es válida. Por favor, vuelve a seleccionarla.' });
-                return; // Stop submission
-            }
-            finalDate = new Date(dateObject);
-            
+            const { scheduledDate, scheduledTime, clientRut, clientPhone, clientEmail, ...restOfData } = data;
+            let finalDate = new Date(scheduledDate);
             const [hours, minutes] = scheduledTime.split(':');
             finalDate.setHours(parseInt(hours, 10));
             finalDate.setMinutes(parseInt(minutes, 10));
@@ -527,8 +506,6 @@ function EditServiceDialog({
             const newDriver = drivers.find(d => d.id === data.driverId);
             const newServiceType = serviceTypes.find(st => st.id === data.serviceTypeId);
     
-            const serviceTypeName = newServiceType?.name || '';
-            
             const dataToUpdate: any = {
                 ...restOfData,
                 driverId: data.driverId || null,
@@ -536,15 +513,13 @@ function EditServiceDialog({
                 clientName: newClient?.name.toUpperCase() || '',
                 companyName: newClient?.company || '',
                 driverName: newDriver ? `${newDriver.name} ${newDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-                serviceTypeName: serviceTypeName,
+                serviceTypeName: newServiceType?.name || '',
                 clientPhone: clientPhone || '',
                 clientEmail: data.clientEmail.toLowerCase() || '',
                 updatedAt: new Date().toISOString(),
             };
     
-            if (isAirportService) {
-                dataToUpdate.flightNumber = data.flightNumber || null;
-            }
+            if (isAirportService) dataToUpdate.flightNumber = data.flightNumber || null;
     
             batch.update(serviceRef, dataToUpdate);
             
@@ -554,14 +529,27 @@ function EditServiceDialog({
                  if (clientRut && originalClient.rut !== clientRut.toUpperCase()) clientUpdates.rut = clientRut.toUpperCase();
                  if (clientPhone && originalClient.phone !== clientPhone) clientUpdates.phone = clientPhone;
                  if (clientEmail !== undefined && originalClient.email !== clientEmail) clientUpdates.email = clientEmail;
-    
-                 if(Object.keys(clientUpdates).length > 0) {
-                    const clientRef = doc(firestore, 'clients', data.clientId);
-                    batch.update(clientRef, clientUpdates);
-                 }
+                 if(Object.keys(clientUpdates).length > 0) batch.update(doc(firestore, 'clients', data.clientId), clientUpdates);
             }
     
             await batch.commit();
+
+            // Handle NOTIFICATIONS
+            const fullServiceInfo: FullService = { ...service, ...dataToUpdate, client: newClient!, vehicle: service.vehicle, serviceType: newServiceType! };
+
+            // 1. Driver Change Notifications (2x1)
+            if (newDriverId !== originalDriverId) {
+                if (newDriver) await notifyDriver(firestore, fullServiceInfo, newDriver, 'asignacion', user);
+                if (originalDriverId) {
+                    const oldDriver = drivers.find(d => d.id === originalDriverId);
+                    if (oldDriver) await notifyDriver(firestore, fullServiceInfo, oldDriver, 'desasignacion', user);
+                }
+            }
+
+            // 2. Finalization Notification
+            if (newStatus === 'FINALIZADO' && originalStatus !== 'FINALIZADO' && newDriver) {
+                await notifyDriver(firestore, fullServiceInfo, newDriver, 'finalizacion', user);
+            }
     
             toast({ title: "Servicio Actualizado", description: "Los cambios han sido guardados con éxito." });
             setIsOpen(false);
@@ -579,9 +567,7 @@ function EditServiceDialog({
                 className="max-w-3xl"
                 onPointerDownOutside={(e) => {
                     const target = e.target as HTMLElement;
-                    if (target.closest('.pac-container')) {
-                        e.preventDefault();
-                    }
+                    if (target.closest('.pac-container')) e.preventDefault();
                 }}
             >
                 <DialogHeader>
@@ -619,17 +605,9 @@ function EditServiceDialog({
                                         )}
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <Label>ID Prestación Cliente</Label>
-                                    <Input {...register('prestacionIdentifier')} />
-                                </div>
+                                <div className="space-y-2"><Label>ID Prestación Cliente</Label><Input {...register('prestacionIdentifier')} /></div>
                             </div>
-                             {isAirportService && (
-                                <div className="space-y-2">
-                                    <Label>Número de Vuelo</Label>
-                                    <Input {...register('flightNumber')} />
-                                </div>
-                            )}
+                             {isAirportService && <div className="space-y-2"><Label>Número de Vuelo</Label><Input {...register('flightNumber')} /></div>}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label>Cliente</Label>
@@ -647,24 +625,12 @@ function EditServiceDialog({
                                         )}
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <Label>Empresa</Label>
-                                    <Input value={selectedClient?.company || ''} readOnly className="bg-muted/50" />
-                                </div>
+                                <div className="space-y-2"><Label>Empresa</Label><Input value={selectedClient?.company || ''} readOnly className="bg-muted/50" /></div>
                                 <div className="space-y-2">
                                     <Label>RUT Cliente</Label>
-                                     <Input
-                                        {...register('clientRut')}
-                                        defaultValue={selectedClient?.rut}
-                                        readOnly={!!selectedClient?.rut}
-                                        className={cn(!!selectedClient?.rut && "bg-muted/50")}
-                                        placeholder={selectedClient && !selectedClient.rut ? "Ingresar RUT manual" : ""}
-                                    />
+                                     <Input {...register('clientRut')} defaultValue={selectedClient?.rut} readOnly={!!selectedClient?.rut} className={cn(!!selectedClient?.rut && "bg-muted/50")} placeholder={selectedClient && !selectedClient.rut ? "Ingresar RUT manual" : ""} />
                                 </div>
-                                 <div className="space-y-2">
-                                    <Label>Teléfono Cliente</Label>
-                                    <Input {...register('clientPhone')} />
-                                </div>
+                                 <div className="space-y-2"><Label>Teléfono Cliente</Label><Input {...register('clientPhone')} /></div>
                                 <div className="space-y-2 md:col-span-2">
                                     <Label>Email Cliente</Label>
                                     <Input type="email" {...register('clientEmail')} className="normal-case"/>
@@ -695,97 +661,33 @@ function EditServiceDialog({
                                         control={control}
                                         render={({ field }) => {
                                             const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
-                                            return (
-                                                <Input
-                                                    type="date"
-                                                    value={dateValue}
-                                                    onChange={(e) => {
-                                                        const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined;
-                                                        field.onChange(date);
-                                                    }}
-                                                />
-                                            );
+                                            return <Input type="date" value={dateValue} onChange={(e) => { const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined; field.onChange(date); }} />;
                                         }}
                                     />
                                     {errors.scheduledDate && <p className="text-sm font-medium text-destructive">{errors.scheduledDate.message}</p>}
                                 </div>
-                                 <div className="space-y-2">
-                                    <Label>Hora</Label>
-                                    <Input type="time" {...register('scheduledTime')} />
-                                </div>
+                                 <div className="space-y-2"><Label>Hora</Label><Input type="time" {...register('scheduledTime')} /></div>
                             </div>
                              {isRTService && (
                                 <div className="space-y-4 rounded-lg border p-4">
-                                    <Button type="button" onClick={handleSuggestPrt} disabled={isSuggesting}>
-                                        {isSuggesting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                                        Sugerir PRT más cercana
-                                    </Button>
+                                    <Button type="button" onClick={handleSuggestPrt} disabled={isSuggesting}>{isSuggesting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}Sugerir PRT más cercana</Button>
                                     {suggestion && (
-                                        <Alert>
-                                            <Sparkles className="h-4 w-4" />
-                                            <AlertTitle>Sugerencia</AlertTitle>
-                                            <AlertDescription>
-                                                La planta más cercana es <strong>{suggestion.name}</strong> a {suggestion.distance.toFixed(1)} km.
-                                                <p className="text-xs text-muted-foreground">{suggestion.address}</p>
-                                                <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => setValue('destination', `${suggestion.address} - ${suggestion.name}`, { shouldDirty: true })}>
-                                                    Usar esta dirección como destino
-                                                </Button>
-                                            </AlertDescription>
-                                        </Alert>
+                                        <Alert><Sparkles className="h-4 w-4" /><AlertTitle>Sugerencia</AlertTitle><AlertDescription>La planta más cercana es <strong>{suggestion.name}</strong> a {suggestion.distance.toFixed(1)} km.<p className="text-xs text-muted-foreground">{suggestion.address}</p><Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => setValue('destination', `${suggestion.address} - ${suggestion.name}`, { shouldDirty: true })}>Usar esta dirección como destino</Button></AlertDescription></Alert>
                                     )}
                                 </div>
                             )}
-                             <div className="space-y-2">
-                                <Label>Origen</Label>
-                                <Controller
-                                    name="origin"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <PlacesAutocomplete
-                                            value={field.value || ''}
-                                            onChange={field.onChange}
-                                            placeholder="Ingresar dirección de origen..."
-                                            onBlur={handleSuggestPrt}
-                                        />
-                                    )}
-                                />
-                            </div>
-                             <div className="space-y-2">
-                                <Label>Destino</Label>
-                                <Controller
-                                    name="destination"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <PlacesAutocomplete
-                                            value={field.value || ''}
-                                            onChange={field.onChange}
-                                            placeholder="Ingresar dirección de destino..."
-                                        />
-                                    )}
-                                />
-                            </div>
+                             <div className="space-y-2"><Label>Origen</Label><Controller name="origin" control={control} render={({ field }) => <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Ingresar dirección de origen..." onBlur={handleSuggestPrt} />} /></div>
+                             <div className="space-y-2"><Label>Destino</Label><Controller name="destination" control={control} render={({ field }) => <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Ingresar dirección de destino..." />} /></div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                               <div className="space-y-2">
-                                    <Label>Valor Cliente (Neto)</Label>
-                                    <Input type="number" {...register('totalPrice')} />
-                                </div>
-                                 <div className="space-y-2">
-                                    <Label>Valor Colaborador</Label>
-                                    <Input type="number" {...register('valorColaborador')} />
-                                </div>
+                               <div className="space-y-2"><Label>Valor Cliente (Neto)</Label><Input type="number" {...register('totalPrice')} /></div>
+                                 <div className="space-y-2"><Label>Valor Colaborador</Label><Input type="number" {...register('valorColaborador')} /></div>
                             </div>
-                            <div className="space-y-2">
-                                <Label>Notas</Label>
-                                <Textarea {...register('notes')} />
-                            </div>
+                            <div className="space-y-2"><Label>Notas</Label><Textarea {...register('notes')} /></div>
                         </div>
                     </ScrollArea>
                     <DialogFooter className="pt-4 pr-4">
                         <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                        <Button type="submit" disabled={isSubmitting}>
-                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Guardar Cambios
-                        </Button>
+                        <Button type="submit" disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar Cambios</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
@@ -936,97 +838,36 @@ function BulkAssignDriverDialog({
         setIsSubmitting(true);
         try {
             const selectedDriver = drivers.find(d => d.id === selectedDriverId);
-            if (!selectedDriver) {
-                throw new Error("Colaborador seleccionado no es válido.");
-            }
+            if (!selectedDriver) throw new Error("Colaborador seleccionado no es válido.");
             
             const batch = writeBatch(firestore);
             const servicesToUpdate = services.filter(s => selectedServiceIds.includes(s.id));
             
             for (const service of servicesToUpdate) {
+                const originalDriverId = service.driverId;
                 const serviceRef = doc(firestore, 'services', service.id);
                 const dataToUpdate: any = {
                     driverId: selectedDriverId,
                     driverName: `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim(),
                 };
 
-                if (service.status === 'POR ASIGNAR') {
-                    dataToUpdate.status = 'ASIGNADO';
-                }
+                if (service.status === 'POR ASIGNAR') dataToUpdate.status = 'ASIGNADO';
                 batch.update(serviceRef, dataToUpdate);
+
+                // Notifications logic (Bulk)
+                if (selectedDriverId !== originalDriverId) {
+                    // Notify NEW
+                    await notifyDriver(firestore, service, selectedDriver, 'asignacion', user);
+                    // Notify OLD
+                    if (originalDriverId) {
+                        const oldDriver = drivers.find(d => d.id === originalDriverId);
+                        if (oldDriver) await notifyDriver(firestore, service, oldDriver, 'desasignacion', user);
+                    }
+                }
             }
 
             await batch.commit();
-
-            // --- FRONTEND AUTHENTICATED NOTIFICATION LOGIC (BULK) ---
-            const settings = selectedDriver.notificationSettings;
-            const canSendEmail = settings?.preferencias?.asignacion?.email;
-            
-            if (canSendEmail && selectedDriver.email) {
-                // Fetch Template ONCE
-                const templateRef = doc(firestore, 'plantillas_notificaciones', 'asignacion');
-                const templateSnap = await getDoc(templateRef);
-                
-                if (templateSnap.exists()) {
-                    const template = templateSnap.data();
-                    const templateSubject = template.asunto || "Asignación de Servicio";
-                    const templateBody = template.cuerpo || "Se le ha asignado un nuevo servicio.";
-
-                    let successCount = 0;
-
-                    for (const service of servicesToUpdate) {
-                        const scheduledDate = service.scheduledStartTime ? new Date(service.scheduledStartTime) : new Date();
-                        const replacements: Record<string, string> = {
-                            '{{conductor_nombre}}': selectedDriver.name || 'Colaborador',
-                            '{{prestacion}}': service.serviceType.name || 'N/A',
-                            '{{fecha}}': format(scheduledDate, 'dd-MM-yyyy', { locale: es }),
-                            '{{hora}}': format(scheduledDate, 'HH:mm', { locale: es }),
-                            '{{origen}}': service.origin || 'N/A',
-                            '{{destino}}': service.destination || 'N/A',
-                            '{{vehiculo_marca}}': service.vehicle.model.manufacturer.name || '',
-                            '{{vehiculo_modelo}}': service.vehicle.model.name || '',
-                            '{{vehiculo_patente}}': service.vehicle.plateNumber || 'N/A',
-                            '{{cliente_nombre}}': service.client.name || 'N/A',
-                            '{{cliente_telefono}}': service.client.phone || 'N/A',
-                            '{{cliente_email}}': service.client.email || 'N/A',
-                            '{{cliente_id}}': service.prestacionIdentifier || service.id || 'N/A',
-                        };
-
-                        let subject = templateSubject;
-                        let body = templateBody;
-
-                        for (const [key, value] of Object.entries(replacements)) {
-                            const regex = new RegExp(key.replace(/([\{\}])/g, '\\$1'), 'g');
-                            subject = subject.replace(regex, value);
-                            body = body.replace(regex, value);
-                        }
-
-                        const htmlBody = body.replace(/\n/g, '<br>');
-                        const recipientEmail = settings?.emailOperativo || selectedDriver.email;
-
-                        try {
-                            await sendEmail({ to: recipientEmail, subject: subject, html: htmlBody });
-                            
-                            // Log success
-                            await addDoc(collection(firestore, 'services', service.id, 'logs'), {
-                                serviceId: service.id,
-                                userId: user?.uid || 'SYSTEM',
-                                userName: user?.displayName || 'Sistema',
-                                timestamp: serverTimestamp(),
-                                eventType: 'NOTIFICACION_ASIGNACION',
-                                description: `Se envió correo masivo de asignación a ${recipientEmail}.`,
-                            });
-                            successCount++;
-                        } catch (e) {
-                            console.error(`Error sending bulk email for ${service.id}:`, e);
-                        }
-                    }
-                    toast({ title: "Asignación Masiva", description: `Se asignaron ${servicesToUpdate.length} servicios y se notificaron ${successCount}.` });
-                }
-            } else {
-                toast({ title: "Asignación Masiva Exitosa", description: `${selectedServiceIds.length} servicios asignados. (Sin notificaciones por preferencias)` });
-            }
-
+            toast({ title: "Asignación Masiva", description: `Se han procesado ${servicesToUpdate.length} servicios.` });
             onSuccess();
         } catch (error: any) {
             console.error("Error bulk assigning driver:", error);
@@ -1042,26 +883,15 @@ function BulkAssignDriverDialog({
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle>Asignar Colaborador Masivamente</DialogTitle>
-                    <DialogDescription>
-                        Asignar un colaborador a los {selectedServiceIds.length} servicios seleccionados.
-                    </DialogDescription>
+                    <DialogDescription>Asignar a los {selectedServiceIds.length} servicios seleccionados.</DialogDescription>
                 </DialogHeader>
                 <div className="py-4">
                     <Label>Colaborador</Label>
-                    <Combobox
-                        options={driverOptions}
-                        value={selectedDriverId}
-                        onChange={setSelectedDriverId}
-                        placeholder="-- Seleccionar Colaborador --"
-                        searchPlaceholder="Buscar colaborador..."
-                    />
+                    <Combobox options={driverOptions} value={selectedDriverId} onChange={setSelectedDriverId} placeholder="-- Seleccionar Colaborador --" searchPlaceholder="Buscar colaborador..." />
                 </div>
                 <DialogFooter>
                     <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                    <Button onClick={handleSave} disabled={isSubmitting || !selectedDriverId}>
-                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Asignar
-                    </Button>
+                    <Button onClick={handleSave} disabled={isSubmitting || !selectedDriverId}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Asignar</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -1426,73 +1256,9 @@ export default function MonitorPage() {
             toast({ variant: 'destructive', title: 'Error', description: 'No se puede notificar un servicio sin conductor asignado.' });
             return;
         }
-
-        const client = clientMap.get(service.clientId);
-        if (!client || !client.email) {
-            setSelectedService(service);
-            setIsEmailMissingDialogOpen(true);
-            return;
-        }
-        
-        toast({ title: 'Enviando Notificación...', description: `Preparando correo para ${client.name}.` });
-
-        try {
-            const emailSubject = 'Conductor asignado a tu servicio 🚗 - YoTeSalvo.cl';
-            const emailHtml = `
-            <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-                <div style="text-align: center; margin-bottom: 20px;">
-                     <img src="cid:logo_empresa" alt="Logo yotesalvo.cl" style="width: 200px; height: auto;" />
-                </div>
-                <p>Estimado/a ${client.name},</p>
-                <p>Te escribimos para confirmarte que hemos asignado exitosamente a uno de nuestros conductores para realizar tu servicio.</p>
-                <br>
-                <p>A continuación, te compartimos el resumen de tu servicio programado:</p>
-                <div style="background-color: #f8f9fa; padding: 15px; border-radius: 5px; margin: 15px 0;">
-                    <p style="margin: 5px 0;"><strong>ID Prestación Cliente:</strong> ${service.prestacionIdentifier || 'N/A'}</p>
-                    <p style="margin: 5px 0;"><strong>Tipo de servicio:</strong> ${service.serviceType.name || 'N/A'}</p>
-                    <p style="margin: 5px 0;"><strong>Vehículo:</strong> ${service.vehicle.model.manufacturer.name || ''} ${service.vehicle.model.name || ''}</p>
-                    <p style="margin: 5px 0;"><strong>Patente:</strong> ${service.vehicle.plateNumber || 'N/A'}</p>
-                    <p style="margin: 5px 0;"><strong>Horario programado:</strong> ${format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es })}</p>
-                    <p style="margin: 5px 0;"><strong>Dirección de origen:</strong> ${service.origin || 'N/A'}</p>
-                    <hr style="border: 0; border-top: 1px solid #eee; margin: 10px 0;">
-                    <p style="margin: 5px 0;"><strong>Conductor asignado:</strong> ${service.driver.name} ${service.driver.lastName1 || ''}</p>
-                    <p style="margin: 5px 0;"><strong>RUT del conductor:</strong> ${service.driver.rut || 'N/A'}</p>
-                </div>
-                <p><strong>Importante:</strong> Nuestro conductor se pondrá en contacto contigo telefónicamente 1 hora antes del horario programado para realizar cualquier coordinación final y asegurar que el servicio se realice sin contratiempos.</p>
-                <p>Si necesitas modificar algún dato de tu solicitud, por favor contáctanos directamente a nuestro WhatsApp +569 95997808 y uno de nuestros ejecutivos atenderá tu solicitud a la brevedad.</p>
-                <br/>
-                <p>Atentamente,</p>
-                <p>
-                    <strong>El equipo de yotesalvo.cl</strong><br/>
-                    <a href="https://www.yotesalvo.cl" style="color: #1a237e;">www.yotesalvo.cl</a>
-                </p>
-            </div>
-        `;
-            const attachments = [{
-                filename: 'logo.png',
-                path: 'https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31',
-                cid: 'logo_empresa',
-            }];
-
-            const result = await sendEmail({ to: client.email, subject: emailSubject, html: emailHtml, attachments });
-            if (result) {
-                 if (!firestore) return;
-                await addDoc(collection(firestore, 'notifications'), {
-                    serviceId: service.id,
-                    clientId: service.clientId,
-                    type: 'DriverAssigned',
-                    message: `Notificación de asignación enviada por email a ${client.email}.`,
-                    sentDateTime: serverTimestamp(),
-                    isSent: true,
-                    recipientEmail: client.email,
-                });
-                toast({ title: 'Notificación Enviada', description: `Correo enviado a ${client.email}.` });
-            } else {
-                throw new Error("No se pudo completar el envío del correo.");
-            }
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
-        }
+        const res = await notifyDriver(firestore, service, service.driver, 'asignacion', user);
+        if (res.success) toast({ title: 'Notificación Enviada', description: res.message });
+        else toast({ variant: 'destructive', title: 'Error', description: res.message });
     }
   
     const handleSendAssignmentWhatsApp = async (service: FullService) => {
@@ -1570,10 +1336,10 @@ export default function MonitorPage() {
 
     for (const serviceId of selectedForBulkAction) {
         const service = processedServices.find(s => s.id === serviceId);
-        if (service) {
+        if (service && service.driver) {
             try {
-                await handleSendAssignmentEmail(service);
-                successCount++;
+                const res = await notifyDriver(firestore, service, service.driver, 'asignacion', user);
+                if (res.success) successCount++; else errorCount++;
             } catch (e) {
                 errorCount++;
                 console.error(`Failed to send email for ${serviceId}`, e);

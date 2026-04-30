@@ -1,11 +1,10 @@
 
-
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useFirebaseApp } from '@/firebase';
-import { doc, collection, query, where, updateDoc, writeBatch, addDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, query, where, updateDoc, writeBatch, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
 import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -17,6 +16,7 @@ import { getImageAsDataUri } from '@/ai/flows/image-proxy-flow';
 import { useToast } from '@/hooks/use-toast';
 import { sendReportByEmail } from '@/ai/flows/send-report-flow';
 import { sendReportWhatsApp } from '@/ai/flows/send-report-whatsapp-flow';
+import { sendEmail } from '@/services/email';
 import VehicleDamageMap from '@/components/ui/vehicle-damage-map';
 
 
@@ -52,6 +52,54 @@ const carParts = [
     { id: 'tire-rear-right', name: 'Neumático Trasero Derecho' },
 ];
 
+async function notifyFinalization(
+    firestore: any,
+    service: FullServiceWithEntry,
+    driver: Driver,
+    user: any
+) {
+    const settings = driver.notificationSettings;
+    if (!settings?.preferencias?.finalizacion?.email) return;
+
+    try {
+        const templateRef = doc(firestore, 'plantillas_notificaciones', 'finalizacion');
+        const templateSnap = await getDoc(templateRef);
+        if (!templateSnap.exists()) return;
+
+        const template = templateSnap.data();
+        let subject = template.asunto || "Servicio Finalizado";
+        let body = template.cuerpo || "";
+
+        const replacements: Record<string, string> = {
+            '{{conductor_nombre}}': driver.name || 'Colaborador',
+            '{{prestacion}}': service.serviceTypeName || 'N/A',
+            '{{vehiculo_patente}}': service.vehiclePlateNumber || 'N/A',
+            '{{cliente_nombre}}': service.clientName || 'N/A',
+            '{{cliente_id}}': service.prestacionIdentifier || service.id || 'N/A',
+            '{{driver_id}}': driver.id,
+        };
+
+        for (const [key, value] of Object.entries(replacements)) {
+            const regex = new RegExp(key.replace(/([\{\}])/g, '\\$1'), 'g');
+            subject = subject.replace(regex, value);
+            body = body.replace(regex, value);
+        }
+
+        const recipientEmail = settings.emailOperativo || driver.email;
+        if (!recipientEmail) return;
+
+        await sendEmail({ to: recipientEmail, subject, html: body.replace(/\n/g, '<br>') });
+        
+        await addDoc(collection(firestore, 'services', service.id, 'logs'), {
+            serviceId: service.id,
+            userId: user?.uid || 'SYSTEM',
+            userName: user?.displayName || 'Sistema',
+            timestamp: serverTimestamp(),
+            eventType: 'NOTIFICACION_FINALIZACION',
+            description: `Se envió correo de finalización a ${recipientEmail}.`,
+        });
+    } catch (e) { console.error("Error notifying finalization:", e); }
+}
 
 export default function ServiceReportPage() {
     const params = useParams();
@@ -82,7 +130,6 @@ export default function ServiceReportPage() {
     const allImagesLoaded = totalImages > 0 && loadedImages >= totalImages;
 
 
-    // Fetch the single service document
     const serviceRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'services', serviceId) : null, [firestore, user, serviceId]);
     const { data: service, isLoading: isLoadingService } = useDoc<Service>(serviceRef);
     const serviceFormEntryId = service?.serviceFormEntryId;
@@ -96,7 +143,6 @@ export default function ServiceReportPage() {
     const { data: formEntries, isLoading: isLoadingFormEntry } = useCollection<ServiceFormEntry>(formEntryQuery);
     const formEntry = useMemo(() => formEntries?.[0], [formEntries]);
 
-    // Fetch all related collections for joining
     const clientsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'clients') : null, [firestore]);
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const vehiclesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicles') : null, [firestore]);
@@ -104,63 +150,30 @@ export default function ServiceReportPage() {
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
 
-    const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
-    const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
-    const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<Vehicle & {modelId: string}>(vehiclesQuery);
-    const { data: models, isLoading: isLoadingModels } = useCollection<VehicleModel & {manufacturerId: string}>(modelsQuery);
-    const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
-    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+    const { data: clients } = useCollection<Client>(clientsQuery);
+    const { data: drivers } = useCollection<Driver>(driversQuery);
+    const { data: vehicles } = useCollection<Vehicle & {modelId: string}>(vehiclesQuery);
+    const { data: models } = useCollection<VehicleModel & {manufacturerId: string}>(modelsQuery);
+    const { data: manufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
+    const { data: serviceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
-    const isLoadingCoreData = isLoadingService || isLoadingFormEntry || isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels || isLoadingManufacturers || isLoadingServiceTypes;
-
-    // --- Client-side Join ---
     const fullServiceData = useMemo(() => {
         if (!service || !clients || !drivers || !vehicles || !models || !manufacturers || !serviceTypes) return null;
-
-        const clientMap = new Map(clients.map(c => [c.id, c]));
-        const driverMap = new Map(drivers.map(d => [d.id, d]));
-        const modelMap = new Map(models.map(m => [m.id, m]));
-        const manufacturerMap = new Map(manufacturers.map(m => [m.id, m]));
-        const serviceTypeMap = new Map(serviceTypes.map(st => [st.id, st]));
-        
-        const vehicleMap = new Map();
-        vehicles.forEach(v => {
-            const model = modelMap.get(v.modelId);
-            const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
-            if (model && manufacturer) {
-                vehicleMap.set(v.id, { ...v, model: { ...model, manufacturer } });
-            }
-        });
-
-        const client = clientMap.get(service.clientId);
-        const driver = driverMap.get(service.driverId);
-        const vehicle = vehicleMap.get(service.vehicleId);
-        const serviceType = serviceTypeMap.get(service.serviceTypeId);
-
-        if (!client || !driver || !vehicle || !serviceType) return null;
-
-        return { ...service, client, driver, vehicle, serviceType, formEntry } as FullServiceWithEntry;
-
+        const client = clients.find(c => c.id === service.clientId);
+        const driver = drivers.find(d => d.id === service.driverId);
+        const st = serviceTypes.find(t => t.id === service.serviceTypeId);
+        if (!client || !driver || !st) return null;
+        return { ...service, client, driver, serviceType: st, formEntry } as FullServiceWithEntry;
     }, [service, formEntry, clients, drivers, vehicles, models, manufacturers, serviceTypes]);
     
-    // Effect for non-finalizing viewers
-    useEffect(() => {
-        if (!isFinalizing && fullServiceData?.reportUrl) {
-            window.location.replace(fullServiceData.reportUrl);
-        }
-    }, [isFinalizing, fullServiceData]);
+    useEffect(() => { if (!isFinalizing && fullServiceData?.reportUrl) window.location.replace(fullServiceData.reportUrl); }, [isFinalizing, fullServiceData]);
 
-    const handleImageLoad = () => {
-        setLoadedImages(prev => prev + 1);
-    };
+    const handleImageLoad = () => setLoadedImages(prev => prev + 1);
 
-    // Effect for image proxying
     useEffect(() => {
         if (!fullServiceData) return;
-
         const proxyImages = async () => {
-            setIsProxyingImages(true);
-            setLoadedImages(0);
+            setIsProxyingImages(true); setLoadedImages(0);
             try {
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
                 const photoUrls = fullServiceData.formEntry?.photos || [];
@@ -168,375 +181,97 @@ export default function ServiceReportPage() {
                 const nonConformityPhotoUrls = fullServiceData.formEntry?.nonConformityPhotos || [];
                 const damageLog = fullServiceData.formEntry?.damageLog || [];
                 const damagePhotoUrls = damageLog.filter(d => d.photoUrl).map(d => ({id: d.part, url: d.photoUrl!}));
-
                 setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0) + nonConformityPhotoUrls.length + damagePhotoUrls.length);
-                
                 const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
-                const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy image: ${url}`, e); return null; }));
-                const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(e => { console.warn(`Failed to proxy non-conformity image: ${url}`, e); return null; }));
-                const damageLogPromises = damagePhotoUrls.map(d => getImageAsDataUri({ imageUrl: d.url }).then(res => ({id: d.id, dataUri: res.dataUri})).catch(e => { console.warn(`Failed to proxy damage image: ${d.url}`, e); return null; }));
-
-                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([
-                    logoPromise,
-                    Promise.all(photoPromises),
-                    Promise.all(nonConformityPromises),
-                    Promise.all(damageLogPromises)
-                ]);
-                
+                const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
+                const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
+                const damageLogPromises = damagePhotoUrls.map(d => getImageAsDataUri({ imageUrl: d.url }).then(res => ({id: d.id, dataUri: res.dataUri})).catch(() => null));
+                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([logoPromise, Promise.all(photoPromises), Promise.all(nonConformityPromises), Promise.all(damageLogPromises)]);
                 if (logoResult) setLogoDataUri(logoResult.dataUri);
                 if (signatureUri) setSignatureDataUri(signatureUri);
                 setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
                 setNonConformityDataUris(nonConformityResults.map(p => p ? p.dataUri : null));
-                setDamageLogPhotoUris(damageLogResults.reduce((acc, res) => {
-                    if (res) acc[res.id] = res.dataUri;
-                    return acc;
-                }, {} as Record<string, string>));
-
-
-            } catch (error: any) {
-                console.error("Error proxying images:", error);
-                toast({ variant: 'destructive', title: 'Error al cargar imagen', description: 'Una o más imágenes no se pudieron cargar. Revisa la consola.', });
-            } finally {
-                setIsProxyingImages(false);
-            }
+                setDamageLogPhotoUris(damageLogResults.reduce((acc, res) => { if (res) acc[res.id] = res.dataUri; return acc; }, {} as Record<string, string>));
+            } catch (error: any) { console.error("Error proxying images:", error); } finally { setIsProxyingImages(false); }
         };
-
         proxyImages();
-    }, [fullServiceData, toast]);
+    }, [fullServiceData]);
 
-    // Effect for finalization and upload
     useEffect(() => {
-        if (!isFinalizing || !fullServiceData || !allImagesLoaded || fullServiceData.reportUrl) {
-            return;
-        }
-    
+        if (!isFinalizing || !fullServiceData || !allImagesLoaded || fullServiceData.reportUrl) return;
         const generateAndUpload = async () => {
             setGenerationMessage('Generando PDF del reporte...');
             try {
                 const pdf = new jsPDF("p", "mm", "a4");
                 const pdfWidth = pdf.internal.pageSize.getWidth();
                 const pdfPageHeight = pdf.internal.pageSize.getHeight();
-                const margin = 15;
-                let yPos = margin;
-    
+                const margin = 15; let yPos = margin;
                 const addElementToPdf = async (elementId: string) => {
-                    const element = document.getElementById(elementId);
-                    if (!element || element.offsetHeight === 0) return;
-    
+                    const element = document.getElementById(elementId); if (!element || element.offsetHeight === 0) return;
                     const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', width: element.offsetWidth, windowWidth: element.offsetWidth });
                     const imgData = canvas.toDataURL('image/jpeg', 0.85);
                     const imgHeight = (canvas.height * (pdfWidth - margin * 2)) / canvas.width;
-    
-                    if (yPos + imgHeight > pdfPageHeight - margin) {
-                        pdf.addPage();
-                        yPos = margin;
-                    }
-                    pdf.addImage(imgData, 'JPEG', margin, yPos, pdfWidth - margin * 2, imgHeight);
-                    yPos += imgHeight + 5; // Gap between sections
+                    if (yPos + imgHeight > pdfPageHeight - margin) { pdf.addPage(); yPos = margin; }
+                    pdf.addImage(imgData, 'JPEG', margin, yPos, pdfWidth - margin * 2, imgHeight); yPos += imgHeight + 5;
                 };
-                
-                const sectionIds = [
-                    "pdf-header", "section-info-general", "section-info-cliente", 
-                    "section-info-vehiculo", "section-detalles-servicio", "section-danos-preexistentes",
-                    "section-set-fotografico", "section-fotos-no-conformidad", "section-cierre-firma"
-                ];
-
-                for (const id of sectionIds) {
-                    await addElementToPdf(id);
-                }
-    
-                // Add footer with driver info and page numbers
+                const sectionIds = ["pdf-header", "section-info-general", "section-info-cliente", "section-info-vehiculo", "section-detalles-servicio", "section-danos-preexistentes", "section-set-fotografico", "section-fotos-no-conformidad", "section-cierre-firma"];
+                for (const id of sectionIds) await addElementToPdf(id);
                 const pageCount = pdf.internal.getNumberOfPages();
                 const generationDate = format(new Date(), "d 'de' MMMM, yyyy 'a las' HH:mm", { locale: es });
-                const driverFullName = [fullServiceData.driver.name, fullServiceData.driver.lastName1, fullServiceData.driver.lastName2].filter(Boolean).join(' ');
-                const driverInfo = `Servicio realizado por: ${driverFullName || 'N/A'} - RUT: ${fullServiceData.driver.rut || 'N/A'}`;
-
-                for (let i = 1; i <= pageCount; i++) {
-                    pdf.setPage(i);
-                    pdf.setFontSize(8);
-                    pdf.setTextColor(150);
-
-                    // First line of footer (Driver Info)
-                    pdf.text(driverInfo, margin, pdfPageHeight - 15);
-                    
-                    // Second line of footer (Generation Date)
-                    pdf.text(`Fecha de Generación de Reporte: ${generationDate}`, margin, pdfPageHeight - 10);
-
-                    // Page number on the right
-                    pdf.text(
-                        `Página ${i} de ${pageCount}`,
-                        pdfWidth - margin,
-                        pdfPageHeight - 10,
-                        { align: 'right' }
-                    );
-                }
-    
+                const driverFullName = [fullServiceData.driver.name, fullServiceData.driver.lastName1].filter(Boolean).join(' ');
+                const driverInfo = `Realizado por: ${driverFullName} - RUT: ${fullServiceData.driver.rut || 'N/A'}`;
+                for (let i = 1; i <= pageCount; i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(150); pdf.text(driverInfo, margin, pdfPageHeight - 15); pdf.text(`Fecha: ${generationDate}`, margin, pdfPageHeight - 10); pdf.text(`Página ${i} de ${pageCount}`, pdfWidth - margin, pdfPageHeight - 10, { align: 'right' }); }
                 const pdfDataUri = pdf.output('datauristring');
-    
-                setGenerationMessage('Guardando reporte en la nube...');
+                setGenerationMessage('Guardando reporte...');
                 const storage = getStorage(firebaseApp);
                 const storageRef = ref(storage, `reports/${serviceId}/${Date.now()}.pdf`);
                 await uploadString(storageRef, pdfDataUri, 'data_url');
                 const downloadUrl = await getDownloadURL(storageRef);
-    
-                setGenerationMessage('Actualizando servicio y bitácora...');
+                setGenerationMessage('Finalizando...');
                 const batch = writeBatch(firestore);
-
-                const serviceDocRef = doc(firestore, 'services', serviceId);
-                batch.update(serviceDocRef, { reportUrl: downloadUrl, status: 'FINALIZADO' });
-
-                const logRef = doc(collection(firestore, 'services', serviceId, 'logs'));
-                batch.set(logRef, {
-                    serviceId: serviceId,
-                    userId: user?.uid || 'system',
-                    userName: user?.displayName || 'Sistema',
-                    userAvatar: user?.photoURL,
-                    timestamp: serverTimestamp(),
-                    eventType: 'FINALIZACION',
-                    description: `Servicio finalizado y reporte PDF generado.`,
-                    attachments: [{ url: downloadUrl, name: `Reporte-${serviceId}.pdf`, type: 'application/pdf' }],
-                });
-                
+                batch.update(doc(firestore, 'services', serviceId), { reportUrl: downloadUrl, status: 'FINALIZADO' });
+                batch.set(doc(collection(firestore, 'services', serviceId, 'logs')), { serviceId, userId: user?.uid || 'system', userName: user?.displayName || 'Sistema', timestamp: serverTimestamp(), eventType: 'FINALIZACION', description: `Reporte generado.`, attachments: [{ url: downloadUrl, name: `Reporte.pdf`, type: 'application/pdf' }] });
                 await batch.commit();
 
-                toast({ title: "Reporte Guardado", description: "El PDF se ha guardado y el servicio está finalizado." });
-    
-                if (fullServiceData.clientEmail) {
-                    sendReportByEmail({ serviceId, reportUrl: downloadUrl, clientEmail: fullServiceData.clientEmail, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceTypeName || 'Servicio', clientId: fullServiceData.clientId });
-                }
-                if (fullServiceData.clientPhone) {
-                    sendReportWhatsApp({ serviceId, reportUrl: downloadUrl, clientPhone: fullServiceData.clientPhone, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceTypeName || 'Servicio', prestacionIdentifier: fullServiceData.prestacionIdentifier, clientId: fullServiceData.clientId });
-                }
-    
-                if (redirectPath) {
-                    router.push(redirectPath);
-                }
-    
-            } catch (err: any) {
-                console.error("Finalization error:", err);
-                toast({ variant: 'destructive', title: 'Error de Generación', description: `No se pudo generar el PDF: ${err.message}` });
-                setIsGenerating(false);
-            }
+                // NOTIFY COLLABORATOR
+                await notifyFinalization(firestore, fullServiceData, fullServiceData.driver, user);
+
+                if (fullServiceData.clientEmail) sendReportByEmail({ serviceId, reportUrl: downloadUrl, clientEmail: fullServiceData.clientEmail, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceType.name, clientId: fullServiceData.clientId });
+                if (fullServiceData.clientPhone) sendReportWhatsApp({ serviceId, reportUrl: downloadUrl, clientPhone: fullServiceData.clientPhone, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceType.name, prestacionIdentifier: fullServiceData.prestacionIdentifier, clientId: fullServiceData.clientId });
+                toast({ title: "Reporte Guardado" });
+                if (redirectPath) router.push(redirectPath);
+            } catch (err: any) { console.error(err); setIsGenerating(false); }
         };
-    
-        const timer = setTimeout(generateAndUpload, 500);
-        return () => clearTimeout(timer);
-    
-    }, [isFinalizing, fullServiceData, allImagesLoaded, redirectPath, firebaseApp, firestore, serviceId, router, toast, user]);
+        const timer = setTimeout(generateAndUpload, 500); return () => clearTimeout(timer);
+    }, [isFinalizing, fullServiceData, allImagesLoaded, firebaseApp, firestore, serviceId, router, toast, user]);
 
-    const isLoading = isLoadingCoreData || isProxyingImages;
+    if (isLoadingService || isLoadingFormEntry || isProxyingImages) return <div className="min-h-screen flex items-center justify-center bg-white"><Loader2 className="animate-spin" /></div>;
+    if (!fullServiceData) return <div className="p-8 text-center bg-white">Datos incompletos.</div>;
+    if (fullServiceData.reportUrl && !isFinalizing) return <div className="p-8 text-center bg-white">Redirigiendo...</div>;
 
-    if (isLoading) {
-       return (
-         <div className="bg-white min-h-screen p-8 flex items-center justify-center">
-             <div className="flex flex-col items-center gap-4">
-                <Loader2 className="h-12 w-12 animate-spin text-primary" />
-                <p className="text-muted-foreground">Cargando datos del reporte...</p>
-             </div>
-         </div>
-       )
-    }
-
-    if (!fullServiceData) {
-        return <div className="p-8 text-center bg-white text-black">Reporte no encontrado o datos incompletos.</div>
-    }
-
-    if (fullServiceData.reportUrl && !isFinalizing) {
-        return (
-            <div className="bg-white min-h-screen p-8 flex items-center justify-center">
-                <p className="text-muted-foreground">Redirigiendo al reporte guardado...</p>
-            </div>
-        );
-    }
-
-    if (!fullServiceData.formEntry && !isFinalizing) {
-        return (
-            <div className="bg-white min-h-screen p-8 flex items-center justify-center">
-                <div className="text-center space-y-2">
-                    <h2 className="text-xl font-bold">Reporte No Generado</h2>
-                    <p className="text-muted-foreground">El conductor aún no ha finalizado este servicio para generar el reporte.</p>
-                </div>
-            </div>
-        )
-    }
-
-    const { vehicle, client, serviceType, scheduledStartTime, actualStartTime, actualEndTime, origin, destination, contract, prestacionIdentifier, driver } = fullServiceData;
-    const { odometerStart, odometerEnd, fuelLevel, photos, conformityAccepted, nonConformityReason, signatureUri, nonConformityPhotos, damageLog } = fullServiceData.formEntry || {};
-
+    const { vehicle, client, serviceType, scheduledStartTime, actualStartTime, actualEndTime, origin, destination, contract, prestacionIdentifier } = fullServiceData;
+    const { odometerStart, odometerEnd, fuelLevel, photos, conformityAccepted, nonConformityReason, damageLog } = fullServiceData.formEntry || {};
     const totalKms = (odometerEnd && odometerStart) ? odometerEnd - odometerStart : 'N/A';
-    
-    const safeFormat = (date: any, formatString: string) => {
-        if (!date) return '---';
-        const dateObj = date.toDate ? date.toDate() : new Date(date);
-        if (isNaN(dateObj.getTime())) return '---';
-        return format(dateObj, formatString, { locale: es });
-    };
-    
-    const ReportField = ({ label, value, colSpan = 1 }: { label: string, value: React.ReactNode, colSpan?: number }) => (
-        <div style={{ gridColumn: `span ${colSpan}` }}>
-            <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px 0', textTransform: 'uppercase' }}>{label}</p>
-            <p style={{ fontSize: '12px', fontWeight: '500', margin: 0, borderBottom: '1px solid #eee', paddingBottom: '4px' }}>{value || '---'}</p>
-        </div>
-    );
-    
-    const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-        <h2 style={{ fontSize: '14px', fontWeight: 'bold', color: 'hsl(var(--primary))', borderBottom: '2px solid hsl(var(--primary))', paddingBottom: '4px', marginTop: '15px', marginBottom: '10px' }}>
-            {children}
-        </h2>
-    );
-    
-    const ConformityBlock = () => {
-        if (conformityAccepted === false) {
-            return (
-                <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
-                    <p style={{ fontSize: '11px', margin: '0 0 4px 0', fontWeight: 'bold' }}>Observaciones del Cliente:</p>
-                    <p style={{ fontSize: '11px', margin: 0, fontStyle: 'italic', color: '#333', whiteSpace: 'pre-wrap' }}>
-                        {nonConformityReason || 'Sin observaciones detalladas.'}
-                    </p>
-                </div>
-            );
-        }
-        return (
-            <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>
-                <p style={{ fontSize: '10px', fontStyle: 'italic', color: '#333' }}>
-                    {CONFORMITY_TEXTS.accepted || 'Servicio realizado conforme y sin observaciones.'}
-                </p>
-            </div>
-        );
-    };
+    const safeFormat = (date: any, formatString: string) => { try { const d = date.toDate ? date.toDate() : new Date(date); return format(d, formatString, { locale: es }); } catch { return '---'; } };
+    const ReportField = ({ label, value, colSpan = 1 }: { label: string, value: any, colSpan?: number }) => ( <div style={{ gridColumn: `span ${colSpan}` }}><p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px 0', textTransform: 'uppercase' }}>{label}</p><p style={{ fontSize: '12px', fontWeight: '500', margin: 0, borderBottom: '1px solid #eee', paddingBottom: '4px' }}>{value || '---'}</p></div> );
+    const SectionTitle = ({ children }: { children: React.ReactNode }) => ( <h2 style={{ fontSize: '14px', fontWeight: 'bold', color: '#1a237e', borderBottom: '2px solid #1a237e', paddingBottom: '4px', marginTop: '15px', marginBottom: '10px' }}>{children}</h2> );
 
     return (
         <div className="bg-white text-gray-900 font-sans">
-             {isGenerating && (
-                <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center">
-                    <div className="flex flex-col items-center gap-4">
-                        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-                        <p className="text-muted-foreground font-medium">{generationMessage}</p>
-                    </div>
-                </div>
-            )}
+             {isGenerating && <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center flex-col gap-4"><Loader2 className="h-12 w-12 animate-spin text-primary" /><p>{generationMessage}</p></div>}
              <div style={{ overflow: "hidden", height: 0, width: 0 }}>
-                 <div id="pdf-content-container" style={{ width: "794px", backgroundColor: "white", color: "black", fontFamily: "Arial, sans-serif" }}>
-                    <div id="pdf-header" style={{ padding: "40px 40px 0 40px" }}>
-                        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px' }}>
-                            <div style={{ width: '150px' }}>
-                                {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px', height: 'auto'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{height: '40px', width: '150px', backgroundColor: '#f0f0f0'}}></div>}
-                            </div>
-                            <div style={{ textAlign: 'right' }}>
-                                <h1 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 5px 0' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1>
-                                <p style={{ margin: '0', fontSize: '12px' }}><strong>ID Servicio:</strong> {prestacionIdentifier || serviceId}</p>
-                            </div>
-                        </header>
+                 <div id="pdf-content-container" style={{ width: "794px", backgroundColor: "white", padding: "40px" }}>
+                    <div id="pdf-header" style={{ borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px', display: 'flex', justifyContent: 'space-between' }}>
+                        {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{width: '150px', height: '40px', background: '#eee'}}></div>}
+                        <div style={{ textAlign: 'right' }}><h1 style={{ fontSize: '16px', fontWeight: 'bold' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1><p style={{ fontSize: '12px' }}>ID: {prestacionIdentifier || serviceId}</p></div>
                     </div>
-                    <div id="section-info-general" style={{ padding: "0 40px" }}>
-                        <SectionTitle>INFORMACIÓN GENERAL</SectionTitle>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                            <ReportField label="Fecha Servicio" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} />
-                            <ReportField label="Hora" value={safeFormat(scheduledStartTime, 'HH:mm')} />
-                            <ReportField label="Contrato" value={contract} />
-                            <ReportField label="Tipo Prestación" value={serviceType?.name} />
-                        </div>
-                    </div>
-
-                    <div id="section-info-cliente" style={{ padding: "0 40px" }}>
-                        <SectionTitle>INFORMACIÓN DEL CLIENTE</SectionTitle>
-                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px 12px' }}>
-                            <ReportField label="Nombre" value={fullServiceData.formEntry?.clientNameAtService || client.name} colSpan={2}/>
-                            <ReportField label="RUT" value={fullServiceData.formEntry?.clientRutAtService || client.rut} />
-                        </div>
-                    </div>
-
-                    <div id="section-info-vehiculo" style={{ padding: "0 40px" }}>
-                        <SectionTitle>INFORMACIÓN DEL VEHÍCULO</SectionTitle>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px 12px' }}>
-                            <ReportField label="Patente" value={vehicle?.plateNumber} />
-                            <ReportField label="Marca" value={vehicle?.model.manufacturer.name} />
-                            <ReportField label="Modelo" value={vehicle?.model.name} />
-                            <ReportField label="Color" value={vehicle?.color} />
-                            <ReportField label="KM Inicio" value={odometerStart?.toLocaleString('es-CL')} />
-                            <ReportField label="KM Término" value={odometerEnd?.toLocaleString('es-CL')} />
-                            <ReportField label="KM Recorridos" value={totalKms} />
-                            <ReportField label="Nivel Combustible" value={fuelLevel} />
-                        </div>
-                    </div>
-
-                    <div id="section-detalles-servicio" style={{ padding: "0 40px" }}>
-                        <SectionTitle>DETALLES DEL SERVICIO</SectionTitle>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px 12px' }}>
-                            <ReportField label="Hora Inicio" value={safeFormat(actualStartTime, 'HH:mm')} />
-                            <ReportField label="Hora Término" value={safeFormat(actualEndTime, 'HH:mm')} />
-                            <ReportField label="Origen" value={origin} colSpan={2}/>
-                            <ReportField label="Destino" value={destination} colSpan={2}/>
-                        </div>
-                    </div>
-
-                    <div id="section-danos-preexistentes" style={{ padding: "0 40px" }}>
-                        <SectionTitle>DAÑOS PREEXISTENTES</SectionTitle>
-                        <div style={{ fontSize: '12px' }}>
-                            {damageLog && damageLog.length > 0 ? (
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
-                                    {damageLog.map((log, index) => {
-                                        const partName = carParts.find(p => p.id === log.part)?.name || log.part;
-                                        const photoUri = log.photoUrl ? damageLogPhotoUris[log.part] : null;
-                                        return (
-                                            <div key={index} style={{ borderBottom: index < damageLog.length - 1 ? '1px solid #eee' : 'none', paddingBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center' }}>
-                                                <div style={{ flex: 1 }}>
-                                                    <p style={{ margin: 0, fontWeight: 'bold' }}>{partName}:</p>
-                                                    <p style={{ margin: '2px 0 0 0' }}>{log.type}</p>
-                                                </div>
-                                                {photoUri ? (
-                                                    <img src={photoUri} alt={`Daño en ${partName}`} style={{ width: '120px', height: 'auto', borderRadius: '4px', border: '1px solid #ddd' }} onLoad={handleImageLoad} crossOrigin="anonymous" />
-                                                ) : null}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                 <p style={{ margin: 0, color: '#666', border: '1px solid #eee', padding: '12px', borderRadius: '5px' }}>Vehículo recepcionado sin daños registrados en la inspección visual.</p>
-                            )}
-                        </div>
-                    </div>
-                    
-                    <div id="section-set-fotografico" style={{ padding: "0 40px" }}>
-                        <SectionTitle>SET FOTOGRÁFICO GENERAL</SectionTitle>
-                        {(photoDataUris && photoDataUris.length > 0) ? (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                                {photoDataUris.map((url, index) => (
-                                    <div key={index} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
-                                        {url ? <img src={url} alt={`Foto ${index + 1}`} style={{ objectFit: 'cover', width: '100%', aspectRatio: '1 / 1' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
-                                    </div>
-                                ))}
-                            </div>
-                        ) : <p style={{ fontSize: '12px', color: '#666' }}>No se adjuntaron fotografías generales.</p>}
-                    </div>
-                    
-                    {nonConformityDataUris && nonConformityDataUris.length > 0 && (
-                        <div id="section-fotos-no-conformidad" style={{ padding: "0 40px" }}>
-                            <SectionTitle>FOTOGRAFÍAS DE NO CONFORMIDAD</SectionTitle>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                                {nonConformityDataUris.map((url, index) => (
-                                    <div key={`nc-${index}`} style={{ border: '1px solid #ddd', padding: '2px', borderRadius: '4px' }}>
-                                        {url ? <img src={url} alt={`Foto No Conformidad ${index + 1}`} style={{ objectFit: 'cover', width: '100%', aspectRatio: '1 / 1' }} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{ height: '180px', width: '100%', backgroundColor: '#f0f0f0' }}></div>}
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-                    
-                    <div id="section-cierre-firma" style={{ padding: "40px 40px 0 40px" }}>
-                        <SectionTitle>CONFORMIDAD Y FIRMA</SectionTitle>
-                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}>
-                            <ConformityBlock />
-                            <div>
-                                <div style={{ border: '1px solid #ddd', padding: '5px', borderRadius: '4px', backgroundColor: '#fafafa', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    {signatureDataUri ? <img src={signatureDataUri} alt="Firma" style={{maxWidth: '200px', maxHeight: '100px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <p style={{fontSize: '10px', color: '#999'}}>Sin firma</p>}
-                                </div>
-                                <div style={{ borderTop: '1px solid #333', marginTop: '10px', paddingTop: '5px', textAlign: 'center' }}>
-                                    <p style={{ fontSize: '12px', margin: 0 }}>Firma Cliente</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <div id="section-info-general"><SectionTitle>INFORMACIÓN GENERAL</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}><ReportField label="Fecha" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} /><ReportField label="Hora" value={safeFormat(scheduledStartTime, 'HH:mm')} /><ReportField label="Contrato" value={contract} /><ReportField label="Prestación" value={serviceType?.name} /></div></div>
+                    <div id="section-info-cliente"><SectionTitle>CLIENTE</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}><ReportField label="Nombre" value={fullServiceData.formEntry?.clientNameAtService || client.name} colSpan={2}/><ReportField label="RUT" value={fullServiceData.formEntry?.clientRutAtService || client.rut} /></div></div>
+                    <div id="section-info-vehiculo"><SectionTitle>VEHÍCULO</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}><ReportField label="Patente" value={service.vehiclePlateNumber} /><ReportField label="Marca" value={service.vehicleManufacturerName} /><ReportField label="Modelo" value={service.vehicleModelName} /><ReportField label="Color" value={vehicle?.color} /><ReportField label="KM Inicio" value={odometerStart} /><ReportField label="KM Término" value={odometerEnd} /><ReportField label="KM Recorridos" value={totalKms} /><ReportField label="Combustible" value={fuelLevel} /></div></div>
+                    <div id="section-detalles-servicio"><SectionTitle>DETALLES DEL SERVICIO</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}><ReportField label="Inicio Real" value={safeFormat(actualStartTime, 'HH:mm')} /><ReportField label="Término Real" value={safeFormat(actualEndTime, 'HH:mm')} /><ReportField label="Origen" value={origin} colSpan={2}/><ReportField label="Destino" value={destination} colSpan={2}/></div></div>
+                    <div id="section-danos-preexistentes"><SectionTitle>DAÑOS PREEXISTENTES</SectionTitle><div style={{ fontSize: '12px' }}>{damageLog?.length ? damageLog.map((log, i) => ( <div key={i} style={{ borderBottom: '1px solid #eee', padding: '5px 0', display: 'flex', justifyContent: 'space-between' }}><span>{carParts.find(p => p.id === log.part)?.name || log.part}: <strong>{log.type}</strong></span>{log.photoUrl && damageLogPhotoUris[log.part] && <img src={damageLogPhotoUris[log.part]} style={{width: '100px'}} crossOrigin="anonymous" onLoad={handleImageLoad} />}</div> )) : <p>Sin daños registrados.</p>}</div></div>
+                    <div id="section-set-fotografico"><SectionTitle>FOTOS</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>{photoDataUris.map((url, i) => url && <img key={i} src={url} style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }} crossOrigin="anonymous" onLoad={handleImageLoad} />)}</div></div>
+                    <div id="section-cierre-firma"><SectionTitle>CONFORMIDAD</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}><div style={{ border: '1px solid #eee', padding: '10px', borderRadius: '4px' }}><p style={{ fontSize: '10px', fontStyle: 'italic' }}>{conformityAccepted === false ? (nonConformityReason || CONFORMITY_TEXTS.rejected) : CONFORMITY_TEXTS.accepted}</p></div><div style={{ textAlign: 'center' }}>{signatureDataUri && <img src={signatureDataUri} style={{ maxHeight: '80px' }} crossOrigin="anonymous" onLoad={handleImageLoad} />}<div style={{ borderTop: '1px solid #333', marginTop: '5px' }}><p style={{ fontSize: '10px' }}>Firma Cliente</p></div></div></div></div>
                  </div>
             </div>
         </div>

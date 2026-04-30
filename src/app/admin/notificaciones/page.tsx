@@ -101,7 +101,15 @@ export default function NotificationManagerPage() {
   const defaultTemplates: Record<string, { subject: string, body: string }> = useMemo(() => ({
     asignacion: {
         subject: "NUEVA ASIGNACIÓN: {{prestacion}} - Patente: {{vehiculo_patente}}",
-        body: `Hola {{conductor_nombre}},\n\nSe te ha asignado un nuevo servicio logístico. Por favor, revisa los detalles a continuación y dirígete al punto de origen en la fecha y hora indicadas.\n\nDETALLES DEL SERVICIO:\n- Tipo de Prestación: {{prestacion}}\n- Fecha Programada: {{fecha}}\n- Hora Presentación: {{hora}}\n\nDATOS DEL VEHÍCULO:\n- Patente: {{vehiculo_patente}}\n- Marca y Modelo: {{vehiculo_marca}} {{vehiculo_modelo}}\n\nRUTA:\n- Origen: {{origen}}\n- Destino: {{destino}}\n\nDATOS DEL CLIENTE:\n- Nombre: {{cliente_nombre}}\n\nRecuerda ingresar a tu Portal de Colaborador en YoTeSalvo.cl para iniciar la bitácora, reportar el estado y subir las fotografías correspondientes al formulario de inspección.\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
+        body: `Hola {{conductor_nombre}},\n\nSe te ha asignado un nuevo servicio logístico. Por favor, revisa los detalles a continuación y dirígete al punto de origen en la fecha y hora indicadas.\n\nDETALLES DEL SERVICIO:\n- Expediente: {{cliente_id}}\n- Tipo de Prestación: {{prestacion}}\n- Fecha Programada: {{fecha}}\n- Hora Presentación: {{hora}}\n\nDATOS DEL VEHÍCULO:\n- Patente: {{vehiculo_patente}}\n- Marca y Modelo: {{vehiculo_marca}} {{vehiculo_modelo}}\n\nRUTA:\n- Origen: {{origen}}\n- Destino: {{destino}}\n\nDATOS DEL CLIENTE:\n- Nombre: {{cliente_nombre}}\n- Teléfono: {{cliente_telefono}}\n\nRecuerda ingresar a tu Portal de Colaborador en YoTeSalvo.cl para iniciar la bitácora.\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
+    },
+    desasignacion: {
+        subject: "ALERTA: Servicio Desasignado - Expediente: {{cliente_id}}",
+        body: `Hola {{conductor_nombre}},\n\nTe informamos que el servicio de {{prestacion}} con patente {{vehiculo_patente}} ha sido desasignado de tu agenda.\n\nIMPORTANTE: Por favor, NO considerar este servicio. Si ya estabas en ruta, comunícate inmediatamente con la coordinación vía WhatsApp al +56995997808.\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
+    },
+    finalizacion: {
+        subject: "SERVICIO FINALIZADO: {{prestacion}} - Expediente: {{cliente_id}}",
+        body: `Hola {{conductor_nombre}},\n\nEl servicio de {{prestacion}} para el cliente {{cliente_nombre}} (Patente: {{vehiculo_patente}}) ha sido marcado como FINALIZADO exitosamente.\n\nLos valores de este servicio ya están disponibles para revisión en tu panel de producción.\n\nPuedes revisar tus ganancias aquí: https://yotesalvoapp.cl/driver/{{driver_id}}/production\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
     }
   }), []);
 
@@ -364,7 +372,7 @@ export default function NotificationManagerPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card className="lg:col-span-2">
                     <CardHeader>
-                        <CardTitle>Editor de Plantilla de Correo</CardTitle>
+                        <CardTitle>Editor de Plantillas de Correo</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-6">
                          <div className="space-y-2">
@@ -374,9 +382,12 @@ export default function NotificationManagerPage() {
                                     <SelectValue placeholder="Seleccionar evento..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {notificationEvents.map(event => (
-                                        <SelectItem key={event.id} value={event.id}>{event.label}</SelectItem>
-                                    ))}
+                                    <SelectItem value="asignacion">Asignación de Servicio</SelectItem>
+                                    <SelectItem value="desasignacion">Desasignación de Servicio</SelectItem>
+                                    <SelectItem value="finalizacion">Finalización de Servicio</SelectItem>
+                                    <SelectItem value="reporteProduccion">Reporte de Producción</SelectItem>
+                                    <SelectItem value="serviciosPendientes">Alerta Servicios Pendientes</SelectItem>
+                                    <SelectItem value="agendaDiaria">Agenda del Día Siguiente</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -416,6 +427,7 @@ export default function NotificationManagerPage() {
                         {templateVariables.map(variable => (
                             <Badge key={variable} variant="secondary" className="font-mono">{variable}</Badge>
                         ))}
+                        <Badge variant="secondary" className="font-mono">{'{{driver_id}}'}</Badge>
                     </CardContent>
                 </Card>
             </div>
