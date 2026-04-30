@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
@@ -55,6 +56,9 @@ const templateVariables = [
     '{{vehiculo_modelo}}',
     '{{vehiculo_patente}}',
     '{{cliente_nombre}}',
+    '{{cliente_telefono}}',
+    '{{cliente_email}}',
+    '{{cliente_id}}',
 ];
 
 

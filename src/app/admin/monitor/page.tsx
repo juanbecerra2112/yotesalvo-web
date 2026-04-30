@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -250,6 +251,9 @@ function AssignDriverDialog({
                               '{{vehiculo_modelo}}': service.vehicle.model.name || '',
                               '{{vehiculo_patente}}': service.vehicle.plateNumber || 'N/A',
                               '{{cliente_nombre}}': service.client.name || 'N/A',
+                              '{{cliente_telefono}}': service.client.phone || 'N/A',
+                              '{{cliente_email}}': service.client.email || 'N/A',
+                              '{{cliente_id}}': service.prestacionIdentifier || service.id || 'N/A',
                           };
 
                           for (const [key, value] of Object.entries(replacements)) {
@@ -983,6 +987,9 @@ function BulkAssignDriverDialog({
                             '{{vehiculo_modelo}}': service.vehicle.model.name || '',
                             '{{vehiculo_patente}}': service.vehicle.plateNumber || 'N/A',
                             '{{cliente_nombre}}': service.client.name || 'N/A',
+                            '{{cliente_telefono}}': service.client.phone || 'N/A',
+                            '{{cliente_email}}': service.client.email || 'N/A',
+                            '{{cliente_id}}': service.prestacionIdentifier || service.id || 'N/A',
                         };
 
                         let subject = templateSubject;
