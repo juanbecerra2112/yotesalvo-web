@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -7,7 +8,7 @@ import { doc, collection, query, where, updateDoc, writeBatch, addDoc, serverTim
 import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import jsPDF from 'jsPDF';
+import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
 import { Loader2 } from 'lucide-react';
@@ -188,7 +189,7 @@ export default function ServiceReportPage() {
                 const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
                 const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
                 const damageLogPromises = damagePhotoUrls.map(d => getImageAsDataUri({ imageUrl: d.url }).then(res => ({id: d.id, dataUri: res.dataUri})).catch(() => null));
-                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([logoPromise, Promise.all(photoPromises), Promise.all(nonConformityPromises), Promise.all(damageLogPromises)]);
+                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([logoPromise, Promise.all(photoPromises), Promise.all(nonConformityPromises), Promise.all(damageLogResults)]);
                 if (logoResult) setLogoDataUri(logoResult.dataUri);
                 if (signatureUri) setSignatureDataUri(signatureUri);
                 setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
