@@ -88,6 +88,7 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { sendEmail } from '@/services/email';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
 
 
 // +++ NEW HELPER FUNCTIONS AND DATA FOR PRT SUGGESTION +++
@@ -1288,16 +1289,86 @@ export default function MonitorPage() {
     return null;
   };
   
+    /**
+     * RESTORED: Manual Client Assignment Email Notification
+     */
     const handleSendAssignmentEmail = async (service: FullService) => {
         if (!service.driverId || !service.driver) {
             toast({ variant: 'destructive', title: 'Error', description: 'No se puede notificar un servicio sin conductor asignado.' });
             return;
         }
-        const res = await notifyDriver(firestore, service, service.driver, 'asignacion', user);
-        if (res.success) toast({ title: 'Notificación Enviada', description: res.message });
-        else toast({ variant: 'destructive', title: 'Error', description: res.message });
+
+        const client = clientMap.get(service.clientId);
+        if (!client || !client.email) {
+            setSelectedService(service);
+            setIsEmailMissingDialogOpen(true);
+            return;
+        }
+        
+        toast({ title: 'Enviando Notificación...', description: `Preparando correo para ${client.name}.` });
+
+        try {
+            const emailSubject = 'Conductor asignado a tu servicio 🚗 - YoTeSalvo.cl';
+            const emailHtml = `
+            <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                <div style="text-align: center; margin-bottom: 20px;">
+                     <img src="cid:logo_empresa" alt="Logo yotesalvo.cl" style="width: 200px; height: auto;" />
+                </div>
+                <p>Estimado/a ${client.name},</p>
+                <p>Te escribimos para confirmarte que hemos asignado exitosamente a uno de nuestros conductores para realizar tu servicio.</p>
+                <br>
+                <p>A continuación, te compartimos el resumen de tu servicio programado:</p>
+                <div style="background-color: #f8f9fa; padding: 15px; border-radius: 5px; margin: 15px 0;">
+                    <p style="margin: 5px 0;"><strong>Expediente:</strong> ${service.prestacionIdentifier || service.id.substring(0,7)}</p>
+                    <p style="margin: 5px 0;"><strong>Tipo de servicio:</strong> ${service.serviceType.name || 'N/A'}</p>
+                    <p style="margin: 5px 0;"><strong>Vehículo:</strong> ${service.vehicle.model.manufacturer.name || ''} ${service.vehicle.model.name || ''}</p>
+                    <p style="margin: 5px 0;"><strong>Patente:</strong> ${service.vehicle.plateNumber || 'N/A'}</p>
+                    <p style="margin: 5px 0;"><strong>Horario programado:</strong> ${format(new Date(service.scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es })}</p>
+                    <p style="margin: 5px 0;"><strong>Dirección de origen:</strong> ${service.origin || 'N/A'}</p>
+                    <hr style="border: 0; border-top: 1px solid #eee; margin: 10px 0;">
+                    <p style="margin: 5px 0;"><strong>Conductor asignado:</strong> ${service.driver.name} ${service.driver.lastName1 || ''}</p>
+                    <p style="margin: 5px 0;"><strong>RUT del conductor:</strong> ${service.driver.rut || 'N/A'}</p>
+                </div>
+                <p><strong>Importante:</strong> Nuestro conductor se pondrá en contacto contigo telefónicamente antes del horario programado para realizar cualquier coordinación final.</p>
+                <p>Si necesitas modificar algún dato de tu solicitud, por favor contáctanos directamente a nuestro WhatsApp +569 95997808.</p>
+                <br>
+                <p>Atentamente,</p>
+                <p>
+                    <strong>El equipo de yotesalvo.cl</strong><br/>
+                    <a href="https://www.yotesalvo.cl" style="color: #1a237e;">www.yotesalvo.cl</a>
+                </p>
+            </div>
+            `;
+            const attachments = [{
+                filename: 'logo.png',
+                path: 'https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31',
+                cid: 'logo_empresa',
+            }];
+
+            const result = await sendAssignmentEmail({ to: client.email, subject: emailSubject, html: emailHtml, attachments });
+            if (result.success) {
+                 if (!firestore) return;
+                await addDoc(collection(firestore, 'notifications'), {
+                    serviceId: service.id,
+                    clientId: service.clientId,
+                    type: 'DriverAssigned',
+                    message: `Notificación de asignación enviada por email a ${client.email}.`,
+                    sentDateTime: serverTimestamp(),
+                    isSent: true,
+                    recipientEmail: client.email,
+                });
+                toast({ title: 'Notificación Enviada', description: `Correo enviado a ${client.email}.` });
+            } else {
+                throw new Error(result.message);
+            }
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: 'Error de Envío', description: e.message });
+        }
     }
   
+    /**
+     * RESTORED: Manual Client Assignment WhatsApp Notification
+     */
     const handleSendAssignmentWhatsApp = async (service: FullService) => {
         if (!service.driverId || !service.driver) {
             toast({ variant: 'destructive', title: 'Error', description: 'No se puede notificar un servicio sin conductor asignado.' });
@@ -1323,7 +1394,7 @@ export default function MonitorPage() {
     
             const contentVariables = {
                 "1": safeString(client.name, "Cliente"),
-                "2": safeString(service.prestacionIdentifier, "-"),
+                "2": safeString(service.prestacionIdentifier || service.id.substring(0,7), "-"),
                 "3": safeString(service.serviceType.name, "Asistencia"),
                 "4": safeString(`${service.vehicle.model.manufacturer.name || ''} ${service.vehicle.model.name || ''}`.trim(), "-"),
                 "5": safeString(service.vehicle.plateNumber, "-"),
@@ -1361,7 +1432,7 @@ export default function MonitorPage() {
             toast({ title: 'WhatsApp Enviado', description: `Notificación enviada a ${formattedPhone}.` });
     
         } catch (e: any) {
-            toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
+            toast({ variant: 'destructive', title: 'Error de WhatsApp', description: e.message });
         }
     }
 
@@ -1375,8 +1446,9 @@ export default function MonitorPage() {
         const service = processedServices.find(s => s.id === serviceId);
         if (service && service.driver) {
             try {
-                const res = await notifyDriver(firestore, service, service.driver, 'asignacion', user);
-                if (res.success) successCount++; else errorCount++;
+                // For bulk, we reuse the robust manual helper
+                await handleSendAssignmentEmail(service);
+                successCount++;
             } catch (e) {
                 errorCount++;
             }
@@ -1733,8 +1805,8 @@ export default function MonitorPage() {
                                     <div className="flex gap-1">
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación" onClick={() => { setSelectedService(service); setIsEditDialogOpen(true); }}><FileText className="h-4 w-4" /></Button>
                                         <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"><Link href={`/admin/services/${service.id}#log`}><History className="h-4 w-4" /></Link></Button>
-                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email al CLIENTE" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp al CLIENTE" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
                                         <Button as="a" href={`tel:${service.client.phone}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} variant="ghost" size="icon" className="h-7 w-7 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400" title="Llamar al Cliente" disabled={!service.client.phone}><Phone className="h-4 w-4" /></Button>
                                         <Button as="a" href={`https://wa.me/${service.client.phone?.replace(/\D/g, '')}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} target="_blank" rel="noopener noreferrer" variant="ghost" size="icon" className="h-7 w-7 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400" title="Chatear con Cliente por WhatsApp" disabled={!service.client.phone}>
                                             <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.048-.67.15-.197.198-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.099-.198.05-.371-.025-.52l-.968-2.323c-.222-.511-.445-.588-.644-.588-.197 0-.42.025-.618.025-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871-.118.571-.355 1.758-2.16 2.006-2.864.248-.704.248-1.289.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.89 9.89 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c0-5.455 4.436-9.891 9.891-9.891 2.72 0 5.291 1.056 7.243 2.996s2.996 4.522 2.996 7.243-1.056 5.291-2.996 7.243a9.87 9.87 0 0 1-7.243 2.996zm0-18c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8z"/></svg>

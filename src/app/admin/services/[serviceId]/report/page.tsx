@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -52,6 +51,9 @@ const carParts = [
     { id: 'tire-rear-right', name: 'Neumático Trasero Derecho' },
 ];
 
+/**
+ * DECOUPLED: Original Driver Notification (Intact)
+ */
 async function notifyFinalization(
     firestore: any,
     service: FullServiceWithEntry,
@@ -233,12 +235,45 @@ export default function ServiceReportPage() {
                 batch.set(doc(collection(firestore, 'services', serviceId, 'logs')), { serviceId, userId: user?.uid || 'system', userName: user?.displayName || 'Sistema', timestamp: serverTimestamp(), eventType: 'FINALIZACION', description: `Reporte generado.`, attachments: [{ url: downloadUrl, name: `Reporte.pdf`, type: 'application/pdf' }] });
                 await batch.commit();
 
-                // NOTIFY COLLABORATOR
-                await notifyFinalization(firestore, fullServiceData, fullServiceData.driver, user);
+                /**
+                 * RESTORED: Automatic Client Finalization Notifications
+                 * Decoupled from driver notifications.
+                 */
+                (async () => {
+                    try {
+                        // 1. Notify Collaborator (Existing Logic)
+                        await notifyFinalization(firestore, fullServiceData, fullServiceData.driver, user);
 
-                if (fullServiceData.clientEmail) sendReportByEmail({ serviceId, reportUrl: downloadUrl, clientEmail: fullServiceData.clientEmail, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceType.name, clientId: fullServiceData.clientId });
-                if (fullServiceData.clientPhone) sendReportWhatsApp({ serviceId, reportUrl: downloadUrl, clientPhone: fullServiceData.clientPhone, clientName: fullServiceData.clientName || 'Cliente', serviceTypeName: fullServiceData.serviceType.name, prestacionIdentifier: fullServiceData.prestacionIdentifier, clientId: fullServiceData.clientId });
-                toast({ title: "Reporte Guardado" });
+                        // 2. Notify Client (Restored Logic)
+                        if (fullServiceData.clientEmail) {
+                            await sendReportByEmail({ 
+                                serviceId, 
+                                reportUrl: downloadUrl, 
+                                clientEmail: fullServiceData.clientEmail, 
+                                clientName: fullServiceData.clientName || 'Cliente', 
+                                serviceTypeName: fullServiceData.serviceType.name, 
+                                clientId: fullServiceData.clientId 
+                            });
+                        }
+                        
+                        if (fullServiceData.clientPhone) {
+                            await sendReportWhatsApp({ 
+                                serviceId, 
+                                reportUrl: downloadUrl, 
+                                clientPhone: fullServiceData.clientPhone, 
+                                clientName: fullServiceData.clientName || 'Cliente', 
+                                serviceTypeName: fullServiceData.serviceType.name, 
+                                prestacionIdentifier: fullServiceData.prestacionIdentifier, 
+                                clientId: fullServiceData.clientId 
+                            });
+                        }
+                    } catch (notificationError) {
+                        console.error("Error sending client notifications on finalize:", notificationError);
+                        // Do not show error to driver as the service is already correctly finalized in DB.
+                    }
+                })();
+
+                toast({ title: "Reporte Guardado y Notificado" });
                 if (redirectPath) router.push(redirectPath);
             } catch (err: any) { console.error(err); setIsGenerating(false); }
         };
