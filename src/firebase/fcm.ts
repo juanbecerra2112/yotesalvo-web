@@ -23,11 +23,8 @@ export const requestForToken = async (userId: string, collectionName: string) =>
     const messaging = getMessaging(firebaseApp);
     
     // 2. Validación de Clave VAPID
-    const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
-    if (!vapidKey) {
-      console.error('❌ [FCM-ERROR] Clave VAPID no configurada en env (NEXT_PUBLIC_FIREBASE_VAPID_KEY).');
-      return null;
-    }
+    // Se utiliza la clave exacta proporcionada por el usuario para garantizar el registro.
+    const vapidKey = 'BCEyNKKmykYZh5cu5Php0IDzawjInW_kAFDFlkKUayw0moVmoWQX7UjYSh3xCRMX_4G7F23cNwUjkKl1fVYHJD4';
 
     // 3. Gestión de Permisos
     console.log('🔔 [FCM] Verificando permisos de notificación...');
@@ -41,7 +38,7 @@ export const requestForToken = async (userId: string, collectionName: string) =>
     // 4. Registro y Obtención del Token
     console.log('🚀 [FCM] Registrando Service Worker y solicitando token...');
     
-    // Registramos explícitamente el service worker para asegurar que getToken lo encuentre
+    // Registramos el service worker para asegurar que getToken lo encuentre
     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
         scope: '/'
     });
