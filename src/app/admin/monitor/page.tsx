@@ -75,19 +75,17 @@ import {
   Plane,
   Trash2,
   Sparkles,
-  CarTaxiFront,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
-import { sendAssignmentEmail } from '@/ai/flows/send-assignment-email-flow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AddressMapTooltip } from './components/address-map-tooltip';
 import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { sendAssignmentNotification } from '@/ai/flows/send-assignment-notification-flow';
+import { sendEmail } from '@/services/email';
 
 
 // +++ NEW HELPER FUNCTIONS AND DATA FOR PRT SUGGESTION +++
@@ -190,6 +188,7 @@ function AssignDriverDialog({
   }) {
       const firestore = useFirestore();
       const { toast } = useToast();
+      const { user } = useUser();
       const [selectedDriverId, setSelectedDriverId] = useState<string>('');
       const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -223,31 +222,77 @@ function AssignDriverDialog({
   
               await updateDoc(serviceRef, dataToUpdate);
               
-              if (newDriverId && newDriverId !== originalDriverId) {
-                  toast({ title: "Asignación Guardada", description: "Evaluando envío de notificación..." });
-                  
-                  try {
-                      const result = await sendAssignmentNotification({ serviceId: service.id });
+              if (newDriverId && newDriverId !== originalDriverId && selectedDriver) {
+                  // --- FRONTEND AUTHENTICATED NOTIFICATION LOGIC ---
+                  const settings = selectedDriver.notificationSettings;
+                  const canSendEmail = settings?.preferencias?.asignacion?.email;
+
+                  if (canSendEmail) {
+                      // 1. Fetch Template
+                      const templateRef = doc(firestore, 'plantillas_notificaciones', 'asignacion');
+                      const templateSnap = await getDoc(templateRef);
                       
-                      if (result.success === true) {
-                          toast({
-                              title: "Reporte de Notificación",
-                              // ¡MAGIA! Ahora mostramos lo que realmente dijo el servidor:
-                              description: result.message || "Proceso de notificación finalizado.",
-                          });
-                      } else {
-                          toast({
-                              variant: "destructive",
-                              title: "Error de Notificación",
-                              description: result.message || "El servicio fue asignado, pero la notificación falló.",
-                          });
+                      if (templateSnap.exists()) {
+                          const template = templateSnap.data();
+                          let subject = template.asunto || "Asignación de Servicio";
+                          let body = template.cuerpo || "Se le ha asignado un nuevo servicio.";
+
+                          // 2. Replace variables
+                          const scheduledDate = service.scheduledStartTime ? new Date(service.scheduledStartTime) : new Date();
+                          const replacements: Record<string, string> = {
+                              '{{conductor_nombre}}': selectedDriver.name || 'Colaborador',
+                              '{{prestacion}}': service.serviceType.name || 'N/A',
+                              '{{fecha}}': format(scheduledDate, 'dd-MM-yyyy', { locale: es }),
+                              '{{hora}}': format(scheduledDate, 'HH:mm', { locale: es }),
+                              '{{origen}}': service.origin || 'N/A',
+                              '{{destino}}': service.destination || 'N/A',
+                              '{{vehiculo_marca}}': service.vehicle.model.manufacturer.name || '',
+                              '{{vehiculo_modelo}}': service.vehicle.model.name || '',
+                              '{{vehiculo_patente}}': service.vehicle.plateNumber || 'N/A',
+                              '{{cliente_nombre}}': service.client.name || 'N/A',
+                          };
+
+                          for (const [key, value] of Object.entries(replacements)) {
+                              const regex = new RegExp(key.replace(/([\{\}])/g, '\\$1'), 'g');
+                              subject = subject.replace(regex, value);
+                              body = body.replace(regex, value);
+                          }
+
+                          const htmlBody = body.replace(/\n/g, '<br>');
+                          const recipientEmail = settings?.emailOperativo || selectedDriver.email;
+
+                          if (recipientEmail) {
+                              // 3. Send Email directly
+                              await sendEmail({
+                                  to: recipientEmail,
+                                  subject: subject,
+                                  html: htmlBody
+                              });
+
+                              // 4. Log to Bitácora
+                              await addDoc(collection(firestore, 'services', service.id, 'logs'), {
+                                  serviceId: service.id,
+                                  userId: user?.uid || 'SYSTEM',
+                                  userName: user?.displayName || 'Sistema',
+                                  timestamp: serverTimestamp(),
+                                  eventType: 'NOTIFICACION_ASIGNACION',
+                                  description: `Se envió correo de asignación a ${recipientEmail} (Procesado por Frontend).`,
+                              });
+
+                              toast({ title: "Asignación Guardada", description: `Notificación enviada a ${recipientEmail}.` });
+                          }
                       }
-                  } catch (notificationError: any) {
-                       toast({
-                          variant: "destructive",
-                          title: "Fallo Crítico al Notificar",
-                          description: `Error: ${notificationError.message}`,
-                      });
+                  } else {
+                       // Log omission
+                       await addDoc(collection(firestore, 'services', service.id, 'logs'), {
+                            serviceId: service.id,
+                            userId: user?.uid || 'SYSTEM',
+                            userName: user?.displayName || 'Sistema',
+                            timestamp: serverTimestamp(),
+                            eventType: 'NOTIFICACION_OMITIDA',
+                            description: `Se omitió el envío de correo de asignación a ${selectedDriver.name} por preferencias del usuario.`,
+                        });
+                        toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado. (Notificaciones desactivadas por el usuario)" });
                   }
               } else {
                    toast({ title: "Asignación Guardada", description: "El colaborador ha sido asignado al servicio." });
@@ -875,6 +920,7 @@ function BulkAssignDriverDialog({
 }) {
     const firestore = useFirestore();
     const { toast } = useToast();
+    const { user } = useUser();
     const [selectedDriverId, setSelectedDriverId] = useState<string>('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -908,29 +954,70 @@ function BulkAssignDriverDialog({
 
             await batch.commit();
 
-            toast({ title: "Asignación Masiva Exitosa", description: `Notificando ${selectedServiceIds.length} servicios...` });
+            // --- FRONTEND AUTHENTICATED NOTIFICATION LOGIC (BULK) ---
+            const settings = selectedDriver.notificationSettings;
+            const canSendEmail = settings?.preferencias?.asignacion?.email;
             
-            let successCount = 0;
-            let errorCount = 0;
+            if (canSendEmail && selectedDriver.email) {
+                // Fetch Template ONCE
+                const templateRef = doc(firestore, 'plantillas_notificaciones', 'asignacion');
+                const templateSnap = await getDoc(templateRef);
+                
+                if (templateSnap.exists()) {
+                    const template = templateSnap.data();
+                    const templateSubject = template.asunto || "Asignación de Servicio";
+                    const templateBody = template.cuerpo || "Se le ha asignado un nuevo servicio.";
 
-            for (const serviceId of selectedServiceIds) {
-                const result = await sendAssignmentNotification({ serviceId });
-                if (result.success) {
-                    successCount++;
-                } else {
-                    errorCount++;
-                    console.error(`Error de notificación masiva para servicio ${serviceId}:`, result.message);
+                    let successCount = 0;
+
+                    for (const service of servicesToUpdate) {
+                        const scheduledDate = service.scheduledStartTime ? new Date(service.scheduledStartTime) : new Date();
+                        const replacements: Record<string, string> = {
+                            '{{conductor_nombre}}': selectedDriver.name || 'Colaborador',
+                            '{{prestacion}}': service.serviceType.name || 'N/A',
+                            '{{fecha}}': format(scheduledDate, 'dd-MM-yyyy', { locale: es }),
+                            '{{hora}}': format(scheduledDate, 'HH:mm', { locale: es }),
+                            '{{origen}}': service.origin || 'N/A',
+                            '{{destino}}': service.destination || 'N/A',
+                            '{{vehiculo_marca}}': service.vehicle.model.manufacturer.name || '',
+                            '{{vehiculo_modelo}}': service.vehicle.model.name || '',
+                            '{{vehiculo_patente}}': service.vehicle.plateNumber || 'N/A',
+                            '{{cliente_nombre}}': service.client.name || 'N/A',
+                        };
+
+                        let subject = templateSubject;
+                        let body = templateBody;
+
+                        for (const [key, value] of Object.entries(replacements)) {
+                            const regex = new RegExp(key.replace(/([\{\}])/g, '\\$1'), 'g');
+                            subject = subject.replace(regex, value);
+                            body = body.replace(regex, value);
+                        }
+
+                        const htmlBody = body.replace(/\n/g, '<br>');
+                        const recipientEmail = settings?.emailOperativo || selectedDriver.email;
+
+                        try {
+                            await sendEmail({ to: recipientEmail, subject: subject, html: htmlBody });
+                            
+                            // Log success
+                            await addDoc(collection(firestore, 'services', service.id, 'logs'), {
+                                serviceId: service.id,
+                                userId: user?.uid || 'SYSTEM',
+                                userName: user?.displayName || 'Sistema',
+                                timestamp: serverTimestamp(),
+                                eventType: 'NOTIFICACION_ASIGNACION',
+                                description: `Se envió correo masivo de asignación a ${recipientEmail}.`,
+                            });
+                            successCount++;
+                        } catch (e) {
+                            console.error(`Error sending bulk email for ${service.id}:`, e);
+                        }
+                    }
+                    toast({ title: "Asignación Masiva", description: `Se asignaron ${servicesToUpdate.length} servicios y se notificaron ${successCount}.` });
                 }
-            }
-
-            if (errorCount === 0) {
-                toast({ title: '¡Éxito Total!', description: `Se asignaron y notificaron ${successCount} servicios.` });
             } else {
-                 toast({
-                    variant: 'destructive',
-                    title: 'Éxito Parcial',
-                    description: `Se asignaron ${selectedServiceIds.length} servicios. Éxito: ${successCount}. Fallos: ${errorCount}.`,
-                });
+                toast({ title: "Asignación Masiva Exitosa", description: `${selectedServiceIds.length} servicios asignados. (Sin notificaciones por preferencias)` });
             }
 
             onSuccess();
@@ -1366,7 +1453,7 @@ export default function MonitorPage() {
                 </div>
                 <p><strong>Importante:</strong> Nuestro conductor se pondrá en contacto contigo telefónicamente 1 hora antes del horario programado para realizar cualquier coordinación final y asegurar que el servicio se realice sin contratiempos.</p>
                 <p>Si necesitas modificar algún dato de tu solicitud, por favor contáctanos directamente a nuestro WhatsApp +569 95997808 y uno de nuestros ejecutivos atenderá tu solicitud a la brevedad.</p>
-                <br>
+                <br/>
                 <p>Atentamente,</p>
                 <p>
                     <strong>El equipo de yotesalvo.cl</strong><br/>
@@ -1380,8 +1467,8 @@ export default function MonitorPage() {
                 cid: 'logo_empresa',
             }];
 
-            const result = await sendAssignmentEmail({ to: client.email, subject: emailSubject, html: emailHtml, attachments });
-            if (result.success) {
+            const result = await sendEmail({ to: client.email, subject: emailSubject, html: emailHtml, attachments });
+            if (result) {
                  if (!firestore) return;
                 await addDoc(collection(firestore, 'notifications'), {
                     serviceId: service.id,
@@ -1394,7 +1481,7 @@ export default function MonitorPage() {
                 });
                 toast({ title: 'Notificación Enviada', description: `Correo enviado a ${client.email}.` });
             } else {
-                throw new Error(result.message);
+                throw new Error("No se pudo completar el envío del correo.");
             }
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Error Inesperado', description: e.message });
