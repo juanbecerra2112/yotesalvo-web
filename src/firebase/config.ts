@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore, enableIndexedDbPersistence, Firestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 export const firebaseConfig = {
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'studio-4369444708-bebcc',
@@ -27,8 +28,15 @@ if (!getApps().length) {
 // 2. Inicialización de Firestore
 firestore = getFirestore(firebaseApp);
 
-// 3. ACTIVACIÓN ÚNICA Y SILENCIOSA DE PERSISTENCIA
+// 3. ACTIVACIÓN ÚNICA Y SILENCIOSA DE PERSISTENCIA Y APP CHECK
 if (typeof window !== 'undefined') {
+  // Inicialización de App Check con reCAPTCHA Enterprise
+  const siteKey = '6LckS9EsAAAAAJFSeK749ptY62Ecj8K-ceNPvfs0';
+  initializeAppCheck(firebaseApp, {
+    provider: new ReCaptchaEnterpriseProvider(siteKey),
+    isTokenAutoRefreshEnabled: true,
+  });
+
   enableIndexedDbPersistence(firestore).catch((err) => {
     console.log("Aviso de Persistencia Firestore:", err.code);
   });
