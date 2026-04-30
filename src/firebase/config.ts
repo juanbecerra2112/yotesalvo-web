@@ -8,7 +8,8 @@ export const firebaseConfig = {
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'studio-4369444708-bebcc',
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  // Cambio crítico: Usar el dominio oficial de firebaseapp para evitar errores 404 en el handler
+  authDomain: 'studio-4369444708-bebcc.firebaseapp.com',
   storageBucket: 'studio-4369444708-bebcc.firebasestorage.app',
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
@@ -26,7 +27,7 @@ if (!getApps().length) {
 firestore = getFirestore(firebaseApp);
 
 if (typeof window !== 'undefined') {
-  // --- MANTENER APP CHECK INTACTO ---
+  // --- MANTENER APP CHECK INTACTO CON LA CLAVE PROPORCIONADA ---
   const siteKey = '6LckS9EsAAAAAJFSeK749ptY62Ecj8K-ceNPvfs0';
   initializeAppCheck(firebaseApp, {
     provider: new ReCaptchaEnterpriseProvider(siteKey),
