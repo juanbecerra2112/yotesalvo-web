@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -9,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -639,32 +638,38 @@ export default function NewServicePage() {
         }
     
         try {
-            const batch = writeBatch(firestore);
+            // --- AUDIT: EXPLICIT DATA CLEANING ---
+            const sanitize = (obj: any) => {
+                const clean: any = {};
+                Object.keys(obj).forEach(key => {
+                    if (obj[key] !== undefined && obj[key] !== null) {
+                        clean[key] = obj[key];
+                    }
+                });
+                return clean;
+            };
+
             const newExpedienteId = await generateExpedienteId(firestore, companyId, companyName);
 
             // --- UPLOAD GENESIS IMAGE ---
             let genesisImageAttachment: { url: string; name: string; type: string; } | null = null;
             if (aiImageFile) {
-                try {
-                    const resizedImage = await resizeImage(aiImageFile);
-                    const imageRef = ref(storage, `expediente_genesis/${newExpedienteId}/respaldo_original.jpg`);
-                    await uploadBytes(imageRef, resizedImage);
-                    const genesisImageUrl = await getDownloadURL(imageRef);
-                    genesisImageAttachment = {
-                        url: genesisImageUrl,
-                        name: 'respaldo_original.jpg',
-                        type: resizedImage.type || 'image/jpeg',
-                    };
-                } catch (uploadError) {
-                    console.error("Error uploading genesis image, proceeding without it.", uploadError);
-                    toast({ variant: 'destructive', title: 'Error de subida', description: 'No se pudo subir la imagen de respaldo, pero el servicio se creará de todas formas.' });
-                }
+                const resizedImage = await resizeImage(aiImageFile);
+                const imageRef = ref(storage, `expediente_genesis/${newExpedienteId}/respaldo_original.jpg`);
+                await uploadBytes(imageRef, resizedImage);
+                const genesisImageUrl = await getDownloadURL(imageRef);
+                genesisImageAttachment = {
+                    url: genesisImageUrl,
+                    name: 'respaldo_original.jpg',
+                    type: resizedImage.type || 'image/jpeg',
+                };
             }
             
             let clientId = '';
-            const clientName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
+            const clientFullName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             
+            // Client logic (Audit: Server Confirmation Check)
             if (data.clientRut) {
                 const clientsRef = collection(firestore, 'clients');
                 const clientQuery = query(clientsRef, where("rut", "==", data.clientRut.toUpperCase()));
@@ -672,27 +677,29 @@ export default function NewServicePage() {
     
                 if (!clientSnapshot.empty) {
                     clientId = clientSnapshot.docs[0].id;
-                    const clientDocRef = doc(firestore, 'clients', clientId);
-                    batch.update(clientDocRef, {
-                        name: clientName,
-                        email: data.clientEmail.toLowerCase(),
-                        phone: fullPhoneNumber,
-                        company: companyName
-                    });
                 }
             }
             
-            if (!clientId && clientName) {
+            const batch = writeBatch(firestore);
+
+            if (clientId) {
+                batch.update(doc(firestore, 'clients', clientId), sanitize({
+                    name: clientFullName,
+                    email: data.clientEmail.toLowerCase(),
+                    phone: fullPhoneNumber,
+                    company: companyName
+                }));
+            } else {
                 const newClientRef = doc(collection(firestore, 'clients'));
                 clientId = newClientRef.id;
-                batch.set(newClientRef, {
+                batch.set(newClientRef, sanitize({
                     id: clientId,
-                    name: clientName,
+                    name: clientFullName,
                     rut: data.clientRut.toUpperCase(),
                     email: data.clientEmail.toLowerCase(),
                     phone: fullPhoneNumber,
                     company: companyName
-                });
+                }));
             }
     
             let vehicleId = '';
@@ -705,52 +712,41 @@ export default function NewServicePage() {
                 if (!vehicleSnapshot.empty) {
                     const vehicleDoc = vehicleSnapshot.docs[0];
                     vehicleId = vehicleDoc.id;
-                    const vehicleData = vehicleDoc.data();
-
-                    const updates: { [key: string]: any } = {};
-                    if (data.vehicleColor && vehicleData.color?.toUpperCase() !== data.vehicleColor.toUpperCase()) {
-                        updates.color = data.vehicleColor.toUpperCase();
-                    }
-                    if (data.vehicleModelId && vehicleData.modelId !== data.vehicleModelId) {
-                        updates.modelId = data.vehicleModelId;
-                    }
-
-                    if (Object.keys(updates).length > 0) {
-                        batch.update(doc(firestore, 'vehicles', vehicleId), updates);
-                    }
+                    batch.update(doc(firestore, 'vehicles', vehicleId), sanitize({
+                        color: data.vehicleColor.toUpperCase() || undefined,
+                        modelId: data.vehicleModelId || undefined,
+                    }));
                 } else {
                     const newVehicleRef = doc(vehiclesRef);
                     vehicleId = newVehicleRef.id;
-                    batch.set(newVehicleRef, {
+                    batch.set(newVehicleRef, sanitize({
                         plateNumber: plateNumber,
                         color: data.vehicleColor.toUpperCase() || '',
                         modelId: data.vehicleModelId || '',
                         vin: '',
                         currentMileage: 0,
                         isActive: true,
-                    });
+                    }));
                 }
             }
     
+            // Process Prestaciones
             for (const prestacion of data.prestaciones) {
                 if (!prestacion.serviceTypeId) continue; 
     
                 const newServiceRef = doc(collection(firestore, 'services'));
     
-                const scheduledDate = prestacion.scheduledDate;
-                const scheduledTime = prestacion.scheduledTime; 
                 let scheduledStartTimeISO = new Date().toISOString();
-                if (scheduledDate) {
-                    const finalDate = new Date(scheduledDate);
-                    if (scheduledTime) {
-                        const [hours, minutes] = scheduledTime.split(':');
+                if (prestacion.scheduledDate) {
+                    const finalDate = new Date(prestacion.scheduledDate);
+                    if (prestacion.scheduledTime) {
+                        const [hours, minutes] = prestacion.scheduledTime.split(':');
                         finalDate.setHours(parseInt(hours, 10));
                         finalDate.setMinutes(parseInt(minutes, 10));
                     }
                     scheduledStartTimeISO = finalDate.toISOString();
                 }
     
-                const driver = drivers?.find(d => d.id === prestacion.driverId);
                 const serviceType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
                 const manufacturer = manufacturers?.find(m => m.id === data.vehicleManufacturerId);
                 const model = models?.find(m => m.id === data.vehicleModelId);
@@ -758,13 +754,13 @@ export default function NewServicePage() {
                 const origin = `${prestacion.origin || ''} ${prestacion.originRef || ''}`.trim().toUpperCase();
                 const destination = `${prestacion.destination || ''} ${prestacion.destinationRef || ''}`.trim().toUpperCase();
 
-                const serviceData = {
+                const serviceData = sanitize({
                     id: newServiceRef.id,
                     expedienteId: newExpedienteId,
                     clientInternalId: data.clientInternalId?.toUpperCase() || '',
                     prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
                     clientId: clientId,
-                    driverId: user.uid, // Assign to coordinator
+                    driverId: user.uid, 
                     vehicleId: vehicleId,
                     serviceTypeId: prestacion.serviceTypeId,
                     status: 'POR ASIGNAR',
@@ -778,7 +774,7 @@ export default function NewServicePage() {
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     createdAt: new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
-                    clientName: clientName,
+                    clientName: clientFullName,
                     clientPhone: fullPhoneNumber,
                     clientEmail: data.clientEmail.toLowerCase(),
                     companyName: companyName,
@@ -787,13 +783,12 @@ export default function NewServicePage() {
                     vehiclePlateNumber: plateNumber,
                     vehicleManufacturerName: manufacturer?.name || '',
                     vehicleModelName: model?.name || '',
-                };
+                });
     
                 batch.set(newServiceRef, serviceData);
                 
                 const logRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
-                
-                const logData: any = {
+                batch.set(logRef, sanitize({
                     serviceId: newServiceRef.id,
                     userId: user.uid,
                     userName: user.displayName || user.email || 'Sistema',
@@ -802,19 +797,35 @@ export default function NewServicePage() {
                     eventType: genesisImageAttachment ? 'CREACION_CON_RESPALDO' : 'CREACION',
                     description: "Expediente creado en el sistema.",
                     attachments: genesisImageAttachment ? [genesisImageAttachment] : [],
-                };
-                batch.set(logRef, logData);
+                }));
             }
     
+            // --- AUDIT: SERVER CONFIRMATION ---
             await batch.commit();
-    
-            toast({ title: "Servicio Creado", description: `El expediente ${newExpedienteId} y sus prestaciones han sido guardados.` });
+
+            // Offline warning check
+            if (!navigator.onLine) {
+                toast({
+                    variant: "default",
+                    title: "Guardado localmente",
+                    description: "No tienes conexión. El expediente se sincronizará automáticamente cuando recuperes la señal.",
+                });
+            } else {
+                toast({ title: "Servicio Creado", description: `El expediente ${newExpedienteId} ha sido confirmado por el servidor.` });
+            }
+
             router.push('/admin/monitor');
             router.refresh();
     
         } catch (error: any) {
-            console.error("Error creating service:", error);
-            toast({ variant: "destructive", title: "Error al Guardar", description: error.message || 'Ocurrió un error inesperado al guardar el servicio.' });
+            console.error("Critical Error during service creation:", error);
+            // SURFACING DETAILED ERROR TO USER
+            const errorMsg = error.message || 'Error de red o permisos insuficiente. Verifica tu conexión.';
+            toast({ 
+                variant: "destructive", 
+                title: "Fallo en la creación", 
+                description: `El servidor rechazó la solicitud: ${errorMsg}` 
+            });
         }
     };
     
@@ -849,6 +860,14 @@ export default function NewServicePage() {
                         <h1 className="text-xl font-semibold md:text-2xl">Agregar Servicio</h1>
                     </div>
                 </div>
+                 {/* Audit: Ensure button shows explicit loading state */}
+                 <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? (
+                        <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...</>
+                    ) : (
+                        'Guardar Expediente'
+                    )}
+                </Button>
             </header>
 
             <Tabs value={mode} onValueChange={(v) => setMode(v as 'ai' | 'manual')} className="w-full">
@@ -1287,8 +1306,7 @@ export default function NewServicePage() {
                             <Link href="/admin/monitor">Cancelar</Link>
                         </Button>
                         <Button type="submit" disabled={isSubmitting}>
-                            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                            Guardar Servicio
+                            {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...</> : 'Guardar Expediente'}
                         </Button>
                     </div>
                 </TabsContent>
