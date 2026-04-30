@@ -38,11 +38,17 @@ export const requestForToken = async (userId: string, collectionName: string) =>
       return null;
     }
 
-    // 4. Obtención del Token
-    console.log('🚀 [FCM] Solicitando token a Firebase con VAPID:', vapidKey);
+    // 4. Registro y Obtención del Token
+    console.log('🚀 [FCM] Registrando Service Worker y solicitando token...');
     
+    // Registramos explícitamente el service worker para asegurar que getToken lo encuentre
+    const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
+        scope: '/'
+    });
+
     const currentToken = await getToken(messaging, { 
-      vapidKey: vapidKey 
+      vapidKey: vapidKey,
+      serviceWorkerRegistration: registration
     });
 
     if (currentToken) {
@@ -64,14 +70,11 @@ export const requestForToken = async (userId: string, collectionName: string) =>
     }
 
   } catch (err: any) {
-    console.error('❌ [FCM-CRITICAL] Error en requestForToken:');
-    console.error('Mensaje:', err.message);
-    console.error('Código:', err.code);
+    console.error('❌ [FCM-CRITICAL] Error en requestForToken:', err.message);
 
     // Diagnóstico específico para Error 403 / Installations
     if (err.message?.includes('403') || err.code === 'messaging/unsupported-browser') {
-      console.error('🚨 [DIAGNÓSTICO] El error 403 en "Installations" suele indicar que la API Key en Google Cloud Console tiene restricciones que bloquean "Firebase Installations API" o "Cloud Messaging".');
-      console.error('Acción recomendada: Ve a Google Cloud Console > APIs y servicios > Credenciales > Tu API Key y asegúrate de permitir estas APIs.');
+      console.error('🚨 [DIAGNÓSTICO] El error 403 suele indicar restricciones en la API Key o problemas con Firebase Installations API.');
     }
 
     return null;
