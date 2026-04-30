@@ -63,6 +63,14 @@ export async function sendDailyAgendas() {
 
         // 5. Procesar cada conductor
         for (const [driverId, driverServices] of Object.entries(servicesByDriver)) {
+            
+            // --- NUEVA REGLA: VALIDACIÓN DE DATOS ---
+            // Si por alguna razón el arreglo está vacío, se omite el envío para este conductor.
+            if (!driverServices || driverServices.length === 0) {
+                console.log(`📅 [CRON-AGENDA] Omisión silenciosa: El colaborador ${driverId} no tiene servicios en el arreglo.`);
+                continue;
+            }
+
             const driverRef = doc(firestore, 'drivers', driverId);
             const driverSnap = await getDoc(driverRef);
             
@@ -111,11 +119,10 @@ export async function sendDailyAgendas() {
                         <p style="font-size: 11px; color: #999;">Este es un mensaje automático generado por el sistema de operaciones de yotesalvo.cl</p>
                     </div>
                 `,
-                attachments: [] // Opcional: BCC se maneja internamente en sendEmail o aquí
+                attachments: []
             });
             
-            // Envío de copia oculta para monitoreo (usando destinatario múltiple en 'to' o BCC si el servicio lo soporta)
-            // Aquí lo enviamos como un correo separado para asegurar monitoreo
+            // Envío de copia para monitoreo
             await sendEmail({
                 to: adminBcc,
                 subject: `[MONITOREO-BCC] Agenda enviada a: ${driverData.name} (${recipientEmail})`,
