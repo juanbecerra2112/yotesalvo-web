@@ -7,7 +7,7 @@ import { doc, collection, query, where, updateDoc, writeBatch, addDoc, serverTim
 import { getStorage, ref, uploadString, getDownloadURL } from 'firebase/storage';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import jsPDF from 'jspdf';
+import jsPDF from 'jsPDF';
 import html2canvas from 'html2canvas';
 
 import { Loader2 } from 'lucide-react';
@@ -244,24 +244,28 @@ export default function ServiceReportPage() {
                         // 1. Notify Collaborator (Existing Logic)
                         await notifyFinalization(firestore, fullServiceData, fullServiceData.driver, user);
 
-                        // 2. Notify Client (Restored Logic)
-                        if (fullServiceData.clientEmail) {
+                        // 2. Notify Client (Restored Logic with corrected nested properties)
+                        const clientEmail = fullServiceData.client?.email || fullServiceData.clientEmail;
+                        const clientPhone = fullServiceData.client?.phone || fullServiceData.clientPhone;
+                        const clientName = fullServiceData.client?.name || fullServiceData.clientName || 'Cliente';
+
+                        if (clientEmail) {
                             await sendReportByEmail({ 
                                 serviceId, 
                                 reportUrl: downloadUrl, 
-                                clientEmail: fullServiceData.clientEmail, 
-                                clientName: fullServiceData.clientName || 'Cliente', 
+                                clientEmail: clientEmail, 
+                                clientName: clientName, 
                                 serviceTypeName: fullServiceData.serviceType.name, 
                                 clientId: fullServiceData.clientId 
                             });
                         }
                         
-                        if (fullServiceData.clientPhone) {
+                        if (clientPhone) {
                             await sendReportWhatsApp({ 
                                 serviceId, 
                                 reportUrl: downloadUrl, 
-                                clientPhone: fullServiceData.clientPhone, 
-                                clientName: fullServiceData.clientName || 'Cliente', 
+                                clientPhone: clientPhone, 
+                                clientName: clientName, 
                                 serviceTypeName: fullServiceData.serviceType.name, 
                                 prestacionIdentifier: fullServiceData.prestacionIdentifier, 
                                 clientId: fullServiceData.clientId 
