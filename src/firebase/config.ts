@@ -9,28 +9,24 @@ export const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  // CORRECCIÓN AQUÍ: Cambiado de .appspot.com a .firebasestorage.app
   storageBucket: 'studio-4369444708-bebcc.firebasestorage.app',
-  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
 let firebaseApp: FirebaseApp;
 let firestore: Firestore;
 
-// 1. Inicialización de la App (Singleton)
 if (!getApps().length) {
     firebaseApp = initializeApp(firebaseConfig);
 } else {
     firebaseApp = getApp();
 }
 
-// 2. Inicialización de Firestore
 firestore = getFirestore(firebaseApp);
 
-// 3. ACTIVACIÓN ÚNICA Y SILENCIOSA DE PERSISTENCIA Y APP CHECK
 if (typeof window !== 'undefined') {
-  // Inicialización de App Check con reCAPTCHA Enterprise
+  // --- MANTENER APP CHECK INTACTO ---
   const siteKey = '6LckS9EsAAAAAJFSeK749ptY62Ecj8K-ceNPvfs0';
   initializeAppCheck(firebaseApp, {
     provider: new ReCaptchaEnterpriseProvider(siteKey),
