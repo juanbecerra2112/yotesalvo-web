@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
@@ -27,7 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { PlusCircle, Trash2, Bell, Loader2 } from 'lucide-react';
+import { PlusCircle, Trash2, Bell, Loader2, Calendar } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -59,6 +58,7 @@ const templateVariables = [
     '{{cliente_telefono}}',
     '{{cliente_email}}',
     '{{cliente_id}}',
+    '{{tabla_agenda}}',
 ];
 
 
@@ -110,6 +110,10 @@ export default function NotificationManagerPage() {
     finalizacion: {
         subject: "SERVICIO FINALIZADO: {{prestacion}} - Expediente: {{cliente_id}}",
         body: `Hola {{conductor_nombre}},\n\nEl servicio de {{prestacion}} para el cliente {{cliente_nombre}} (Patente: {{vehiculo_patente}}) ha sido marcado como FINALIZADO exitosamente.\n\nLos valores de este servicio ya están disponibles para revisión en tu panel de producción.\n\nPuedes revisar tus ganancias aquí: https://yotesalvoapp.cl/driver/{{driver_id}}/production\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
+    },
+    agendaDiaria: {
+        subject: "📅 Tu Agenda de servicios YOTESALVO.CL: Servicios para los próximos días",
+        body: `Hola {{conductor_nombre}},\n\nAdjuntamos el resumen de tus servicios confirmados para los próximos días:\n\n{{tabla_agenda}}\n\nRecuerda estar atento a tus notificaciones por cualquier cambio de último minuto.\n\nAtentamente,\nEquipo de Operaciones YoTeSalvo.cl`
     }
   }), []);
 
@@ -424,11 +428,29 @@ export default function NotificationManagerPage() {
                         <CardDescription>Usa estas variables en tus plantillas. Serán reemplazadas con los datos reales.</CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-wrap gap-2">
-                        {templateVariables.map(variable => (
-                            <Badge key={variable} variant="secondary" className="font-mono">{variable}</Badge>
-                        ))}
+                        {templateVariables.map(variable => {
+                            // Highlight tabla_agenda specifically if it's the agendaDiaria event
+                            const isAgendaVar = variable === '{{tabla_agenda}}';
+                            const isAgendaEvent = selectedTemplateEvent === 'agendaDiaria';
+                            
+                            return (
+                                <Badge 
+                                    key={variable} 
+                                    variant={isAgendaVar && isAgendaEvent ? "default" : "secondary"} 
+                                    className={cn("font-mono", isAgendaVar && !isAgendaEvent && "opacity-40")}
+                                >
+                                    {variable}
+                                </Badge>
+                            );
+                        })}
                         <Badge variant="secondary" className="font-mono">{'{{driver_id}}'}</Badge>
                     </CardContent>
+                    <CardFooter className="flex-col items-start gap-2">
+                         <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                            <Calendar className="h-3 w-3 mt-0.5 shrink-0" />
+                            <p>Variable <strong>{"{{tabla_agenda}}"}</strong> genera automáticamente una tabla con los servicios para los próximos 3 días.</p>
+                         </div>
+                    </CardFooter>
                 </Card>
             </div>
         </TabsContent>
