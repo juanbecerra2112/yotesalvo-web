@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -87,6 +86,8 @@ import AnularServicioDialog from '@/components/ui/anular-servicio-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { sendEmail } from '@/services/email';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 
 // +++ NEW HELPER FUNCTIONS AND DATA FOR PRT SUGGESTION +++
@@ -187,7 +188,6 @@ async function notifyDriver(
     const preference = settings?.preferencias?.[templateId]?.email;
 
     if (!preference) {
-        console.warn(`[NOTIFY] Envío omitido por preferencias para ${driver.name} (Template: ${templateId})`);
         return { success: true, message: "Envío omitido por preferencias del usuario." };
     }
 
@@ -242,7 +242,14 @@ async function notifyDriver(
 
         return { success: true, message: `Correo de ${templateId} enviado.` };
     } catch (e: any) {
-        console.error(`[NOTIFY] Error en notificación ${templateId}:`, e);
+        // Here we handle firestore permission errors specifically
+        if (e.code === 'permission-denied') {
+            const permissionError = new FirestorePermissionError({
+                path: 'logs or templates',
+                operation: 'write',
+            });
+            errorEmitter.emit('permission-error', permissionError);
+        }
         return { success: false, message: e.message };
     }
 }
@@ -279,21 +286,20 @@ function AssignDriverDialog({
           const newDriverId = selectedDriverId || null;
   
           setIsSubmitting(true);
-          try {
-              const serviceRef = doc(firestore, 'services', service.id);
-              const selectedDriver = drivers.find(d => d.id === selectedDriverId);
-              
-              const dataToUpdate: any = {
-                  driverId: selectedDriverId || null,
-                  driverName: selectedDriver ? `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
-              };
-  
-              if (service.status === 'POR ASIGNAR' && selectedDriverId) {
-                  dataToUpdate.status = 'ASIGNADO';
-              }
-  
-              await updateDoc(serviceRef, dataToUpdate);
-              
+          const serviceRef = doc(firestore, 'services', service.id);
+          const selectedDriver = drivers.find(d => d.id === selectedDriverId);
+          
+          const dataToUpdate: any = {
+              driverId: selectedDriverId || null,
+              driverName: selectedDriver ? `${selectedDriver.name} ${selectedDriver.lastName1 || ''}`.trim() : 'POR ASIGNAR',
+          };
+
+          if (service.status === 'POR ASIGNAR' && selectedDriverId) {
+              dataToUpdate.status = 'ASIGNADO';
+          }
+
+          updateDoc(serviceRef, dataToUpdate)
+            .then(async () => {
               if (newDriverId !== originalDriverId) {
                   // Notify NEW driver
                   if (selectedDriver) {
@@ -312,12 +318,17 @@ function AssignDriverDialog({
               }
   
               setIsOpen(false);
-          } catch (error: any) {
-              console.error("Error assigning driver:", error);
-              toast({ variant: 'destructive', title: "Error", description: `No se pudo asignar el colaborador: ${error.message}` });
-          } finally {
               setIsSubmitting(false);
-          }
+            })
+            .catch(async (error) => {
+              const permissionError = new FirestorePermissionError({
+                  path: serviceRef.path,
+                  operation: 'update',
+                  requestResourceData: dataToUpdate,
+              });
+              errorEmitter.emit('permission-error', permissionError);
+              setIsSubmitting(false);
+            });
       };
   
       if (!service) return null;
@@ -554,8 +565,15 @@ function EditServiceDialog({
             toast({ title: "Servicio Actualizado", description: "Los cambios han sido guardados con éxito." });
             setIsOpen(false);
         } catch (error: any) {
-            console.error("Error updating service:", error);
-            toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el servicio: ${error.message}` });
+            if (error.code === 'permission-denied') {
+                const permissionError = new FirestorePermissionError({
+                    path: 'services or clients',
+                    operation: 'update',
+                });
+                errorEmitter.emit('permission-error', permissionError);
+            } else {
+                toast({ variant: 'destructive', title: "Error", description: `No se pudo actualizar el servicio: ${error.message}` });
+            }
         }
     };
     
@@ -713,16 +731,22 @@ function EmailMissingDialog({
     const handleSubmit = async () => {
         if (!service || !email || !firestore) return;
         setIsSubmitting(true);
-        try {
-            const clientRef = doc(firestore, 'clients', service.clientId);
-            await updateDoc(clientRef, { email: email });
-            onEmailSubmit(email);
-            setIsOpen(false);
-        } catch (error) {
-            console.error("Error updating email", error);
-        } finally {
-            setIsSubmitting(false);
-        }
+        const clientRef = doc(firestore, 'clients', service.clientId);
+        updateDoc(clientRef, { email: email })
+            .then(() => {
+                onEmailSubmit(email);
+                setIsOpen(false);
+                setIsSubmitting(false);
+            })
+            .catch(async (error) => {
+                const permissionError = new FirestorePermissionError({
+                    path: clientRef.path,
+                    operation: 'update',
+                    requestResourceData: { email },
+                });
+                errorEmitter.emit('permission-error', permissionError);
+                setIsSubmitting(false);
+            });
     }
 
     if (!service) return null;
@@ -770,16 +794,22 @@ function PhoneMissingDialog({
     const handleSubmit = async () => {
         if (!service || !phone || !firestore) return;
         setIsSubmitting(true);
-        try {
-            const clientRef = doc(firestore, 'clients', service.clientId);
-            await updateDoc(clientRef, { phone: phone });
-            onPhoneSubmit(phone);
-            setIsOpen(false);
-        } catch (error) {
-            console.error("Error updating phone", error);
-        } finally {
-            setIsSubmitting(false);
-        }
+        const clientRef = doc(firestore, 'clients', service.clientId);
+        updateDoc(clientRef, { phone: phone })
+            .then(() => {
+                onPhoneSubmit(phone);
+                setIsOpen(false);
+                setIsSubmitting(false);
+            })
+            .catch(async (error) => {
+                const permissionError = new FirestorePermissionError({
+                    path: clientRef.path,
+                    operation: 'update',
+                    requestResourceData: { phone },
+                });
+                errorEmitter.emit('permission-error', permissionError);
+                setIsSubmitting(false);
+            });
     }
 
     if (!service) return null;
@@ -870,8 +900,15 @@ function BulkAssignDriverDialog({
             toast({ title: "Asignación Masiva", description: `Se han procesado ${servicesToUpdate.length} servicios.` });
             onSuccess();
         } catch (error: any) {
-            console.error("Error bulk assigning driver:", error);
-            toast({ variant: 'destructive', title: "Error", description: `No se pudo completar la asignación masiva: ${error.message}` });
+            if (error.code === 'permission-denied') {
+                const permissionError = new FirestorePermissionError({
+                    path: 'services',
+                    operation: 'write',
+                });
+                errorEmitter.emit('permission-error', permissionError);
+            } else {
+                toast({ variant: 'destructive', title: "Error", description: `No se pudo completar la asignación masiva: ${error.message}` });
+            }
         } finally {
             setIsSubmitting(false);
             setIsOpen(false);
@@ -1342,7 +1379,6 @@ export default function MonitorPage() {
                 if (res.success) successCount++; else errorCount++;
             } catch (e) {
                 errorCount++;
-                console.error(`Failed to send email for ${serviceId}`, e);
             }
         } else {
             errorCount++;

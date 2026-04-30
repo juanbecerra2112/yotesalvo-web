@@ -35,6 +35,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 
 const notificationEvents = [
@@ -144,19 +146,18 @@ export default function NotificationManagerPage() {
                     setTemplateBody('');
                 }
             }
-        } catch (error) {
-            console.error("Error fetching template: ", error);
-            toast({
-                variant: 'destructive',
-                title: 'Error de Carga',
-                description: 'No se pudo cargar la plantilla desde la base de datos.'
+        } catch (error: any) {
+            const permissionError = new FirestorePermissionError({
+                path: docRef.path,
+                operation: 'get',
             });
+            errorEmitter.emit('permission-error', permissionError);
         } finally {
             setIsLoadingTemplate(false);
         }
     };
     fetchTemplate();
-  }, [firestore, selectedTemplateEvent, defaultTemplates, toast]);
+  }, [firestore, selectedTemplateEvent, defaultTemplates]);
 
 
   const handleSaveTemplate = async () => {
@@ -169,20 +170,26 @@ export default function NotificationManagerPage() {
       const templateId = selectedTemplateEvent.replace(/\s+/g, '_');
       const docRef = doc(firestore, 'plantillas_notificaciones', templateId);
       
-      try {
-          await setDoc(docRef, {
-              asunto: templateSubject,
-              cuerpo: templateBody,
-              actualizadoEn: new Date(),
-          }, { merge: true });
+      const data = {
+          asunto: templateSubject,
+          cuerpo: templateBody,
+          actualizadoEn: new Date(),
+      };
 
+      setDoc(docRef, data, { merge: true })
+        .then(() => {
           toast({ title: '¡Éxito!', description: 'La plantilla ha sido guardada correctamente.' });
-      } catch (error: any) {
-           toast({ variant: 'destructive', title: 'Error al Guardar', description: error.message });
-           console.error("Error saving template: ", error);
-      } finally {
           setIsSavingTemplate(false);
-      }
+        })
+        .catch(async (error) => {
+          const permissionError = new FirestorePermissionError({
+              path: docRef.path,
+              operation: 'update',
+              requestResourceData: data,
+          });
+          errorEmitter.emit('permission-error', permissionError);
+          setIsSavingTemplate(false);
+        });
   };
 
   const driverOptions = useMemo(() => {
@@ -224,25 +231,29 @@ export default function NotificationManagerPage() {
       }
 
       setIsSaving(true);
-      try {
-          const driverRef = doc(firestore, 'drivers', selectedDriverId);
-          
-          const notificationSettings = {
-              whatsappPrincipal: data.whatsappPrincipal,
-              emailOperativo: data.emailOperativo,
-              contactosCopia: data.contactosCopia,
-              preferencias: data.preferencias,
-          };
-          
-          await updateDoc(driverRef, { notificationSettings });
-
+      const driverRef = doc(firestore, 'drivers', selectedDriverId);
+      
+      const notificationSettings = {
+          whatsappPrincipal: data.whatsappPrincipal,
+          emailOperativo: data.emailOperativo,
+          contactosCopia: data.contactosCopia,
+          preferencias: data.preferencias,
+      };
+      
+      updateDoc(driverRef, { notificationSettings })
+        .then(() => {
           toast({ title: 'Preferencias Guardadas', description: 'La configuración de notificación ha sido guardada.' });
-      } catch (error: any) {
-          console.error("Error saving notification preferences:", error);
-          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar la configuración.' });
-      } finally {
           setIsSaving(false);
-      }
+        })
+        .catch(async (error) => {
+          const permissionError = new FirestorePermissionError({
+              path: driverRef.path,
+              operation: 'update',
+              requestResourceData: { notificationSettings },
+          });
+          errorEmitter.emit('permission-error', permissionError);
+          setIsSaving(false);
+        });
   };
 
   return (

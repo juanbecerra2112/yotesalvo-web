@@ -3,6 +3,8 @@
 import { getMessaging, getToken } from 'firebase/messaging';
 import { doc, updateDoc } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase/config';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 /**
  * Solicita permisos de notificación y obtiene el token de FCM.
@@ -53,12 +55,24 @@ export const requestForToken = async (userId: string, collectionName: string) =>
       
       // 5. Guardar en Firestore
       const userDocRef = doc(firestore, collectionName, userId);
-      await updateDoc(userDocRef, {
+      const updateData = {
         fcmToken: currentToken,
         fcmTokenLastUpdated: new Date().toISOString()
-      });
+      };
 
-      console.log(`💾 [FCM] Token guardado en /${collectionName}/${userId}`);
+      updateDoc(userDocRef, updateData)
+        .then(() => {
+          console.log(`💾 [FCM] Token guardado en /${collectionName}/${userId}`);
+        })
+        .catch(async (err) => {
+          const permissionError = new FirestorePermissionError({
+            path: userDocRef.path,
+            operation: 'update',
+            requestResourceData: updateData,
+          });
+          errorEmitter.emit('permission-error', permissionError);
+        });
+
       return currentToken;
 
     } else {
