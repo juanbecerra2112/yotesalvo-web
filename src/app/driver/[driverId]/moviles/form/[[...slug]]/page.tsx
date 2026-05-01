@@ -81,6 +81,7 @@ export default function MovilFormPage() {
     const movilRef = useMemoFirebase(() => (firestore && user && movilId) ? doc(firestore, 'taxi_moviles', movilId) : null, [firestore, user, movilId]);
     const { data: movilData, isLoading: isLoadingMovil } = useDoc<TaxiMovil>(movilRef);
 
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [profilePic, setProfilePic] = useState<ImageFileState>(initialImageState);
     const [idFront, setIdFront] = useState<ImageFileState>(initialImageState);
     const [idBack, setIdBack] = useState<ImageFileState>(initialImageState);
@@ -89,7 +90,7 @@ export default function MovilFormPage() {
 
     const imageStates = { profilePictureUrl: { state: profilePic, set: setProfilePic }, idCardFrontUrl: { state: idFront, set: setIdFront }, idCardBackUrl: { state: idBack, set: setIdBack }, licenseFrontUrl: { state: licenseFront, set: setLicenseFront }, licenseBackUrl: { state: licenseBack, set: setLicenseBack } };
 
-    const { register, handleSubmit, control, setValue, formState: { errors, isSubmitting } } = useForm<MovilFormData>({
+    const { register, handleSubmit, control, setValue, formState: { errors } } = useForm<MovilFormData>({
         resolver: zodResolver(movilSchema),
         defaultValues: { activo: true }
     });

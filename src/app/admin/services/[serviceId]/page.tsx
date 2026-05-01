@@ -368,7 +368,15 @@ export default function ServiceDetailsPage() {
             clientInternalId: main.clientInternalId || '', contract: main.contract || '', plateNumber: main.vehiclePlateNumber,
             color: vehicle?.color, vehicleManufacturerName: main.vehicleManufacturerName, vehicleModelName: main.vehicleModelName,
             prestaciones: sorted.map(s => { const d = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date(); return { ...s, scheduledDate: d, scheduledTime: format(d, 'HH:mm') }; }),
+            
+            // --- NUESTROS 5 CAMPOS NUEVOS ---
+            contratoEmpresa: main.contratoEmpresa || '',
+            contrato: main.contrato || '',
+            estadoGeneral: main.estadoGeneral || '',
+            idClienteInterno: main.idClienteInterno || '',
+            observacionesGenerales: main.observacionesGenerales || '',
         });
+
         setInitialServiceIds(sorted.map(s => s.id));
     }, [isLoading, expedienteServices, clients, vehicles, companies, reset]);
 
@@ -414,6 +422,13 @@ export default function ServiceDetailsPage() {
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() ?? '',
                     vehiclePlateNumber: data.plateNumber, vehicleManufacturerName: data.vehicleManufacturerName, vehicleModelName: data.vehicleModelName,
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR', serviceTypeName: sTypeName,
+                    
+                    // --- NUESTROS 5 CAMPOS NUEVOS PARA QUE SE GUARDEN ---
+                    contratoEmpresa: data.contratoEmpresa?.toUpperCase() || '',
+                    contrato: data.contrato?.toUpperCase() || '',
+                    estadoGeneral: data.estadoGeneral?.toUpperCase() || '',
+                    idClienteInterno: data.idClienteInterno?.toUpperCase() || '',
+                    observacionesGenerales: data.observacionesGenerales || '',
                 };
                 delete payload.scheduledDate; delete payload.scheduledTime;
 
@@ -448,15 +463,21 @@ export default function ServiceDetailsPage() {
                     <Button type="submit" disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 animate-spin" />}Guardar Cambios</Button>
                 </header>
                 <Card><CardHeader><CardTitle>Datos Generales</CardTitle></CardHeader><CardContent className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div className="space-y-2"><Label>Nombres</Label><Input {...register('clientName')} /></div>
-                    <div className="space-y-2"><Label>Ap. Paterno</Label><Input {...register('clientLastName1')} /></div>
-                    <div className="space-y-2"><Label>Ap. Materno</Label><Input {...register('clientLastName2')} /></div>
-                    <div className="space-y-2"><Label>RUT</Label><Input {...register('clientRut')} /></div>
-                    <div className="space-y-2 md:col-span-2"><Label>Teléfono</Label><div className="flex gap-2"><Input {...register('clientPhoneCode')} className="w-16" /><Input {...register('clientPhoneNumber')} className="flex-1" /></div></div>
-                    <div className="space-y-2 md:col-span-2"><Label>Email</Label><Input {...register('clientEmail')} className="normal-case"/></div>
-                    <div className="space-y-2"><Label>Patente</Label><Input {...register('plateNumber')} /></div>
-                    <div className="space-y-2"><Label>Color</Label><Input {...register('color')} /></div>
-                </CardContent></Card>
+    <div className="space-y-2"><Label>Nombres</Label><Input {...register('clientName')} /></div>
+    <div className="space-y-2"><Label>Ap. Paterno</Label><Input {...register('clientLastName1')} /></div>
+    <div className="space-y-2"><Label>Ap. Materno</Label><Input {...register('clientLastName2')} /></div>
+    <div className="space-y-2"><Label>RUT</Label><Input {...register('clientRut')} /></div>
+    <div className="space-y-2 md:col-span-2"><Label>Teléfono</Label><div className="flex gap-2"><Input {...register('clientPhoneCode')} className="w-16" /><Input {...register('clientPhoneNumber')} className="flex-1" /></div></div>
+    <div className="space-y-2 md:col-span-2"><Label>Email</Label><Input {...register('clientEmail')} className="normal-case"/></div>
+    <div className="space-y-2"><Label>Patente</Label><Input {...register('plateNumber')} /></div>
+    <div className="space-y-2"><Label>Color</Label><Input {...register('color')} /></div>
+    
+    <div className="space-y-2"><Label>Contrato (Empresa)</Label><Input {...register('contratoEmpresa')} /></div>
+    <div className="space-y-2"><Label>Contrato</Label><Input {...register('contrato')} /></div>
+    <div className="space-y-2"><Label>Estado General</Label><Input {...register('estadoGeneral')} /></div>
+    <div className="space-y-2"><Label>ID Interno Cliente</Label><Input {...register('idClienteInterno')} /></div>
+    <div className="space-y-2 md:col-span-4"><Label>Observaciones Generales</Label><textarea {...register('observacionesGenerales')} className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50" /></div>
+</CardContent></Card>
                 <Card><CardHeader className="flex flex-row justify-between items-center"><CardTitle>Prestaciones</CardTitle><Button type="button" size="sm" onClick={() => append({ status: 'POR ASIGNAR', scheduledDate: new Date(), scheduledTime: '00:00' } as any)}><PlusCircle className="mr-2 h-4 w-4" />Añadir</Button></CardHeader><CardContent>
                     <Table><TableHeader><TableRow><TableHead>Prestación</TableHead><TableHead>Estado</TableHead><TableHead>Colaborador</TableHead><TableHead className="text-right">Valor</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
                         {fields.map((field, index) => (

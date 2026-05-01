@@ -175,8 +175,11 @@ export default function ServiceReportPage() {
 
     useEffect(() => {
         if (!fullServiceData) return;
+
         const proxyImages = async () => {
-            setIsProxyingImages(true); setLoadedImages(0);
+            setIsProxyingImages(true);
+            setLoadedImages(0);
+
             try {
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
                 const photoUrls = fullServiceData.formEntry?.photos || [];
@@ -184,37 +187,88 @@ export default function ServiceReportPage() {
                 const nonConformityPhotoUrls = fullServiceData.formEntry?.nonConformityPhotos || [];
                 const damageLog = fullServiceData.formEntry?.damageLog || [];
                 const damagePhotoUrls = damageLog.filter(d => d.photoUrl).map(d => ({id: d.part, url: d.photoUrl!}));
-                
+
+                // 1. Promesas protegidas
                 const logoPromise = getImageAsDataUri({ imageUrl: logoUrl }).catch(() => null);
+                const signaturePromise = signatureUri ? getImageAsDataUri({ imageUrl: signatureUri }).catch(() => null) : Promise.resolve(null);
                 const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
                 const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
                 const damageLogPromises = damagePhotoUrls.map(d => getImageAsDataUri({ imageUrl: d.url }).then(res => ({id: d.id, dataUri: res.dataUri})).catch(() => null));
-                
-                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([
-                    logoPromise, 
-                    Promise.all(photoPromises), 
-                    Promise.all(nonConformityPromises), 
-                    Promise.all(damageLogResults)
+
+                // 2. Ejecutar todas a la vez
+                const [logoResult, signatureResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([
+                    logoPromise,
+                    signaturePromise,
+                    Promise.all(photoPromises),
+                    Promise.all(nonConformityPromises),
+                    Promise.all(damageLogPromises)
                 ]);
 
-                const count = (logoResult ? 1 : 0) + 
-                             photoResults.filter(p => p !== null).length + 
-                             (signatureUri ? 1 : 0) + 
-                             nonConformityResults.filter(p => p !== null).length + 
-                             damageLogResults.filter(p => p !== null).length;
-                
-                setTotalImages(count);
+                // 3. Asignación y conteo manual a prueba de fallos
+                let validCount = 0;
 
-                if (logoResult) setLogoDataUri(logoResult.dataUri);
-                if (signatureUri) setSignatureDataUri(signatureUri);
-                setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
-                setNonConformityDataUris(nonConformityResults.map(p => p ? p.dataUri : null));
-                setDamageLogPhotoUris(damageLogResults.reduce((acc, res) => { if (res) acc[res.id] = res.dataUri; return acc; }, {} as Record<string, string>));
-            } catch (error: any) { console.error("Error proxying images:", error); } finally { setIsProxyingImages(false); }
+                if (logoResult && logoResult.dataUri) {
+                    setLogoDataUri(logoResult.dataUri);
+                    validCount++;
+                }
+
+                if (signatureResult && signatureResult.dataUri) {
+                    setSignatureDataUri(signatureResult.dataUri);
+                    validCount++;
+                }
+
+                const validPhotos: (string | null)[] = [];
+                for (let i = 0; i < photoResults.length; i++) {
+                    if (photoResults[i] && photoResults[i]?.dataUri) {
+                        validPhotos.push(photoResults[i]!.dataUri);
+                        validCount++;
+                    } else {
+                        validPhotos.push(null);
+                    }
+                }
+                setPhotoDataUris(validPhotos);
+
+                const validNonConf: (string | null)[] = [];
+                for (let i = 0; i < nonConformityResults.length; i++) {
+                    if (nonConformityResults[i] && nonConformityResults[i]?.dataUri) {
+                        validNonConf.push(nonConformityResults[i]!.dataUri);
+                        validCount++;
+                    } else {
+                        validNonConf.push(null);
+                    }
+                }
+                setNonConformityDataUris(validNonConf);
+
+                const validDamages: Record<string, string> = {};
+                for (let i = 0; i < damageLogResults.length; i++) {
+                    const res = damageLogResults[i];
+                    if (res && res.dataUri) {
+                        validDamages[res.id] = res.dataUri;
+                        validCount++;
+                    }
+                }
+                setDamageLogPhotoUris(validDamages);
+
+                // 4. Conteo seguro
+                setTotalImages(validCount);
+
+                if (validCount === 0) {
+                    setTotalImages(0);
+                    setLoadedImages(0);
+                }
+
+            } catch (error: any) { 
+                console.error("Error proxying images:", error); 
+                setTotalImages(0);
+                setLoadedImages(0);
+            } finally { 
+                setIsProxyingImages(false); 
+            }
         };
+
         proxyImages();
     }, [fullServiceData]);
-
+    
     useEffect(() => {
         if (!isFinalizing || !fullServiceData || !allImagesLoaded || fullServiceData.reportUrl) return;
         const generateAndUpload = async () => {
