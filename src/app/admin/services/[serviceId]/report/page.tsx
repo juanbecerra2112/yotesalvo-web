@@ -43,8 +43,8 @@ const carParts = [
     { id: 'door-rear-left', name: 'Puerta Trasera Izquierda' },
     { id: 'fender-rear-left', name: 'Tapabarro Trasero Izquierdo' },
     { id: 'fender-front-right', name: 'Tapabarro Delantero Derecho' },
-    { id: 'door-front-right', name: 'Puerta Delantera Derecha' },
-    { id: 'door-rear-right', name: 'Puerta Trasera Derecha' },
+    { id: 'door-front-right', name: 'Puerta Delantera Derecho' },
+    { id: 'door-rear-right', name: 'Puerta Trasera Derecho' },
     { id: 'fender-rear-right', name: 'Tapabarro Trasero Derecho' },
     { id: 'tire-front-left', name: 'Neumático Delantero Izquierdo' },
     { id: 'tire-front-right', name: 'Neumático Delantero Derecho' },
@@ -184,12 +184,27 @@ export default function ServiceReportPage() {
                 const nonConformityPhotoUrls = fullServiceData.formEntry?.nonConformityPhotos || [];
                 const damageLog = fullServiceData.formEntry?.damageLog || [];
                 const damagePhotoUrls = damageLog.filter(d => d.photoUrl).map(d => ({id: d.part, url: d.photoUrl!}));
-                setTotalImages(1 + photoUrls.length + (signatureUri ? 1 : 0) + nonConformityPhotoUrls.length + damagePhotoUrls.length);
-                const logoPromise = getImageAsDataUri({ imageUrl: logoUrl });
+                
+                const logoPromise = getImageAsDataUri({ imageUrl: logoUrl }).catch(() => null);
                 const photoPromises = photoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
                 const nonConformityPromises = nonConformityPhotoUrls.map(url => getImageAsDataUri({ imageUrl: url }).catch(() => null));
                 const damageLogPromises = damagePhotoUrls.map(d => getImageAsDataUri({ imageUrl: d.url }).then(res => ({id: d.id, dataUri: res.dataUri})).catch(() => null));
-                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([logoPromise, Promise.all(photoPromises), Promise.all(nonConformityPromises), Promise.all(damageLogResults)]);
+                
+                const [logoResult, photoResults, nonConformityResults, damageLogResults] = await Promise.all([
+                    logoPromise, 
+                    Promise.all(photoPromises), 
+                    Promise.all(nonConformityPromises), 
+                    Promise.all(damageLogResults)
+                ]);
+
+                const count = (logoResult ? 1 : 0) + 
+                             photoResults.filter(p => p !== null).length + 
+                             (signatureUri ? 1 : 0) + 
+                             nonConformityResults.filter(p => p !== null).length + 
+                             damageLogResults.filter(p => p !== null).length;
+                
+                setTotalImages(count);
+
                 if (logoResult) setLogoDataUri(logoResult.dataUri);
                 if (signatureUri) setSignatureDataUri(signatureUri);
                 setPhotoDataUris(photoResults.map(p => p ? p.dataUri : null));
@@ -238,14 +253,11 @@ export default function ServiceReportPage() {
 
                 /**
                  * RESTORED: Automatic Client Finalization Notifications
-                 * Decoupled from driver notifications.
                  */
                 (async () => {
                     try {
-                        // 1. Notify Collaborator (Existing Logic)
                         await notifyFinalization(firestore, fullServiceData, fullServiceData.driver, user);
 
-                        // 2. Notify Client (Restored Logic with corrected nested properties)
                         const clientEmail = fullServiceData.client?.email || fullServiceData.clientEmail;
                         const clientPhone = fullServiceData.client?.phone || fullServiceData.clientPhone;
                         const clientName = fullServiceData.client?.name || fullServiceData.clientName || 'Cliente';
@@ -274,7 +286,6 @@ export default function ServiceReportPage() {
                         }
                     } catch (notificationError) {
                         console.error("Error sending client notifications on finalize:", notificationError);
-                        // Do not show error to driver as the service is already correctly finalized in DB.
                     }
                 })();
 
@@ -302,16 +313,17 @@ export default function ServiceReportPage() {
              <div style={{ overflow: "hidden", height: 0, width: 0 }}>
                  <div id="pdf-content-container" style={{ width: "794px", backgroundColor: "white", padding: "40px" }}>
                     <div id="pdf-header" style={{ borderBottom: '2px solid #333', paddingBottom: '8px', marginBottom: '15px', display: 'flex', justifyContent: 'space-between' }}>
-                        {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px'}} onLoad={handleImageLoad} crossOrigin="anonymous" /> : <div style={{width: '150px', height: '40px', background: '#eee'}}></div>}
+                        {logoDataUri ? <img src={logoDataUri} alt="Logo" style={{width: '150px'}} onLoad={handleImageLoad} onError={handleImageLoad} crossOrigin="anonymous" /> : <div style={{width: '150px', height: '40px', background: '#eee'}}></div>}
                         <div style={{ textAlign: 'right' }}><h1 style={{ fontSize: '16px', fontWeight: 'bold' }}>REGISTRO PRESTACIÓN DE SERVICIO</h1><p style={{ fontSize: '12px' }}>ID: {prestacionIdentifier || serviceId}</p></div>
                     </div>
                     <div id="section-info-general"><SectionTitle>INFORMACIÓN GENERAL</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}><ReportField label="Fecha" value={safeFormat(scheduledStartTime, 'dd-MM-yyyy')} /><ReportField label="Hora" value={safeFormat(scheduledStartTime, 'HH:mm')} /><ReportField label="Contrato" value={contract} /><ReportField label="Prestación" value={serviceType?.name} /></div></div>
                     <div id="section-info-cliente"><SectionTitle>CLIENTE</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}><ReportField label="Nombre" value={fullServiceData.formEntry?.clientNameAtService || client.name} colSpan={2}/><ReportField label="RUT" value={fullServiceData.formEntry?.clientRutAtService || client.rut} /></div></div>
                     <div id="section-info-vehiculo"><SectionTitle>VEHÍCULO</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}><ReportField label="Patente" value={service.vehiclePlateNumber} /><ReportField label="Marca" value={service.vehicleManufacturerName} /><ReportField label="Modelo" value={service.vehicleModelName} /><ReportField label="Color" value={vehicle?.color} /><ReportField label="KM Inicio" value={odometerStart} /><ReportField label="KM Término" value={odometerEnd} /><ReportField label="KM Recorridos" value={totalKms} /><ReportField label="Combustible" value={fuelLevel} /></div></div>
                     <div id="section-detalles-servicio"><SectionTitle>DETALLES DEL SERVICIO</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}><ReportField label="Inicio Real" value={safeFormat(actualStartTime, 'HH:mm')} /><ReportField label="Término Real" value={safeFormat(actualEndTime, 'HH:mm')} /><ReportField label="Origen" value={origin} colSpan={2}/><ReportField label="Destino" value={destination} colSpan={2}/></div></div>
-                    <div id="section-danos-preexistentes"><SectionTitle>DAÑOS PREEXISTENTES</SectionTitle><div style={{ fontSize: '12px' }}>{damageLog?.length ? damageLog.map((log, i) => ( <div key={i} style={{ borderBottom: '1px solid #eee', padding: '5px 0', display: 'flex', justifyContent: 'space-between' }}><span>{carParts.find(p => p.id === log.part)?.name || log.part}: <strong>{log.type}</strong></span>{log.photoUrl && damageLogPhotoUris[log.part] && <img src={damageLogPhotoUris[log.part]} style={{width: '100px'}} crossOrigin="anonymous" onLoad={handleImageLoad} />}</div> )) : <p>Sin daños registrados.</p>}</div></div>
-                    <div id="section-set-fotografico"><SectionTitle>FOTOS</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>{photoDataUris.map((url, i) => url && <img key={i} src={url} style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }} crossOrigin="anonymous" onLoad={handleImageLoad} />)}</div></div>
-                    <div id="section-cierre-firma"><SectionTitle>CONFORMIDAD</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}><div style={{ border: '1px solid #eee', padding: '10px', borderRadius: '4px' }}><p style={{ fontSize: '10px', fontStyle: 'italic' }}>{conformityAccepted === false ? (nonConformityReason || CONFORMITY_TEXTS.rejected) : CONFORMITY_TEXTS.accepted}</p></div><div style={{ textAlign: 'center' }}>{signatureDataUri && <img src={signatureDataUri} style={{ maxHeight: '80px' }} crossOrigin="anonymous" onLoad={handleImageLoad} />}<div style={{ borderTop: '1px solid #333', marginTop: '5px' }}><p style={{ fontSize: '10px' }}>Firma Cliente</p></div></div></div></div>
+                    <div id="section-danos-preexistentes"><SectionTitle>DAÑOS PREEXISTENTES</SectionTitle><div style={{ fontSize: '12px' }}>{damageLog?.length ? damageLog.map((log, i) => ( <div key={i} style={{ borderBottom: '1px solid #eee', padding: '5px 0', display: 'flex', justifyContent: 'space-between' }}><span>{carParts.find(p => p.id === log.part)?.name || log.part}: <strong>{log.type}</strong></span>{log.photoUrl && damageLogPhotoUris[log.part] && <img src={damageLogPhotoUris[log.part]} style={{width: '100px'}} crossOrigin="anonymous" onLoad={handleImageLoad} onError={handleImageLoad} />}</div> )) : <p>Sin daños registrados.</p>}</div></div>
+                    <div id="section-set-fotografico"><SectionTitle>FOTOS</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>{photoDataUris.map((url, i) => url && <img key={i} src={url} style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }} crossOrigin="anonymous" onLoad={handleImageLoad} onError={handleImageLoad} />)}</div></div>
+                    <div id="section-fotos-no-conformidad"><SectionTitle>FOTOS NO CONFORMIDAD</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>{nonConformityDataUris.map((url, i) => url && <img key={i} src={url} style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }} crossOrigin="anonymous" onLoad={handleImageLoad} onError={handleImageLoad} />)}</div></div>
+                    <div id="section-cierre-firma"><SectionTitle>CONFORMIDAD</SectionTitle><div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', alignItems: 'flex-end' }}><div style={{ border: '1px solid #eee', padding: '10px', borderRadius: '4px' }}><p style={{ fontSize: '10px', fontStyle: 'italic' }}>{conformityAccepted === false ? (nonConformityReason || CONFORMITY_TEXTS.rejected) : CONFORMITY_TEXTS.accepted}</p></div><div style={{ textAlign: 'center' }}>{signatureDataUri && <img src={signatureDataUri} style={{ maxHeight: '80px' }} crossOrigin="anonymous" onLoad={handleImageLoad} onError={handleImageLoad} />}<div style={{ borderTop: '1px solid #333', marginTop: '5px' }}><p style={{ fontSize: '10px' }}>Firma Cliente</p></div></div></div></div>
                  </div>
             </div>
         </div>
