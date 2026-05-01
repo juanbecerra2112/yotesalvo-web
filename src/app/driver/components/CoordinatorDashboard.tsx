@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -68,6 +67,8 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-tooltip';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import ServiceLogDialog from './ServiceLogDialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 
 type RawService = Omit<
@@ -208,6 +209,8 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
   const [searchTerm, setSearchTerm] = useState('');
   const [isAssignMovilDialogOpen, setIsAssignMovilDialogOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<FullService | null>(null);
+  const [isLogOpen, setIsLogOpen] = useState(false);
+  const [logServiceId, setLogServiceId] = useState<string | null>(null);
 
   const movilesQuery = useMemoFirebase(() => (firestore && coordinatorId) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorId)) : null, [firestore, coordinatorId]);
   const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
@@ -265,10 +268,13 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
              const lowerSearchTerm = searchTerm.toLowerCase();
              const searchableText = [
                 service.clientName,
+                service.companyName,
+                service.clientInternalId,
                 service.prestacionIdentifier,
                 service.origin,
                 service.destination,
-                movilMap.get(service.assignedMovilId || '')
+                movilMap.get(service.assignedMovilId || '')?.nombreMovil,
+                movilMap.get(service.assignedMovilId || '')?.patente
              ].filter(Boolean).join(' ').toLowerCase();
              if(!searchableText.includes(lowerSearchTerm)) return false;
         }
@@ -344,14 +350,14 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                         value={dateTo ? format(dateTo, 'yyyy-MM-dd') : ''}
                         onChange={(e) => setDateTo(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
                     />
-                    <Input placeholder="Buscar por cliente, origen, destino..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                    <Input placeholder="Buscar por cliente, empresa, origen..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                 </div>
                  <Table>
                     <TableHeader>
                         <TableRow>
                             <TableHead>Hora</TableHead>
                             <TableHead className="min-w-[150px]">Servicio</TableHead>
-                            <TableHead className="min-w-[150px]">Cliente</TableHead>
+                            <TableHead className="min-w-[180px]">Cliente / Empresa</TableHead>
                             <TableHead className="min-w-[300px]">Ruta</TableHead>
                             <TableHead>Móvil / Conductor</TableHead>
                             <TableHead>Estado</TableHead>
@@ -381,7 +387,15 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                             <TableRow key={service.id}>
                                                 <TableCell className="font-medium">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
                                                 <TableCell>{service.serviceTypeName}</TableCell>
-                                                <TableCell>{service.clientName}</TableCell>
+                                                <TableCell>
+                                                    <div className="flex flex-col gap-0.5">
+                                                        <span className="font-bold text-sm">{service.clientName}</span>
+                                                        <div className="flex flex-col text-[10px] leading-tight text-muted-foreground uppercase">
+                                                            <span>{service.companyName || 'PARTICULAR'}</span>
+                                                            {service.clientInternalId && <span className="font-mono">ID: {service.clientInternalId}</span>}
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
                                                 <TableCell className="max-w-xs truncate">
                                                     <AddressMapTooltip origin={service.origin} destination={service.destination} />
                                                 </TableCell>
@@ -402,12 +416,61 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                             <CarTaxiFront className="mr-2 h-4 w-4" />
                                                             Asignar
                                                         </Button>
-                                                         <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                                                            <a href={`tel:${service.clientPhone}`}><Phone className="h-4 w-4" /></a>
-                                                        </Button>
-                                                         <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                                                            <a href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer"><MessageSquare className="h-4 w-4" /></a>
-                                                        </Button>
+                                                        
+                                                        <TooltipProvider>
+                                                            <Tooltip>
+                                                                <TooltipTrigger asChild>
+                                                                    <Button 
+                                                                        variant="ghost" 
+                                                                        size="icon" 
+                                                                        className="h-8 w-8" 
+                                                                        onClick={() => { setLogServiceId(service.id); setIsLogOpen(true); }}
+                                                                    >
+                                                                        <History className="h-4 w-4" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent><p>Ver Bitácora</p></TooltipContent>
+                                                            </Tooltip>
+                                                        </TooltipProvider>
+
+                                                        {service.status === 'FINALIZADO' && service.reportUrl && (
+                                                            <TooltipProvider>
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                                            <a href={service.reportUrl} target="_blank" rel="noopener noreferrer">
+                                                                                <FileText className="h-4 w-4" />
+                                                                            </a>
+                                                                        </Button>
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent><p>Ver Formulario</p></TooltipContent>
+                                                                </Tooltip>
+                                                            </TooltipProvider>
+                                                        )}
+
+                                                        <TooltipProvider>
+                                                            <Tooltip>
+                                                                <TooltipTrigger asChild>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                                        <a href={`tel:${service.clientPhone}`}><Phone className="h-4 w-4" /></a>
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent><p>Llamar Cliente</p></TooltipContent>
+                                                            </Tooltip>
+                                                        </TooltipProvider>
+
+                                                        <TooltipProvider>
+                                                            <Tooltip>
+                                                                <TooltipTrigger asChild>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                                        <a href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">
+                                                                            <MessageSquare className="h-4 w-4" />
+                                                                        </a>
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent><p>WhatsApp Cliente</p></TooltipContent>
+                                                            </Tooltip>
+                                                        </TooltipProvider>
                                                     </div>
                                                 </TableCell>
                                             </TableRow>
@@ -432,6 +495,11 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
             setIsOpen={setIsAssignMovilDialogOpen}
             service={selectedService}
             moviles={moviles ?? []}
+        />
+        <ServiceLogDialog 
+            isOpen={isLogOpen}
+            setIsOpen={setIsLogOpen}
+            serviceId={logServiceId}
         />
     </>
   )
