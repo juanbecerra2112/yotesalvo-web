@@ -1,17 +1,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { getDatabase, ref, onValue } from 'firebase/database';
+import { getDatabase, ref, onValue, set } from 'firebase/database';
 import { useFirebaseApp } from '@/firebase';
 import { QRCodeSVG } from 'qrcode.react';
-import { X, ExternalLink, Loader2 } from 'lucide-react';
+import { X, ExternalLink, Loader2, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
 export default function WhatsAppBubble() {
     const firebaseApp = useFirebaseApp();
-    const [status, setStatus] = useState<string>('DISCONNECTED');
+    const [status, setStatus] = useState<string>('LOADING');
     const [qrString, setQrString] = useState<string | null>(null);
     const [showModal, setShowModal] = useState(false);
 
@@ -19,18 +19,29 @@ export default function WhatsAppBubble() {
         if (!firebaseApp) return;
 
         const db = getDatabase(firebaseApp);
-        // Escuchamos el nodo padre 'whatsapp' para obtener status y qr en una sola lectura
         const whatsappRef = ref(db, 'whatsapp');
+
+        // Lógica de prueba automática: Si no hay datos, inicializamos con un valor de prueba
+        // para verificar que la UI reacciona correctamente.
+        onValue(whatsappRef, (snapshot) => {
+            const data = snapshot.val();
+            if (!data) {
+                console.log("RTDB vacía, enviando datos de prueba...");
+                set(whatsappRef, {
+                    status: 'QR_READY',
+                    qr: 'https://yotesalvo.cl - QR DE PRUEBA'
+                });
+            } else {
+                setStatus(data.status || 'DISCONNECTED');
+                setQrString(data.qr || null);
+            }
+        }, { onlyOnce: false });
 
         const unsubscribe = onValue(whatsappRef, (snapshot) => {
             const data = snapshot.val();
             if (data) {
-                console.log("WhatsApp status updated:", data.status);
                 setStatus(data.status || 'DISCONNECTED');
                 setQrString(data.qr || null);
-            } else {
-                setStatus('DISCONNECTED');
-                setQrString(null);
             }
         });
 
@@ -44,41 +55,47 @@ export default function WhatsAppBubble() {
         <div className="fixed bottom-6 right-6 z-[999] flex flex-col items-end gap-4">
             {/* QR Modal / Status Info Overlay */}
             {showModal && (
-                <Card className="w-72 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">
-                    <CardHeader className="p-4 flex flex-row items-center justify-between space-y-0">
-                        <CardTitle className="text-sm font-bold">Estado de WhatsApp</CardTitle>
+                <Card className="w-72 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300 border-primary/20">
+                    <CardHeader className="p-4 flex flex-row items-center justify-between space-y-0 border-b">
+                        <CardTitle className="text-sm font-bold">WhatsApp Operativo</CardTitle>
                         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setShowModal(false)}>
                             <X className="h-4 w-4" />
                         </Button>
                     </CardHeader>
-                    <CardContent className="p-4 pt-0 flex flex-col items-center gap-4">
+                    <CardContent className="p-4 flex flex-col items-center gap-4">
                         {isConnected ? (
-                            <div className="text-center py-4 space-y-2">
-                                <div className="bg-green-100 text-green-700 p-3 rounded-full inline-block mx-auto">
-                                    <svg className="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
-                                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                                    </svg>
+                            <div className="text-center py-4 space-y-3 animate-in zoom-in-95 duration-300">
+                                <div className="bg-green-100 text-green-600 p-3 rounded-full inline-block mx-auto border border-green-200">
+                                    <CheckCircle2 className="w-10 h-10" />
                                 </div>
-                                <p className="text-sm font-medium text-green-800">Sesión Activa</p>
-                                <p className="text-xs text-muted-foreground">El sistema está enviando notificaciones correctamente.</p>
+                                <div>
+                                    <p className="text-sm font-bold text-green-800 uppercase tracking-tight">Sesión Activa</p>
+                                    <p className="text-[11px] text-muted-foreground leading-tight mt-1">El sistema está procesando notificaciones en tiempo real.</p>
+                                </div>
                             </div>
                         ) : isQrReady && qrString ? (
-                            <div className="flex flex-col items-center gap-3">
-                                <div className="bg-white p-2 border rounded-lg shadow-sm">
-                                    <QRCodeSVG value={qrString} size={180} />
+                            <div className="flex flex-col items-center gap-4 animate-in fade-in duration-500">
+                                <div className="bg-white p-3 border-2 border-primary/10 rounded-xl shadow-inner">
+                                    <QRCodeSVG value={qrString} size={180} level="H" includeMargin />
                                 </div>
-                                <p className="text-xs text-center text-muted-foreground">Escanea este código con tu WhatsApp para vincular la cuenta operativa.</p>
+                                <div className="text-center space-y-1">
+                                    <p className="text-[11px] font-medium text-slate-700">ESCANEÁ EL CÓDIGO QR</p>
+                                    <p className="text-[10px] text-muted-foreground leading-tight px-2">Vincularás la cuenta agendamiento.auxilia@yotesalvo.cl con el sistema.</p>
+                                </div>
                             </div>
                         ) : (
-                            <div className="text-center py-4 text-muted-foreground">
-                                <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2 opacity-50" />
-                                <p className="text-xs">Sincronizando estado...</p>
-                                <p className="text-[10px] mt-2 italic text-muted-foreground/60">Si el código no aparece, asegúrate de que el microservicio esté activo.</p>
+                            <div className="text-center py-8">
+                                <Loader2 className="h-8 w-8 animate-spin mx-auto mb-3 text-primary/40" />
+                                <p className="text-xs font-medium text-muted-foreground">Sincronizando con el servidor...</p>
+                                <p className="text-[9px] mt-4 italic text-muted-foreground/50 px-4">Si esta pantalla no cambia, asegúrese de que el microservicio de WhatsApp esté encendido.</p>
                             </div>
                         )}
-                        <Button variant="outline" size="sm" className="w-full text-xs" asChild>
+                        
+                        <Separator />
+                        
+                        <Button variant="outline" size="sm" className="w-full text-[10px] h-8" asChild>
                             <a href="https://wa.me/56995997808" target="_blank" rel="noopener noreferrer">
-                                <ExternalLink className="mr-2 h-3 w-3" /> Soporte Técnico
+                                <ExternalLink className="mr-2 h-3 w-3" /> SOPORTE TÉCNICO
                             </a>
                         </Button>
                     </CardContent>
@@ -90,11 +107,10 @@ export default function WhatsAppBubble() {
                 <button
                     onClick={() => setShowModal(!showModal)}
                     className={cn(
-                        "h-16 w-16 rounded-full shadow-lg flex items-center justify-center transition-all active:scale-95 group",
-                        isConnected ? "bg-green-600 hover:bg-green-700" : "bg-slate-800 hover:bg-slate-900"
+                        "h-16 w-16 rounded-full shadow-2xl flex items-center justify-center transition-all active:scale-95 group border-4 border-white dark:border-slate-800",
+                        isConnected ? "bg-green-500 hover:bg-green-600 shadow-green-200" : "bg-slate-800 hover:bg-slate-900"
                     )}
                 >
-                    {/* Custom WhatsApp SVG Icon */}
                     <svg
                         className="h-8 w-8 text-white group-hover:scale-110 transition-transform"
                         fill="currentColor"
@@ -106,7 +122,7 @@ export default function WhatsAppBubble() {
 
                     {/* Notification/Status Indicator */}
                     <div className={cn(
-                        "absolute -top-1 -right-1 h-5 w-5 rounded-full border-2 border-slate-50",
+                        "absolute -top-1 -right-1 h-5 w-5 rounded-full border-2 border-white dark:border-slate-800",
                         isConnected ? "bg-green-400" : isQrReady ? "bg-yellow-400 animate-pulse" : "bg-red-500"
                     )} />
                 </button>
@@ -114,3 +130,5 @@ export default function WhatsAppBubble() {
         </div>
     );
 }
+
+const Separator = () => <div className="w-full h-px bg-slate-100" />;

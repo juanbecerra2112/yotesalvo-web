@@ -1,4 +1,3 @@
-
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore, enableIndexedDbPersistence, Firestore } from 'firebase/firestore'
@@ -13,6 +12,7 @@ export const firebaseConfig = {
   storageBucket: 'studio-4369444708-bebcc.firebasestorage.app',
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
+  databaseURL: 'https://studio-4369444708-bebcc-default-rtdb.firebaseio.com/',
 };
 
 let firebaseApp: FirebaseApp;
