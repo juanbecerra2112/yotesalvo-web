@@ -1,51 +1,81 @@
-# Usamos la imagen ligera de Node.js 18 como base
 FROM node:18-slim
 
-# Instalamos las dependencias del sistema necesarias para Puppeteer/Chromium
-# Estas librerías permiten que el navegador se ejecute en un entorno Linux sin servidor X
+# Instalar dependencias del sistema necesarias para Puppeteer y Chrome
 RUN apt-get update && apt-get install -y \
     wget \
     gnupg \
     ca-certificates \
-    procps \
-    libnss3 \
-    libatk1.0-0 \
+    apt-transport-https \
+    fonts-liberation \
+    libasound2 \
     libatk-bridge2.0-0 \
+    libatk1.0-0 \
+    libc6 \
+    libcairo2 \
     libcups2 \
-    libdrm2 \
-    libxkbcommon0 \
+    libdbus-1-3 \
+    libexpat1 \
+    libfontconfig1 \
+    libgbm1 \
+    libgcc1 \
+    libglib2.0-0 \
+    libgtk-3-0 \
+    libnspr4 \
+    libnss3 \
+    libpango-1.0-0 \
+    libpangocairo-1.0-0 \
+    libstdc++6 \
+    libx11-6 \
+    libx11-xcb1 \
+    libxcb1 \
     libxcomposite1 \
+    libxcursor1 \
     libxdamage1 \
     libxext6 \
     libxfixes3 \
+    libxi6 \
+    libxmu6 \
     libxrandr2 \
-    libgbm1 \
-    libpango-1.0-0 \
-    libcairo2 \
-    libasound2 \
+    libxrender1 \
+    libxss1 \
+    libxtst6 \
+    lsb-release \
+    xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# Establecemos el directorio de trabajo dentro del contenedor
+# Instalar Google Chrome Stable
+RUN wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | apt-key add - \
+    && sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google.list' \
+    && apt-get update \
+    && apt-get install -y google-chrome-stable \
+    && rm -rf /var/lib/apt/lists/*
+
+# Configurar variables de entorno para Puppeteer
+# Evitamos que Puppeteer descargue Chromium y le indicamos la ruta del Chrome instalado
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
+
+# Directorio de trabajo
 WORKDIR /app
 
-# Copiamos primero los archivos de dependencias para aprovechar la cache de Docker
+# Copiar archivos de dependencias
 COPY package*.json ./
 
-# Instalamos solo las dependencias de producción
-RUN npm install --omit=dev
+# Instalar dependencias del proyecto
+RUN npm install
 
-# Copiamos el resto del código fuente (index.js, etc.)
+# Copiar el código fuente
 COPY . .
 
-# Creamos el directorio para la sesión de WhatsApp y damos permisos al usuario node
-# Esto es crítico para que LocalAuth pueda guardar los datos de conexión
-RUN mkdir -p .wwebjs_auth && chown -R node:node /app
+# Ajustar permisos para el usuario 'node'
+# Esto es vital para que LocalAuth pueda escribir en la carpeta .wwebjs_auth
+RUN chown -R node:node /app
 
-# Cambiamos al usuario no-root por razones de seguridad
+# Cambiar al usuario no-root por seguridad
 USER node
 
-# Exponemos el puerto 8080 (puerto por defecto en Google Cloud Run)
+# Exponer el puerto estándar de Cloud Run
 EXPOSE 8080
 
-# Comando para iniciar el microservicio
+# Comando de inicio
 CMD [ "npm", "start" ]
