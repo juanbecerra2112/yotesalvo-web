@@ -19,22 +19,22 @@ export default function WhatsAppBubble() {
         if (!firebaseApp) return;
 
         const db = getDatabase(firebaseApp);
-        const statusRef = ref(db, 'whatsapp/status');
-        const qrRef = ref(db, 'whatsapp/qr');
+        // Escuchamos el nodo padre 'whatsapp' para obtener status y qr en una sola lectura
+        const whatsappRef = ref(db, 'whatsapp');
 
-        const unsubscribeStatus = onValue(statusRef, (snapshot) => {
-            const val = snapshot.val();
-            setStatus(val || 'DISCONNECTED');
+        const unsubscribe = onValue(whatsappRef, (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                console.log("WhatsApp status updated:", data.status);
+                setStatus(data.status || 'DISCONNECTED');
+                setQrString(data.qr || null);
+            } else {
+                setStatus('DISCONNECTED');
+                setQrString(null);
+            }
         });
 
-        const unsubscribeQr = onValue(qrRef, (snapshot) => {
-            setQrString(snapshot.val());
-        });
-
-        return () => {
-            unsubscribeStatus();
-            unsubscribeQr();
-        };
+        return () => unsubscribe();
     }, [firebaseApp]);
 
     const isConnected = status === 'CONNECTED';
@@ -59,7 +59,7 @@ export default function WhatsAppBubble() {
                                         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
                                     </svg>
                                 </div>
-                                <p className="text-sm font-medium text-green-800">Vinculación Exitosa</p>
+                                <p className="text-sm font-medium text-green-800">Sesión Activa</p>
                                 <p className="text-xs text-muted-foreground">El sistema está enviando notificaciones correctamente.</p>
                             </div>
                         ) : isQrReady && qrString ? (
@@ -73,6 +73,7 @@ export default function WhatsAppBubble() {
                             <div className="text-center py-4 text-muted-foreground">
                                 <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2 opacity-50" />
                                 <p className="text-xs">Sincronizando estado...</p>
+                                <p className="text-[10px] mt-2 italic text-muted-foreground/60">Si el código no aparece, asegúrate de que el microservicio esté activo.</p>
                             </div>
                         )}
                         <Button variant="outline" size="sm" className="w-full text-xs" asChild>
