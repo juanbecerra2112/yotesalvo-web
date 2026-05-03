@@ -1,37 +1,51 @@
-# Usar la imagen oficial de Node.js
+# Usamos la imagen ligera de Node.js 18 como base
 FROM node:18-slim
 
-# Instalar dependencias necesarias para Puppeteer y Chromium
+# Instalamos las dependencias del sistema necesarias para Puppeteer/Chromium
+# Estas librerías permiten que el navegador se ejecute en un entorno Linux sin servidor X
 RUN apt-get update && apt-get install -y \
-    chromium \
-    fonts-ipafont-gothic \
-    fonts-wqy-zenhei \
-    fonts-thai-tlwg \
-    fonts-kacst \
-    fonts-freefont-ttf \
-    libxss1 \
-    --no-install-recommends \
+    wget \
+    gnupg \
+    ca-certificates \
+    procps \
+    libnss3 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libxkbcommon0 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxext6 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libpango-1.0-0 \
+    libcairo2 \
+    libasound2 \
     && rm -rf /var/lib/apt/lists/*
 
-# Crear directorio de la app
-WORKDIR /usr/src/app
+# Establecemos el directorio de trabajo dentro del contenedor
+WORKDIR /app
 
-# Copiar archivos de dependencias
+# Copiamos primero los archivos de dependencias para aprovechar la cache de Docker
 COPY package*.json ./
 
-# Instalar dependencias
-RUN npm install
+# Instalamos solo las dependencias de producción
+RUN npm install --omit=dev
 
-# Copiar el resto del código
+# Copiamos el resto del código fuente (index.js, etc.)
 COPY . .
 
-# Exponer el puerto por defecto de Cloud Run
-ENV PORT 8080
+# Creamos el directorio para la sesión de WhatsApp y damos permisos al usuario node
+# Esto es crítico para que LocalAuth pueda guardar los datos de conexión
+RUN mkdir -p .wwebjs_auth && chown -R node:node /app
+
+# Cambiamos al usuario no-root por razones de seguridad
+USER node
+
+# Exponemos el puerto 8080 (puerto por defecto en Google Cloud Run)
 EXPOSE 8080
 
-# Definir variables de entorno de Puppeteer
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
-
-# Iniciar la aplicación
+# Comando para iniciar el microservicio
 CMD [ "npm", "start" ]
