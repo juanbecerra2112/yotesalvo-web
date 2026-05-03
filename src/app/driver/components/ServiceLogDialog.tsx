@@ -1,9 +1,8 @@
-
 'use client';
 
-import React, { useState, FormEvent, ChangeEvent, useMemo } from 'react';
+import React, { useState, ChangeEvent } from 'react';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, addDoc, serverTimestamp, collectionGroup, where } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
@@ -12,24 +11,23 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Loader2, Send, Paperclip, X, FileText, Download, MapPin } from 'lucide-react';
+import { Loader2, Send, Paperclip, X, MapPin, FileText } from 'lucide-react';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import Image from 'next/image';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { ServiceLog } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-
-interface ServiceLogDialogProps {
+export interface ServiceLogDialogProps {
   isOpen?: boolean;
   setIsOpen?: (open: boolean) => void;
-  serviceId: string | null;
+  serviceId?: string | null;
+  serviceIds?: string[];
   inline?: boolean;
   className?: string;
 }
 
-const LogContent = ({ serviceId }: { serviceId: string | null }) => {
+const LogContent = ({ serviceIds }: { serviceIds: string[] }) => {
     const firestore = useFirestore();
     const storage = useStorage();
     const { user } = useUser();
@@ -40,10 +38,16 @@ const LogContent = ({ serviceId }: { serviceId: string | null }) => {
     const [logFilePreviews, setLogFilePreviews] = useState<string[]>([]);
     const [isSubmittingLog, setIsSubmittingLog] = useState(false);
 
-    const logsQuery = useMemoFirebase(() =>
-        (firestore && serviceId) ? query(collection(firestore, 'services', serviceId, 'logs'), orderBy('timestamp', 'desc')) : null,
-        [firestore, serviceId]
-    );
+    // Consulta Global
+    const logsQuery = useMemoFirebase(() => {
+        if (!firestore || !serviceIds || serviceIds.length === 0) return null;
+        return query(
+            collectionGroup(firestore, 'logs'),
+            where('serviceId', 'in', serviceIds),
+            orderBy('timestamp', 'desc')
+        );
+    }, [firestore, JSON.stringify(serviceIds)]);
+
     const { data: logs, isLoading: isLoadingLogs } = useCollection<ServiceLog>(logsQuery);
     
     const handleLogFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -54,174 +58,227 @@ const LogContent = ({ serviceId }: { serviceId: string | null }) => {
             setLogFilePreviews(previews => [...previews, ...newPreviews]);
         }
     };
-    
-    const removeFile = (indexToRemove: number) => {
-        URL.revokeObjectURL(logFilePreviews[indexToRemove]);
-        setLogFiles(prev => prev.filter((_, index) => index !== indexToRemove));
-        setLogFilePreviews(prev => prev.filter((_, index) => index !== indexToRemove));
+
+    const removeFile = (index: number) => {
+        setLogFiles(prev => prev.filter((_, i) => i !== index));
+        setLogFilePreviews(prev => prev.filter((_, i) => i !== index));
     };
 
-
-    const handleAddLog = async () => {
+    const handleLogSubmit = async (e: React.FormEvent | React.MouseEvent) => {
+        e.preventDefault();
         if (!logMessage.trim() && logFiles.length === 0) return;
-        if (!user || !firestore || !storage || !serviceId) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No estás autenticado o falta información del servicio.' });
-            return;
-        }
+        if (!firestore || !user || !serviceIds || serviceIds.length === 0) return;
+
         setIsSubmittingLog(true);
         try {
-            const attachmentUrls: { url: string; name: string; type: string }[] = [];
-            for (const file of logFiles) {
-                const storageRef = ref(storage, `services/${serviceId}/logs/${Date.now()}_${file.name}`);
-                const snapshot = await uploadBytes(storageRef, file);
-                const url = await getDownloadURL(snapshot.ref);
-                attachmentUrls.push({ url, name: file.name, type: file.type });
-            }
+            const primaryServiceId = serviceIds[0]; 
+            const urls: string[] = [];
             
-            const logData = {
-                serviceId: serviceId,
+            if (logFiles.length > 0 && storage) {
+                for (const file of logFiles) {
+                    const fileRef = ref(storage, `services/${primaryServiceId}/logs/${Date.now()}_${file.name}`);
+                    await uploadBytes(fileRef, file);
+                    const url = await getDownloadURL(fileRef);
+                    urls.push(url);
+                }
+            }
+
+            await addDoc(collection(firestore, 'services', primaryServiceId, 'logs'), {
+                serviceId: primaryServiceId,
                 userId: user.uid,
-                userName: user.displayName || user.email || 'Coordinador',
-                userAvatar: user.photoURL,
-                timestamp: serverTimestamp(),
-                eventType: 'COMENTARIO',
+                userName: user.displayName || user.email || 'Usuario',
                 description: logMessage,
-                attachments: attachmentUrls,
-            };
-            await addDoc(collection(firestore, 'services', serviceId, 'logs'), logData);
+                attachedFiles: urls,
+                eventType: 'COMENTARIO',
+                timestamp: serverTimestamp(),
+            });
+
             setLogMessage('');
             setLogFiles([]);
             setLogFilePreviews([]);
-            toast({ title: 'Éxito', description: 'Tu comentario ha sido añadido a la bitácora.' });
-        } catch (error) {
-            console.error("Error adding log:", error);
-            toast({ variant: 'destructive', title: 'Error', description: 'No se pudo añadir el comentario.' });
+            toast({ title: "Comentario añadido correctamente" });
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: "Error", description: error.message });
         } finally {
             setIsSubmittingLog(false);
         }
     };
 
+    if (isLoadingLogs) return <div className="space-y-4 p-4"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>;
+
     return (
-        <>
-            <div className="space-y-4 max-h-[50vh] overflow-y-auto pr-4">
-                {isLoadingLogs ? <Skeleton className="h-24 w-full" /> : 
-                    logs && logs.length > 0 ? logs.map(log => (
-                        <div key={log.id} className="flex items-start gap-3 sm:gap-4">
-                             <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
-                                <AvatarImage src={log.userAvatar || undefined} />
-                                <AvatarFallback>{log.userName?.charAt(0) || 'S'}</AvatarFallback>
+        <div className="flex flex-col space-y-4">
+            {/* HISTORIAL DE EVENTOS */}
+            <div className="flex flex-col gap-4 max-h-[400px] overflow-y-auto p-2">
+                {logs?.length === 0 && <p className="text-sm text-center text-muted-foreground my-8">No hay entradas en la bitácora.</p>}
+                
+                {logs?.map(log => {
+                    // CAZADOR DE FOTOS Y PDFs ACTUALIZADO CON "attachments"
+                    const rawFiles = (log as any).attachments || log.attachedFiles || (log as any).photos || (log as any).images || (log as any).evidencia || [];
+                    
+                    const processedFiles = (Array.isArray(rawFiles) ? rawFiles : []).map(item => {
+                        let url = '';
+                        let name = 'Documento';
+                        let isImage = false;
+
+                        // Si es un texto plano
+                        if (typeof item === 'string') {
+                            url = item;
+                            isImage = !!url.match(/\.(jpeg|jpg|gif|png|webp)/i) || (url.includes('firebasestorage') && !url.includes('.pdf') && !url.includes('%2Fpdf'));
+                        } 
+                        // Si es un objeto (como el de tu imagen)
+                        else if (item && typeof item === 'object') {
+                            url = item.url || item.downloadURL || item.fileUrl || item.src;
+                            if (item.name) name = item.name;
+                            
+                            // Evaluación inteligente: Si es PDF explícito, no es imagen
+                            const isPdf = item.type === 'application/pdf' || url.toLowerCase().includes('.pdf') || url.toLowerCase().includes('%2fpdf');
+                            if (item.type?.startsWith('image/')) {
+                                isImage = true;
+                            } else if (!isPdf && (url.match(/\.(jpeg|jpg|gif|png|webp)/i) || url.includes('firebasestorage'))) {
+                                isImage = true;
+                            }
+                        }
+                        
+                        return url ? { url, name, isImage } : null;
+                    }).filter(Boolean) as { url: string, name: string, isImage: boolean }[];
+
+                    // CAZADOR DE FORMULARIOS (En caso de que envíen un JSON nativo en el futuro)
+                    const formData = (log as any).formData || (log as any).data || (log as any).formulario || (log as any).checklist;
+
+                    return (
+                        <div key={log.id} className="flex gap-4 border rounded-lg p-4 bg-muted/20">
+                            <Avatar className="h-8 w-8 mt-1">
+                                <AvatarFallback>{log.userName?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
                             </Avatar>
-                            <div className="rounded-lg border bg-background p-3 flex-1">
-                                 <div className="flex justify-between items-center mb-1">
-                                    <p className="font-semibold text-sm">{log.userName}</p>
-                                    <div className="text-right flex flex-col items-end gap-1">
-                                        <p className="text-xs text-muted-foreground">
-                                            {log.timestamp ? format(log.timestamp.toDate(), 'dd-MM-yyyy HH:mm:ss', { locale: es }) : ''}
+                            <div className="flex-1 space-y-1 min-w-0">
+                                <div className="flex justify-between items-start">
+                                    <p className="text-sm font-medium">{log.userName}</p>
+                                    {log.timestamp && (
+                                        <p className="text-xs text-muted-foreground whitespace-nowrap ml-2">
+                                            {format(log.timestamp instanceof Date ? log.timestamp : (log.timestamp as any).toDate(), "dd-MM-yyyy HH:mm:ss")}
                                         </p>
-                                         {log.location && (
-                                            <a href={log.location} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
-                                                <MapPin className="h-3 w-3" />
-                                                <span>Ver Ubicación</span>
-                                            </a>
-                                        )}
-                                    </div>
+                                    )}
                                 </div>
-                                <p className="text-sm text-foreground/90 whitespace-pre-wrap">{log.description}</p>
-                                {log.attachments && log.attachments.length > 0 && (
-                                    <div className="mt-3 space-y-3">
-                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                            {log.attachments.map((att, index) => {
-                                                if (att.type === 'application/pdf') {
-                                                    return (
-                                                         <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="col-span-full sm:col-span-1">
-                                                            <Button variant="outline" className="w-full">
-                                                                <FileText className="mr-2 h-4 w-4" />
-                                                                {att.name || 'Abrir PDF'}
-                                                            </Button>
-                                                        </a>
-                                                    );
-                                                }
-                                                if (att.type.startsWith('image/')) {
-                                                    return (
-                                                        <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group relative">
-                                                            <Image src={att.url} alt={att.name} width={150} height={150} className="rounded-md object-cover aspect-square border" unoptimized />
-                                                        </a>
-                                                    );
-                                                }
+                                
+                                {log.description && (
+                                    <p className="text-sm whitespace-pre-wrap break-words text-foreground mt-1">{log.description}</p>
+                                )}
+                                
+                                {/* RENDERIZADO DE FORMULARIO JSON (Si existe) */}
+                                {formData && typeof formData === 'object' && !Array.isArray(formData) && (
+                                    <div className="mt-3 bg-background border rounded-md p-3 text-xs shadow-sm">
+                                        <p className="font-semibold text-muted-foreground mb-2 border-b pb-1">Datos Registrados:</p>
+                                        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                                            {Object.entries(formData).map(([key, value]) => {
+                                                if (value === null || value === undefined || value === '') return null;
+                                                const formattedKey = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
                                                 return (
-                                                    <a key={index} href={att.url} target="_blank" rel="noopener noreferrer" className="group col-span-full sm:col-span-1">
-                                                        <div className="flex items-center justify-center gap-2 p-2 border rounded-md bg-muted/50 h-full">
-                                                            <FileText className="h-8 w-8 text-muted-foreground" />
-                                                            <span className="text-xs text-center text-muted-foreground truncate w-full">{att.name}</span>
-                                                        </div>
-                                                    </a>
+                                                    <li key={key} className="break-words">
+                                                        <span className="font-medium text-foreground">{formattedKey}:</span> <span className="text-muted-foreground">{String(value)}</span>
+                                                    </li>
                                                 );
                                             })}
-                                        </div>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => {
-                                                log.attachments?.forEach(att => {
-                                                    if (att.type.startsWith('image/')) {
-                                                        window.open(att.url, '_blank');
-                                                    }
-                                                });
-                                            }}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {/* BOTÓN GPS */}
+                                {((log as any).location || (log as any).latitude || (log as any).lat) && (
+                                    <div className="mt-2">
+                                        <a
+                                            href={`https://www.google.com/maps/search/?api=1&query=${(log as any).latitude || (log as any).location?.lat || (log as any).lat},${(log as any).longitude || (log as any).location?.lng || (log as any).lng}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center text-xs text-blue-600 hover:text-blue-800 bg-blue-50 px-2 py-1 rounded border border-blue-100 transition-colors"
                                         >
-                                            <Download className="mr-2 h-4 w-4"/>
-                                            Descargar Todas las Fotos
-                                        </Button>
+                                            <MapPin className="h-3 w-3 mr-1" />
+                                            Ver ubicación GPS
+                                        </a>
+                                    </div>
+                                )}
+
+                                {/* RENDERIZADO DE ARCHIVOS (FOTOS O PDFs) */}
+                                {processedFiles.length > 0 && (
+                                    <div className="flex flex-wrap gap-2 mt-3">
+                                        {processedFiles.map((file, i) => {
+                                            return file.isImage ? (
+                                                <a key={i} href={file.url} target="_blank" rel="noreferrer" className="relative h-20 w-20 border rounded overflow-hidden hover:opacity-80 transition-opacity bg-muted flex-shrink-0">
+                                                    <img src={file.url} alt={`Evidencia ${i+1}`} className="object-cover w-full h-full" />
+                                                </a>
+                                            ) : (
+                                                <a key={i} href={file.url} target="_blank" rel="noreferrer" className="text-blue-500 hover:text-blue-700 flex items-center text-xs border border-blue-200 p-2 rounded bg-blue-50 shadow-sm flex-shrink-0 transition-colors">
+                                                    <FileText className="h-4 w-4 mr-2" /> 
+                                                    {file.name}
+                                                </a>
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>
                         </div>
-                    )) : <p className="text-sm text-muted-foreground text-center py-4">No hay entradas en la bitácora.</p>
-                }
+                    );
+                })}
             </div>
-             <div className="flex items-start gap-3 sm:gap-4 pt-6 mt-6 border-t">
-                <Avatar className="h-8 w-8 sm:h-10 sm:w-10">
-                    <AvatarImage src={user?.photoURL || undefined} />
-                    <AvatarFallback>{user?.displayName?.charAt(0) || 'C'}</AvatarFallback>
-                </Avatar>
-                <div className="w-full space-y-3">
-                    <Textarea
-                        value={logMessage}
-                        onChange={(e) => setLogMessage(e.target.value)}
-                        placeholder="Escribe un comentario..."
-                    />
-                    {logFilePreviews.length > 0 && (
-                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                            {logFilePreviews.map((src, index) => (
-                                <div key={index} className="relative group">
-                                    <Image src={src} alt={`Preview ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square w-full" />
-                                    <Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100" onClick={() => removeFile(index)}>
-                                        <X className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                            ))}
+
+            {/* FORMULARIO DE ENVÍO DE MENSAJES */}
+            <div className="flex flex-col gap-2 pt-4 border-t">
+                {logFilePreviews.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-2">
+                        {logFilePreviews.map((src, i) => (
+                            <div key={i} className="relative h-16 w-16 border rounded bg-muted">
+                                <Image src={src} alt="preview" fill className="object-cover rounded" />
+                                <button type="button" onClick={() => removeFile(i)} className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-0.5 shadow">
+                                    <X className="h-3 w-3" />
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                <div className="flex gap-2 items-start">
+                    <Avatar className="h-8 w-8 mt-1">
+                        <AvatarFallback>{user?.email?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 border rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-ring">
+                        <Textarea 
+                            value={logMessage} 
+                            onChange={(e) => setLogMessage(e.target.value)} 
+                            placeholder="Escribe un comentario..." 
+                            className="min-h-[80px] border-0 focus-visible:ring-0 resize-none shadow-none" 
+                            disabled={isSubmittingLog}
+                        />
+                        <div className="flex justify-between items-center p-2 bg-muted/10 border-t">
+                            <div>
+                                <Input 
+                                    type="file" 
+                                    id="file-upload" 
+                                    className="hidden" 
+                                    multiple 
+                                    onChange={handleLogFileChange} 
+                                    disabled={isSubmittingLog}
+                                />
+                                <label htmlFor="file-upload" className="cursor-pointer flex items-center text-xs text-muted-foreground hover:text-foreground">
+                                    <Paperclip className="h-4 w-4 mr-1" /> Adjuntar
+                                </label>
+                            </div>
+                            <Button 
+                                type="button" 
+                                onClick={handleLogSubmit} 
+                                size="sm" 
+                                disabled={isSubmittingLog || (!logMessage.trim() && logFiles.length === 0)}
+                            >
+                                {isSubmittingLog ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="h-4 w-4 mr-2" /> Enviar</>}
+                            </Button>
                         </div>
-                    )}
-                    <div className="flex justify-between items-center">
-                         <Button type="button" variant="ghost" size="sm" asChild>
-                            <label className="cursor-pointer flex items-center gap-2">
-                                <Paperclip className="h-4 w-4" /> Adjuntar
-                                <Input type="file" multiple onChange={handleLogFileChange} className="hidden" />
-                            </label>
-                        </Button>
-                        <Button onClick={handleAddLog} disabled={isSubmittingLog || (!logMessage.trim() && logFiles.length === 0)}>
-                            {isSubmittingLog ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                            Enviar
-                        </Button>
                     </div>
                 </div>
             </div>
-        </>
+        </div>
     );
 };
 
-
-export default function ServiceLogDialog({ isOpen, setIsOpen, serviceId, inline = false, className }: ServiceLogDialogProps) {
+export default function ServiceLogDialog({ isOpen, setIsOpen, serviceId, serviceIds, inline = false, className }: ServiceLogDialogProps) {
+    const idsToFetch = serviceIds && serviceIds.length > 0 ? serviceIds : (serviceId ? [serviceId] : []);
 
     const handleClose = () => {
         if (setIsOpen) setIsOpen(false);
@@ -232,10 +289,10 @@ export default function ServiceLogDialog({ isOpen, setIsOpen, serviceId, inline 
             <Card id="log" className={cn(className)}>
                 <CardHeader>
                     <CardTitle>Bitácora del Servicio</CardTitle>
-                    <CardDescription>Historial de eventos y documentos de la prestación (ID: {serviceId}).</CardDescription>
+                    <CardDescription>Historial global de eventos y documentos de la prestación.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <LogContent serviceId={serviceId} />
+                    <LogContent serviceIds={idsToFetch} />
                 </CardContent>
                 <CardFooter>
                     <p className="text-xs text-muted-foreground">Este servicio cuenta con registro de actividad auditado para garantizar la seguridad de todas las partes.</p>
@@ -249,10 +306,10 @@ export default function ServiceLogDialog({ isOpen, setIsOpen, serviceId, inline 
             <DialogContent className="max-w-3xl">
                  <DialogHeader>
                     <DialogTitle>Bitácora del Servicio</DialogTitle>
-                    <DialogDescription>Comentarios y eventos del servicio #{serviceId?.substring(0,7)}...</DialogDescription>
+                    <DialogDescription>Comentarios y eventos del servicio.</DialogDescription>
                 </DialogHeader>
                 <div className="py-4">
-                    <LogContent serviceId={serviceId} />
+                    <LogContent serviceIds={idsToFetch} />
                 </div>
                  <DialogFooter>
                     <p className="text-xs text-muted-foreground mr-auto">Este servicio cuenta con registro de actividad auditado para garantizar la seguridad de todas las partes.</p>

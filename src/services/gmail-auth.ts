@@ -9,8 +9,10 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
  * @fileOverview Servicio de autenticación OAuth2 para Gmail (Independiente de Firebase Auth).
  */
 
-const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+// 🚨 CORRECCIÓN: Ahora busca exactamente el nombre que tienes en el archivo .env
+const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+const CLIENT_SECRET = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_SECRET;
+
 // La URL de redirección debe coincidir con la configurada en Google Cloud Console
 const REDIRECT_URI = process.env.NEXT_PUBLIC_BASE_URL 
     ? `${process.env.NEXT_PUBLIC_BASE_URL}/admin/correo-auxilia` 
@@ -32,6 +34,15 @@ const SCOPES = [
  * Genera la URL de consentimiento para que el usuario autorice el acceso a Gmail.
  */
 export async function getGoogleAuthUrl() {
+  // 🚨 DETECTOR DE MENTIRAS (Revisa la terminal donde corre NPM RUN DEV)
+  console.log("=== REVISIÓN DE CREDENCIALES ===");
+  console.log("CLIENT_ID:", CLIENT_ID ? "✅ EXISTE" : "❌ VACÍO (UNDEFINED)");
+  console.log("CLIENT_SECRET:", CLIENT_SECRET ? "✅ EXISTE" : "❌ VACÍO (UNDEFINED)");
+  
+  if (!CLIENT_ID) {
+      throw new Error("🚨 ALTO: Next.js no está leyendo el archivo .env. ¡Recuerda reiniciar el servidor!");
+  }
+
   return oauth2Client.generateAuthUrl({
     access_type: 'offline', // Requerido para obtener el refresh_token
     scope: SCOPES,

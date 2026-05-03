@@ -485,7 +485,7 @@ export default function ServiceDetailsPage() {
                         ))}
                     </TableBody></Table>
                 </CardContent></Card>
-                <ServiceLogDialog serviceId={expedienteId!} inline />
+                <ServiceLogDialog serviceIds={expedienteServices?.map(s => s.id) || []} inline />
             </div>
         </form>
         {selectedPrestacionForEdit && <EditPrestacionDialog isOpen={isEditDialogOpen} setIsOpen={setIsEditDialogOpen} prestacion={selectedPrestacionForEdit.prestacion} drivers={drivers || []} serviceTypes={serviceTypes || []} expedienteServices={expedienteServices} onSave={(d) => { update(selectedPrestacionForEdit.index, { ...fields[selectedPrestacionForEdit.index], ...d }); setIsEditDialogOpen(false); }} />}
