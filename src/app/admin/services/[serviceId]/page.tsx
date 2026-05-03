@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useMemo, useState, useEffect } from 'react';
@@ -119,154 +118,99 @@ async function notifyDriver(
 }
 
 const prestacionSchema = z.object({
-  id: z.string().optional(),
-  status: z.enum(serviceStatuses).optional().or(z.literal('')),
-  serviceTypeId: z.string().optional().or(z.literal('')),
-  prestacionIdentifier: z.string().optional().or(z.literal('')),
-  driverId: z.string().optional().or(z.literal('')),
-  flightNumber: z.string().optional().or(z.literal('')),
-  origin: z.string().optional().or(z.literal('')),
-  destination: z.string().optional().or(z.literal('')),
-  scheduledDate: z.date().optional(),
-  scheduledTime: z.string().optional().or(z.literal('')),
-  totalPrice: z.coerce.number().optional(),
-  valorColaborador: z.coerce.number().optional(),
-  notes: z.string().optional().or(z.literal('')),
-  clientId: z.string().optional(),
-  vehicleId: z.string().optional(),
-  clientName: z.string().optional(),
-  driverName: z.string().optional(),
-  serviceTypeName: z.string().optional(),
-  createdAt: z.string().optional(),
-});
-
-const expedienteSchema = z.object({
-  clientName: z.string().min(1, "Los nombres del cliente son requeridos."),
-  clientLastName1: z.string().optional(),
-  clientLastName2: z.string().optional(),
-  clientRut: z.string().optional(),
-  clientCompany: z.string().optional(),
-  companyId: z.string().optional(),
-  clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
-  clientPhoneCode: z.string().optional(),
-  clientPhoneNumber: z.string().optional(),
-  clientInternalId: z.string().optional(),
-  contract: z.string().optional(),
-  plateNumber: z.string().optional().transform(v => (v || '').toUpperCase()),
-  color: z.string().optional().transform(v => (v || '').toUpperCase()),
-  vehicleManufacturerName: z.string().optional(),
-  vehicleModelName: z.string().optional(),
-  prestaciones: z.array(prestacionSchema),
-});
-
+    id: z.string().optional(),
+    status: z.enum(serviceStatuses).optional().or(z.literal('')),
+    serviceTypeId: z.string().optional().or(z.literal('')),
+    prestacionIdentifier: z.string().optional().or(z.literal('')),
+    driverId: z.string().optional().or(z.literal('')),
+    flightNumber: z.string().optional().or(z.literal('')),
+    origin: z.string().optional().or(z.literal('')),
+    destination: z.string().optional().or(z.literal('')),
+    scheduledDate: z.date().optional(),
+    scheduledTime: z.string().optional().or(z.literal('')),
+    totalPrice: z.coerce.number().optional(),
+    valorColaborador: z.coerce.number().optional(),
+    notes: z.string().optional().or(z.literal('')),
+    clientId: z.string().optional(),
+    vehicleId: z.string().optional(),
+    clientName: z.string().optional(),
+    driverName: z.string().optional(),
+    serviceTypeName: z.string().optional(),
+    createdAt: z.string().optional(),
+    contratoEmpresa: z.string().optional().or(z.literal('')),
+    contrato: z.string().optional().or(z.literal('')),
+    estadoGeneral: z.string().optional().or(z.literal('')),
+    idClienteInterno: z.string().optional().or(z.literal('')),
+    observacionesGenerales: z.string().optional().or(z.literal('')),
+  });
+  
+  const expedienteSchema = z.object({
+    clientName: z.string().min(1, "Los nombres del cliente son requeridos."),
+    clientLastName1: z.string().optional(),
+    clientLastName2: z.string().optional(),
+    clientRut: z.string().optional(),
+    clientCompany: z.string().optional(),
+    companyId: z.string().optional(), 
+    clientEmail: z.string().email("Email no válido.").optional().or(z.literal('')),
+    clientPhoneCode: z.string().optional(),
+    clientPhoneNumber: z.string().optional(),
+    clientInternalId: z.string().optional(),
+    contract: z.string().optional(),
+    plateNumber: z.string().optional().transform(v => (v || '').toUpperCase()),
+    color: z.string().optional().transform(v => (v || '').toUpperCase()),
+    vehicleManufacturerName: z.string().optional(),
+    vehicleModelName: z.string().optional(),
+    prestaciones: z.array(prestacionSchema),
+    contratoEmpresa: z.string().optional().or(z.literal('')),
+    contrato: z.string().optional().or(z.literal('')),
+    estadoGeneral: z.string().optional().or(z.literal('')),
+    idClienteInterno: z.string().optional().or(z.literal('')),
+    observacionesGenerales: z.string().optional().or(z.literal('')),
+  });
+  
 type ExpedienteFormData = z.infer<typeof expedienteSchema>;
 
 
-function EditPrestacionDialog({
-  isOpen,
-  setIsOpen,
-  prestacion,
-  onSave,
-  drivers,
-  serviceTypes,
-  expedienteServices,
-}: {
-  isOpen: boolean;
-  setIsOpen: (open: boolean) => void;
-  prestacion: any | null;
-  onSave: (data: any) => void;
-  drivers: Driver[];
-  serviceTypes: ServiceType[];
-  expedienteServices: RawService[] | null;
-}) {
-    const firestore = useFirestore();
-    const { user } = useUser();
-    const { toast } = useToast();
-    const { register, handleSubmit, control, reset, watch, formState: { isSubmitting, errors } } = useForm({
-        resolver: zodResolver(prestacionSchema.omit({clientId: true, vehicleId: true, clientName: true, driverName: true, serviceTypeName: true, createdAt: true})),
-    });
+export function EditPrestacionDialog({ 
+    isOpen, 
+    setIsOpen, 
+    prestacion, 
+    drivers, 
+    serviceTypes, 
+    onSave 
+}: any) {
 
-    const serviceTypeOptions = useMemo(() => [...(serviceTypes || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => ({ value: st.id, label: st.name })), [serviceTypes]);
-    const driverOptions = useMemo(() => [...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() })), [drivers]);
-    const watchedServiceTypeId = watch('serviceTypeId');
-    const serviceTypeName = useMemo(() => serviceTypes?.find(st => st.id === watchedServiceTypeId)?.name || '', [watchedServiceTypeId, serviceTypes]);
-    const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
+    const { register, handleSubmit, control, watch, reset, formState: { isSubmitting } } = useForm({
+        defaultValues: prestacion || {}
+    });
 
     useEffect(() => {
         if (prestacion) {
-            const serviceDate = prestacion.scheduledDate ? new Date(prestacion.scheduledDate) : new Date();
-            reset({
-                ...prestacion,
-                scheduledDate: serviceDate,
-                scheduledTime: prestacion.scheduledTime || format(serviceDate, 'HH:mm'),
-            });
+            reset(prestacion);
         }
     }, [prestacion, reset]);
 
     const onSubmit = async (data: any) => {
-        if (!firestore || !user || !prestacion) return;
-        
-        try {
-            const batch = writeBatch(firestore);
-            const serviceRef = doc(firestore, 'services', prestacion.id);
-            
-            const originalPrestacion = expedienteServices?.find(p => p.id === prestacion.id);
-            const originalDriverId = originalPrestacion?.driverId || null;
-            const newDriverId = data.driverId || null;
-            const originalStatus = originalPrestacion?.status;
-            const newStatus = data.status;
-
-            const { scheduledDate, scheduledTime, ...restOfData } = data;
-            const payload: any = { ...Object.fromEntries(Object.entries(restOfData).filter(([, v]) => v !== '' && v !== undefined && v !== null)) };
-
-            if(scheduledDate && scheduledTime) {
-                const finalDate = new Date(scheduledDate);
-                const [hours, minutes] = scheduledTime.split(':');
-                finalDate.setHours(parseInt(hours, 10));
-                finalDate.setMinutes(parseInt(minutes, 10));
-                payload.scheduledStartTime = finalDate.toISOString();
-            }
-
-            const serviceType = serviceTypes?.find(st => st.id === data.serviceTypeId);
-            const driver = drivers?.find(d => d.id === data.driverId);
-            if(data.serviceTypeId) { payload.serviceTypeId = data.serviceTypeId; payload.serviceTypeName = serviceType?.name || ''; }
-            payload.driverId = newDriverId;
-            payload.driverName = driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR';
-            payload.status = newStatus;
-
-            batch.update(serviceRef, payload);
-            await batch.commit();
-            
-            // Notifications logic
-            const fullServiceInfo = { ...prestacion, ...payload };
-            
-            // 1. Driver Change (2x1)
-            if (newDriverId !== originalDriverId) {
-                if (driver) await notifyDriver(firestore, fullServiceInfo, driver, 'asignacion', user);
-                if (originalDriverId) {
-                    const oldDriver = drivers.find(d => d.id === originalDriverId);
-                    if (oldDriver) await notifyDriver(firestore, fullServiceInfo, oldDriver, 'desasignacion', user);
-                }
-            }
-            // 2. Finalization
-            if (newStatus === 'FINALIZADO' && originalStatus !== 'FINALIZADO' && driver) {
-                await notifyDriver(firestore, fullServiceInfo, driver, 'finalizacion', user);
-            }
-
-            toast({ title: 'Prestación actualizada correctamente.' });
-            setIsOpen(false);
-            onSave(data);
-        } catch(e: any) {
-            toast({ variant: 'destructive', title: 'Error', description: e.message });
+        if (onSave) {
+            onSave(data); 
         }
     };
 
-    if (!prestacion) return null;
+    const serviceTypeOptions = serviceTypes?.map((st: any) => ({ label: st.name, value: st.id })) || [];
+    const driverOptions = drivers?.map((d: any) => ({ label: `${d.name} ${d.lastName1 || ''}`.trim(), value: d.id })) || [];
+
+    const currentServiceTypeId = watch('serviceTypeId');
+    const selectedServiceType = serviceTypes?.find((st: any) => st.id === currentServiceTypeId);
+    const isAirportService = selectedServiceType?.name?.toUpperCase().includes('AEROPUERTO');
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen} modal={false}>
             <DialogContent className="max-w-3xl" onPointerDownOutside={(e) => { if ((e.target as HTMLElement).closest('.pac-container')) e.preventDefault(); }}>
-                <DialogHeader><DialogTitle>Editar Prestación</DialogTitle><DialogDescription>ID: {prestacion.id}</DialogDescription></DialogHeader>
+                <DialogHeader>
+                    <DialogTitle>Editar Prestación</DialogTitle>
+                    <DialogDescription>ID: {prestacion?.id || 'Nueva'}</DialogDescription>
+                </DialogHeader>
+                
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <ScrollArea className="max-h-[70vh] p-1">
                         <div className="space-y-6 p-4">
@@ -274,38 +218,100 @@ function EditPrestacionDialog({
                                 <div className="space-y-2">
                                     <Label>Estado</Label>
                                     <Controller name="status" control={control} render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[...serviceStatuses].sort().map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                {serviceStatuses.map(s => (
+                                                    <SelectItem key={s} value={s}>{s}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
                                     )} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Prestación</Label>
-                                    <Controller name="serviceTypeId" control={control} render={({ field }) => <Combobox options={serviceTypeOptions} value={field.value} onChange={field.onChange} placeholder="Seleccionar..." />} />
+                                    <Controller name="serviceTypeId" control={control} render={({ field }) => (
+                                        <Combobox options={serviceTypeOptions} value={field.value} onChange={field.onChange} placeholder="Seleccionar..." />
+                                    )} />
                                 </div>
-                                <div className="space-y-2"><Label>ID Prestación Cliente</Label><Input {...register('prestacionIdentifier')} /></div>
+                                <div className="space-y-2">
+                                    <Label>ID Prestación Cliente</Label>
+                                    <Input {...register('prestacionIdentifier')} />
+                                </div>
                             </div>
-                            {isAirportService && <div className="space-y-2"><Label>Número de Vuelo</Label><Input {...register('flightNumber')} /></div>}
+                            
+                            {isAirportService && (
+                                <div className="space-y-2">
+                                    <Label>Número de Vuelo</Label>
+                                    <Input {...register('flightNumber')} />
+                                </div>
+                            )}
+                            
                             <div className="space-y-2">
                                 <Label>Colaborador</Label>
-                                <Controller name="driverId" control={control} render={({ field }) => <Combobox options={driverOptions} value={field.value} onChange={field.onChange} placeholder="-- Por Asignar --" />} />
+                                <Controller name="driverId" control={control} render={({ field }) => (
+                                    <Combobox options={driverOptions} value={field.value} onChange={field.onChange} placeholder="-- Por Asignar --" />
+                                )} />
                             </div>
+                            
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2"><Label>Fecha</Label><Controller name="scheduledDate" control={control} render={({ field }) => { const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : ''; return <Input type="date" value={dateValue} onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />; }} /></div>
-                                 <div className="space-y-2"><Label>Hora</Label><Input type="time" {...register('scheduledTime')} /></div>
+                                <div className="space-y-2">
+                                    <Label>Fecha</Label>
+                                    <Controller name="scheduledDate" control={control} render={({ field }) => { 
+                                        const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : ''; 
+                                        return <Input type="date" value={dateValue} onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />; 
+                                    }} />
+                                </div>
+                                 <div className="space-y-2">
+                                     <Label>Hora</Label>
+                                     <Input type="time" {...register('scheduledTime')} />
+                                </div>
                             </div>
-                            <div className="space-y-2"><Label>Origen</Label><Controller name="origin" control={control} render={({ field }) => <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Origen..." />} /></div>
-                            <div className="space-y-2"><Label>Destino</Label><Controller name="destination" control={control} render={({ field }) => <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Destino..." />} /></div>
+                            
+                            <div className="space-y-2">
+                                <Label>Origen</Label>
+                                <Controller name="origin" control={control} render={({ field }) => (
+                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Origen..." />
+                                )} />
+                            </div>
+                            
+                            <div className="space-y-2">
+                                <Label>Destino</Label>
+                                <Controller name="destination" control={control} render={({ field }) => (
+                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} placeholder="Destino..." />
+                                )} />
+                            </div>
+                            
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2"><Label>Valor Cliente</Label><Input type="number" {...register('totalPrice')} /></div>
-                                <div className="space-y-2"><Label>Valor Colaborador</Label><Input type="number" {...register('valorColaborador')} /></div>
+                                <div className="space-y-2">
+                                    <Label>Valor Cliente</Label>
+                                    <Input type="number" {...register('totalPrice')} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Valor Colaborador</Label>
+                                    <Input type="number" {...register('valorColaborador')} />
+                                </div>
                             </div>
-                            <div className="space-y-2"><Label>Notas</Label><Textarea {...register('notes')} /></div>
+                            
+                            <div className="space-y-2">
+                                <Label>Notas</Label>
+                                <Textarea {...register('notes')} />
+                            </div>
                         </div>
                     </ScrollArea>
-                    <DialogFooter className="pt-4 pr-4"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose><Button type="submit" disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar Cambios</Button></DialogFooter>
+                    
+                    <DialogFooter className="pt-4 pr-4">
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline">Cancelar</Button>
+                        </DialogClose>
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar Cambios
+                        </Button>
+                    </DialogFooter>
                 </form>
             </DialogContent>
         </Dialog>
-    )
+    );
 }
 
 export default function ServiceDetailsPage() {
@@ -368,8 +374,6 @@ export default function ServiceDetailsPage() {
             clientInternalId: main.clientInternalId || '', contract: main.contract || '', plateNumber: main.vehiclePlateNumber,
             color: vehicle?.color, vehicleManufacturerName: main.vehicleManufacturerName, vehicleModelName: main.vehicleModelName,
             prestaciones: sorted.map(s => { const d = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date(); return { ...s, scheduledDate: d, scheduledTime: format(d, 'HH:mm') }; }),
-            
-            // --- NUESTROS 5 CAMPOS NUEVOS ---
             contratoEmpresa: main.contratoEmpresa || '',
             contrato: main.contrato || '',
             estadoGeneral: main.estadoGeneral || '',
@@ -422,8 +426,6 @@ export default function ServiceDetailsPage() {
                     companyName: companies?.find(c => c.id === data.companyId)?.name.toUpperCase() ?? '',
                     vehiclePlateNumber: data.plateNumber, vehicleManufacturerName: data.vehicleManufacturerName, vehicleModelName: data.vehicleModelName,
                     driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : 'POR ASIGNAR', serviceTypeName: sTypeName,
-                    
-                    // --- NUESTROS 5 CAMPOS NUEVOS PARA QUE SE GUARDEN ---
                     contratoEmpresa: data.contratoEmpresa?.toUpperCase() || '',
                     contrato: data.contrato?.toUpperCase() || '',
                     estadoGeneral: data.estadoGeneral?.toUpperCase() || '',
@@ -453,42 +455,173 @@ export default function ServiceDetailsPage() {
     };
     
     if (isLoading) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
-    
+
+    const companyOptions = companies?.map(c => ({
+        label: c.name.toUpperCase(),
+        value: c.id
+    })) || [];
+
     return (
-      <>
-        <form onSubmit={handleSubmit(onExpedienteSubmit)}>
-            <div className="flex flex-col gap-6">
-                <header className="flex items-center justify-between">
-                    <div className="flex items-center gap-4"><Button asChild variant="outline" size="icon"><Link href="/admin/monitor"><ChevronLeft /></Link></Button><div><h1 className="text-xl font-semibold">Expediente</h1><p className="text-sm text-muted-foreground">{expedienteId}</p></div></div>
-                    <Button type="submit" disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 animate-spin" />}Guardar Cambios</Button>
-                </header>
-                <Card><CardHeader><CardTitle>Datos Generales</CardTitle></CardHeader><CardContent className="grid grid-cols-1 md:grid-cols-4 gap-4">
-    <div className="space-y-2"><Label>Nombres</Label><Input {...register('clientName')} /></div>
-    <div className="space-y-2"><Label>Ap. Paterno</Label><Input {...register('clientLastName1')} /></div>
-    <div className="space-y-2"><Label>Ap. Materno</Label><Input {...register('clientLastName2')} /></div>
-    <div className="space-y-2"><Label>RUT</Label><Input {...register('clientRut')} /></div>
-    <div className="space-y-2 md:col-span-2"><Label>Teléfono</Label><div className="flex gap-2"><Input {...register('clientPhoneCode')} className="w-16" /><Input {...register('clientPhoneNumber')} className="flex-1" /></div></div>
-    <div className="space-y-2 md:col-span-2"><Label>Email</Label><Input {...register('clientEmail')} className="normal-case"/></div>
-    <div className="space-y-2"><Label>Patente</Label><Input {...register('plateNumber')} /></div>
-    <div className="space-y-2"><Label>Color</Label><Input {...register('color')} /></div>
-    
-    <div className="space-y-2"><Label>Contrato (Empresa)</Label><Input {...register('contratoEmpresa')} /></div>
-    <div className="space-y-2"><Label>Contrato</Label><Input {...register('contrato')} /></div>
-    <div className="space-y-2"><Label>Estado General</Label><Input {...register('estadoGeneral')} /></div>
-    <div className="space-y-2"><Label>ID Interno Cliente</Label><Input {...register('idClienteInterno')} /></div>
-    <div className="space-y-2 md:col-span-4"><Label>Observaciones Generales</Label><textarea {...register('observacionesGenerales')} className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50" /></div>
-</CardContent></Card>
-                <Card><CardHeader className="flex flex-row justify-between items-center"><CardTitle>Prestaciones</CardTitle><Button type="button" size="sm" onClick={() => append({ status: 'POR ASIGNAR', scheduledDate: new Date(), scheduledTime: '00:00' } as any)}><PlusCircle className="mr-2 h-4 w-4" />Añadir</Button></CardHeader><CardContent>
-                    <Table><TableHeader><TableRow><TableHead>Prestación</TableHead><TableHead>Estado</TableHead><TableHead>Colaborador</TableHead><TableHead className="text-right">Valor</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader><TableBody>
-                        {fields.map((field, index) => (
-                            <TableRow key={field.id}><TableCell>{(field as any).serviceTypeName}</TableCell><TableCell>{(field as any).status}</TableCell><TableCell>{(field as any).driverName}</TableCell><TableCell className="text-right">{(field as any).totalPrice?.toLocaleString('es-CL')}</TableCell><TableCell className="text-right"><Button type="button" variant="outline" size="sm" onClick={() => { setSelectedPrestacionForEdit({ prestacion: getValues(`prestaciones.${index}`), index }); setIsEditDialogOpen(true); }}><FilePenLine className="mr-2 h-4 w-4" />Editar</Button><Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}><Trash2 className="h-4 w-4" /></Button></TableCell></TableRow>
-                        ))}
-                    </TableBody></Table>
-                </CardContent></Card>
-                <ServiceLogDialog serviceIds={expedienteServices?.map(s => s.id) || []} inline />
-            </div>
-        </form>
-        {selectedPrestacionForEdit && <EditPrestacionDialog isOpen={isEditDialogOpen} setIsOpen={setIsEditDialogOpen} prestacion={selectedPrestacionForEdit.prestacion} drivers={drivers || []} serviceTypes={serviceTypes || []} expedienteServices={expedienteServices} onSave={(d) => { update(selectedPrestacionForEdit.index, { ...fields[selectedPrestacionForEdit.index], ...d }); setIsEditDialogOpen(false); }} />}
-      </>
-    )
+        <>
+          <form onSubmit={handleSubmit(onExpedienteSubmit)}>
+              <div className="flex flex-col gap-6">
+                  {/* CABECERA CON BOTÓN VOLVER Y GUARDAR */}
+                  <header className="flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                          <Button asChild variant="outline" size="icon">
+                              <Link href="/admin/monitor"><ChevronLeft /></Link>
+                          </Button>
+                          <div>
+                              <h1 className="text-xl font-semibold">Expediente</h1>
+                              <p className="text-sm text-muted-foreground">{expedienteId}</p>
+                          </div>
+                      </div>
+                      <Button type="submit" disabled={isSubmitting}>
+                          {isSubmitting && <Loader2 className="mr-2 animate-spin" />}
+                          Guardar Cambios
+                      </Button>
+                  </header>
+  
+                  {/* TARJETA 1: DATOS GENERALES */}
+                  <Card>
+                      <CardHeader>
+                          <CardTitle>Datos Generales</CardTitle>
+                      </CardHeader>
+                      <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                          <div className="space-y-2"><Label>Nombres</Label><Input {...register('clientName')} /></div>
+                          <div className="space-y-2"><Label>Ap. Paterno</Label><Input {...register('clientLastName1')} /></div>
+                          <div className="space-y-2"><Label>Ap. Materno</Label><Input {...register('clientLastName2')} /></div>
+                          <div className="space-y-2"><Label>RUT</Label><Input {...register('clientRut')} /></div>
+                          
+                          <div className="space-y-2 md:col-span-2">
+                              <Label>Teléfono</Label>
+                              <div className="flex gap-2">
+                                  <Input {...register('clientPhoneCode')} className="w-16" />
+                                  <Input {...register('clientPhoneNumber')} className="flex-1" />
+                              </div>
+                          </div>
+                          <div className="space-y-2 md:col-span-2">
+                              <Label>Email</Label>
+                              <Input {...register('clientEmail')} className="normal-case"/>
+                          </div>
+  
+                          <div className="space-y-2"><Label>Patente</Label><Input {...register('plateNumber')} /></div>
+                          <div className="space-y-2"><Label>Color</Label><Input {...register('color')} /></div>
+                          
+                          <div className="space-y-2">
+                              <Label>Contrato (Empresa)</Label>
+                              <Controller
+                                  name="companyId"
+                                  control={control}
+                                  render={({ field }) => (
+                                      <Combobox
+                                          options={companyOptions}
+                                          value={field.value}
+                                          onChange={(val: string) => {
+                                              field.onChange(val);
+                                              const selected = companies?.find(c => c.id === val);
+                                              if (selected) setValue('clientCompany', selected.name);
+                                          }}
+                                          placeholder="Seleccionar empresa..."
+                                      />
+                                  )}
+                              />
+                          </div>
+  
+                          <div className="space-y-2">
+                              <Label>Contrato</Label>
+                              <Input {...register('contrato')} placeholder="Nombre del contrato" />
+                          </div>
+  
+                          <div className="space-y-2">
+                              <Label>Estado General</Label>
+                              <Controller
+                                  name="estadoGeneral"
+                                  control={control}
+                                  render={({ field }) => (
+                                      <Select onValueChange={field.onChange} value={field.value}>
+                                          <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                                          <SelectContent>
+                                              <SelectItem value="PENDIENTE">PENDIENTE</SelectItem>
+                                              <SelectItem value="EN REVISIÓN">EN REVISIÓN</SelectItem>
+                                              <SelectItem value="APROBADO">APROBADO</SelectItem>
+                                              <SelectItem value="FINALIZADO">FINALIZADO</SelectItem>
+                                          </SelectContent>
+                                      </Select>
+                                  )}
+                              />
+                          </div>
+  
+                          <div className="space-y-2">
+                              <Label>ID Interno Cliente</Label>
+                              <Input {...register('idClienteInterno')} />
+                          </div>
+  
+                          <div className="space-y-2 md:col-span-4">
+                              <Label>Observaciones Generales</Label>
+                              <textarea {...register('observacionesGenerales')} className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" />
+                          </div>
+                      </CardContent>
+                  </Card>
+  
+                  {/* TARJETA 2: TABLA DE PRESTACIONES */}
+                  <Card>
+                      <CardHeader className="flex flex-row justify-between items-center">
+                          <CardTitle>Prestaciones</CardTitle>
+                          <Button type="button" size="sm" onClick={() => append({ status: 'POR ASIGNAR', scheduledDate: new Date(), scheduledTime: '00:00' } as any)}>
+                              <PlusCircle className="mr-2 h-4 w-4" />Añadir
+                          </Button>
+                      </CardHeader>
+                      <CardContent>
+                          <Table>
+                              <TableHeader>
+                                  <TableRow>
+                                      <TableHead>Prestación</TableHead>
+                                      <TableHead>Estado</TableHead>
+                                      <TableHead>Colaborador</TableHead>
+                                      <TableHead className="text-right">Valor</TableHead>
+                                      <TableHead>Acciones</TableHead>
+                                  </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                  {fields.map((field, index) => (
+                                      <TableRow key={field.id}>
+                                          <TableCell>{(field as any).serviceTypeName}</TableCell>
+                                          <TableCell>{(field as any).status}</TableCell>
+                                          <TableCell>{(field as any).driverName}</TableCell>
+                                          <TableCell className="text-right">{(field as any).totalPrice?.toLocaleString('es-CL')}</TableCell>
+                                          <TableCell className="text-right">
+                                              <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedPrestacionForEdit({ prestacion: getValues(`prestaciones.${index}`), index }); setIsEditDialogOpen(true); }}>
+                                                  <FilePenLine className="mr-2 h-4 w-4" />Editar
+                                              </Button>
+                                              <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}>
+                                                  <Trash2 className="h-4 w-4" />
+                                              </Button>
+                                          </TableCell>
+                                      </TableRow>
+                                  ))}
+                              </TableBody>
+                          </Table>
+                      </CardContent>
+                  </Card>
+  
+                  <ServiceLogDialog serviceIds={expedienteServices?.map(s => s.id) || []} inline />
+              </div>
+          </form>
+
+          {selectedPrestacionForEdit && (
+              <EditPrestacionDialog 
+                  isOpen={isEditDialogOpen} 
+                  setIsOpen={setIsEditDialogOpen} 
+                  prestacion={selectedPrestacionForEdit.prestacion} 
+                  drivers={drivers || []} 
+                  serviceTypes={serviceTypes || []} 
+                  onSave={(d: any) => { 
+                      update(selectedPrestacionForEdit.index, { ...fields[selectedPrestacionForEdit.index], ...d }); 
+                      setIsEditDialogOpen(false); 
+                  }} 
+              />
+          )}
+        </>
+    );
 }
