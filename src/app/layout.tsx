@@ -6,6 +6,7 @@ import Script from 'next/script';
 import './globals.css';
 import { cn } from '@/lib/utils';
 import { ThemeProvider } from 'next-themes';
+import AdminWhatsAppIntegration from '@/components/AdminWhatsAppIntegration';
 
 const inter = Inter({ 
   subsets: ['latin'],
@@ -37,6 +38,8 @@ export default function RootLayout({
         >
           <FirebaseClientProvider>
             {children}
+            {/* Integración de WhatsApp con control de acceso administrativo */}
+            <AdminWhatsAppIntegration />
           </FirebaseClientProvider>
           <Toaster />
         </ThemeProvider>

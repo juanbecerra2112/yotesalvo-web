@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { getDatabase, ref, onValue } from 'firebase/database';
 import { useFirebaseApp } from '@/firebase';
 import { QRCodeSVG } from 'qrcode.react';
-import { X, ExternalLink } from 'lucide-react';
+import { X, ExternalLink, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -41,7 +41,7 @@ export default function WhatsAppBubble() {
     const isQrReady = status === 'QR_READY';
 
     return (
-        <div className="fixed bottom-6 right-6 z-[100] flex flex-col items-end gap-4">
+        <div className="fixed bottom-6 right-6 z-[999] flex flex-col items-end gap-4">
             {/* QR Modal / Status Info Overlay */}
             {showModal && (
                 <Card className="w-72 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300">
@@ -111,24 +111,5 @@ export default function WhatsAppBubble() {
                 </button>
             </div>
         </div>
-    );
-}
-
-function Loader2(props: any) {
-    return (
-        <svg
-            {...props}
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-        </svg>
     );
 }
