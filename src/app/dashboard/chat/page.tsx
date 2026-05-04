@@ -11,15 +11,24 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter
+} from "@/components/ui/dialog";
+import { 
   Search, 
   Send, 
   User, 
-  Car, 
+  Mail,
   Phone, 
   MessageSquare, 
   CheckCheck, 
   Loader2,
-  Clock
+  Clock,
+  Plus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -36,7 +45,7 @@ interface Message {
 interface Contact {
   name: string;
   phone: string;
-  plate: string;
+  email: string;
 }
 
 export default function WhatsAppCRMPage() {
@@ -54,7 +63,12 @@ export default function WhatsAppCRMPage() {
   const [isSavingContact, setIsSaving] = useState(false);
   
   // Estados de Ficha
-  const [contactForm, setContactForm] = useState<Contact>({ name: '', phone: '', plate: '' });
+  const [contactForm, setContactForm] = useState<Contact>({ name: '', phone: '', email: '' });
+
+  // Estados de Nuevo Chat
+  const [isNewChatOpen, setIsNewChatOpen] = useState(false);
+  const [newChatPhone, setNewChatPhone] = useState('');
+  const [newChatMessage, setNewChatMessage] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -84,7 +98,7 @@ export default function WhatsAppCRMPage() {
   useEffect(() => {
     if (selectedChatId) {
       const existing = contacts[selectedChatId];
-      setContactForm(existing || { name: '', phone: '', plate: '' });
+      setContactForm(existing || { name: '', phone: '', email: '' });
       // Auto-scroll al final
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
@@ -106,10 +120,12 @@ export default function WhatsAppCRMPage() {
 
     return Object.values(groups)
       .sort((a: any, b: any) => b.timestamp - a.timestamp)
-      .filter((chat: any) => 
-        chat.chatId.toLowerCase().includes(searchTerm.toLowerCase()) || 
-        contacts[chat.chatId]?.name.toLowerCase().includes(searchTerm.toLowerCase())
-      );
+      .filter((chat: any) => {
+        const contact = contacts[chat.chatId];
+        const nameMatch = contact?.name?.toLowerCase().includes(searchTerm.toLowerCase());
+        const idMatch = chat.chatId.toLowerCase().includes(searchTerm.toLowerCase());
+        return searchTerm === '' || nameMatch || idMatch;
+      });
   }, [messages, contacts, searchTerm]);
 
   // Mensajes del Chat Seleccionado
@@ -130,6 +146,22 @@ export default function WhatsAppCRMPage() {
     setOutboundText('');
   };
 
+  const handleStartNewChat = () => {
+    if (!newChatPhone.trim() || !newChatMessage.trim()) return;
+
+    const cleanPhone = newChatPhone.replace(/\D/g, '');
+    
+    push(ref(db, 'whatsapp/outbox'), {
+      phone: cleanPhone,
+      message: newChatMessage
+    });
+
+    setSelectedChatId(cleanPhone + '@c.us');
+    setIsNewChatOpen(false);
+    setNewChatPhone('');
+    setNewChatMessage('');
+  };
+
   const handleSaveContact = async () => {
     if (!selectedChatId) return;
     setIsSaving(true);
@@ -137,9 +169,11 @@ export default function WhatsAppCRMPage() {
       await set(ref(db, `whatsapp/contacts/${selectedChatId}`), {
         ...contactForm,
         name: contactForm.name.toUpperCase(),
-        plate: contactForm.plate.toUpperCase()
+        updatedAt: Date.now()
       });
-    } finally {
+      setIsSaving(false);
+    } catch (err) {
+      console.error(err);
       setIsSaving(false);
     }
   };
@@ -149,8 +183,47 @@ export default function WhatsAppCRMPage() {
       
       {/* COLUMNA 1: BANDEJA CENTRAL */}
       <div className="flex w-1/4 flex-col border-r bg-slate-50">
-        <div className="p-4">
-          <h2 className="mb-4 text-xl font-bold text-slate-800">Bandeja Central</h2>
+        <div className="p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold text-slate-800">Bandeja</h2>
+            
+            <Dialog open={isNewChatOpen} onOpenChange={setIsNewChatOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" className="h-8 gap-1">
+                  <Plus className="h-4 w-4" />
+                  Nuevo
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Iniciar Nueva Conversación</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label>Número de Teléfono (con código de país)</Label>
+                    <Input 
+                      placeholder="Ej: 56912345678" 
+                      value={newChatPhone}
+                      onChange={(e) => setNewChatPhone(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Mensaje Inicial</Label>
+                    <Input 
+                      placeholder="Hola, te escribo de YoTeSalvo..." 
+                      value={newChatMessage}
+                      onChange={(e) => setNewChatMessage(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setIsNewChatOpen(false)}>Cancelar</Button>
+                  <Button onClick={handleStartNewChat} disabled={!newChatPhone || !newChatMessage}>Enviar Mensaje</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+
           <div className="relative">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input 
@@ -189,11 +262,6 @@ export default function WhatsAppCRMPage() {
                     {chat.lastBody}
                   </p>
                 </div>
-                {contact?.plate && (
-                  <Badge variant="secondary" className="mt-2 text-[9px] h-4">
-                    {contact.plate}
-                  </Badge>
-                )}
               </div>
             );
           })}
@@ -274,7 +342,7 @@ export default function WhatsAppCRMPage() {
         !selectedChatId && "hidden"
       )}>
         <div className="p-4 border-b bg-white">
-          <h2 className="text-lg font-bold flex items-center gap-2">
+          <h2 className="text-lg font-bold flex items-center gap-2 text-slate-800">
             <User className="h-5 w-5 text-primary" />
             Ficha del Cliente
           </h2>
@@ -283,7 +351,7 @@ export default function WhatsAppCRMPage() {
         <ScrollArea className="flex-1 p-6">
           <div className="space-y-6">
             <div className="space-y-2">
-              <Label className="text-xs uppercase text-slate-500 font-bold">Nombre del Cliente</Label>
+              <Label className="text-xs uppercase text-slate-500 font-bold">Nombre Completo</Label>
               <div className="relative">
                 <User className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <Input 
@@ -309,15 +377,14 @@ export default function WhatsAppCRMPage() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs uppercase text-slate-500 font-bold">Patente del Vehículo</Label>
+              <Label className="text-xs uppercase text-slate-500 font-bold">Correo Electrónico</Label>
               <div className="relative">
-                <Car className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <Input 
-                  placeholder="ABCD12"
-                  className="pl-9 bg-white uppercase font-mono"
-                  maxLength={6}
-                  value={contactForm.plate}
-                  onChange={(e) => setContactForm({...contactForm, plate: e.target.value})}
+                  placeholder="cliente@ejemplo.com"
+                  className="pl-9 bg-white lowercase"
+                  value={contactForm.email}
+                  onChange={(e) => setContactForm({...contactForm, email: e.target.value})}
                 />
               </div>
             </div>
@@ -327,7 +394,7 @@ export default function WhatsAppCRMPage() {
             <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
               <h4 className="text-xs font-bold text-blue-700 flex items-center gap-1 mb-2">
                 <Clock className="h-3 w-3" />
-                INFO DE CONEXIÓN
+                ID DE CONEXIÓN
               </h4>
               <p className="text-[10px] text-blue-600 font-mono break-all">
                 {selectedChatId}
