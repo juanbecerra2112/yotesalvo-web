@@ -1,12 +1,16 @@
-FROM node:18-slim
+# Usar una imagen base de Node.js robusta
+FROM node:18
 
-# Instalar dependencias del sistema necesarias para Puppeteer y Chrome
+# Instalar las dependencias del sistema requeridas por Puppeteer/Chromium
+# Esta es una lista exhaustiva para evitar cualquier 'missing library'
 RUN apt-get update && apt-get install -y \
     wget \
     gnupg \
     ca-certificates \
     apt-transport-https \
-    fonts-liberation \
+    libgconf-2-4 \
+    libxss1 \
+    libnss3 \
     libasound2 \
     libatk-bridge2.0-0 \
     libatk1.0-0 \
@@ -21,7 +25,6 @@ RUN apt-get update && apt-get install -y \
     libglib2.0-0 \
     libgtk-3-0 \
     libnspr4 \
-    libnss3 \
     libpango-1.0-0 \
     libpangocairo-1.0-0 \
     libstdc++6 \
@@ -34,48 +37,30 @@ RUN apt-get update && apt-get install -y \
     libxext6 \
     libxfixes3 \
     libxi6 \
-    libxmu6 \
     libxrandr2 \
     libxrender1 \
     libxss1 \
     libxtst6 \
     lsb-release \
     xdg-utils \
+    --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
-
-# Instalar Google Chrome Stable
-RUN wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | apt-key add - \
-    && sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google.list' \
-    && apt-get update \
-    && apt-get install -y google-chrome-stable \
-    && rm -rf /var/lib/apt/lists/*
-
-# Configurar variables de entorno para Puppeteer
-# Evitamos que Puppeteer descargue Chromium y le indicamos la ruta del Chrome instalado
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
 
 # Directorio de trabajo
 WORKDIR /app
 
-# Copiar archivos de dependencias
+# Copiar package.json y package-lock.json (si existe)
 COPY package*.json ./
 
-# Instalar dependencias del proyecto
+# Instalar TODAS las dependencias, permitiendo que Puppeteer descargue su Chromium
+# IMPORTANTE: Eliminamos ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 RUN npm install
 
-# Copiar el código fuente
+# Copiar el resto del código
 COPY . .
 
-# Ajustar permisos para el usuario 'node'
-# Esto es vital para que LocalAuth pueda escribir en la carpeta .wwebjs_auth
-RUN chown -R node:node /app
-
-# Cambiar al usuario no-root por seguridad
-USER node
-
-# Exponer el puerto estándar de Cloud Run
+# Exponer el puerto
 EXPOSE 8080
 
 # Comando de inicio
-CMD [ "npm", "start" ]
+CMD ["npm", "start"]
