@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -43,6 +44,7 @@ import {
   BarChart,
   Mail,
   Bell,
+  MessageSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -78,6 +80,7 @@ const navItems = [
     { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
     { href: '/admin/companies', icon: Building, label: 'Empresa' },
     { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
+    { href: '/dashboard/chat', icon: MessageSquare, label: 'WhatsApp CRM' },
     { href: '/admin/notificaciones', icon: Bell, label: 'Notificaciones' },
 ];
 
