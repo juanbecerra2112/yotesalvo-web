@@ -51,7 +51,7 @@ export default function WhatsAppCRMPage() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [outboundText, setOutboundText] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [isSavingContact, setIsSaving) = useState(false);
+  const [isSavingContact, setIsSaving] = useState(false);
   
   // Estados de Ficha
   const [contactForm, setContactForm] = useState<Contact>({ name: '', phone: '', plate: '' });
