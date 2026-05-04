@@ -99,7 +99,6 @@ export default function WhatsAppCRMPage() {
   useEffect(() => {
     if (selectedChatId) {
       const existing = contacts[selectedChatId];
-      // Aseguramos que siempre existan los campos para evitar errores de controlled/uncontrolled inputs
       setContactForm({
         name: existing?.name || '',
         phone: existing?.phone || '',
@@ -109,6 +108,26 @@ export default function WhatsAppCRMPage() {
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   }, [selectedChatId, contacts]);
+
+  // 4. Lógica de Fusión (Autocompletado al escribir teléfono)
+  useEffect(() => {
+    const phoneToSearch = contactForm.phone.trim();
+    if (phoneToSearch.length >= 8) {
+      // Buscamos en todos los contactos si existe este teléfono guardado bajo otro ID
+      const existingContact = Object.entries(contacts).find(([id, c]) => 
+        id !== selectedChatId && c.phone === phoneToSearch
+      );
+
+      if (existingContact) {
+        const [_, data] = existingContact;
+        setContactForm(prev => ({
+          ...prev,
+          name: prev.name === '' ? data.name : prev.name,
+          email: prev.email === '' ? data.email : prev.email
+        }));
+      }
+    }
+  }, [contactForm.phone, contacts, selectedChatId]);
 
   // Lógica de Bandeja (Agrupar y Ordenar)
   const chatList = useMemo(() => {
@@ -380,6 +399,7 @@ export default function WhatsAppCRMPage() {
                   onChange={(e) => setContactForm({...contactForm, phone: e.target.value})}
                 />
               </div>
+              <p className="text-[10px] text-muted-foreground italic">Se buscará automáticamente si este teléfono ya tiene datos asociados.</p>
             </div>
 
             <div className="space-y-2">
