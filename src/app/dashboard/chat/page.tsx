@@ -28,7 +28,8 @@ import {
   CheckCheck, 
   Loader2,
   Clock,
-  Plus
+  Plus,
+  X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -98,7 +99,12 @@ export default function WhatsAppCRMPage() {
   useEffect(() => {
     if (selectedChatId) {
       const existing = contacts[selectedChatId];
-      setContactForm(existing || { name: '', phone: '', email: '' });
+      // Aseguramos que siempre existan los campos para evitar errores de controlled/uncontrolled inputs
+      setContactForm({
+        name: existing?.name || '',
+        phone: existing?.phone || '',
+        email: existing?.email || ''
+      });
       // Auto-scroll al final
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
@@ -191,7 +197,7 @@ export default function WhatsAppCRMPage() {
               <DialogTrigger asChild>
                 <Button size="sm" className="h-8 gap-1">
                   <Plus className="h-4 w-4" />
-                  Nuevo
+                  Nuevo Chat
                 </Button>
               </DialogTrigger>
               <DialogContent>
@@ -279,7 +285,7 @@ export default function WhatsAppCRMPage() {
                   <User className="h-6 w-6 text-slate-500" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-800">
+                  <h3 className="font-bold text-slate-800 uppercase">
                     {contacts[selectedChatId]?.name || selectedChatId.split('@')[0]}
                   </h3>
                   <p className="text-[10px] text-slate-500 uppercase font-mono">
@@ -357,7 +363,7 @@ export default function WhatsAppCRMPage() {
                 <Input 
                   placeholder="JUAN PEREZ"
                   className="pl-9 bg-white uppercase"
-                  value={contactForm.name}
+                  value={contactForm.name || ''}
                   onChange={(e) => setContactForm({...contactForm, name: e.target.value})}
                 />
               </div>
@@ -370,7 +376,7 @@ export default function WhatsAppCRMPage() {
                 <Input 
                   placeholder="+569..."
                   className="pl-9 bg-white"
-                  value={contactForm.phone}
+                  value={contactForm.phone || ''}
                   onChange={(e) => setContactForm({...contactForm, phone: e.target.value})}
                 />
               </div>
@@ -383,7 +389,7 @@ export default function WhatsAppCRMPage() {
                 <Input 
                   placeholder="cliente@ejemplo.com"
                   className="pl-9 bg-white lowercase"
-                  value={contactForm.email}
+                  value={contactForm.email || ''}
                   onChange={(e) => setContactForm({...contactForm, email: e.target.value})}
                 />
               </div>
