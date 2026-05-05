@@ -25,7 +25,8 @@ import {
   Mail,
   Phone, 
   MessageSquare, 
-  CheckCheck, 
+  CheckCheck,
+  Check,
   Loader2,
   Clock,
   Plus,
@@ -41,39 +42,37 @@ interface Message {
   body: string;
   fromMe: boolean;
   timestamp: number;
+  ack?: number;
+  messageId?: string; // <-- Fundamental para el filtro anti-duplicados
 }
 
 interface Contact {
   name: string;
   phone: string;
   email: string;
+  isTyping?: boolean;
 }
 
 export default function WhatsAppCRMPage() {
   const firebaseApp = useFirebaseApp();
   const db = useMemo(() => getDatabase(firebaseApp), [firebaseApp]);
 
-  // Estados de Datos
   const [messages, setMessages] = useState<Message[]>([]);
   const [contacts, setContacts] = useState<Record<string, Contact>>({});
-  
-  // Estados de UI
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [outboundText, setOutboundText] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [isSavingContact, setIsSaving] = useState(false);
-  
-  // Estados de Ficha
   const [contactForm, setContactForm] = useState<Contact>({ name: '', phone: '', email: '' });
-
-  // Estados de Nuevo Chat
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [newChatPhone, setNewChatPhone] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
+  
+  // --- ESTADO PARA EL SEGURO DEL GATILLO ---
+  const [isSending, setIsSending] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // 1. Suscripción a Mensajes (Últimos 200)
   useEffect(() => {
     const msgsQuery = query(ref(db, 'whatsapp/messages'), limitToLast(200));
     return onValue(msgsQuery, (snapshot) => {
@@ -88,14 +87,12 @@ export default function WhatsAppCRMPage() {
     });
   }, [db]);
 
-  // 2. Suscripción a Contactos
   useEffect(() => {
     return onValue(ref(db, 'whatsapp/contacts'), (snapshot) => {
       setContacts(snapshot.val() || {});
     });
   }, [db]);
 
-  // 3. Cargar Ficha al seleccionar chat
   useEffect(() => {
     if (selectedChatId) {
       const existing = contacts[selectedChatId];
@@ -104,16 +101,13 @@ export default function WhatsAppCRMPage() {
         phone: existing?.phone || '',
         email: existing?.email || ''
       });
-      // Auto-scroll al final
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   }, [selectedChatId, contacts]);
 
-  // 4. Lógica de Fusión (Autocompletado al escribir teléfono)
   useEffect(() => {
     const phoneToSearch = contactForm.phone.trim();
     if (phoneToSearch.length >= 8) {
-      // Buscamos en todos los contactos si existe este teléfono guardado bajo otro ID
       const existingContact = Object.entries(contacts).find(([id, c]) => 
         id !== selectedChatId && c.phone === phoneToSearch
       );
@@ -129,7 +123,6 @@ export default function WhatsAppCRMPage() {
     }
   }, [contactForm.phone, contacts, selectedChatId]);
 
-  // Lógica de Bandeja (Agrupar y Ordenar)
   const chatList = useMemo(() => {
     const groups: Record<string, any> = {};
     messages.forEach(msg => {
@@ -153,22 +146,51 @@ export default function WhatsAppCRMPage() {
       });
   }, [messages, contacts, searchTerm]);
 
-  // Mensajes del Chat Seleccionado
+  // --- FILTRO INTELIGENTE ANTI-DUPLICADOS ---
   const activeChatMessages = useMemo(() => {
-    return messages
-      .filter(m => m.chatId === selectedChatId)
-      .sort((a, b) => a.timestamp - b.timestamp);
+    const filtered = messages.filter(m => m.chatId === selectedChatId);
+    
+    const uniqueMessages: Message[] = [];
+    const seenIds = new Set();
+
+    for (const msg of filtered) {
+      const uniqueKey = msg.messageId || msg.id; 
+      if (!seenIds.has(uniqueKey)) {
+        seenIds.add(uniqueKey);
+        uniqueMessages.push(msg);
+      }
+    }
+
+    return uniqueMessages.sort((a, b) => a.timestamp - b.timestamp);
   }, [messages, selectedChatId]);
 
-  const handleSendMessage = () => {
-    if (!selectedChatId || !outboundText.trim()) return;
+  // --- NUEVA FUNCIÓN CON SEGURO ---
+  const handleSendMessage = async () => {
+    // Si ya estamos enviando, o el texto está vacío, o no hay chat seleccionado, no hacemos nada.
+    if (!selectedChatId || !outboundText.trim() || isSending) return;
     
-    push(ref(db, 'whatsapp/outbox'), {
-      phone: selectedChatId,
-      message: outboundText
-    });
+    // 1. Ponemos el candado para evitar clics dobles
+    setIsSending(true); 
     
-    setOutboundText('');
+    // 2. Guardamos el texto en una variable temporal
+    const textToSend = outboundText; 
+    
+    // 3. Limpiamos la caja de texto al instante para que el usuario sienta que se envió rápido
+    setOutboundText(''); 
+    
+    try {
+      // 4. Enviamos a Firebase
+      await push(ref(db, 'whatsapp/outbox'), {
+        phone: selectedChatId,
+        message: textToSend
+      });
+    } catch (error) {
+       console.error("Error al enviar mensaje:", error);
+    } finally {
+      // 5. Quitamos el candado después de 500 milisegundos (medio segundo).
+      // Este es tiempo más que suficiente para ignorar el "doble enter" o el "clic fantasma".
+      setTimeout(() => setIsSending(false), 500); 
+    }
   };
 
   const handleStartNewChat = () => {
@@ -204,7 +226,7 @@ export default function WhatsAppCRMPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-100px)] w-full overflow-hidden rounded-xl border bg-white shadow-lg">
+    <div className="flex h-full w-full flex-1 overflow-hidden rounded-xl border bg-white shadow-lg">
       
       {/* COLUMNA 1: BANDEJA CENTRAL */}
       <div className="flex w-1/4 flex-col border-r bg-slate-50">
@@ -307,9 +329,15 @@ export default function WhatsAppCRMPage() {
                   <h3 className="font-bold text-slate-800 uppercase">
                     {contacts[selectedChatId]?.name || selectedChatId.split('@')[0]}
                   </h3>
-                  <p className="text-[10px] text-slate-500 uppercase font-mono">
-                    {selectedChatId}
-                  </p>
+                  {contacts[selectedChatId]?.isTyping ? (
+                    <p className="text-[11px] text-green-500 italic animate-pulse font-medium">
+                      escribiendo...
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-slate-500 uppercase font-mono">
+                      {selectedChatId}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -328,8 +356,17 @@ export default function WhatsAppCRMPage() {
                     )}
                   >
                     <p className="whitespace-pre-wrap">{msg.body}</p>
-                    <span className="mt-1 self-end text-[9px] opacity-50">
+                    
+                    <span className="mt-1 self-end text-[10px] text-slate-500 flex items-center gap-1 opacity-80">
                       {format(msg.timestamp * 1000, 'HH:mm')}
+                      {msg.fromMe && (
+                        <span className="flex items-center">
+                          {(!msg.ack || msg.ack === 0) && <Clock className="h-3.5 w-3.5 text-slate-400" />}
+                          {msg.ack === 1 && <Check className="h-3.5 w-3.5 text-slate-400" />}
+                          {msg.ack === 2 && <CheckCheck className="h-3.5 w-3.5 text-slate-400" />}
+                          {msg.ack === 3 && <CheckCheck className="h-3.5 w-3.5 text-blue-500" />}
+                        </span>
+                      )}
                     </span>
                   </div>
                 ))}
@@ -346,9 +383,10 @@ export default function WhatsAppCRMPage() {
                   value={outboundText}
                   onChange={(e) => setOutboundText(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
+                  disabled={isSending} // <-- Deshabilitamos mientras se envía
                 />
-                <Button size="icon" onClick={handleSendMessage} disabled={!outboundText.trim()}>
-                  <Send className="h-4 w-4" />
+                <Button size="icon" onClick={handleSendMessage} disabled={!outboundText.trim() || isSending}>
+                  {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </Button>
               </div>
             </div>

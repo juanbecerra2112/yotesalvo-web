@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
@@ -181,10 +180,18 @@ export default function ServiceReportPage() {
             setLoadedImages(0);
 
             try {
+                // FIX: Extractor robusto que busca URLs tanto en textos simples como en objetos
+                // y revisa tanto el servicio raíz como el formulario de cierre.
+                const extractUrls = (arr: any[]) => arr.map(item => {
+                    if (typeof item === 'string') return item;
+                    return item?.url || item?.downloadUrl || item?.fileUrl;
+                }).filter(Boolean);
+
                 const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
-                const photoUrls = fullServiceData.formEntry?.photos || [];
-                const signatureUri = fullServiceData.formEntry?.signatureUri;
-                const nonConformityPhotoUrls = fullServiceData.formEntry?.nonConformityPhotos || [];
+                const photoUrls = extractUrls(fullServiceData.photos || fullServiceData.formEntry?.photos || []);
+                const signatureUri = fullServiceData.signatureUri || fullServiceData.formEntry?.signatureUri;
+                const nonConformityPhotoUrls = extractUrls(fullServiceData.nonConformityPhotos || fullServiceData.formEntry?.nonConformityPhotos || []);
+                
                 const damageLog = fullServiceData.formEntry?.damageLog || [];
                 const damagePhotoUrls = damageLog.filter(d => d.photoUrl).map(d => ({id: d.part, url: d.photoUrl!}));
 

@@ -10,7 +10,6 @@ import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/fireb
 import { doc } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 
-
 import {
   SidebarProvider,
   Sidebar,
@@ -59,7 +58,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBar } from '@/components/ui/status-bar';
 import NotificationButton from '@/components/ui/NotificationButton';
 
-
 const navItems = [
     { href: '/admin', icon: BarChart, label: 'Dashboard' },
     { href: '/client-portal/auxilia/dashboard', icon: Shield, label: 'Portal Auxilia' },
@@ -80,7 +78,8 @@ const navItems = [
     { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
     { href: '/admin/companies', icon: Building, label: 'Empresa' },
     { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
-    { href: '/dashboard/chat', icon: MessageSquare, label: 'WhatsApp CRM' },
+    // AQUI ESTÁ EL CAMBIO 👇
+    { href: '/admin/chat', icon: MessageSquare, label: 'WhatsApp CRM' },
     { href: '/admin/notificaciones', icon: Bell, label: 'Notificaciones' },
 ];
 
