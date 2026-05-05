@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 // Función para limpiar el ID interno de WhatsApp y dejar el número legible
 const cleanPhoneNumber = (id: string) => {
@@ -23,6 +24,7 @@ export default function WhatsAppBubble() {
     const [showModal, setShowModal] = useState(false);
     
     const [messages, setMessages] = useState<any[]>([]);
+    const [contacts, setContacts] = useState<Record<string, any>>({}); 
     const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
     const [outMsg, setOutMsg] = useState('');
     const [isNewChatMode, setIsNewChatMode] = useState(false);
@@ -30,18 +32,19 @@ export default function WhatsAppBubble() {
     
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
-    // 1. Suscripción a estados y mensajes
     useEffect(() => {
         if (!firebaseApp) return;
 
         const db = getDatabase(firebaseApp);
         const whatsappRef = ref(db, 'whatsapp/status');
         const qrRef = ref(db, 'whatsapp/qr');
+        const contactsRef = ref(db, 'whatsapp/contacts');
 
         const unsubStatus = onValue(whatsappRef, (snapshot) => setStatus(snapshot.val() || 'DISCONNECTED'));
         const unsubQr = onValue(qrRef, (snapshot) => setQrString(snapshot.val() || null));
+        
+        const unsubContacts = onValue(contactsRef, (snapshot) => setContacts(snapshot.val() || {}));
 
-        // Escuchar los últimos 100 mensajes
         const msgsQuery = query(ref(db, 'whatsapp/messages'), limitToLast(100));
         const unsubMsgs = onValue(msgsQuery, (snapshot) => {
             const arr: any[] = [];
@@ -51,10 +54,9 @@ export default function WhatsAppBubble() {
             setMessages(arr);
         });
 
-        return () => { unsubStatus(); unsubQr(); unsubMsgs(); };
+        return () => { unsubStatus(); unsubQr(); unsubContacts(); unsubMsgs(); };
     }, [firebaseApp]);
 
-    // 2. Auto-scroll al final del chat
     useEffect(() => {
         if (showModal && (selectedChatId || isNewChatMode)) {
             messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -63,7 +65,6 @@ export default function WhatsAppBubble() {
 
     const isConnected = status === 'CONNECTED';
 
-    // Agrupar mensajes por conversación para la bandeja
     const chatGroups = messages.reduce((acc, msg) => {
         const contactId = msg.chatId || (msg.fromMe ? msg.to : msg.from);
         if (!contactId) return acc;
@@ -78,7 +79,21 @@ export default function WhatsAppBubble() {
         return (lastB?.timestamp || 0) - (lastA?.timestamp || 0);
     });
 
-    // 3. Lógica de Envío (Uso de outbox)
+    const activeChatMessages = (() => {
+        if (!selectedChatId) return [];
+        const msgs = chatGroups[selectedChatId] || [];
+        const unique: any[] = [];
+        const seen = new Set();
+        for (const m of msgs) {
+            const key = m.messageId || m.id;
+            if (!seen.has(key)) {
+                seen.add(key);
+                unique.push(m);
+            }
+        }
+        return unique.sort((a, b) => a.timestamp - b.timestamp);
+    })();
+
     const handleSendMessage = () => {
         const targetId = isNewChatMode ? (newPhone.includes('@') ? newPhone : `${newPhone}@c.us`) : selectedChatId;
         
@@ -92,7 +107,6 @@ export default function WhatsAppBubble() {
             message: outMsg
         });
         
-        // Si estábamos en modo nuevo chat, seleccionamos esa conversación y volvemos a la vista normal
         if (isNewChatMode) {
             setSelectedChatId(targetId);
             setIsNewChatMode(false);
@@ -122,7 +136,6 @@ export default function WhatsAppBubble() {
                     <CardContent className="p-0 flex-1 flex overflow-hidden">
                         {isConnected ? (
                             <div className="flex w-full h-full">
-                                {/* BANDEJA DE CONTACTOS */}
                                 <div className="w-1/3 border-r bg-slate-50 flex flex-col">
                                     <div className="p-2 border-b bg-white flex justify-between items-center">
                                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Chats</span>
@@ -142,36 +155,43 @@ export default function WhatsAppBubble() {
                                         {chatList.length === 0 && !isNewChatMode ? (
                                             <p className="text-[10px] text-center text-slate-400 p-4 italic">No hay actividad reciente</p>
                                         ) : (
-                                            chatList.map((chatId) => (
-                                                <button
-                                                    key={chatId}
-                                                    onClick={() => {
-                                                        setSelectedChatId(chatId);
-                                                        setIsNewChatMode(false);
-                                                    }}
-                                                    className={cn(
-                                                        "w-full text-left p-3 border-b hover:bg-slate-100 transition-colors flex items-center gap-3",
-                                                        selectedChatId === chatId ? "bg-white border-l-4 border-l-primary" : ""
-                                                    )}
-                                                >
-                                                    <div className="bg-slate-200 p-1.5 rounded-full shrink-0">
-                                                        <User className="w-3.5 h-3.5 text-slate-500" />
-                                                    </div>
-                                                    <div className="overflow-hidden">
-                                                        <p className="text-[11px] font-bold text-slate-700 truncate">
-                                                            {cleanPhoneNumber(chatId)}
-                                                        </p>
-                                                        <p className="text-[9px] text-slate-500 truncate mt-0.5">
-                                                            {chatGroups[chatId][chatGroups[chatId].length - 1].body}
-                                                        </p>
-                                                    </div>
-                                                </button>
-                                            ))
+                                            chatList.map((chatId) => {
+                                                const contact = contacts[chatId];
+                                                return (
+                                                    <button
+                                                        key={chatId}
+                                                        onClick={() => {
+                                                            setSelectedChatId(chatId);
+                                                            setIsNewChatMode(false);
+                                                        }}
+                                                        className={cn(
+                                                            "w-full text-left p-3 border-b hover:bg-slate-100 transition-colors flex items-center gap-3",
+                                                            selectedChatId === chatId ? "bg-white border-l-4 border-l-primary" : ""
+                                                        )}
+                                                    >
+                                                        <div className="bg-slate-200 p-1.5 rounded-full shrink-0">
+                                                            <User className="w-3.5 h-3.5 text-slate-500" />
+                                                        </div>
+                                                        <div className="overflow-hidden">
+                                                            <p className="text-[11px] font-bold text-slate-700 truncate uppercase">
+                                                                {contact?.name || cleanPhoneNumber(chatId)}
+                                                            </p>
+                                                            {contact?.name && (
+                                                                <p className="text-[8px] font-mono text-slate-400 truncate">
+                                                                    {cleanPhoneNumber(chatId)}
+                                                                </p>
+                                                            )}
+                                                            <p className="text-[9px] text-slate-500 truncate mt-0.5">
+                                                                {chatGroups[chatId][chatGroups[chatId].length - 1].body}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })
                                         )}
                                     </div>
                                 </div>
 
-                                {/* ÁREA DE CONVERSACIÓN */}
                                 <div className="w-2/3 flex flex-col bg-[#efeae2]">
                                     {isNewChatMode ? (
                                         <div className="flex-1 p-4 space-y-4 bg-white">
@@ -193,18 +213,36 @@ export default function WhatsAppBubble() {
                                             </div>
                                         </div>
                                     ) : selectedChatId ? (
-                                        <div className="flex-1 overflow-y-auto p-4 space-y-2">
-                                            {chatGroups[selectedChatId]?.map((msg: any) => (
-                                                <div key={msg.id} className={cn("flex flex-col max-w-[85%]", msg.fromMe ? "ml-auto items-end" : "mr-auto items-start")}>
-                                                    <div className={cn(
-                                                        "px-3 py-1.5 rounded-lg text-xs shadow-sm",
-                                                        msg.fromMe ? "bg-[#d9fdd3] text-slate-800 rounded-tr-none" : "bg-white text-slate-800 rounded-tl-none"
-                                                    )}>
-                                                        {msg.body}
-                                                    </div>
+                                        <div className="flex flex-col h-full">
+                                            <div className="bg-white/90 backdrop-blur-sm p-2 border-b flex items-center gap-2 shadow-sm shrink-0 z-10">
+                                                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setSelectedChatId(null)}>
+                                                    <ArrowLeft className="h-4 w-4" />
+                                                </Button>
+                                                <div className="flex flex-col">
+                                                    <span className="text-xs font-bold text-slate-800 uppercase">
+                                                        {contacts[selectedChatId]?.name || cleanPhoneNumber(selectedChatId)}
+                                                    </span>
+                                                    {contacts[selectedChatId]?.isTyping ? (
+                                                        <span className="text-[9px] font-medium text-green-500 italic animate-pulse">escribiendo...</span>
+                                                    ) : (
+                                                        <span className="text-[8px] font-mono text-slate-400">{cleanPhoneNumber(selectedChatId)}</span>
+                                                    )}
                                                 </div>
-                                            ))}
-                                            <div ref={messagesEndRef} />
+                                            </div>
+                                            
+                                            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+                                                {activeChatMessages.map((msg: any) => (
+                                                    <div key={msg.id} className={cn("flex flex-col max-w-[85%]", msg.fromMe ? "ml-auto items-end" : "mr-auto items-start")}>
+                                                        <div className={cn(
+                                                            "px-3 py-1.5 rounded-lg text-xs shadow-sm",
+                                                            msg.fromMe ? "bg-[#d9fdd3] text-slate-800 rounded-tr-none" : "bg-white text-slate-800 rounded-tl-none"
+                                                        )}>
+                                                            {msg.body}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                                <div ref={messagesEndRef} />
+                                            </div>
                                         </div>
                                     ) : (
                                         <div className="flex-1 flex flex-col items-center justify-center text-slate-400 text-xs p-8 text-center">
@@ -213,7 +251,6 @@ export default function WhatsAppBubble() {
                                         </div>
                                     )}
 
-                                    {/* INPUT DE ENVÍO */}
                                     {(selectedChatId || isNewChatMode) && (
                                         <div className="p-3 bg-slate-100 flex gap-2 border-t border-slate-200">
                                             <Input 
@@ -253,7 +290,6 @@ export default function WhatsAppBubble() {
                 </Card>
             )}
 
-            {/* BOTÓN FLOTANTE */}
             <div className="relative">
                 <button
                     onClick={() => setShowModal(!showModal)}
@@ -263,7 +299,6 @@ export default function WhatsAppBubble() {
                     )}
                 >
                     <MessageCircle className="h-7 w-7" fill="currentColor" />
-                    {/* Indicador de estado */}
                     <div className={cn(
                         "absolute top-0 right-0 h-4 w-4 rounded-full border-2 border-white",
                         isConnected ? "bg-green-400" : status === 'QR_READY' ? "bg-yellow-400 animate-pulse" : "bg-slate-400"

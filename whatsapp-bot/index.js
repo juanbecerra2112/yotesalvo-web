@@ -1,6 +1,6 @@
 /**
  * @fileOverview Motor WhatsApp CRM - VERSIÓN ENTERPRISE DEFINITIVA
- * Incluye: Anti-Timeout de Cloud Run, Fix de LIDs, Doble Check y Typing.
+ * Incluye: Anti-Timeout de Cloud Run, Fix de LIDs, Doble Check, Typing y CANDADO ANTI-CLONES.
  */
 
 const { Client, LocalAuth } = require('whatsapp-web.js');
@@ -61,32 +61,40 @@ client.on('ready', () => {
   console.log('¡CONECTADO Y ESTABLE! Ecosistema en tiempo real activado.');
   qrRef.remove();
   statusRef.set('CONNECTED');
+}); // <-- EL EVENTO READY TERMINA AQUÍ. ¡LIMPIO!
 
-  // --- VIGILANTE DE ENVÍOS (CON FIX DE LIDs) ---
-  outboxRef.on('child_added', async (snapshot) => {
-    const data = snapshot.val();
-    if (!data || !data.phone || !data.message) return;
+// --- VIGILANTE DE ENVÍOS (AFUERA DEL READY + CANDADO ANTI-CLONES) ---
+outboxRef.on('child_added', async (snapshot) => {
+  const data = snapshot.val();
+  
+  // 1. Si no hay datos o SI YA TIENE EL CANDADO ("isProcessing"), lo ignoramos al instante.
+  if (!data || !data.phone || !data.message || data.isProcessing) return;
 
-    try {
-      let chatId = data.phone;
-      
-      // Inteligencia de enrutamiento: ¿Es un teléfono o un LID encriptado?
-      if (!chatId.includes('@')) {
-        if (chatId.length > 13) {
-            chatId = `${chatId}@lid`; // Código encriptado de Meta
-        } else {
-            chatId = `${chatId}@c.us`; // Número de teléfono normal
-        }
+  try {
+    // 2. PONEMOS EL CANDADO INMEDIATAMENTE en la base de datos
+    await snapshot.ref.update({ isProcessing: true });
+
+    let chatId = data.phone;
+    
+    // Inteligencia de enrutamiento: ¿Es un teléfono o un LID encriptado?
+    if (!chatId.includes('@')) {
+      if (chatId.length > 13) {
+          chatId = `${chatId}@lid`; // Código encriptado de Meta
+      } else {
+          chatId = `${chatId}@c.us`; // Número de teléfono normal
       }
-
-      await client.sendMessage(chatId, data.message);
-      console.log(`[ENVIADO] a ${chatId}`);
-      await snapshot.ref.remove(); 
-    } catch (error) {
-      console.error(`[ERROR ENVIANDO] a ${data.phone}:`, error);
-      await snapshot.ref.remove(); 
     }
-  });
+
+    // 3. ENVIAMOS EL MENSAJE
+    await client.sendMessage(chatId, data.message);
+    console.log(`[ENVIADO] a ${chatId}`);
+    
+    // 4. ELIMINAMOS EL MENSAJE DE LA BANDEJA DE SALIDA
+    await snapshot.ref.remove(); 
+  } catch (error) {
+    console.error(`[ERROR ENVIANDO] a ${data?.phone}:`, error);
+    await snapshot.ref.remove(); // Lo borramos igual para destrabar la cola
+  }
 });
 
 // --- ECOSISTEMA 1: LECTURA DE MENSAJES ---
