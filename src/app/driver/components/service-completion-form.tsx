@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
@@ -243,6 +242,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
     try {
         const batch = writeBatch(firestore);
 
+        // Upload photos and wait for all URLs
         const uploadPromises = photos.map(async (photo) => {
             const path = `services/${service.id}/${Date.now()}_${photo.name}`;
             return uploadFileWithRetry(storage, path, photo, user, toast);
@@ -251,10 +251,11 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         
         const finalOdometerStart = odometerStart || 0;
 
+        // Data for the new form entry
         const formEntryData = {
             serviceId: service.id,
-            damageLog,
-            photos: photoUrls,
+            damageLog: damageLog.map(d => ({ ...d })), // Clone log
+            photos: photoUrls.filter(url => typeof url === 'string'),
             odometerStart: finalOdometerStart,
             fuelLevel: fuelLevel || '',
             submissionDateTime: serverTimestamp(),
@@ -289,7 +290,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         batch.update(serviceRef, {
             status: 'EN CURSO',
             actualStartTime: serverTimestamp(),
-            serviceFormEntryId: formEntryRef.id
+            serviceFormEntryId: formEntryRef.id,
+            photos: photoUrls.filter(url => typeof url === 'string'), // Redundancy for report lookup
         });
         
         await batch.commit();
@@ -433,6 +435,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             }
         }
 
+        // Upload non-conformity photos if any
         let nonConformityPhotoUrls: string[] = [];
         if (conformityStatus === 'rejected' && nonConformityPhotos.length > 0) {
             const uploadPromises = nonConformityPhotos.map(async (photo) => {
@@ -444,6 +447,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         
         const formEntryRef = doc(firestore, 'services', service.id, 'formEntries', service.serviceFormEntryId);
 
+        // Upload signature
         const signatureUrl = await uploadStringWithRetry(storage, `services/${service.id}/signature.png`, signatureDataUrl, user, toast);
 
         const formUpdateData: any = {
@@ -453,12 +457,13 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             clientEmailAtService: clientEmail || '',
             conformityAccepted: conformityStatus === 'accepted' ? true : conformityStatus === 'rejected' ? false : null,
             nonConformityReason: conformityStatus === 'rejected' ? nonConformityReason.trim() : '',
-            nonConformityPhotos: nonConformityPhotoUrls,
+            nonConformityPhotos: nonConformityPhotoUrls.filter(url => typeof url === 'string'),
             signatureUri: signatureUrl,
             isCompleted: true,
             finalSubmissionDateTime: serverTimestamp(),
         };
 
+        // Remove undefined keys
         Object.keys(formUpdateData).forEach(key => formUpdateData[key] === undefined && delete formUpdateData[key]);
 
         const batch = writeBatch(firestore);
@@ -469,6 +474,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             status: 'PENDIENTE REVISION',
             actualEndTime: serverTimestamp(),
             updatedAt: serverTimestamp(),
+            nonConformityPhotos: nonConformityPhotoUrls.filter(url => typeof url === 'string'), // Duplicate for indexing
         };
 
         if (clientEmail !== (service.clientEmail || '')) {
@@ -481,10 +487,10 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
         
         batch.update(serviceRef, serviceUpdates);
         
-        // --- NEW: Create log entry with photographic evidence ---
+        // --- Audit Log with photographic evidence ---
         const allPhotoUrlsForLog = [
             ...(existingFormEntry?.photos || []), // Photos from reception
-            ...nonConformityPhotoUrls // Photos from non-conformity
+            ...nonConformityPhotoUrls.filter(url => typeof url === 'string') // Photos from non-conformity
         ];
 
         if (allPhotoUrlsForLog.length > 0) {
@@ -500,7 +506,6 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                 attachments: allPhotoUrlsForLog.map(url => ({ url, name: 'Evidencia', type: 'image/jpeg' })),
             });
         }
-        // --- END NEW LOGIC ---
 
         await batch.commit();
         
