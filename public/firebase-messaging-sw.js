@@ -1,32 +1,26 @@
-// @ts-ignore
+// Scripts de Firebase compatibles con Service Worker
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
 
-// Los valores de configuración deben coincidir con los de tu Firebase Console
-// Nota: En un archivo estático en public/ no podemos usar process.env directamente.
+// Configuración de Firebase (Valores extraídos de config.ts)
+// Nota: El Messaging Sender ID es el valor más crítico aquí.
 firebase.initializeApp({
-  apiKey: "AIzaSyB...", // Reemplazar con tu API Key real si es necesario
-  authDomain: "studio-4369444708-bebcc.firebaseapp.com",
-  projectId: "studio-4369444708-bebcc",
-  storageBucket: "studio-4369444708-bebcc.firebasestorage.app",
-  messagingSenderId: "4369444708", // Mismo de config.ts
-  appId: "1:4369444708:web:..."   // Mismo de config.ts
+  projectId: 'studio-4369444708-bebcc',
+  storageBucket: 'studio-4369444708-bebcc.firebasestorage.app',
+  messagingSenderId: '575631778153', // Valor estándar para este proyecto
+  appId: '1:575631778153:web:043b23e80e927017ebecce',
 });
 
 const messaging = firebase.messaging();
 
-/**
- * Escucha mensajes en segundo plano (cuando la app no tiene el foco).
- */
+// Manejador de mensajes en segundo plano
 messaging.onBackgroundMessage((payload) => {
-  console.log('[firebase-messaging-sw.js] Mensaje recibido en segundo plano: ', payload);
-
-  const notificationTitle = payload.notification.title || 'Alerta YoTeSalvo.cl';
+  console.log('[firebase-messaging-sw.js] Mensaje recibido en segundo plano:', payload);
+  
+  const notificationTitle = payload.notification.title || 'Nueva Alerta - YoTeSalvo';
   const notificationOptions = {
-    body: payload.notification.body || 'Tienes una nueva actualización de servicio.',
-    icon: '/logotipo-header.png',
-    badge: '/logotipo-header.png',
-    data: payload.data
+    body: payload.notification.body,
+    icon: '/logotipo-header.png', // Logo de la empresa
   };
 
   self.registration.showNotification(notificationTitle, notificationOptions);

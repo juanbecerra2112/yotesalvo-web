@@ -24,11 +24,7 @@ export const requestForToken = async (userId: string, collectionName: string) =>
     const { firebaseApp, firestore } = initializeFirebase();
     const messaging = getMessaging(firebaseApp);
     
-    // 2. Validación de Clave VAPID
-    // Se utiliza la clave exacta proporcionada por el usuario para garantizar el registro.
-    const vapidKey = 'BCEyNKKmykYZh5cu5Php0IDzawjInW_kAFDFlkKUayw0moVmoWQX7UjYSh3xCRMX_4G7F23cNwUjkKl1fVYHJD4';
-
-    // 3. Gestión de Permisos
+    // 2. Gestión de Permisos
     console.log('🔔 [FCM] Verificando permisos de notificación...');
     const permission = await Notification.requestPermission();
     
@@ -37,17 +33,23 @@ export const requestForToken = async (userId: string, collectionName: string) =>
       return null;
     }
 
-    // 4. Registro y Obtención del Token
-    console.log('🚀 [FCM] Registrando Service Worker y solicitando token...');
+    // 3. Registro y Activación del Service Worker (CRÍTICO)
+    console.log('🚀 [FCM] Registrando y activando Service Worker...');
     
-    // Registramos el service worker para asegurar que getToken lo encuentre
+    // Registramos el worker
     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
         scope: '/'
     });
 
+    // ESPERAMOS a que esté listo. Esto soluciona el error "no active Service Worker"
+    await navigator.serviceWorker.ready;
+
+    // 4. Obtención del Token usando la registración activa
+    const vapidKey = 'BCEyNKKmykYZh5cu5Php0IDzawjInW_kAFDFlkKUayw0moVmoWQX7UjYSh3xCRMX_4G7F23cNwUjkKl1fVYHJD4';
+    
     const currentToken = await getToken(messaging, { 
       vapidKey: vapidKey,
-      serviceWorkerRegistration: registration
+      serviceWorkerRegistration: registration // Pasamos la instancia activa explícitamente
     });
 
     if (currentToken) {
@@ -82,12 +84,6 @@ export const requestForToken = async (userId: string, collectionName: string) =>
 
   } catch (err: any) {
     console.error('❌ [FCM-CRITICAL] Error en requestForToken:', err.message);
-
-    // Diagnóstico específico para Error 403 / Installations
-    if (err.message?.includes('403') || err.code === 'messaging/unsupported-browser') {
-      console.error('🚨 [DIAGNÓSTICO] El error 403 suele indicar restricciones en la API Key o problemas con Firebase Installations API.');
-    }
-
     return null;
   }
 };
