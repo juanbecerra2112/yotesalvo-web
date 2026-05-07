@@ -5,9 +5,6 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { LogOut } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 
 function FullPageLoader() {
   return (
@@ -26,11 +23,8 @@ export default function HomePage() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // --- START: AUXILIA-SPECIFIC UID ---
   const AUXILIA_UID = 'EYluC8V2l6Og9cKVEIOebC1FTRr2';
-  // --- END: AUXILIA-SPECIFIC UID ---
 
-  // Fetch all potential roles in parallel to avoid sequential dependencies
   const adminRoleRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
     [firestore, user]
@@ -50,82 +44,48 @@ export default function HomePage() {
       return;
     }
     
-    // This component's logic should only run if the user is on the root path.
-    // Other layouts (e.g., /admin/layout.tsx) handle their own auth checks.
+    // Solo actuamos si estamos en la raíz. Si estamos en una subruta, dejamos que su layout maneje la auth.
     if (pathname === '/') {
         if (!user) {
-          router.push('/login');
+          router.replace('/login');
           return;
         }
 
-        // --- START: ROUTE GUARD LOGIC ---
-        // Special case for Auxilia user - this check MUST come before the admin check.
+        // Caso especial Auxilia
         if (user.uid === AUXILIA_UID) {
-          router.push('/client-portal/auxilia/dashboard');
+          router.replace('/client-portal/auxilia/dashboard');
           return;
         }
-        // --- END: ROUTE GUARD LOGIC ---
     
-        // Redirect if a role is found
+        // Redirección por rol usando replace para no romper el botón "atrás"
         if (adminRole) {
-          router.push('/admin');
+          router.replace('/admin');
           return;
         }
         
-        // Special case for the generic taxi user, should be redirected to the taxi portal
         if (user.email === 'moviles@yotesalvo.cl') {
-          router.push('/taxi');
+          router.replace('/taxi');
           return;
         }
 
-        // Special redirect for the washer user
         if (user.uid === 'bLcwfbEUDRXYOQF6VCdHkneYr4e2') {
-          router.push(`/washer/${user.uid}`);
+          router.replace(`/washer/${user.uid}`);
           return;
         }
 
         if (driverRole) {
-          router.push(`/driver/${user.uid}`);
+          router.replace(`/driver/${user.uid}`);
           return;
         }
     }
 
   }, [user, isLoading, adminRole, driverRole, router, pathname, AUXILIA_UID]);
 
-  const handleLogout = async () => {
-    try {
-      await auth.signOut();
-      router.push('/login');
-    } catch (error) {
-      console.error("Error during sign out:", error);
-    }
-  };
-
-  if (isLoading || pathname !== '/') {
+  // Si estamos en la raíz y cargando, mostramos el loader
+  if (pathname === '/') {
     return <FullPageLoader />;
   }
   
-  // This part only renders if the user is on the root path '/' AND has no role.
-  if (user && !adminRole && !driverRole && user.uid !== AUXILIA_UID) {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-4">
-        <Card className="w-full max-w-md text-center">
-            <CardHeader>
-                <CardTitle className="text-2xl text-destructive">Acceso Denegado</CardTitle>
-                <CardDescription>Tu cuenta no tiene un rol asignado.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <p>Tu usuario <span className="font-mono bg-muted p-1 rounded-sm">{user.email}</span> está autenticado correctamente, pero no tiene permisos para acceder a ningún portal.</p>
-                <p className="text-sm text-muted-foreground">Por favor, contacta a un administrador para que te asigne un rol (Administrador, Conductor o Lavador).</p>
-                <Button onClick={handleLogout}>
-                    <LogOut className="mr-2 h-4 w-4" />
-                    Cerrar Sesión
-                </Button>
-            </CardContent>
-        </Card>
-      </main>
-    );
-  }
-  
-  return <FullPageLoader />;
+  // Si no estamos en la raíz, este componente no debería hacer nada (Next.js renderiza la página correspondiente)
+  return null;
 }

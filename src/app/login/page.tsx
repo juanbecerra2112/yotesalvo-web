@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
-import { useAuth } from '@/firebase';
+import { useAuth, useUser } from '@/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,14 +12,25 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from 'lucide-react';
 
-export default function LoginPage() {
+function LoginContent() {
     const auth = useAuth();
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const { user, isUserLoading } = useUser();
     const { toast } = useToast();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    const redirectUrl = searchParams.get('redirect') || '/';
+
+    // Si el usuario ya está autenticado, redirigir al destino o al Home de inmediato
+    useEffect(() => {
+        if (!isUserLoading && user) {
+            router.replace(redirectUrl);
+        }
+    }, [user, isUserLoading, router, redirectUrl]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -28,7 +39,8 @@ export default function LoginPage() {
 
         try {
             await signInWithEmailAndPassword(auth, email, password);
-            router.push('/');
+            // Usamos replace para no ensuciar el historial con la página de login exitosa
+            router.replace(redirectUrl);
         } catch (err: any) {
             setError('Credenciales inválidas. Por favor, inténtalo de nuevo.');
             toast({
@@ -41,6 +53,14 @@ export default function LoginPage() {
             setIsLoading(false);
         }
     };
+
+    if (isUserLoading || user) {
+        return (
+            <div className="flex items-center justify-center min-h-screen">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+            </div>
+        );
+    }
 
     return (
         <main className="flex items-center justify-center min-h-screen p-4">
@@ -95,5 +115,13 @@ export default function LoginPage() {
                 </CardContent>
             </Card>
         </main>
+    );
+}
+
+export default function LoginPage() {
+    return (
+        <Suspense fallback={<div className="flex items-center justify-center min-h-screen"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>}>
+            <LoginContent />
+        </Suspense>
     );
 }

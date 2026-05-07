@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useUser } from '@/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -11,13 +11,14 @@ export default function DriverLayout({
     children: React.ReactNode;
   }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, isUserLoading } = useUser();
 
   useEffect(() => {
     if (!isUserLoading && (!user || user.isAnonymous)) {
-      router.push('/login');
+      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
     }
-  }, [user, isUserLoading, router]);
+  }, [user, isUserLoading, router, pathname]);
 
   if (isUserLoading || !user || user.isAnonymous) {
     return (
