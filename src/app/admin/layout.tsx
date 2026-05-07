@@ -43,6 +43,7 @@ import {
   Mail,
   Bell,
   MessageSquare,
+  CreditCard,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -70,6 +71,7 @@ const navItems = [
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
     { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
     { href: '/admin/pre-invoices', icon: FileText, label: 'PreFacturas' },
+    { href: '/admin/cierre-produccion', icon: CreditCard, label: 'Liquidación Mensual' },
     { href: '/admin/expenses', icon: DollarSign, label: 'Rendición de Gastos' },
     { href: '/admin/taxi-production', icon: DollarSign, label: 'Producción Taxis' },
     { href: '/admin/clients', icon: Users, label: 'Clientes' },
