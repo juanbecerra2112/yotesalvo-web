@@ -1,14 +1,17 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
-import { collection, doc, query, where, updateDoc, serverTimestamp, addDoc } from 'firebase/firestore';
+import { collection, doc, query, where, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { format, startOfMonth, endOfMonth, parseISO, isWithinInterval, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { sendEmail } from '@/services/email';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -20,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Combobox } from '@/components/ui/combobox';
-import { CreditCard, DollarSign, Calendar, FileText, Loader2, Save, Send } from 'lucide-react';
+import { CreditCard, DollarSign, Calendar, FileText, Loader2, Save, Send, Download } from 'lucide-react';
 import type { Service, Driver } from '@/lib/types';
 
 const RETENTION_RATE = 0.1525; // 15.25% para 2026 en Chile
@@ -71,6 +74,7 @@ export default function CierreProduccionPage() {
         return rawServices
             .filter(s => {
                 if (s.status === 'ANULADO') return false;
+                if (!s.scheduledStartTime) return false;
                 const serviceDate = parseISO(s.scheduledStartTime);
                 return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
             })
@@ -103,6 +107,8 @@ export default function CierreProduccionPage() {
         return options;
     }, []);
 
+    const selectedDriver = useMemo(() => drivers?.find(d => d.id === selectedDriverId), [drivers, selectedDriverId]);
+
     // Handlers
     const handleUpdateValue = async (serviceId: string, value: number) => {
         if (!firestore) return;
@@ -114,6 +120,88 @@ export default function CierreProduccionPage() {
         } catch (error: any) {
             toast({ variant: 'destructive', title: "Error", description: error.message });
         }
+    };
+
+    const handleDownloadPDF = async () => {
+        if (!selectedDriver || filteredServices.length === 0) return;
+
+        const doc = new jsPDF();
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const periodStr = format(selectedMonth, 'MMMM yyyy', { locale: es }).toUpperCase();
+        const fileName = `Liquidacion_${selectedDriver.name.replace(/\s+/g, '_')}_${format(selectedMonth, 'MM_yyyy')}.pdf`;
+
+        // Logo y Encabezado
+        doc.setFontSize(22);
+        doc.setTextColor(26, 35, 126); // Primary Color
+        doc.text("yotesalvo.cl", 14, 20);
+        
+        doc.setFontSize(10);
+        doc.setTextColor(100);
+        doc.text("GESTIÓN INTEGRAL DE SERVICIOS VEHICULARES", 14, 26);
+        
+        doc.setDrawColor(200);
+        doc.line(14, 30, pageWidth - 14, 30);
+
+        // Información de Liquidación
+        doc.setFontSize(14);
+        doc.setTextColor(0);
+        doc.text("LIQUIDACIÓN MENSUAL DE PRODUCCIÓN", 14, 40);
+        
+        doc.setFontSize(10);
+        doc.text(`Colaborador: ${selectedDriver.name} ${selectedDriver.lastName1 || ''} ${selectedDriver.lastName2 || ''}`, 14, 48);
+        doc.text(`RUT: ${selectedDriver.rut || 'N/A'}`, 14, 53);
+        doc.text(`Periodo: ${periodStr}`, 14, 58);
+        doc.text(`Fecha de Emisión: ${format(new Date(), 'dd/MM/yyyy HH:mm')}`, pageWidth - 14, 58, { align: 'right' });
+
+        // Tabla de Servicios
+        const tableData = filteredServices.map(s => [
+            format(parseISO(s.scheduledStartTime), 'dd-MM-yy HH:mm'),
+            s.clientInternalId || s.prestacionIdentifier || s.id.substring(0, 7),
+            s.serviceTypeName || 'Servicio',
+            s.vehiclePlateNumber || 'N/A',
+            formatCurrency(s.valorColaborador || 0)
+        ]);
+
+        autoTable(doc, {
+            startY: 65,
+            head: [['Fecha', 'Expediente', 'Prestación', 'Patente', 'Monto']],
+            body: tableData,
+            theme: 'striped',
+            headStyles: { fillStyle: 'fill', fillColor: [26, 35, 126], textColor: 255 },
+            styles: { fontSize: 8 },
+            columnStyles: { 4: { halign: 'right' } }
+        });
+
+        // Resumen Financiero (Pie de Página)
+        const finalY = (doc as any).lastAutoTable.cursor.y + 10;
+        
+        doc.setDrawColor(26, 35, 126);
+        doc.setLineWidth(0.5);
+        doc.rect(pageWidth - 90, finalY, 76, 50);
+
+        const drawResumenRow = (label: string, value: string, y: number, isTotal = false) => {
+            if (isTotal) doc.setFont("helvetica", "bold");
+            else doc.setFont("helvetica", "normal");
+            doc.text(label, pageWidth - 86, y);
+            doc.text(value, pageWidth - 18, y, { align: 'right' });
+        };
+
+        drawResumenRow("Total Bruto:", formatCurrency(totals.bruto), finalY + 8);
+        drawResumenRow("Retención BH (15.25%):", `-${formatCurrency(totals.retencion)}`, finalY + 16);
+        drawResumenRow("Líquido Producción:", formatCurrency(totals.liquido), finalY + 24);
+        drawResumenRow("(+) Otras Asignaciones:", `+${formatCurrency(asignaciones)}`, finalY + 32);
+        drawResumenRow("(-) Anticipos:", `-${formatCurrency(anticipos)}`, finalY + 40);
+        
+        doc.line(pageWidth - 86, finalY + 43, pageWidth - 18, finalY + 43);
+        drawResumenRow("TOTAL A PAGO:", formatCurrency(totals.final), finalY + 48, true);
+
+        // Nota Legal
+        doc.setFontSize(8);
+        doc.setFont("helvetica", "italic");
+        doc.text("Este documento es un respaldo de la producción mensual generada a través de la plataforma yotesalvo.cl.", 14, pageWidth > 250 ? finalY + 70 : 280);
+
+        doc.save(fileName);
+        toast({ title: "PDF Generado", description: "La liquidación se ha descargado correctamente." });
     };
 
     const handleConfirmPayment = async () => {
@@ -133,7 +221,6 @@ export default function CierreProduccionPage() {
             // 2. Registrar en Bitácora y notificaciones
             const batch = writeBatch(firestore);
             
-            // Creamos un registro de liquidación
             const settlementRef = doc(collection(firestore, 'liquidaciones'));
             batch.set(settlementRef, {
                 driverId: selectedDriverId,
@@ -271,9 +358,14 @@ export default function CierreProduccionPage() {
                         <CardTitle>Detalle de Servicios</CardTitle>
                         <CardDescription>{filteredServices.length} prestaciones encontradas para este periodo.</CardDescription>
                     </div>
-                    <Button onClick={() => setIsConfirmingPayment(true)} disabled={filteredServices.length === 0 || !selectedDriverId}>
-                        <CreditCard className="mr-2 h-4 w-4" /> Confirmar Pago
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button variant="outline" onClick={handleDownloadPDF} disabled={filteredServices.length === 0 || !selectedDriverId}>
+                            <Download className="mr-2 h-4 w-4" /> Descargar Liquidación (PDF)
+                        </Button>
+                        <Button onClick={() => setIsConfirmingPayment(true)} disabled={filteredServices.length === 0 || !selectedDriverId}>
+                            <CreditCard className="mr-2 h-4 w-4" /> Confirmar Pago
+                        </Button>
+                    </div>
                 </CardHeader>
                 <CardContent>
                     <div className="rounded-md border overflow-hidden">
@@ -282,6 +374,7 @@ export default function CierreProduccionPage() {
                                 <TableRow>
                                     <TableHead>Fecha</TableHead>
                                     <TableHead>Expediente</TableHead>
+                                    <TableHead>Prestación</TableHead>
                                     <TableHead>Vehículo</TableHead>
                                     <TableHead>Estado</TableHead>
                                     <TableHead className="text-right">Monto Colaborador</TableHead>
@@ -290,13 +383,14 @@ export default function CierreProduccionPage() {
                             <TableBody>
                                 {isLoadingServices ? (
                                     Array.from({ length: 5 }).map((_, i) => (
-                                        <TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
+                                        <TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                                     ))
                                 ) : filteredServices.length > 0 ? (
                                     filteredServices.map((s) => (
                                         <TableRow key={s.id} className="group">
                                             <TableCell className="whitespace-nowrap">{format(parseISO(s.scheduledStartTime), 'dd-MM-yy HH:mm')}</TableCell>
                                             <TableCell className="font-mono text-xs">{s.clientInternalId || s.prestacionIdentifier || s.id.substring(0, 7)}</TableCell>
+                                            <TableCell className="text-xs font-semibold">{s.serviceTypeName || 'N/A'}</TableCell>
                                             <TableCell className="text-xs">
                                                 <span className="font-bold">{s.vehiclePlateNumber}</span>
                                                 <p className="text-muted-foreground">{s.vehicleManufacturerName} {s.vehicleModelName}</p>
@@ -331,7 +425,7 @@ export default function CierreProduccionPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
+                                        <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
                                             {selectedDriverId ? "No hay servicios para este colaborador en el periodo seleccionado." : "Selecciona un colaborador para ver su producción."}
                                         </TableCell>
                                     </TableRow>
@@ -348,7 +442,7 @@ export default function CierreProduccionPage() {
                     <DialogHeader>
                         <DialogTitle>Confirmar Pago de Liquidación</DialogTitle>
                         <DialogDescription>
-                            Sube el comprobante de pago (boleta/PDF) para el colaborador <b>{drivers?.find(d => d.id === selectedDriverId)?.name}</b>.
+                            Sube el comprobante de pago (boleta/PDF) para el colaborador <b>{selectedDriver?.name}</b>.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4 py-4">
@@ -379,7 +473,3 @@ export default function CierreProduccionPage() {
     );
 }
 
-function writeBatch(firestore: import("firebase/firestore").Firestore) {
-    const { writeBatch } = require("firebase/firestore");
-    return writeBatch(firestore);
-}
