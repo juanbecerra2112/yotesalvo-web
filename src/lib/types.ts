@@ -259,6 +259,16 @@ export interface Notification {
   serviceFormUrl?: string;
 }
 
+export interface DriverNotification {
+  id: string;
+  driverId: string;
+  title: string;
+  body: string;
+  createdAt: Timestamp;
+  isRead: boolean;
+  serviceId?: string;
+}
+
 export interface TaxiMovil {
     id: string;
     nombreMovil: string;

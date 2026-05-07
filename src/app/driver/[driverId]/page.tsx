@@ -25,6 +25,7 @@ import { Separator } from '@/components/ui/separator';
 import CoordinatorDashboard from '../components/CoordinatorDashboard';
 import { StatusBar } from '@/components/ui/status-bar';
 import NotificationButton from '@/components/ui/NotificationButton';
+import DriverNotificationCenter from '@/components/ui/DriverNotificationCenter';
 
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -488,7 +489,8 @@ export default function DriverDashboard() {
                             </div>
                             <div className="flex items-center gap-4">
                                 <StatusBar />
-                                {user && <NotificationButton userId={user.uid} collectionName="drivers" />}
+                                <DriverNotificationCenter />
+                                <NotificationButton userId={user.uid} collectionName="drivers" />
                                 <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
                                     <LogOut className="h-5 w-5" />
                                 </Button>
@@ -522,7 +524,8 @@ export default function DriverDashboard() {
                         </div>
                         <div className="flex items-center gap-4">
                             <StatusBar />
-                             {user && <NotificationButton userId={user.uid} collectionName="drivers" />}
+                            <DriverNotificationCenter />
+                            <NotificationButton userId={user.uid} collectionName="drivers" />
                             <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
                                 <LogOut className="h-5 w-5" />
                             </Button>

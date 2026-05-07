@@ -54,6 +54,12 @@ service cloud.firestore {
         // A driver can update their own location. Admins can read all locations.
         allow read, write: if request.auth.uid == driverId || isAdmin();
     }
+    
+    // Historial de notificaciones para conductores
+    match /driver_notifications/{notifId} {
+        allow read, update: if request.auth != null && request.auth.uid == resource.data.driverId;
+        allow create: if isAdmin();
+    }
 
     // --- Services Collection & Subcollections ---
     match /services/{serviceId} {
