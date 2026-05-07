@@ -184,7 +184,7 @@ function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manuf
         year: new Date().getFullYear(),
       });
       toast({ title: 'Modelo Creado', description: `El modelo "${upperCaseName}" ha sido creado para ${manufacturerName}.` });
-      onSuccess(newId: newDocRef.id);
+      onSuccess(newDocRef.id);
       setIsOpen(false);
       setName('');
     } catch (error) {
