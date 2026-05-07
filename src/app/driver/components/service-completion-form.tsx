@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose, DialogFooter } from '@/components/ui/dialog';
-import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User as UserIcon, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip, CarFront, Square, CircleDashed, Save } from 'lucide-react';
+import { Camera, FileText, AlertTriangle, CheckCircle, Loader2, X, Car, Droplet, User as UserIcon, Fingerprint, Milestone, ShipWheel, History, ShieldCheck, Send, Paperclip, CarFront, Square, CircleDashed, Save, AlertOctagon } from 'lucide-react';
 import Image from 'next/image';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useToast, type Toast } from '@/hooks/use-toast';
@@ -533,24 +533,39 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
     try {
         const uploadPromises = failurePhotos.map(async (photo) => {
-            const path = `services/${service.id}/failed/${Date.now()}_${photo.name}`;
+            const path = `evidence/failed_services/${service.id}/${Date.now()}_${photo.name}`;
             const url = await uploadFileWithRetry(storage, path, photo, user, toast);
-            return { url, name: photo.name, type: photo.type };
+            return url;
         });
         const photoUrls = await Promise.all(uploadPromises);
 
         const serviceRef = doc(firestore, 'services', service.id);
-        const newNotes = `[SERVICIO FALLIDO] ${failureReason}. ${service.notes || ''}`.trim();
+        
+        // Pago al 50%
+        const currentValor = service.valorColaborador || 0;
+        const newValor = currentValor / 2;
+
         await updateDoc(serviceRef, {
             status: 'FALLIDO',
-            notes: newNotes,
-            actualEndTime: serverTimestamp(),
+            failedServiceNotes: failureReason,
+            evidencePhotos: photoUrls.filter(u => typeof u === 'string'),
+            valorColaborador: newValor,
             updatedAt: serverTimestamp(),
         });
 
-        const logData = { serviceId: service.id, userId: user.uid, userName: user.displayName || user.email || 'Usuario', userAvatar: user.photoURL, timestamp: serverTimestamp(), eventType: 'SERVICIO_FALLIDO', description: failureReason, attachments: photoUrls, };
+        const logData = { 
+            serviceId: service.id, 
+            userId: user.uid, 
+            userName: user.displayName || user.email || 'Usuario', 
+            userAvatar: user.photoURL, 
+            timestamp: serverTimestamp(), 
+            eventType: 'SERVICIO_FALLIDO', 
+            description: `Servicio reportado como FALLIDO. Motivo: ${failureReason}. Pago ajustado al 50%: ${newValor}`, 
+            attachments: photoUrls.map(url => ({ url, name: 'Evidencia Fallo', type: 'image/jpeg' })), 
+        };
         await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
 
+        toast({ title: 'Servicio Fallido Registrado', description: `El servicio ha sido marcado como fallido y el pago se ajustó al 50%.` });
         setIsFailedServiceDialogOpen(false);
         setFailureReason('');
         setFailurePhotos([]);
@@ -733,10 +748,17 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                         </div>
                     </div>
                      {!isReadOnly && (
-                        <Button onClick={handleSaveReceptionAndStart} disabled={isStarting} className="w-full text-lg py-6">
-                            {isStarting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-5 w-5" />}
-                            Guardar Recepción e Iniciar Servicio
-                        </Button>
+                        <div className="space-y-4">
+                            <Button onClick={handleSaveReceptionAndStart} disabled={isStarting} className="w-full text-lg py-6">
+                                {isStarting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-5 w-5" />}
+                                Guardar Recepción e Iniciar Servicio
+                            </Button>
+                            
+                            <Button type="button" variant="outline" className="w-full border-orange-400 text-orange-600 hover:bg-orange-50 h-12" onClick={() => setIsFailedServiceDialogOpen(true)}>
+                                <AlertOctagon className="mr-2 h-5 w-5" />
+                                Reportar Servicio Fallido (Pago 50%)
+                            </Button>
+                        </div>
                      )}
                 </CardContent>
             </Card>
@@ -797,7 +819,7 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                 <div className="space-y-2 pt-4">
                                     <Label htmlFor="non-conformity-photos" className="flex items-center gap-2 font-medium"><Camera className="h-4 w-4" />Fotos de No Conformidad</Label>
                                     {nonConformityPhotoPreviews.length > 0 && (<div className="grid grid-cols-3 gap-2">{nonConformityPhotoPreviews.map((src, index) => (<div key={index} className="relative group"><Image src={src} alt={`Preview ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square w-full" /><Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100" onClick={() => removeNonConformityPhoto(index)}><X className="h-4 w-4" /></Button></div>))}</div>)}
-                                    <Button type="button" variant="outline" asChild className="w-full"><label htmlFor="non-conformity-photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label></Button>
+                                    <Button type="button" variant="outline" asChild className="w-full h-12"><label htmlFor="non-conformity-photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label></Button>
                                     <Input id="non-conformity-photos" type="file" multiple accept="image/*" className="hidden" onChange={handleNonConformityPhotoChange} />
                                 </div>
                             </div>
@@ -805,6 +827,11 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                     </div>
                     
                     {conformityStatus !== null && (<div className="space-y-2 animate-in fade-in-50"><Label htmlFor="signature" className="flex items-center gap-2"><Fingerprint className="h-4 w-4" />Firma del Cliente</Label><SignaturePad ref={signatureRef} /></div>)}
+
+                    <Button type="button" variant="outline" className="w-full border-orange-400 text-orange-600 hover:bg-orange-50 h-12" onClick={() => setIsFailedServiceDialogOpen(true)}>
+                        <AlertOctagon className="mr-2 h-5 w-5" />
+                        Reportar Servicio Fallido (Pago 50%)
+                    </Button>
                  </CardContent>
             </Card>
             )}
@@ -819,29 +846,62 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
           </div>
         </form>
          <DamageReportDrawer isOpen={isDamageDrawerOpen} onOpenChange={setIsDamageDrawerOpen} serviceId={service.id} part={selectedPart} damageType={selectedDamageType} onDamageReported={handleDamageReported} />
+         
          <Dialog open={isFailedServiceDialogOpen} onOpenChange={setIsFailedServiceDialogOpen}>
             <form onSubmit={handleFailedService}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Reportar Servicio Fallido</DialogTitle>
-                        <DialogDescription>Explica por qué no se pudo realizar el servicio. Esta información se guardará en la bitácora.</DialogDescription>
+                        <DialogTitle className="text-orange-600 flex items-center gap-2">
+                            <AlertOctagon className="h-6 w-6" />
+                            Reportar Servicio Fallido
+                        </DialogTitle>
+                        <DialogDescription>
+                            Explica por qué no se pudo realizar el servicio. El pago se ajustará automáticamente al 50%.
+                        </DialogDescription>
                     </DialogHeader>
                     <div className="py-4 space-y-4">
-                        <div className="space-y-2"><Label htmlFor="failure-reason">Motivo</Label><Textarea id="failure-reason" value={failureReason} onChange={e => setFailureReason(e.target.value)} placeholder="Ej: El cliente no se encontraba en el domicilio..." required/></div>
                         <div className="space-y-2">
-                            <Label htmlFor="failure-photos">Fotografía (opcional)</Label>
-                             {failurePhotoPreviews.length > 0 && (<div className="grid grid-cols-3 gap-2">{failurePhotoPreviews.map((src, index) => (<div key={index} className="relative group"><Image src={src} alt={`Preview ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square w-full" /><Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100" onClick={() => removeFailurePhoto(index)}><X className="h-4 w-4" /></Button></div>))}</div>)}
-                            <Button type="button" variant="outline" asChild className="w-full"><label htmlFor="failure-photos" className="cursor-pointer flex items-center justify-center gap-2"><Camera className="h-4 w-4" />Añadir Foto</label></Button>
+                            <Label htmlFor="failure-reason">Motivo (Requerido)</Label>
+                            <Textarea id="failure-reason" value={failureReason} onChange={e => setFailureReason(e.target.value)} placeholder="Ej: El cliente no se encontraba en el domicilio..." required/>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="failure-photos">Fotografías de Evidencia (Requerido)</Label>
+                             {failurePhotoPreviews.length > 0 && (
+                                <div className="grid grid-cols-3 gap-2">
+                                    {failurePhotoPreviews.map((src, index) => (
+                                        <div key={index} className="relative group">
+                                            <Image src={src} alt={`Preview ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square w-full" />
+                                            <Button type="button" variant="destructive" size="icon" className="absolute top-1 right-1 h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100" onClick={() => removeFailurePhoto(index)}><X className="h-4 w-4" /></Button>
+                                        </div>
+                                    ))}
+                                </div>
+                             )}
+                            <Button type="button" variant="outline" asChild className="w-full">
+                                <label htmlFor="failure-photos" className="cursor-pointer flex items-center justify-center gap-2">
+                                    <Camera className="h-4 w-4" />
+                                    Subir Evidencia
+                                </label>
+                            </Button>
                             <Input id="failure-photos" type="file" multiple accept="image/*" className="hidden" onChange={handleFailurePhotoChange} />
                         </div>
+                        <Alert className="bg-orange-50 border-orange-200 text-orange-800">
+                            <Milestone className="h-4 w-4 text-orange-600" />
+                            <AlertTitle className="text-sm font-bold">Aviso de Liquidación</AlertTitle>
+                            <AlertDescription className="text-xs">
+                                Al marcar como fallido, el valor a pagar de este servicio será de: <strong>${((service.valorColaborador || 0) / 2).toLocaleString('es-CL')}</strong>
+                            </AlertDescription>
+                        </Alert>
                     </div>
                     <DialogFooter>
                         <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-                        <Button type="submit" disabled={isCompleting || !failureReason.trim()}>{isCompleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Enviar Reporte</Button>
+                        <Button type="submit" disabled={isCompleting || !failureReason.trim() || failurePhotos.length === 0} className="bg-orange-600 hover:bg-orange-700">
+                            {isCompleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                            Reportar y Finalizar
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </form>
         </Dialog>
-      </>
-    );
+    </>
+  );
 }
