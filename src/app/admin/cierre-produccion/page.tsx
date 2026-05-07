@@ -140,6 +140,7 @@ export default function CierreProduccionPage() {
         }
 
         const pageWidth = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
         const periodStr = format(selectedMonth, 'MMMM yyyy', { locale: es }).toUpperCase();
         const fileName = `Liquidacion_${selectedDriver.name.replace(/\s+/g, '_')}_${format(selectedMonth, 'MM_yyyy')}.pdf`;
 
@@ -180,12 +181,21 @@ export default function CierreProduccionPage() {
             theme: 'striped',
             headStyles: { fillColor: [26, 35, 126] },
             styles: { fontSize: 8 },
-            columnStyles: { 4: { halign: 'right' } }
+            columnStyles: { 4: { halign: 'right' } },
+            margin: { bottom: 20 }
         });
 
-        // Usamos finalY con un fallback de 150 si por alguna razón la tabla falla
-        const finalY = (doc as any).lastAutoTable?.finalY || 150;
-        const summaryYStart = finalY + 15;
+        // Usamos finalY con un fallback seguro
+        let finalY = (doc as any).lastAutoTable?.finalY || 150;
+        
+        // --- CONTROL DE PAGINACIÓN ---
+        // Si el resumen financiero no cabe en esta hoja (necesitamos ~70mm), agregamos una nueva
+        if (pageHeight - finalY < 70) {
+            doc.addPage();
+            finalY = 20; // Empezamos arriba en la nueva hoja
+        }
+
+        const summaryYStart = finalY + 10;
 
         // Resumen Financiero
         doc.setDrawColor(26, 35, 126);
@@ -211,7 +221,16 @@ export default function CierreProduccionPage() {
         // Nota Legal
         doc.setFontSize(8);
         doc.setFont("helvetica", "italic");
-        doc.text("Este documento es un comprobante interno de la producción generada en yotesalvo.cl.", 14, 285);
+        doc.text("Este documento es un comprobante interno de la producción generada en yotesalvo.cl.", 14, pageHeight - 15);
+
+        // --- NUMERACIÓN DE PÁGINAS ---
+        const pageCount = (doc as any).internal.getNumberOfPages();
+        for (let i = 1; i <= pageCount; i++) {
+            doc.setPage(i);
+            doc.setFontSize(8);
+            doc.setTextColor(150);
+            doc.text(`Página ${i} de ${pageCount}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
+        }
 
         doc.save(fileName);
         toast({ title: "PDF Generado correctamente" });
