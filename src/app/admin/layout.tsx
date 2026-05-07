@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -44,6 +45,7 @@ import {
   Bell,
   MessageSquare,
   CreditCard,
+  Upload,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -66,6 +68,7 @@ const navItems = [
     { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
     { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
     { href: '/admin/correo-auxilia', icon: Mail, label: 'Correo Auxilia' },
+    { href: '/admin/carga-masiva', icon: Upload, label: 'Carga Masiva' },
     { href: '/admin/internal-service', icon: Briefcase, label: 'Servicios Internos' },
     { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
     { href: '/admin/services', icon: Wrench, label: 'Servicios' },
@@ -146,7 +149,6 @@ export default function AdminLayout({
     }
 
     if (!user) {
-      // Pasamos la URL actual para que el login pueda volver aquí
       router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
       return;
     }

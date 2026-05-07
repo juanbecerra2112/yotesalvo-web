@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo } from 'react';
@@ -63,24 +64,43 @@ export default function CierreProduccionPage() {
     }, [firestore, selectedDriverId]);
     const { data: rawServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
-    // Procesamiento de datos
+    const manualProdQuery = useMemoFirebase(() => {
+        if (!firestore || !selectedDriverId) return null;
+        return query(
+            collection(firestore, 'manual_productions'),
+            where('driverId', '==', selectedDriverId)
+        );
+    }, [firestore, selectedDriverId]);
+    const { data: manualProductions, isLoading: isLoadingManual } = useCollection<any>(manualProdQuery);
+
+    // Procesamiento de datos combinado
     const filteredServices = useMemo(() => {
-        if (!rawServices) return [];
         const monthStart = selectedMonth;
         const monthEnd = endOfMonth(selectedMonth);
 
-        return rawServices
+        const appServices = (rawServices || [])
             .filter(s => {
                 if (s.status === 'ANULADO') return false;
                 if (!s.scheduledStartTime) return false;
                 const serviceDate = parseISO(s.scheduledStartTime);
                 return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
             })
+            .map(s => ({ ...s, isManual: false }));
+
+        const manualServices = (manualProductions || [])
+            .filter(s => {
+                if (!s.scheduledStartTime) return false;
+                const serviceDate = parseISO(s.scheduledStartTime);
+                return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
+            })
+            .map(s => ({ ...s, isManual: true }));
+
+        return [...appServices, ...manualServices]
             .sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
-    }, [rawServices, selectedMonth]);
+    }, [rawServices, manualProductions, selectedMonth]);
 
     const totals = useMemo(() => {
-        const bruto = filteredServices.reduce((acc, s) => acc + (s.valorColaborador || 0), 0);
+        const bruto = filteredServices.reduce((acc, s) => acc + (s.valorColaborador || s.amount || 0), 0);
         const retencion = Math.round(bruto * RETENTION_RATE);
         const liquido = bruto - retencion;
         const final = liquido + asignaciones - anticipos;
@@ -107,11 +127,14 @@ export default function CierreProduccionPage() {
 
     const selectedDriver = useMemo(() => drivers?.find(d => d.id === selectedDriverId), [drivers, selectedDriverId]);
 
-    const handleUpdateValue = async (serviceId: string, value: number) => {
+    const handleUpdateValue = async (service: any, value: number) => {
         if (!firestore) return;
         try {
-            const serviceRef = doc(firestore, 'services', serviceId);
-            await updateDoc(serviceRef, { valorColaborador: value });
+            const collectionName = service.isManual ? 'manual_productions' : 'services';
+            const fieldName = service.isManual ? 'amount' : 'valorColaborador';
+            
+            const docRef = doc(firestore, collectionName, service.id);
+            await updateDoc(docRef, { [fieldName]: value });
             toast({ title: "Valor actualizado" });
             setEditingServiceId(null);
         } catch (error: any) {
@@ -124,7 +147,6 @@ export default function CierreProduccionPage() {
 
         const doc = new jsPDF();
 
-        // Lógica de carga del logotipo
         try {
             const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
             const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -144,7 +166,6 @@ export default function CierreProduccionPage() {
         const periodStr = format(selectedMonth, 'MMMM yyyy', { locale: es }).toUpperCase();
         const fileName = `Liquidacion_${selectedDriver.name.replace(/\s+/g, '_')}_${format(selectedMonth, 'MM_yyyy')}.pdf`;
 
-        // Logo y Encabezado
         doc.setFontSize(22);
         doc.setTextColor(26, 35, 126); 
         doc.text("yotesalvo.cl", 14, 20);
@@ -154,7 +175,6 @@ export default function CierreProduccionPage() {
         doc.text("Gestion integral de servicios", 14, 26);
         doc.line(14, 30, pageWidth - 14, 30);
 
-        // Información de Liquidación
         doc.setFontSize(14);
         doc.setTextColor(0);
         doc.text("LIQUIDACIÓN MENSUAL DE PRODUCCIÓN", 14, 40);
@@ -165,18 +185,20 @@ export default function CierreProduccionPage() {
         doc.text(`Periodo: ${periodStr}`, 14, 58);
         doc.text(`Fecha de Emisión: ${format(new Date(), 'dd/MM/yyyy HH:mm')}`, pageWidth - 14, 58, { align: 'right' });
 
-        // Tabla de Servicios
-        const tableData = filteredServices.map(s => [
-            format(parseISO(s.scheduledStartTime), 'dd-MM-yy HH:mm'),
-            s.clientInternalId || s.id.substring(0, 7),
-            s.serviceTypeName || 'Servicio General',
-            s.vehiclePlateNumber || 'N/A',
-            formatCurrency(s.valorColaborador || 0)
-        ]);
+        const tableData = filteredServices.map(s => {
+            const dt = parseISO(s.scheduledStartTime);
+            return [
+                format(dt, 'dd-MM-yy HH:mm'),
+                s.clientInternalId || s.id.substring(0, 7),
+                s.serviceTypeName || 'Servicio General',
+                s.vehiclePlateNumber || 'N/A',
+                formatCurrency(s.valorColaborador || s.amount || 0)
+            ];
+        });
 
         autoTable(doc, {
             startY: 65,
-            head: [['Fecha', 'Expediente', 'Prestación', 'Patente', 'Monto']],
+            head: [['Fecha/Hora', 'Expediente', 'Prestación', 'Patente', 'Monto']],
             body: tableData,
             theme: 'striped',
             headStyles: { fillColor: [26, 35, 126] },
@@ -185,19 +207,15 @@ export default function CierreProduccionPage() {
             margin: { bottom: 20 }
         });
 
-        // Usamos finalY con un fallback seguro
         let finalY = (doc as any).lastAutoTable?.finalY || 150;
         
-        // --- CONTROL DE PAGINACIÓN ---
-        // Si el resumen financiero no cabe en esta hoja (necesitamos ~70mm), agregamos una nueva
         if (pageHeight - finalY < 70) {
             doc.addPage();
-            finalY = 20; // Empezamos arriba en la nueva hoja
+            finalY = 20; 
         }
 
         const summaryYStart = finalY + 10;
 
-        // Resumen Financiero
         doc.setDrawColor(26, 35, 126);
         doc.setLineWidth(0.5);
         doc.rect(pageWidth - 95, summaryYStart, 81, 52);
@@ -218,12 +236,10 @@ export default function CierreProduccionPage() {
         doc.line(pageWidth - 90, summaryYStart + 44, pageWidth - 18, summaryYStart + 44);
         drawResumenRow("TOTAL LÍQUIDO A PAGO:", formatCurrency(totals.final), summaryYStart + 49, true);
 
-        // Nota Legal
         doc.setFontSize(8);
         doc.setFont("helvetica", "italic");
         doc.text("Este documento es un comprobante interno de la producción generada en yotesalvo.cl.", 14, pageHeight - 15);
 
-        // --- NUMERACIÓN DE PÁGINAS ---
         const pageCount = (doc as any).internal.getNumberOfPages();
         for (let i = 1; i <= pageCount; i++) {
             doc.setPage(i);
@@ -262,7 +278,6 @@ export default function CierreProduccionPage() {
                 paidBy: user?.uid
             });
 
-            // Enviar Email (Simplificado)
             await sendEmail({
                 to: driver.email,
                 subject: `Pago Producción ${format(selectedMonth, 'MMMM yyyy', { locale: es })}`,
@@ -361,7 +376,7 @@ export default function CierreProduccionPage() {
                 <CardHeader className="flex flex-row items-center justify-between">
                     <div>
                         <CardTitle>Listado de Prestaciones</CardTitle>
-                        <CardDescription>Servicios realizados (excluye anulados).</CardDescription>
+                        <CardDescription>Servicios realizados y cargas manuales (excluye anulados).</CardDescription>
                     </div>
                     <div className="flex gap-2">
                         <Button variant="outline" onClick={handleDownloadPDF} disabled={filteredServices.length === 0}>
@@ -373,43 +388,46 @@ export default function CierreProduccionPage() {
                     </div>
                 </CardHeader>
                 <CardContent>
-                    <div className="rounded-md border">
+                    <div className="rounded-md border overflow-x-auto">
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead>Fecha</TableHead>
+                                    <TableHead>Fecha/Hora</TableHead>
                                     <TableHead>Expediente</TableHead>
                                     <TableHead>Prestación</TableHead>
                                     <TableHead>Vehículo</TableHead>
-                                    <TableHead>Estado</TableHead>
+                                    <TableHead>Origen</TableHead>
                                     <TableHead className="text-right">Monto ($)</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {isLoadingServices ? (
+                                {isLoadingServices || isLoadingManual ? (
                                     <TableRow><TableCell colSpan={6}><Skeleton className="h-20 w-full" /></TableCell></TableRow>
-                                ) : filteredServices.map((s) => (
+                                ) : filteredServices.map((s: any) => (
                                     <TableRow key={s.id} className="group">
-                                        <TableCell className="text-xs">{format(parseISO(s.scheduledStartTime), 'dd/MM/yy HH:mm')}</TableCell>
+                                        <TableCell className="text-xs">
+                                            {format(parseISO(s.scheduledStartTime), 'dd/MM HH:mm')}
+                                            {s.isManual && <Badge variant="outline" className="ml-2 text-[8px] h-4">MANUAL</Badge>}
+                                        </TableCell>
                                         <TableCell className="font-mono text-[10px]">{s.clientInternalId || s.id.substring(0, 7)}</TableCell>
                                         <TableCell className="text-xs font-bold">{s.serviceTypeName}</TableCell>
                                         <TableCell className="text-[10px]">
                                             <span className="font-bold">{s.vehiclePlateNumber}</span>
                                             <p className="text-muted-foreground">{s.vehicleManufacturerName} {s.vehicleModelName}</p>
                                         </TableCell>
-                                        <TableCell><Badge variant="secondary" className="text-[9px] uppercase">{s.status}</Badge></TableCell>
+                                        <TableCell className="text-[10px] max-w-[150px] truncate">{s.origin || 'N/A'}</TableCell>
                                         <TableCell className="text-right">
                                             {editingServiceId === s.id ? (
                                                 <Input 
                                                     type="number" 
                                                     className="w-24 h-7 text-right ml-auto" 
-                                                    defaultValue={s.valorColaborador}
-                                                    onBlur={(e) => handleUpdateValue(s.id, Number(e.target.value))}
+                                                    defaultValue={s.valorColaborador || s.amount}
+                                                    onBlur={(e) => handleUpdateValue(s, Number(e.target.value))}
                                                     autoFocus
                                                 />
                                             ) : (
                                                 <button onClick={() => setEditingServiceId(s.id)} className="font-bold flex items-center justify-end gap-1 ml-auto hover:text-primary">
-                                                    {formatCurrency(s.valorColaborador || 0)}
+                                                    {formatCurrency(s.valorColaborador || s.amount || 0)}
                                                     <Save className="h-3 w-3 opacity-0 group-hover:opacity-100" />
                                                 </button>
                                             )}
