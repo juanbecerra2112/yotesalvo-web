@@ -6,7 +6,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useFirestore, useDoc, useMemoFirebase, useStorage, useUser } from '@/firebase';
-import { collection, doc, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, setDoc, writeBatch, deleteDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 
 const driverSchema = z.object({
-  id: z.string().min(20, 'El UID de Firebase es requerido y tiene al menos 20 caracteres.').optional(),
+  id: z.string().min(20, 'El UID de Firebase es requerido y tiene al menos 20 caracteres.'),
   name: z.string().min(1, 'El nombre es requerido.').transform(val => val.toUpperCase()),
   lastName1: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   lastName2: z.string().optional().transform(val => val ? val.toUpperCase() : val),
@@ -39,7 +39,6 @@ const driverSchema = z.object({
   licenseExpirationDate: z.date().optional(),
   associatedVehicles: z.string().optional().transform(val => val ? val.toUpperCase() : val),
   isActive: z.boolean().default(true),
-  // Add image fields to schema to ensure they are part of formData
   profilePictureUrl: z.string().url().optional().or(z.literal('')),
   idCardFrontUrl: z.string().url().optional().or(z.literal('')),
   idCardBackUrl: z.string().url().optional().or(z.literal('')),
@@ -92,10 +91,10 @@ export default function DriverFormPage() {
     const storage = useStorage();
     const { user, isUserLoading: isAuthLoading } = useUser();
 
-    const driverId = params.slug?.[0] as string | undefined;
-    const isEditMode = !!driverId;
+    const driverIdFromUrl = params.slug?.[0] as string | undefined;
+    const isEditMode = !!driverIdFromUrl;
 
-    const driverRef = useMemoFirebase(() => (firestore && user && driverId) ? doc(firestore, 'drivers', driverId) : null, [firestore, user, driverId]);
+    const driverRef = useMemoFirebase(() => (firestore && user && driverIdFromUrl) ? doc(firestore, 'drivers', driverIdFromUrl) : null, [firestore, user, driverIdFromUrl]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc<any>(driverRef);
 
     const [profilePic, setProfilePic] = useState<ImageFileState>(initialImageState);
@@ -116,7 +115,6 @@ export default function DriverFormPage() {
                 if (key in driverSchema.shape) {
                     const value = driverData[key];
                     if ((key === 'hireDate' || key === 'idCardExpirationDate' || key === 'licenseExpirationDate') && value) {
-                        // Ensure value is a string before creating a new Date to avoid invalid date errors
                         if (typeof value === 'string' && value) {
                             setValue(key, new Date(value));
                         }
@@ -126,15 +124,17 @@ export default function DriverFormPage() {
                 }
             });
 
-            setValue('id', driverData.id || driverId);
+            setValue('id', driverData.id || driverIdFromUrl);
 
             Object.entries(imageStates).forEach(([key, { set }]) => {
                 if (driverData[key]) {
                     set(s => ({ ...s, currentUrl: driverData[key] }));
                 }
             });
+        } else if (!isEditMode) {
+             setValue('id', '');
         }
-    }, [driverData, isEditMode, setValue, driverId]);
+    }, [driverData, isEditMode, setValue, driverIdFromUrl]);
 
     const handleFileChange = (setter: React.Dispatch<React.SetStateAction<ImageFileState>>) => (file: File | null) => {
         if (file) {
@@ -148,11 +148,7 @@ export default function DriverFormPage() {
         if (!firestore || !storage) return;
 
         const newUid = formData.id;
-        if (!newUid) {
-            toast({ variant: 'destructive', title: "Error", description: "El UID de Firebase es requerido." });
-            return;
-        }
-
+        
         try {
             const uploadedImageUrls: { [key: string]: string } = {};
             for (const [key, { state }] of Object.entries(imageStates)) {
@@ -179,45 +175,55 @@ export default function DriverFormPage() {
             );
 
             const batch = writeBatch(firestore);
+            
+            // 1. Manejo del documento principal de Driver
             const newDriverDocRef = doc(firestore, 'drivers', newUid);
-
-            if (isEditMode && driverId && driverId !== newUid) {
-                const oldDriverDocRef = doc(firestore, 'drivers', driverId);
-                batch.delete(oldDriverDocRef);
-                const oldAdminRoleRef = doc(firestore, 'roles_admin', driverId);
-                batch.delete(oldAdminRoleRef);
-                const oldDriverRoleRef = doc(firestore, 'roles_driver', driverId);
-                batch.delete(oldDriverRoleRef);
-
+            if (isEditMode && driverIdFromUrl && driverIdFromUrl !== newUid) {
+                // Si el UID cambió, eliminamos el anterior y creamos el nuevo
+                batch.delete(doc(firestore, 'drivers', driverIdFromUrl));
+                batch.delete(doc(firestore, 'roles_admin', driverIdFromUrl));
+                batch.delete(doc(firestore, 'roles_driver', driverIdFromUrl));
                 batch.set(newDriverDocRef, sanitizedData);
             } else {
                 batch.set(newDriverDocRef, sanitizedData, { merge: true });
             }
 
+            // 2. Lógica de Roles (Atomic Write)
+            const adminRoleRef = doc(firestore, 'roles_admin', newUid);
+            const driverRoleRef = doc(firestore, 'roles_driver', newUid);
+
             if (formData.collaboratorType === 'ADMINISTRADOR') {
-                batch.set(doc(firestore, 'roles_admin', newUid), { email: formData.email });
-                batch.delete(doc(firestore, 'roles_driver', newUid));
+                batch.set(adminRoleRef, { email: formData.email, name: formData.name });
+                batch.delete(driverRoleRef);
             } else if (formData.collaboratorType === 'CONDUCTOR' || formData.collaboratorType === 'LAVADOR') {
-                batch.set(doc(firestore, 'roles_driver', newUid), { email: formData.email });
-                batch.delete(doc(firestore, 'roles_admin', newUid));
+                batch.set(driverRoleRef, { email: formData.email, name: formData.name });
+                batch.delete(adminRoleRef);
             } else {
-                batch.delete(doc(firestore, 'roles_admin', newUid));
-                batch.delete(doc(firestore, 'roles_driver', newUid));
+                // Administrativo u otros - No tienen roles de acceso por DBAC
+                batch.delete(adminRoleRef);
+                batch.delete(driverRoleRef);
             }
 
             await batch.commit();
 
-            toast({ title: "Colaborador Guardado", description: "Los datos del colaborador se han guardado exitosamente." });
+            toast({ title: "Colaborador Guardado", description: "Los datos y permisos del colaborador se han actualizado exitosamente." });
             router.push('/admin/drivers');
             router.refresh();
 
         } catch (error: any) {
             console.error("Error saving driver:", error);
-            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error al guardar el colaborador: ${error.message || error}` });
+            toast({ variant: 'destructive', title: "Error", description: `Ocurrió un error crítico: ${error.message || error}` });
         }
     };
     
-    if ((isAuthLoading || isLoadingDriver) && isEditMode) return <div>Cargando...</div>;
+    if ((isAuthLoading || isLoadingDriver) && isEditMode) {
+        return (
+            <div className="flex flex-col gap-6 p-8">
+                <Skeleton className="h-10 w-48" />
+                <Card><CardContent className="p-8"><Skeleton className="h-64 w-full" /></CardContent></Card>
+            </div>
+        );
+    }
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
@@ -231,7 +237,7 @@ export default function DriverFormPage() {
                     </Button>
                     <div>
                         <h1 className="text-xl font-semibold md:text-2xl">{isEditMode ? 'Editar Colaborador' : 'Añadir Colaborador'}</h1>
-                        <p className="text-sm text-muted-foreground">{driverData?.email}</p>
+                        <p className="text-sm text-muted-foreground">{isEditMode ? driverData?.email : "Ingrese los datos del nuevo integrante de la flota."}</p>
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -244,17 +250,18 @@ export default function DriverFormPage() {
             </header>
 
             <Card>
-                <CardHeader><CardTitle>Información Personal</CardTitle></CardHeader>
+                <CardHeader><CardTitle>Información Personal y Acceso</CardTitle></CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="space-y-2 lg:col-span-4">
-                        <Label htmlFor="id">Firebase UID</Label>
+                        <Label htmlFor="id">Firebase UID (Identificador de Cuenta)</Label>
                         <Input
                             id="id"
                             {...register('id')}
-                            placeholder="Pegar el UID de Firebase Authentication aquí"
+                            placeholder="Ej: gHZ9n7s2b9X8fJ2kP3s5t8YxVOE2"
                             className="font-mono"
                         />
                         {errors.id && <p className="text-sm font-medium text-destructive">{errors.id.message}</p>}
+                        <p className="text-[10px] text-muted-foreground italic">Este ID es vital para el inicio de sesión y los permisos de seguridad.</p>
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="rut">RUT</Label>
@@ -309,14 +316,14 @@ export default function DriverFormPage() {
                         />
                     </div>
                     <div className="space-y-2">
-                        <Label>Tipo de Colaborador</Label>
+                        <Label>Rol del Colaborador</Label>
                         <Controller
                             name="collaboratorType"
                             control={control}
                             render={({ field }) => (
                                 <Select onValueChange={field.onChange} value={field.value}>
                                     <SelectTrigger>
-                                        <SelectValue placeholder="Seleccionar tipo..." />
+                                        <SelectValue placeholder="Seleccionar rol..." />
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="CONDUCTOR">CONDUCTOR</SelectItem>
@@ -327,6 +334,7 @@ export default function DriverFormPage() {
                                 </Select>
                             )}
                         />
+                         {errors.collaboratorType && <p className="text-sm font-medium text-destructive">{errors.collaboratorType.message}</p>}
                     </div>
                     <div className="space-y-2">
                         <Label>Vencimiento Cédula</Label>
@@ -356,7 +364,7 @@ export default function DriverFormPage() {
                     </div>
                     <div className="flex items-center space-x-2 pt-6">
                         <Controller name="isActive" control={control} render={({ field }) => <Checkbox id="isActive" checked={field.value} onCheckedChange={field.onChange} />} />
-                        <Label htmlFor="isActive">Usuario Activo</Label>
+                        <Label htmlFor="isActive">Usuario Activo (Permitir acceso)</Label>
                     </div>
                 </CardContent>
             </Card>
@@ -364,7 +372,7 @@ export default function DriverFormPage() {
              <Card>
                 <CardHeader>
                     <CardTitle>Documentos y Fotografías</CardTitle>
-                    <CardDescription>Sube los documentos requeridos para el colaborador.</CardDescription>
+                    <CardDescription>Respaldo de identidad y credenciales del colaborador.</CardDescription>
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                    <ImageUploadField label="Foto de Perfil" imageState={profilePic} onFileChange={(file) => handleFileChange(imageStates.profilePictureUrl.set) (file)} />
@@ -377,4 +385,3 @@ export default function DriverFormPage() {
         </form>
     );
 }
-    
