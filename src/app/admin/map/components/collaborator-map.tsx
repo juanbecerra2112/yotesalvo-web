@@ -26,11 +26,14 @@ const center = {
   lng: -70.64827
 };
 
+const LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places'];
+
 export default function CollaboratorMap() {
     const firestore = useFirestore();
     const { isLoaded, loadError } = useJsApiLoader({
         id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
+        libraries: LIBRARIES,
     });
 
     const [selectedDriver, setSelectedDriver] = useState<DriverLocation | null>(null);

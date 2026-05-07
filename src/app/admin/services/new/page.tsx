@@ -1,4 +1,3 @@
-
 'use client';
 
 import { Button } from "@/components/ui/button"
@@ -101,6 +100,8 @@ const defaultPrestacion = {
     terminal: '',
 };
 
+const MAP_LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places'];
+
 
 function CreateManufacturerDialog({ isOpen, setIsOpen, onSuccess }: { isOpen: boolean, setIsOpen: (open: boolean) => void, onSuccess: (newId: string) => void }) {
   const firestore = useFirestore();
@@ -183,7 +184,7 @@ function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manuf
         year: new Date().getFullYear(),
       });
       toast({ title: 'Modelo Creado', description: `El modelo "${upperCaseName}" ha sido creado para ${manufacturerName}.` });
-      onSuccess(newDocRef.id);
+      onSuccess(newId: newDocRef.id);
       setIsOpen(false);
       setName('');
     } catch (error) {
@@ -244,9 +245,9 @@ export default function NewServicePage() {
     const [isSuggesting, setIsSuggesting] = useState<Record<number, boolean>>({});
     
     const { isLoaded } = useJsApiLoader({
-        id: 'google-map-script-new-service',
+        id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-        libraries: ['places'],
+        libraries: MAP_LIBRARIES,
     });
 
     // React Hook Form setup
