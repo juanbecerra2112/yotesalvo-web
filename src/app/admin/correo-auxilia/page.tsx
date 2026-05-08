@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where, doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight, Paperclip, CornerDownRight, Users, Check } from 'lucide-react';
+import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight, Paperclip, CornerDownRight, Users, Check, Plus, Folder, Tag, X, Reply } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, isToday } from 'date-fns';
@@ -21,7 +22,6 @@ import { Badge } from '@/components/ui/badge';
 import type { Service } from '@/lib/types';
 import { Separator } from '@/components/ui/separator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import {
   AlertDialog,
@@ -35,28 +35,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { handoffState } from '@/lib/handoff';
 import { getGoogleAuthUrl, exchangeCodeForTokens, getGmailAccessToken, disconnectGmail } from '@/services/gmail-auth';
+import { getGmailLabels, ensureGmailLabel, modifyGmailMessageLabels, sendGmailMessage } from '@/services/gmail';
 
-
-interface GmailMessage {
-  id: string;
-  threadId: string;
-  snippet: string;
-  labelIds: string[];
-  payload: {
-    headers: { name: string; value: string }[];
-    body: {
-      size: number;
-      data?: string;
-    };
-    parts?: {
-        mimeType: string;
-        body: {
-            size: number;
-            data?: string;
-        }
-    }[];
-  };
-}
+// Importación dinámica de ReactQuill para evitar errores de SSR
+const ReactQuill = dynamic(() => import('react-quill-new'), { ssr: false });
+import 'react-quill-new/dist/quill.snow.css';
 
 interface DecodedEmail {
   id: string;
@@ -91,54 +74,52 @@ export default function CorreoAuxiliaPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [processedMessageIds, setProcessedMessageIds] = useState<Set<string>>(new Set());
     const [reviewedMessageIds, setReviewedMessageIds] = useState<Set<string>>(new Set());
-    const [processedLabelId, setProcessedLabelId] = useState<string | null>(null);
-    const [reviewedLabelId, setReviewedLabelId] = useState<string | null>(null);
     const [labels, setLabels] = useState<any[]>([]);
-    const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
-    const lastEmailIdRef = useRef<string | null>(null);
-    const audioRef = useRef<HTMLAudioElement>(null);
-
-    // Pagination state
-    const [nextPageToken, setNextPageToken] = useState<string | null>(null);
-    const [pageTokenStack, setPageTokenStack] = useState<string[]>(['']);
+    // Compose/Reply State
+    const [isComposeOpen, setIsComposeOpen] = useState(false);
+    const [isReplying, setIsReplying] = useState(false);
+    const [composeData, setComposeData] = useState({ to: '', cc: '', bcc: '', subject: '', body: '' });
+    const [composeAttachments, setComposeAttachments] = useState<File[]>([]);
+    const [isSending, setIsSending] = useState(false);
 
     const [isReprocessDialogOpen, setIsReprocessDialogOpen] = useState(false);
     const [isCapturing, setIsCapturing] = useState(false);
 
+    const audioRef = useRef<HTMLAudioElement>(null);
+    const lastEmailIdRef = useRef<string | null>(null);
+
+    // Sync processed IDs from Firestore services
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
     const { data: allServices } = useCollection<Service & { gmailMessageId?: string }>(servicesQuery);
     
     useEffect(() => {
         if (allServices) {
           const ids = new Set<string>();
-          allServices.forEach(service => {
-            if (service.gmailMessageId) {
-              ids.add(service.gmailMessageId);
-            }
-          });
+          allServices.forEach(service => { if (service.gmailMessageId) ids.add(service.gmailMessageId); });
           setProcessedMessageIds(ids);
         }
     }, [allServices]);
 
-    /**
-     * Carga inicial del token persistente en Firestore.
-     */
+    const loadLabels = useCallback(async () => {
+        const res = await getGmailLabels();
+        if (res.success) {
+            setLabels(res.labels || []);
+        }
+    }, []);
+
     const loadPersistedToken = useCallback(async () => {
         try {
             const token = await getGmailAccessToken();
             if (token) {
                 setAccessToken(token);
-                await ensureLabels(token);
+                await loadLabels();
             }
         } catch (e) {
             console.error("Error al cargar token de Gmail:", e);
         }
-    }, []);
+    }, [loadLabels]);
 
-    /**
-     * Manejo del callback de Google OAuth2.
-     */
     useEffect(() => {
         const code = searchParams?.get('code');
         if (code) {
@@ -146,15 +127,11 @@ export default function CorreoAuxiliaPage() {
                 setIsLoadingList(true);
                 try {
                     const res = await exchangeCodeForTokens(code);
-                    if (!res.success) {
-                        throw new Error(res.error || "Fallo desconocido en el intercambio de tokens.");
-                    }
-                    
+                    if (!res.success) throw new Error(res.error || "Fallo desconocido en el intercambio de tokens.");
                     toast({ title: 'Cuenta Vinculada', description: 'Gmail sincronizado correctamente.' });
                     router.replace('/admin/correo-auxilia');
                     await loadPersistedToken();
                 } catch (e: any) {
-                    toast({ variant: 'destructive', title: 'Error de Sincronización', description: e.message });
                     setError(e.message);
                 } finally {
                     setIsLoadingList(false);
@@ -166,98 +143,31 @@ export default function CorreoAuxiliaPage() {
         }
     }, [searchParams, router, loadPersistedToken, toast]);
 
-    const handleDisconnect = async () => {
-        setIsLoadingList(true);
-        try {
-            const res = await disconnectGmail();
-            if (!res.success) throw new Error(res.error || "No se pudo desconectar.");
-            
-            setAccessToken(null);
-            setEmails([]);
-            setSelectedEmail(null);
-            setSelectedEmailDetail(null);
-            toast({ title: 'Desconectado', description: 'Se ha eliminado el acceso a la cuenta de Gmail.' });
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: 'Error', description: e.message });
-        } finally {
-            setIsLoadingList(false);
-        }
-    };
-
-    const playNotificationSound = useCallback(() => {
-        audioRef.current?.play().catch(error => console.error("Audio playback failed:", error));
-    }, []);
-    
-    const ensureLabels = useCallback(async (token: string) => {
-        try {
-            const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (!res.ok) throw new Error(`Status ${res.status}`);
-            
-            const data = await res.json();
-            const fetchedLabels = data.labels || [];
-            setLabels(fetchedLabels);
-
-            const labelsToEnsure = ['PROCESADO_AUXILIA', 'REVISADO_AUXILIA'];
-            for (const labelName of labelsToEnsure) {
-                let label = fetchedLabels.find((l: any) => l.name.toLowerCase() === labelName.toLowerCase());
-                if (!label) {
-                    const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
-                        method: 'POST',
-                        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name: labelName, labelListVisibility: 'labelShow', messageListVisibility: 'show' })
-                    });
-                    if (createRes.ok) label = await createRes.json();
-                }
-                if (labelName === 'PROCESADO_AUXILIA') setProcessedLabelId(label?.id);
-                if (labelName === 'REVISADO_AUXILIA') setReviewedLabelId(label?.id);
-            }
-        } catch (e: any) {
-            console.error("Error en ensureLabels:", e.message);
-        }
-    }, []);
-
-
-    const handleConnect = async () => {
-        try {
-            setIsLoadingList(true);
-            const res = await getGoogleAuthUrl();
-            if (res.success && res.url) {
-                window.location.href = res.url;
-            } else {
-                throw new Error(res.error || "No se pudo generar la URL de conexión.");
-            }
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: "Error", description: e.message });
-        } finally {
-            setIsLoadingList(false);
-        }
-    };
-
-    const fetchEmailList = useCallback(async (token: string, folder: string, customQuery: string, pageToken?: string, isSilent = false) => {
+    const fetchEmailList = useCallback(async (token: string, folder: string, customQuery: string, isSilent = false) => {
         if (!isSilent) setIsLoadingList(true);
         try {
-            const queryParts = [`in:${folder.toLowerCase()}`];
-            if (customQuery?.trim()) queryParts.push(`(${customQuery.trim()})`);
-            const finalQuery = queryParts.join(' ');
+            // Folder can be a label ID or a system name
+            const queryParts = [];
+            if (customQuery?.trim()) {
+                queryParts.push(`(${customQuery.trim()})`);
+            } else {
+                queryParts.push(`label:${folder.toLowerCase()}`);
+            }
             
+            const finalQuery = queryParts.join(' ');
             let url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=20&q=${encodeURIComponent(finalQuery)}`;
-            if (pageToken) url += `&pageToken=${pageToken}`;
 
             const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
             if (res.status === 401) {
-                // Token expirado interactivamente, intentar refrescar
                 const newToken = await getGmailAccessToken();
                 if (newToken) {
                     setAccessToken(newToken);
-                    return fetchEmailList(newToken, folder, customQuery, pageToken, isSilent);
+                    return fetchEmailList(newToken, folder, customQuery, isSilent);
                 }
-                throw new Error("Sesión de Gmail expirada.");
+                throw new Error("Sesión expirada.");
             }
             
             const data = await res.json();
-            setNextPageToken(data?.nextPageToken || null);
             const messageIds = data?.messages?.map((msg: any) => msg.id) || [];
             
             const decodedEmails = [];
@@ -285,20 +195,14 @@ export default function CorreoAuxiliaPage() {
                 }
             }
 
-            if (isSilent && decodedEmails.length > 0 && decodedEmails[0].id !== lastEmailIdRef.current) {
-                playNotificationSound();
-            }
-
             setEmails(decodedEmails);
             if (decodedEmails.length > 0 && !selectedEmail) setSelectedEmail(decodedEmails[0]);
-            lastEmailIdRef.current = decodedEmails[0]?.id || null;
-            setLastUpdate(new Date());
         } catch (e: any) {
             setError(e.message);
         } finally {
             setIsLoadingList(false);
         }
-    }, [selectedEmail, playNotificationSound]);
+    }, [selectedEmail]);
 
     const fetchEmailDetail = useCallback(async (messageId: string) => {
         if (!accessToken) return;
@@ -313,10 +217,7 @@ export default function CorreoAuxiliaPage() {
                 try {
                     const byteString = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
                     return new TextDecoder('utf-8').decode(new Uint8Array(byteString.split('').map(c => c.charCodeAt(0))));
-                } catch (e) {
-                    console.error("Error decoding base64:", e);
-                    return "Error al decodificar contenido.";
-                }
+                } catch (e) { return "Error decodificando."; }
             };
             
             const getEmailBody = (message: any): string => {
@@ -328,7 +229,7 @@ export default function CorreoAuxiliaPage() {
                     }
                 };
                 const encoded = message?.payload?.parts ? findBody(message.payload.parts) : message?.payload?.body?.data;
-                return encoded ? decodeBase64(encoded).replace(/<img[^>]*src=["']cid:[^"']*["'][^>]*>/gi, '') : "Sin contenido disponible.";
+                return encoded ? decodeBase64(encoded).replace(/<img[^>]*src=["']cid:[^"']*["'][^>]*>/gi, '') : "Sin contenido.";
             };
 
             const getHeader = (name: string) => fullMessage?.payload?.headers?.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
@@ -359,53 +260,28 @@ export default function CorreoAuxiliaPage() {
     }, [selectedEmail, fetchEmailDetail]);
 
     useEffect(() => {
-        if (!accessToken) return;
-        const intervalId = setInterval(() => {
-            if (document.visibilityState === 'visible') fetchEmailList(accessToken, currentFolder, searchQuery, '', true);
-        }, 300000);
-        return () => clearInterval(intervalId);
-    }, [accessToken, currentFolder, searchQuery, fetchEmailList]);
-
-    const handleSearch = () => {
-        if (!accessToken) return;
-        setPageTokenStack(['']);
-        fetchEmailList(accessToken, currentFolder, searchQuery, '');
-    }
-
-    const handleFolderChange = (folder: string) => {
-        setPageTokenStack(['']);
-        setCurrentFolder(folder);
-        setSelectedEmail(null);
-        setSelectedEmailDetail(null);
-    };
-
-    useEffect(() => {
-        if (accessToken) fetchEmailList(accessToken, currentFolder, searchQuery, pageTokenStack[pageTokenStack.length - 1]);
+        if (accessToken) fetchEmailList(accessToken, currentFolder, searchQuery);
     }, [accessToken, currentFolder]);
-    
-    const handleMarkAsProcessed = async (messageId: string) => {
-        if (!accessToken || !processedLabelId) return;
-        try {
-            await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ addLabelIds: [processedLabelId] })
-            });
-            setProcessedMessageIds(prev => new Set(prev).add(messageId));
-        } catch(e) {}
+
+    const handleMarkAsReviewed = async () => {
+        if (!selectedEmailDetail) return;
+        const labelId = await ensureGmailLabel('REVISADO_AUXILIA');
+        if (labelId) {
+            const res = await modifyGmailMessageLabels(selectedEmailDetail.id, [labelId], ['UNREAD']);
+            if (res.success) {
+                setReviewedMessageIds(prev => new Set(prev).add(selectedEmailDetail.id));
+                toast({ title: 'Marcado como Revisado' });
+            }
+        }
     };
-    
-    const handleMarkAsReviewed = async (messageId: string) => {
-        if (!accessToken || !reviewedLabelId) return;
-        try {
-            await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ addLabelIds: [reviewedLabelId], removeLabelIds: ['UNREAD'] })
-            });
-            setReviewedMessageIds(prev => new Set(prev).add(messageId));
-            toast({ title: 'Marcado como Revisado' });
-        } catch(e) {}
+
+    const handleGenerateExpediente = async () => {
+        if (!selectedEmailDetail) return;
+        if (processedMessageIds.has(selectedEmailDetail.id)) {
+            setIsReprocessDialogOpen(true);
+        } else {
+            proceedWithGeneration();
+        }
     };
 
     const proceedWithGeneration = async () => {
@@ -415,7 +291,7 @@ export default function CorreoAuxiliaPage() {
             const headerEl = document.getElementById('email-header-capture-area');
             const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
             const bodyEl = iframe?.contentWindow?.document.body;
-            if (!headerEl || !bodyEl) throw new Error("Error de renderizado de la interfaz.");
+            if (!headerEl || !bodyEl) throw new Error("Error de renderizado.");
 
             const canvasOptions = { scale: 4, useCORS: true, backgroundColor: '#ffffff', width: 1200 };
             const headerCanvas = await html2canvas(headerEl, canvasOptions);
@@ -432,22 +308,81 @@ export default function CorreoAuxiliaPage() {
 
             handoffState.screenshotDataUrl = combinedCanvas.toDataURL('image/png');
             localStorage.setItem('aiExpedienteGmailId', selectedEmailDetail.id);
-            await handleMarkAsProcessed(selectedEmailDetail.id);
+            
+            // Etiquetado automático PROCESADO
+            const labelId = await ensureGmailLabel('PROCESADO_AUXILIA');
+            if (labelId) {
+                await modifyGmailMessageLabels(selectedEmailDetail.id, [labelId], ['UNREAD']);
+            }
+
             router.push('/admin/services/new');
         } catch (error: any) {
-            toast({ variant: "destructive", title: "Error de Captura", description: error.message });
+            toast({ variant: "destructive", title: "Error", description: error.message });
         } finally {
             setIsCapturing(false);
         }
     };
-    
-    const handleGenerateExpediente = () => {
-        if (!selectedEmailDetail) return;
-        const isProcessed = processedMessageIds.has(selectedEmailDetail.id);
-        if (isProcessed) setIsReprocessDialogOpen(true);
-        else proceedWithGeneration();
+
+    const handleSendEmail = async () => {
+        setIsSending(true);
+        try {
+            const attachments = await Promise.all(composeAttachments.map(async file => {
+                const buffer = await file.arrayBuffer();
+                return {
+                    name: file.name,
+                    content: Buffer.from(buffer).toString('base64'),
+                    type: file.type
+                };
+            }));
+
+            const res = await sendGmailMessage({
+                ...composeData,
+                attachments,
+                threadId: isReplying ? selectedEmailDetail?.threadId : undefined,
+                inReplyTo: iisReplying ? selectedEmailDetail?.messageId : undefined,
+                references: isReplying ? selectedEmailDetail?.references : undefined,
+            });
+
+            if (res.success) {
+                toast({ title: 'Correo Enviado' });
+                setIsComposeOpen(false);
+                resetCompose();
+            } else {
+                throw new Error(res.error || "Fallo al enviar.");
+            }
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: 'Error', description: e.message });
+        } finally {
+            setIsSending(false);
+        }
     };
-    
+
+    const resetCompose = () => {
+        setComposeData({ to: '', cc: '', bcc: '', subject: '', body: '' });
+        setComposeAttachments([]);
+        setIsReplying(false);
+    };
+
+    const handleReply = () => {
+        if (!selectedEmailDetail) return;
+        const fromMatch = selectedEmailDetail.from.match(/<(.+)>/);
+        const fromEmail = fromMatch ? fromMatch[1] : selectedEmailDetail.from;
+        
+        setIsReplying(true);
+        setComposeData({
+            to: fromEmail,
+            cc: selectedEmailDetail.cc || '',
+            bcc: '',
+            subject: selectedEmailDetail.subject.startsWith('Re:') ? selectedEmailDetail.subject : `Re: ${selectedEmailDetail.subject}`,
+            body: `<br><br>---<br>Respuesta a: ${selectedEmailDetail.from}<br>${selectedEmailDetail.body}`
+        });
+        setIsComposeOpen(true);
+    };
+
+    // Separación de etiquetas del sistema vs usuario
+    const systemLabels = labels.filter(l => l.type === 'system');
+    const userLabels = labels.filter(l => l.type === 'user');
+
     if (!accessToken) {
         return (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center">
@@ -457,8 +392,7 @@ export default function CorreoAuxiliaPage() {
                     <CardHeader><CardTitle>Conectar Gmail Auxilia</CardTitle><CardDescription>Conecta la cuenta operativa sin cerrar tu sesión actual.</CardDescription></CardHeader>
                     <CardContent>
                         {error && <Alert variant="destructive" className="mb-4"><AlertCircle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>}
-                        <Button className="w-full" onClick={handleConnect} disabled={isLoadingList}>
-                            {isLoadingList ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
+                        <Button className="w-full" onClick={() => getGoogleAuthUrl().then(res => { if(res.url) window.location.href = res.url; })}>
                             Vincular agendamiento.auxilia@yotesalvo.cl
                         </Button>
                     </CardContent>
@@ -466,84 +400,194 @@ export default function CorreoAuxiliaPage() {
             </div>
         );
     }
-    
+
     return (
-        <div className="flex h-full flex-col overflow-hidden">
-            <audio ref={audioRef} src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=" />
-             <header className="flex items-center justify-between border-b px-4 py-2">
-                <div>
-                    <h1 className="flex items-center gap-2 text-xl font-semibold"><Mail /> Correo Auxilia</h1>
-                    <p className="text-xs text-muted-foreground">Sesión Admin: {adminUser?.email} | Gmail: agendamiento.auxilia@yotesalvo.cl</p>
+        <div className="flex h-full flex-col overflow-hidden bg-background">
+             <header className="flex items-center justify-between border-b px-6 py-3">
+                <div className="flex items-center gap-4">
+                    <h1 className="flex items-center gap-2 text-xl font-bold"><Mail className="text-primary" /> Gmail Auxilia</h1>
+                    <Badge variant="secondary" className="font-normal">agendamiento.auxilia@yotesalvo.cl</Badge>
                 </div>
-                <Button variant="outline" onClick={handleDisconnect} disabled={isLoadingList}><LogOut className="mr-2 h-4 w-4" /> Desvincular</Button>
+                <div className="flex items-center gap-2">
+                    <Button onClick={() => { resetCompose(); setIsComposeOpen(true); }}><Plus className="mr-2 h-4 w-4" /> Redactar</Button>
+                    <Button variant="outline" size="icon" onClick={() => fetchEmailList(accessToken, currentFolder, searchQuery)} disabled={isLoadingList}><RefreshCw className={cn("h-4 w-4", isLoadingList && "animate-spin")} /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => disconnectGmail().then(() => window.location.reload())}><LogOut className="h-4 w-4" /></Button>
+                </div>
             </header>
 
-            <div className="grid flex-1 grid-cols-[240px_minmax(320px,1fr)_2fr] gap-4 min-h-0">
-                <div className="overflow-y-auto border-r border-border p-4">
+            <div className="grid flex-1 grid-cols-[240px_minmax(320px,1fr)_2fr] gap-0 min-h-0">
+                {/* SIDEBAR DINAMICO */}
+                <div className="border-r bg-muted/20 p-4 space-y-6 overflow-y-auto">
                     <div className="space-y-1">
-                        <Button variant={currentFolder === 'INBOX' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('INBOX')}><Inbox className="mr-3 h-5 w-5" /> Recibidos</Button>
-                        <Button variant={currentFolder === 'SENT' ? 'secondary' : 'ghost'} className="w-full justify-start" onClick={() => handleFolderChange('SENT')}><Send className="mr-3 h-5 w-5" /> Enviados</Button>
+                        <Label className="text-[10px] uppercase text-muted-foreground px-2">Sistema</Label>
+                        {['INBOX', 'SENT', 'DRAFT', 'TRASH', 'SPAM'].map(sys => {
+                            const label = systemLabels.find(l => l.id === sys);
+                            return (
+                                <Button 
+                                    key={sys} 
+                                    variant={currentFolder === sys ? 'secondary' : 'ghost'} 
+                                    className="w-full justify-start h-9" 
+                                    onClick={() => setCurrentFolder(sys)}
+                                >
+                                    <Folder className="mr-3 h-4 w-4 opacity-70" /> {sys === 'INBOX' ? 'Recibidos' : sys === 'SENT' ? 'Enviados' : sys}
+                                </Button>
+                            )
+                        })}
+                    </div>
+                    
+                    <div className="space-y-1">
+                        <Label className="text-[10px] uppercase text-muted-foreground px-2">Mis Etiquetas</Label>
+                        {userLabels.map(l => (
+                            <Button 
+                                key={l.id} 
+                                variant={currentFolder === l.id ? 'secondary' : 'ghost'} 
+                                className="w-full justify-start h-9 text-xs" 
+                                onClick={() => setCurrentFolder(l.id)}
+                            >
+                                <Tag className="mr-3 h-3 w-3 opacity-70" /> {l.name}
+                            </Button>
+                        ))}
                     </div>
                 </div>
                 
-                 <div className="flex flex-col min-h-0 my-4">
-                    <div className="flex-shrink-0 flex items-center justify-between gap-2 border-b p-2">
-                        <div className="relative flex-1">
+                {/* LISTA DE CORREOS */}
+                 <div className="flex flex-col min-h-0 border-r">
+                    <div className="p-3 border-b">
+                        <div className="relative">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input placeholder="Buscar..." className="pl-8" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }} />
+                            <Input placeholder="Buscar..." className="pl-8 h-9" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') fetchEmailList(accessToken, currentFolder, searchQuery); }} />
                         </div>
-                        <Button variant="ghost" size="icon" onClick={handleSearch} disabled={isLoadingList}><RefreshCw className={cn("h-4 w-4", isLoadingList && "animate-spin")} /></Button>
                     </div>
                     <ScrollArea className="flex-1">
-                        <div className="pr-2">
-                        {isLoadingList && emails.length === 0 ? <div className="p-4 space-y-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}</div> :
+                        {isLoadingList && emails.length === 0 ? <div className="p-4 space-y-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}</div> :
                             emails.length > 0 ? emails.map(email => {
-                                const isProcessed = processedMessageIds.has(email.id);
+                                const isProcessed = processedMessageIds.has(email.id) || email.labelIds.includes('PROCESADO_AUXILIA');
+                                const isReviewed = reviewedMessageIds.has(email.id) || email.labelIds.includes('REVISADO_AUXILIA');
                                 const isUnread = email.labelIds?.includes('UNREAD');
                                 return (
-                                    <div key={email.id} className={cn("cursor-pointer border-b p-3 hover:bg-muted/50", selectedEmail?.id === email.id && "bg-muted")} onClick={() => setSelectedEmail(email)}>
+                                    <div 
+                                        key={email.id} 
+                                        className={cn(
+                                            "cursor-pointer border-b p-4 hover:bg-muted/50 transition-colors", 
+                                            selectedEmail?.id === email.id && "bg-muted",
+                                            isUnread && "bg-primary/5 border-l-4 border-l-primary"
+                                        )} 
+                                        onClick={() => setSelectedEmail(email)}
+                                    >
                                         <div className="flex justify-between items-center mb-1">
-                                            <p className={cn("truncate text-sm", isUnread ? "font-bold" : "font-semibold")}>{(email.from || 'Sin Remitente').split('<')[0].replace(/"/g, '').trim()}</p>
-                                            <p className="text-xs text-muted-foreground">{email.date ? format(new Date(email.date), "d MMM", { locale: es }) : '---'}</p>
+                                            <p className={cn("truncate text-sm", isUnread ? "font-bold text-primary" : "font-semibold")}>{(email.from || '---').split('<')[0].replace(/"/g, '').trim()}</p>
+                                            <p className="text-[10px] text-muted-foreground">{email.date ? format(new Date(email.date), "d MMM", { locale: es }) : ''}</p>
                                         </div>
-                                        <p className="truncate text-sm font-medium">{email.subject || 'Sin Asunto'}</p>
-                                        <div className="flex items-center gap-2 mt-1">
-                                            {isProcessed && <Badge variant="secondary" className="bg-green-100 text-green-800 text-[10px] h-4">PROCESADO</Badge>}
-                                            <p className="truncate text-xs text-muted-foreground">{email.snippet || ''}</p>
+                                        <p className={cn("truncate text-sm mb-1", isUnread && "font-medium")}>{email.subject || '(Sin Asunto)'}</p>
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            {isProcessed && <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 text-[9px] h-4">PROCESADO</Badge>}
+                                            {isReviewed && <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[9px] h-4">REVISADO</Badge>}
+                                            <p className="truncate text-[11px] text-muted-foreground">{email.snippet}</p>
                                         </div>
                                     </div>
                                 )
-                            }) : <p className="p-4 text-center text-sm text-muted-foreground">Sin correos.</p>
+                            }) : <p className="p-8 text-center text-sm text-muted-foreground italic">No hay mensajes en esta carpeta.</p>
                         }
-                        </div>
                     </ScrollArea>
                 </div>
 
-                <div className="flex min-h-0 flex-col gap-4 py-4 pr-4">
-                    {isLoadingDetail ? <Card className="flex-1 p-4"><Skeleton className="h-full w-full" /></Card> : selectedEmailDetail ? (
-                        <Card className="flex flex-1 flex-col min-h-0">
-                            <CardHeader id="email-header-capture-area" className="border-b p-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex-1 overflow-hidden">
-                                        <CardTitle className="truncate text-base">{selectedEmailDetail.subject || 'Sin Asunto'}</CardTitle>
-                                        <CardDescription className="truncate text-xs">De: {selectedEmailDetail.from || 'Desconocido'}</CardDescription>
+                {/* DETALLE DEL CORREO */}
+                <div className="flex min-h-0 flex-col bg-muted/5 p-4">
+                    {isLoadingDetail ? <Card className="flex-1 p-8"><div className="space-y-4"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-4 w-1/4" /><Separator /><Skeleton className="h-full w-full" /></div></Card> : selectedEmailDetail ? (
+                        <Card className="flex flex-1 flex-col min-h-0 shadow-sm">
+                            <CardHeader id="email-header-capture-area" className="border-b p-6 space-y-4">
+                                <div className="flex items-start justify-between">
+                                    <div className="space-y-1">
+                                        <CardTitle className="text-xl">{selectedEmailDetail.subject || 'Sin Asunto'}</CardTitle>
+                                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                            <span className="font-semibold text-foreground">{selectedEmailDetail.from}</span>
+                                            <span>&bull;</span>
+                                            <span>Para: {selectedEmailDetail.to}</span>
+                                        </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <Button size="sm" variant="secondary" onClick={() => handleMarkAsReviewed(selectedEmailDetail.id)}><Check className="mr-2 h-4 w-4" /> Revisado</Button>
+                                        <Button size="sm" variant="outline" onClick={handleReply}><Reply className="mr-2 h-4 w-4" /> Responder</Button>
+                                        <Button size="sm" variant="secondary" onClick={handleMarkAsReviewed}><Check className="mr-2 h-4 w-4" /> Revisado</Button>
                                         <Button size="sm" onClick={handleGenerateExpediente} disabled={isCapturing}>{isCapturing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} Generar Expediente</Button>
                                     </div>
                                 </div>
                             </CardHeader>
-                            <CardContent className="flex-1 p-0 overflow-hidden"><iframe id="email-body-iframe" srcDoc={selectedEmailDetail.body || ''} className="h-full w-full border-0" /></CardContent>
+                            <CardContent className="flex-1 p-0 overflow-hidden bg-white">
+                                <iframe id="email-body-iframe" srcDoc={selectedEmailDetail.body || ''} className="h-full w-full border-0" />
+                            </CardContent>
                         </Card>
-                    ) : <Card className="flex flex-1 items-center justify-center text-muted-foreground">Selecciona un correo.</Card>}
+                    ) : <div className="flex flex-1 items-center justify-center text-muted-foreground italic">Selecciona un mensaje para leer.</div>}
                 </div>
             </div>
 
+            {/* MODAL REDACTAR / RESPONDER */}
+            <Dialog open={isComposeOpen} onOpenChange={setIsComposeOpen}>
+                <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 overflow-hidden">
+                    <DialogHeader className="p-6 border-b">
+                        <DialogTitle className="flex items-center gap-2">
+                            {isReplying ? <Reply className="h-5 w-5" /> : <Mail className="h-5 w-5" />}
+                            {isReplying ? 'Responder Correo' : 'Nuevo Mensaje'}
+                        </DialogTitle>
+                    </DialogHeader>
+                    
+                    <div className="flex-1 overflow-y-auto p-6 space-y-4">
+                        <div className="grid grid-cols-[80px_1fr] items-center gap-2 border-b pb-2">
+                            <Label className="text-muted-foreground">Para:</Label>
+                            <Input variant="ghost" className="border-0 shadow-none focus-visible:ring-0" value={composeData.to} onChange={e => setComposeData({...composeData, to: e.target.value})} />
+                        </div>
+                        <div className="grid grid-cols-[80px_1fr] items-center gap-2 border-b pb-2">
+                            <Label className="text-muted-foreground">CC:</Label>
+                            <Input variant="ghost" className="border-0 shadow-none focus-visible:ring-0" value={composeData.cc} onChange={e => setComposeData({...composeData, cc: e.target.value})} />
+                        </div>
+                        <div className="grid grid-cols-[80px_1fr] items-center gap-2 border-b pb-2">
+                            <Label className="text-muted-foreground">Asunto:</Label>
+                            <Input variant="ghost" className="border-0 shadow-none focus-visible:ring-0 font-semibold" value={composeData.subject} onChange={e => setComposeData({...composeData, subject: e.target.value})} />
+                        </div>
+
+                        <div className="min-h-[300px] border rounded-md">
+                            <ReactQuill 
+                                theme="snow" 
+                                value={composeData.body} 
+                                onChange={val => setComposeData({...composeData, body: val})}
+                                className="h-[250px]"
+                                modules={{
+                                    toolbar: [
+                                        [{ 'header': [1, 2, false] }],
+                                        ['bold', 'italic', 'underline', 'strike'],
+                                        [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+                                        ['link', 'clean']
+                                    ]
+                                }}
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-2"><Paperclip className="h-4 w-4" /> Adjuntos</Label>
+                            <Input type="file" multiple onChange={e => { if(e.target.files) setComposeAttachments(prev => [...prev, ...Array.from(e.target.files!)]) }} />
+                            <div className="flex flex-wrap gap-2 mt-2">
+                                {composeAttachments.map((f, i) => (
+                                    <Badge key={i} variant="secondary" className="gap-2">
+                                        {f.name} <X className="h-3 w-3 cursor-pointer" onClick={() => setComposeAttachments(prev => prev.filter((_, idx) => idx !== i))} />
+                                    </Badge>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <DialogFooter className="p-6 border-t bg-muted/10">
+                        <Button variant="outline" onClick={() => setIsComposeOpen(false)}>Cancelar</Button>
+                        <Button onClick={handleSendEmail} disabled={isSending || !composeData.to}>
+                            {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                            Enviar Correo
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             <AlertDialog open={isReprocessDialogOpen} onOpenChange={setIsReprocessDialogOpen}>
                 <AlertDialogContent>
-                    <AlertDialogHeader><AlertDialogTitle>¿Reprocesar?</AlertDialogTitle><AlertDialogDescription>Este correo ya fue procesado. ¿Continuar?</AlertDialogDescription></AlertDialogHeader>
-                    <AlertDialogFooter><AlertDialogCancel>No</AlertDialogCancel><AlertDialogAction onClick={proceedWithGeneration}>Sí, Generar</AlertDialogAction></AlertDialogFooter>
+                    <AlertDialogHeader><AlertDialogTitle>¿Reprocesar Correo?</AlertDialogTitle><AlertDialogDescription>Este mensaje ya tiene un expediente asociado. ¿Deseas generar uno nuevo de todas formas?</AlertDialogDescription></AlertDialogHeader>
+                    <AlertDialogFooter><AlertDialogCancel>No, cancelar</AlertDialogCancel><AlertDialogAction onClick={proceedWithGeneration}>Sí, generar nuevo</AlertDialogAction></AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </div>
