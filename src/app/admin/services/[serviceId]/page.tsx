@@ -365,7 +365,7 @@ export default function ServiceDetailsPage() {
         const main = sorted[0]; if (!main) return;
         const client = clients.find(c => c.id === main.clientId);
         const vehicle = vehicles.find(v => v.id === main.vehicleId);
-        const company = companies?.find(c => c.name.toUpperCase() === (client?.company || '').toUpperCase());
+        const company = companies?.find(c => (c.name || '').toUpperCase() === (client?.company || '').toUpperCase());
         const nameParts = (client?.name || '').split(' ');
         reset({
             clientName: nameParts.shift() || '', clientLastName1: nameParts.shift() || '', clientLastName2: nameParts.join(' '),
@@ -457,7 +457,7 @@ export default function ServiceDetailsPage() {
     if (isLoading) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
 
     const companyOptions = companies?.map(c => ({
-        label: c.name.toUpperCase(),
+        label: (c.name || '').toUpperCase(),
         value: c.id
     })) || [];
 
