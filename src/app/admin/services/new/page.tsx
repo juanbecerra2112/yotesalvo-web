@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -94,7 +94,8 @@ const defaultPrestacion = {
     destination: '',
     destinationRef: '',
     notes: '',
-    terminal: '',
+    terminal: 'Nacional',
+    addWash: false,
 };
 
 const MAP_LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places'];
@@ -185,7 +186,7 @@ function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manuf
       setIsOpen(false);
       setName('');
     } catch (error) {
-      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo crear el modelo.' });
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo crear the modelo.' });
     } finally {
       setIsCreating(false);
     }
@@ -315,17 +316,24 @@ export default function NewServicePage() {
         if (!manufacturers || !selectedManufacturerId) return null;
         return manufacturers.find(m => m.id === selectedManufacturerId);
     }, [manufacturers, selectedManufacturerId]);
+
+    const driverOptions = useMemo(() => {
+        if (!drivers) return [];
+        return [...drivers].filter(d => d.isActive).sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })).map(d => ({ value: d.id, label: `${d.name} ${d.lastName1 || ''}`.trim() }));
+    }, [drivers]);
     
     const handleAirportAutofill = (index: number) => {
         const serviceTypeId = getValues(`prestaciones.${index}.serviceTypeId`);
         const serviceType = serviceTypes?.find(st => st.id === serviceTypeId);
         const serviceName = (serviceType?.name || '').toUpperCase();
+        const terminal = getValues(`prestaciones.${index}.terminal`);
+        const terminalText = terminal === 'Internacional' ? 'Terminal Internacional (T2)' : 'Terminal Nacional (T1)';
         
         if (serviceName.includes('AEROPUERTO')) {
             if (serviceName.includes('IDA')) {
-                setValue(`prestaciones.${index}.destination`, 'Aeropuerto SCL, Pudahuel');
+                setValue(`prestaciones.${index}.destination`, `Aeropuerto SCL, Pudahuel - ${terminalText}`);
             } else if (serviceName.includes('VUELTA')) {
-                setValue(`prestaciones.${index}.origin`, 'Aeropuerto SCL, Pudahuel');
+                setValue(`prestaciones.${index}.origin`, `Aeropuerto SCL, Pudahuel - ${terminalText}`);
             }
         }
     };
@@ -544,11 +552,12 @@ export default function NewServicePage() {
                 const sType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
                 const manu = manufacturers?.find(m => m.id === data.vehicleManufacturerId);
                 const model = models?.find(m => m.id === data.vehicleModelId);
+                const driver = drivers?.find(d => d.id === prestacion.driverId);
 
                 batch.set(newServiceRef, {
                     id: newServiceRef.id, expedienteId: newExpedienteId, clientInternalId: data.clientInternalId.toUpperCase(),
-                    prestacionIdentifier: prestacion.prestacionIdentifier.toUpperCase(), clientId, driverId: user.uid, vehicleId,
-                    serviceTypeId: prestacion.serviceTypeId, status: 'POR ASIGNAR', scheduledStartTime: startISO,
+                    prestacionIdentifier: prestacion.prestacionIdentifier.toUpperCase(), clientId, driverId: prestacion.driverId || user.uid, vehicleId,
+                    serviceTypeId: prestacion.serviceTypeId, status: prestacion.status || 'POR ASIGNAR', scheduledStartTime: startISO,
                     origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
                     destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
                     totalPrice: parseFloat(prestacion.valor || '0'), valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
@@ -556,7 +565,7 @@ export default function NewServicePage() {
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
                     clientName: clientFullName, clientPhone: fullPhoneNumber, clientEmail: data.clientEmail.toLowerCase(),
-                    companyName, driverName: user.displayName || user.email, serviceTypeName: sType?.name || '',
+                    companyName, driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : user.displayName || user.email, serviceTypeName: sType?.name || '',
                     vehiclePlateNumber: plate, vehicleManufacturerName: manu?.name || '', vehicleModelName: model?.name || '',
                 });
                 
@@ -576,6 +585,7 @@ export default function NewServicePage() {
     if (!isLoaded) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
 
     return (
+        <>
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
             <header className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
@@ -653,23 +663,89 @@ export default function NewServicePage() {
                         <CardHeader className="flex flex-row items-center justify-between"><CardTitle>Prestaciones</CardTitle><Button type="button" variant="outline" size="sm" onClick={() => append(defaultPrestacion)}><PlusCircle className="mr-2 h-4 w-4" />Añadir</Button></CardHeader>
                         <CardContent className="space-y-4">
                             {fields.map((field, i) => (
-                                <div key={field.id} className="p-4 border rounded-lg space-y-4 relative">
+                                <div key={field.id} className="p-4 border rounded-lg space-y-4 relative bg-muted/20">
                                     {i > 0 && <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 text-destructive" onClick={() => remove(i)}><Trash2 className="h-4 w-4" /></Button>}
+                                    
                                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                                         <div className="space-y-2"><Label>ID Prestación</Label><Input {...register(`prestaciones.${i}.prestacionIdentifier`)} /></div>
-                                        <div className="space-y-2"><Label>Prestación</Label><Controller name={`prestaciones.${i}.serviceTypeId`} control={control} render={({ field }) => <Select onValueChange={v => { field.onChange(v); const st = serviceTypes?.find(x => x.id === v); if(st){ setValue(`prestaciones.${i}.valor`, String(st.basePrice)); setValue(`prestaciones.${i}.valorColaborador`, String(st.defaultCollaboratorCost)); } }} value={field.value}><SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger><SelectContent>{serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}</SelectContent></Select>} /></div>
+                                        <div className="space-y-2"><Label>Prestación</Label><Controller name={`prestaciones.${i}.serviceTypeId`} control={control} render={({ field }) => <Select onValueChange={v => { field.onChange(v); const st = serviceTypes?.find(x => x.id === v); if(st){ setValue(`prestaciones.${i}.valor`, String(st.basePrice)); setValue(`prestaciones.${i}.valorColaborador`, String(st.defaultCollaboratorCost)); handleAirportAutofill(i); } }} value={field.value}><SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger><SelectContent>{serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}</SelectContent></Select>} /></div>
                                         <div className="space-y-2"><Label>Fecha Pactada</Label><Controller name={`prestaciones.${i}.scheduledDate`} control={control} render={({ field }) => <Input type="date" value={field.value ? format(field.value, 'yyyy-MM-dd') : ''} onChange={e => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />} /></div>
                                         <div className="space-y-2"><Label>Hora Pactada</Label><Input type="time" {...register(`prestaciones.${i}.scheduledTime`)} /></div>
                                     </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="space-y-2">
+                                            <Label>Estado Individual</Label>
+                                            <Controller
+                                                name={`prestaciones.${i}.status`}
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <Select onValueChange={field.onChange} value={field.value}>
+                                                        <SelectTrigger><SelectValue /></SelectTrigger>
+                                                        <SelectContent>{serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                                                    </Select>
+                                                )}
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label>Asignar Conductor</Label>
+                                            <Controller
+                                                name={`prestaciones.${i}.driverId`}
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <Combobox options={driverOptions} value={field.value} onChange={field.onChange} placeholder="-- Por Asignar --" />
+                                                )}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Lógica Aeropuerto */}
+                                    {serviceTypes?.find(st => st.id === watchedPrestaciones[i]?.serviceTypeId)?.name?.toUpperCase().includes('AEROPUERTO') && (
+                                        <div className="p-4 border rounded-md bg-sky-50 dark:bg-sky-950/20 space-y-4">
+                                            <div className="flex items-center gap-2 text-sky-700 dark:text-sky-300">
+                                                <Plane className="h-4 w-4" />
+                                                <span className="font-semibold text-sm">Opciones de Aeropuerto</span>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="space-y-2">
+                                                    <Label>Vuelo</Label>
+                                                    <Input {...register(`prestaciones.${i}.flightNumber`)} placeholder="Ej: JA5838" />
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <Label>Terminal</Label>
+                                                    <Controller
+                                                        name={`prestaciones.${i}.terminal`}
+                                                        control={control}
+                                                        render={({ field }) => (
+                                                            <RadioGroup value={field.value} onValueChange={(v) => { field.onChange(v); handleAirportAutofill(i); }} className="flex gap-4 pt-2">
+                                                                <div className="flex items-center space-x-2"><RadioGroupItem value="Nacional" id={`t1-${i}`} /><Label htmlFor={`t1-${i}`}>Nacional (T1)</Label></div>
+                                                                <div className="flex items-center space-x-2"><RadioGroupItem value="Internacional" id={`t2-${i}`} /><Label htmlFor={`t2-${i}`}>Internacional (T2)</Label></div>
+                                                            </RadioGroup>
+                                                        )}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <div className="space-y-2">
-                                        <div className="flex justify-between"><Label>Origen</Label><Button type="button" size="sm" variant="secondary" onClick={() => handleAirportAutofill(i)}>Aeropuerto</Button></div>
-                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.origin`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} onBlur={() => handleSuggestPrt(i)} />} /><Input placeholder="Ref" {...register(`prestaciones.${i}.originRef`)} /></div>
+                                        <div className="flex justify-between items-center"><Label>Origen</Label><Button type="button" size="sm" variant="ghost" onClick={() => handleAirportAutofill(i)} className="h-7 text-xs text-primary"><Plane className="mr-1 h-3 w-3"/>Autocompletar Aeropuerto</Button></div>
+                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.origin`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} onBlur={() => handleSuggestPrt(i)} />} /><Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.originRef`)} /></div>
                                     </div>
                                     <div className="space-y-2">
                                         <Label>Destino</Label>
-                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.destination`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} />} /><Input placeholder="Ref" {...register(`prestaciones.${i}.destinationRef`)} /></div>
+                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.destination`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} />} /><Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.destinationRef`)} /></div>
                                     </div>
-                                    <div className="space-y-2"><Label>Obs. Prestación</Label><Textarea rows={2} {...register(`prestaciones.${i}.notes`)} /></div>
+                                    
+                                    <div className="flex flex-col md:flex-row gap-4">
+                                        <div className="flex-1 space-y-2"><Label>Obs. Prestación</Label><Textarea rows={2} {...register(`prestaciones.${i}.notes`)} /></div>
+                                        <div className="w-full md:w-48 flex items-center justify-center border rounded-md p-4 bg-background">
+                                            <div className="flex items-center space-x-2">
+                                                <Checkbox id={`wash-${i}`} checked={watchedPrestaciones[i]?.addWash} onCheckedChange={(v) => setValue(`prestaciones.${i}.addWash`, !!v)} />
+                                                <Label htmlFor={`wash-${i}`} className="flex items-center gap-2 cursor-pointer"><Droplet className="h-4 w-4 text-blue-500" /> Incluir Lavado</Label>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             ))}
                         </CardContent>
