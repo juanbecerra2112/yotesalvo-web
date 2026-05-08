@@ -409,7 +409,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                             <p className="text-xs text-muted-foreground uppercase">{service.assignedMovilDriverName}</p>
                                                         </div>
                                                     ) : (
-                                                        <Badge variant="destructive">Sin Asignar</Badge>
+                                                        <Badge variant="destructive" className="bg-red-800 hover:bg-red-900">Sin Asignar</Badge>
                                                     )}
                                                 </TableCell>
                                                 <TableCell><Badge className={cn('border', statusColors[service.status])}>{service.status}</Badge></TableCell>

@@ -436,7 +436,7 @@ export default function TaxiMonitorPage() {
                                         <p className="text-xs text-muted-foreground uppercase">{service.assignedMovilDriverName}</p>
                                     </div>
                                 ) : (
-                                    <Badge variant="destructive">Sin Asignar</Badge>
+                                    <Badge variant="destructive" className="bg-red-800 hover:bg-red-900">Sin Asignar</Badge>
                                 )}
                             </TableCell>
                             <TableCell>
