@@ -730,13 +730,29 @@ export default function NewServicePage() {
                                         </div>
                                     )}
 
-                                    <div className="space-y-2">
+                                    {/* Lógica de Direcciones con Autocompletado Protegido */}
+                                    <div className="space-y-2" translate="no">
                                         <div className="flex justify-between items-center"><Label>Origen</Label><Button type="button" size="sm" variant="ghost" onClick={() => handleAirportAutofill(i)} className="h-7 text-xs text-primary"><Plane className="mr-1 h-3 w-3"/>Autocompletar Aeropuerto</Button></div>
-                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.origin`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} onBlur={() => handleSuggestPrt(i)} />} /><Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.originRef`)} /></div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            <div className="col-span-2">
+                                                <Controller name={`prestaciones.${i}.origin`} control={control} render={({ field }) => (
+                                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} onBlur={() => handleSuggestPrt(i)} />
+                                                )} />
+                                            </div>
+                                            <Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.originRef`)} />
+                                        </div>
                                     </div>
-                                    <div className="space-y-2">
+                                    
+                                    <div className="space-y-2" translate="no">
                                         <Label>Destino</Label>
-                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.destination`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} />} /><Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.destinationRef`)} /></div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            <div className="col-span-2">
+                                                <Controller name={`prestaciones.${i}.destination`} control={control} render={({ field }) => (
+                                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} />
+                                                )} />
+                                            </div>
+                                            <Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.destinationRef`)} />
+                                        </div>
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -770,4 +786,3 @@ export default function NewServicePage() {
         <CreateModelDialog isOpen={isCreateModelOpen} setIsOpen={setIsCreateModelOpen} manufacturerId={selectedManufacturerId} manufacturerName={selectedManufacturer?.name || ''} onSuccess={id => setValue('vehicleModelId', id)} />
       </>
     )
-}

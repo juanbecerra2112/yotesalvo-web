@@ -11,6 +11,10 @@ interface PlacesAutocompleteProps {
   onBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
 }
 
+/**
+ * Componente de autocompletado de direcciones usando Google Places API.
+ * Diseñado para ser compatible con react-hook-form y limpiar correctamente el DOM.
+ */
 export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
   value,
   onChange,
@@ -22,24 +26,27 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
 
   useEffect(() => {
+    // Verificamos que Google Maps esté cargado y el input esté disponible
     if (typeof window.google === 'undefined' || !inputRef.current) {
       return;
     }
 
-    // Create a local reference for robust cleanup
     const currentInput = inputRef.current;
 
+    // Inicializamos el Autocomplete si no existe
     if (!autocompleteRef.current) {
       autocompleteRef.current = new window.google.maps.places.Autocomplete(
         currentInput,
         {
-          types: ['establishment', 'geocode'],
-          componentRestrictions: { country: 'cl' }, // Restrict to Chile
+          // Restringimos a direcciones y establecimientos en Chile
+          types: ['geocode', 'establishment'],
+          componentRestrictions: { country: 'cl' },
           fields: ['formatted_address'],
         }
       );
     }
 
+    // Listener para cuando se selecciona una dirección de la lista
     const listener = autocompleteRef.current.addListener('place_changed', () => {
       const place = autocompleteRef.current?.getPlace();
       if (place && place.formatted_address) {
@@ -47,13 +54,14 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
       }
     });
 
+    // Cleanup: Eliminar listeners y limpiar los contenedores de Google Maps del body
     return () => {
       if (listener) {
         window.google?.maps?.event?.removeListener(listener);
       }
       
-      // Cleanup the global Google Maps dropdown containers
-      // This is a crucial fix for 'removeChild' errors when navigating
+      // Google inyecta menús desplegables fuera del árbol de React.
+      // Esta limpieza manual es vital para evitar errores de 'removeChild' en null al navegar.
       const pacContainers = document.querySelectorAll('.pac-container');
       pacContainers.forEach(container => {
         if (container && container.parentNode) {
@@ -75,6 +83,8 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
       placeholder={placeholder}
       className={className}
       onBlur={onBlur}
+      // Desactivamos el autocompletado nativo del navegador para no tapar el de Google
+      autoComplete="off"
     />
   );
 };
