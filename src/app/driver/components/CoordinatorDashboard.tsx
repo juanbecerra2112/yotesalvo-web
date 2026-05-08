@@ -136,7 +136,6 @@ function AssignMovilDialog({
 
             const dataToUpdate: any = { 
                 assignedMovilId: selectedMovilId,
-                // Mantenemos driverId apuntando al móvil para que los conductores vean sus servicios asignados
                 driverId: selectedMovilId, 
                 driverName: (selectedMovil.nombreConductor || '').toUpperCase(), 
             };

@@ -786,3 +786,4 @@ export default function NewServicePage() {
         <CreateModelDialog isOpen={isCreateModelOpen} setIsOpen={setIsCreateModelOpen} manufacturerId={selectedManufacturerId} manufacturerName={selectedManufacturer?.name || ''} onSuccess={id => setValue('vehicleModelId', id)} />
       </>
     )
+} //

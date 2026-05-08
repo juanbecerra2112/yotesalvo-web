@@ -419,7 +419,7 @@ export default function TaxiMonitorPage() {
                             <TableCell className="whitespace-nowrap">{service.status}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
                             <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'N/A'}</TableCell>
+                            <TableCell className="whitespace-nowrap">{service.driverName || 'N/A'}</TableCell>
                             <TableCell className="whitespace-nowrap">
                                 {movil ? (
                                     <div>
