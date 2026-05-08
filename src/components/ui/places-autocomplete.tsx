@@ -24,6 +24,13 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
+  
+  // TRUCO: Guardamos el onChange en un ref para no disparar el useEffect en cada teclazo
+  const onChangeRef = useRef(onChange);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   useEffect(() => {
     // Verificamos que Google Maps esté cargado y el input esté disponible
@@ -50,18 +57,20 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
     const listener = autocompleteRef.current.addListener('place_changed', () => {
       const place = autocompleteRef.current?.getPlace();
       if (place && place.formatted_address) {
-        onChange(place.formatted_address);
+        onChangeRef.current(place.formatted_address);
       }
     });
 
-    // Cleanup: Eliminar listeners y limpiar los contenedores de Google Maps del body
+    // Cleanup: Se ejecuta SOLO cuando el componente desaparece de la pantalla
     return () => {
       if (listener) {
         window.google?.maps?.event?.removeListener(listener);
       }
       
-      // Google inyecta menús desplegables fuera del árbol de React.
-      // Esta limpieza manual es vital para evitar errores de 'removeChild' en null al navegar.
+      // Reseteamos la referencia para que pueda recrearse si el componente revive
+      autocompleteRef.current = null;
+      
+      // Limpiamos la basura del DOM para evitar el error 'removeChild'
       const pacContainers = document.querySelectorAll('.pac-container');
       pacContainers.forEach(container => {
         if (container && container.parentNode) {
@@ -69,8 +78,8 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
         }
       });
     };
-  }, [onChange]);
-  
+  }, []); // <-- ARRAY VACÍO: La magia para que no se destruya al escribir
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     onChange(e.target.value);
   };

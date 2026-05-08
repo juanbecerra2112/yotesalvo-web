@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -123,7 +124,7 @@ function AssignMovilDialog({
         }
     }, [service]);
     
-    const movilOptions = useMemo(() => moviles.filter(m => m.activo).map(m => ({ value: m.id, label: m.nombreMovil })), [moviles]);
+    const movilOptions = useMemo(() => moviles.filter(m => m.activo).map(m => ({ value: m.id, label: `${m.patente} - ${m.nombreConductor}` })), [moviles]);
 
     const handleSave = async () => {
         if (!service || !firestore || !selectedMovilId) return;
@@ -131,12 +132,20 @@ function AssignMovilDialog({
         setIsSubmitting(true);
         try {
             const serviceRef = doc(firestore, 'services', service.id);
+            const selectedMovil = moviles.find(m => m.id === selectedMovilId);
+
+            if (!selectedMovil) {
+              throw new Error("Móvil no encontrado.");
+            }
+
             await updateDoc(serviceRef, { 
                 assignedMovilId: selectedMovilId,
+                driverId: selectedMovilId,
+                driverName: (selectedMovil.nombreConductor || '').toUpperCase(),
                 movilStatus: 'PENDIENTE',
             });
 
-            toast({ title: "Móvil Asignado", description: "El servicio ha sido asignado al móvil." });
+            toast({ title: "Móvil Asignado", description: `El servicio ha sido asignado a ${selectedMovil.nombreConductor}.` });
             setIsOpen(false);
         } catch (error: any) {
             console.error("Error assigning movil:", error);
@@ -260,7 +269,7 @@ export default function TaxiMonitorPage() {
   const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
   const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
   const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-  const movilMap = useMemo(() => new Map(taxiMoviles?.map(m => [m.id, m.nombreMovil])), [taxiMoviles]);
+  const movilMap = useMemo(() => new Map(taxiMoviles?.map(m => [m.id, m])), [taxiMoviles]);
   
   const resolvedVehiclesMap = useMemo(() => {
     const map = new Map<string, FullVehicle>();
@@ -391,7 +400,7 @@ export default function TaxiMonitorPage() {
                   <TableHead className='whitespace-nowrap'>Cliente</TableHead>
                   <TableHead className='whitespace-nowrap'>Origen</TableHead>
                   <TableHead className='whitespace-nowrap'>Coordinador</TableHead>
-                  <TableHead className='whitespace-nowrap'>Móvil Asignado</TableHead>
+                  <TableHead className='whitespace-nowrap'>Móvil / Conductor</TableHead>
                   <TableHead className='whitespace-nowrap'>Acciones</TableHead>
                 </TableRow>
               </TableHeader>
@@ -401,7 +410,9 @@ export default function TaxiMonitorPage() {
                         <TableRow key={i}><TableCell colSpan={8}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                     ))
                 ) : filteredAndSortedServices.length > 0 ? (
-                    filteredAndSortedServices.map((service) => (
+                    filteredAndSortedServices.map((service) => {
+                        const movil = service.assignedMovilId ? movilMap.get(service.assignedMovilId) : null;
+                        return (
                         <TableRow key={service.id}>
                             <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
@@ -409,14 +420,24 @@ export default function TaxiMonitorPage() {
                             <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
                             <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'N/A'}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</TableCell>
+                            <TableCell className="whitespace-nowrap">
+                                {movil ? (
+                                    <div>
+                                        <span className="font-semibold">{movil.patente}</span>
+                                        <p className="text-xs text-muted-foreground uppercase">{service.driverName}</p>
+                                    </div>
+                                ) : (
+                                    <Badge variant="destructive">Sin Asignar</Badge>
+                                )}
+                            </TableCell>
                             <TableCell>
                                 <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
                                     Asignar Móvil
                                 </Button>
                             </TableCell>
                         </TableRow>
-                    ))
+                        );
+                    })
                 ) : (
                     <TableRow>
                         <TableCell colSpan={8} className="text-center text-muted-foreground py-10">

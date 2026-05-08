@@ -136,7 +136,8 @@ function AssignMovilDialog({
 
             const dataToUpdate: any = { 
                 assignedMovilId: selectedMovilId,
-                driverName: selectedMovil.nombreConductor, // Update driver name with sub-assigned driver
+                driverId: selectedMovilId, // Identificamos al "conductor" con el ID del móvil
+                driverName: (selectedMovil.nombreConductor || '').toUpperCase(), 
             };
 
             if (!service.assignedMovilId) {
@@ -403,7 +404,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                     {movil ? (
                                                         <div>
                                                             <span className="font-semibold">{movil.patente}</span>
-                                                            <p className="text-xs text-muted-foreground">{service.driverName}</p>
+                                                            <p className="text-xs text-muted-foreground uppercase">{service.driverName}</p>
                                                         </div>
                                                     ) : (
                                                         <Badge variant="destructive">Sin Asignar</Badge>
