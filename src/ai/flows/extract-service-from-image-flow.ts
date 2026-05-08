@@ -4,11 +4,11 @@
  *
  * - extractServiceFromImage - A function that handles the service extraction process.
  * - ExtractServiceInput - The input type for the extractServiceFromImage function.
- * - ExtractServiceOutput - The return type for the extractServiceFromImage function.
  */
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
+import { ExtractServiceOutputSchema, type ExtractServiceOutput } from '@/ai/schemas';
 
 // Input: The image and lists of existing entities to help the AI match names correctly.
 const ExtractServiceInputSchema = z.object({
@@ -17,26 +17,6 @@ const ExtractServiceInputSchema = z.object({
   companies: z.array(z.object({ id: z.string(), name: z.string() })).describe("List of available client companies."),
 });
 export type ExtractServiceInput = z.infer<typeof ExtractServiceInputSchema>;
-
-// Output: Structured data that can be used to populate the service creation form.
-export const ExtractServiceOutputSchema = z.object({
-  companyName: z.string().optional().describe("The name of the client company. Should match one from the provided list if possible."),
-  clientName: z.string().optional().describe("The name of the person or company requesting the service."),
-  clientEmail: z.string().email().optional().describe("The contact email of the requester."),
-  clientPhone: z.string().optional().describe("The contact phone of the requester."),
-  vehiclePlate: z.string().optional().describe("The vehicle's license plate (patente)."),
-  generalNotes: z.string().optional().describe("Any general observations or notes from the email that apply to all services listed."),
-  prestaciones: z.array(z.object({
-      serviceTypeName: z.string().optional().describe("The name of the requested service. Should match one from the provided list."),
-      scheduledDate: z.string().optional().describe("The requested date in YYYY-MM-DD format. Infer from context if relative (e.g., 'mañana')."),
-      scheduledTime: z.string().optional().describe("The requested time in 24-hour HH:MM format."),
-      origin: z.string().optional().describe("The full starting address for this specific service."),
-      destination: z.string().optional().describe("The full destination address for this specific service."),
-      notes: z.string().optional().describe("Any specific notes for this particular service, different from the guest notes."),
-  })).describe("An array of all services (prestaciones) requested in the email. It's common to have multiple services for the same client and vehicle, for example, a transfer and then a car wash."),
-});
-export type ExtractServiceOutput = z.infer<typeof ExtractServiceOutputSchema>;
-
 
 export async function extractServiceFromImage(input: ExtractServiceInput): Promise<ExtractServiceOutput> {
   return extractServiceFlow(input);

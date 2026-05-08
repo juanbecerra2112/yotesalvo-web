@@ -7,7 +7,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import { ExtractServiceOutputSchema, type ExtractServiceOutput } from './extract-service-from-image-flow';
+import { ExtractServiceOutputSchema, type ExtractServiceOutput } from '@/ai/schemas';
 
 const ExtractServiceFromTextInputSchema = z.object({
   emailText: z.string().describe("The raw or cleaned text of the service request email."),
