@@ -106,7 +106,7 @@ export default function WhatsAppCRMPage() {
   }, [selectedChatId, contacts]);
 
   useEffect(() => {
-    const phoneToSearch = contactForm.phone.trim();
+    const phoneToSearch = contactForm.phone?.trim() || '';
     if (phoneToSearch.length >= 8) {
       const existingContact = Object.entries(contacts).find(([id, c]) => 
         id !== selectedChatId && c.phone === phoneToSearch
@@ -141,7 +141,7 @@ export default function WhatsAppCRMPage() {
       .filter((chat: any) => {
         const contact = contacts[chat.chatId];
         const nameMatch = contact?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-        const idMatch = chat.chatId.toLowerCase().includes(searchTerm.toLowerCase());
+        const idMatch = (chat.chatId || '').toLowerCase().includes(searchTerm.toLowerCase());
         return searchTerm === '' || nameMatch || idMatch;
       });
   }, [messages, contacts, searchTerm]);
@@ -215,7 +215,7 @@ export default function WhatsAppCRMPage() {
     try {
       await set(ref(db, `whatsapp/contacts/${selectedChatId}`), {
         ...contactForm,
-        name: contactForm.name.toUpperCase(),
+        name: (contactForm.name || '').toUpperCase(),
         updatedAt: Date.now()
       });
       setIsSaving(false);

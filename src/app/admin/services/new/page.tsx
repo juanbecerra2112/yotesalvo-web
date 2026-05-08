@@ -300,12 +300,12 @@ export default function NewServicePage() {
 
     const manufacturerOptions = useMemo(() => {
         if (!manufacturers) return [];
-        return [...manufacturers].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base'})).map(m => ({ value: m.id, label: m.name }));
+        return [...manufacturers].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base'})).map(m => ({ value: m.id, label: m.name }));
     }, [manufacturers]);
 
     const filteredModels = useMemo(() => {
         if (!models || !selectedManufacturerId) return [];
-        return [...models].filter(model => model.manufacturerId === selectedManufacturerId).sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+        return [...models].filter(model => model.manufacturerId === selectedManufacturerId).sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' }));
     }, [models, selectedManufacturerId]);
 
     const modelOptions = useMemo(() => {
@@ -321,7 +321,7 @@ export default function NewServicePage() {
     const handleAirportAutofill = (index: number) => {
         const serviceTypeId = getValues(`prestaciones.${index}.serviceTypeId`);
         const serviceType = serviceTypes?.find(st => st.id === serviceTypeId);
-        const serviceName = serviceType?.name.toUpperCase() || '';
+        const serviceName = (serviceType?.name || '').toUpperCase();
         
         if (serviceName.includes('AEROPUERTO')) {
             if (serviceName.includes('IDA')) {
@@ -347,7 +347,7 @@ export default function NewServicePage() {
     const handleSuggestPrt = useCallback(async (index: number) => {
         const prestacion = getValues(`prestaciones.${index}`);
         const serviceTypeId = prestacion.serviceTypeId;
-        const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name.toUpperCase().includes('REVISION TECNICA');
+        const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name?.toUpperCase().includes('REVISION TECNICA');
 
         if (!isRTService) return;
 
@@ -435,8 +435,8 @@ export default function NewServicePage() {
     useEffect(() => {
         if (!serviceTypes) return;
 
-        const washServiceType = serviceTypes.find(st => st.name === 'LAVADO');
-        const rtCostServiceType = serviceTypes.find(st => st.name === 'COSTO REVISION TECNICA');
+        const washServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'LAVADO');
+        const rtCostServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'COSTO REVISION TECNICA');
 
         const hasWash = fields.some(field => field.serviceTypeId === washServiceType?.id);
         const hasRTCost = fields.some(field => field.serviceTypeId === rtCostServiceType?.id);
@@ -470,8 +470,8 @@ export default function NewServicePage() {
     useEffect(() => {
         if (!serviceTypes || !addWash || watchedPrestaciones.length < 1) return;
     
-        const washServiceType = serviceTypes.find(st => st.name?.toUpperCase() === 'LAVADO');
-        const vueltaServiceType = serviceTypes.find(st => st.name?.toUpperCase() === 'CONDUCTOR AEROPUERTO (VUELTA)');
+        const washServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'LAVADO');
+        const vueltaServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'CONDUCTOR AEROPUERTO (VUELTA)');
     
         if (!washServiceType || !vueltaServiceType) return;
     
@@ -498,7 +498,7 @@ export default function NewServicePage() {
         if (!firestore || !plateNumber) return;
     
         const vehiclesRef = collection(firestore, 'vehicles');
-        const q = query(vehiclesRef, where("plateNumber", "==", plateNumber.toUpperCase()));
+        const q = query(vehiclesRef, where("plateNumber", "==", (plateNumber || '').toUpperCase()));
         
         try {
             const querySnapshot = await getDocs(q);
@@ -508,7 +508,7 @@ export default function NewServicePage() {
                 const model = models?.find(m => m.id === vehicleData.modelId);
                 
                 if (model) {
-                    setValue('vehicleColor', vehicleData.color || '', { shouldValidate: true });
+                    setValue('vehicleColor', (vehicleData.color || '').toUpperCase(), { shouldValidate: true });
                     setValue('vehicleManufacturerId', model.manufacturerId || '', { shouldValidate: true });
                     setTimeout(() => {
                         setValue('vehicleModelId', vehicleData.modelId || '', { shouldValidate: true });
@@ -542,8 +542,8 @@ export default function NewServicePage() {
             
             const aiInput = {
                 photoDataUri,
-                serviceTypes: serviceTypes?.map(st => ({ id: st.id, name: st.name })) || [],
-                companies: companies?.map(c => ({ id: c.id, name: c.name })) || [],
+                serviceTypes: serviceTypes?.map(st => ({ id: st.id, name: st.name || '' })) || [],
+                companies: companies?.map(c => ({ id: c.id, name: c.name || '' })) || [],
             };
 
             const result = await extractServiceFromImage(aiInput);
@@ -570,22 +570,22 @@ export default function NewServicePage() {
             setValue('clientLastName1', lastNameParts.shift() || '');
             setValue('clientLastName2', lastNameParts.join(' '));
         }
-        if (data.clientEmail) setValue('clientEmail', data.clientEmail);
+        if (data.clientEmail) setValue('clientEmail', (data.clientEmail || '').toLowerCase());
         if (data.clientPhone) setValue('clientPhoneNumber', data.clientPhone);
         if (data.vehiclePlate) {
-            setValue('vehiclePlate', data.vehiclePlate, { shouldDirty: true, shouldValidate: true });
+            setValue('vehiclePlate', (data.vehiclePlate || '').toUpperCase(), { shouldDirty: true, shouldValidate: true });
             handlePlateBlur(); // Trigger vehicle data lookup
         }
-        if (data.generalNotes) setValue('observations', data.generalNotes);
+        if (data.generalNotes) setValue('observations', (data.generalNotes || '').toUpperCase());
 
         if (data.companyName && companies) {
-            const foundCompany = companies.find(c => c.name.toLowerCase() === data.companyName?.toLowerCase());
+            const foundCompany = companies.find(c => (c.name || '').toLowerCase() === (data.companyName || '').toLowerCase());
             if (foundCompany) setValue('companyId', foundCompany.id);
         }
         
         if (data.prestaciones && data.prestaciones.length > 0) {
             const newPrestaciones = data.prestaciones.map(p => {
-                const foundServiceType = serviceTypes?.find(st => st.name.toLowerCase() === p.serviceTypeName?.toLowerCase());
+                const foundServiceType = serviceTypes?.find(st => (st.name || '').toLowerCase() === (p.serviceTypeName || '').toLowerCase());
                 let scheduledDate: Date | undefined = undefined;
                 try {
                     if (p.scheduledDate) {
@@ -600,9 +600,9 @@ export default function NewServicePage() {
                     serviceTypeId: foundServiceType?.id || '',
                     scheduledDate: scheduledDate,
                     scheduledTime: p.scheduledTime || '',
-                    origin: p.origin || '',
-                    destination: p.destination || '',
-                    notes: p.notes || '',
+                    origin: (p.origin || '').toUpperCase(),
+                    destination: (p.destination || '').toUpperCase(),
+                    notes: (p.notes || '').toUpperCase(),
                     valor: foundServiceType?.basePrice?.toString() || '0', 
                     valorColaborador: foundServiceType?.defaultCollaboratorCost?.toString() || '0',
                 };
@@ -610,7 +610,7 @@ export default function NewServicePage() {
             replace(newPrestaciones);
 
             newPrestaciones.forEach((p, index) => {
-                const isRT = serviceTypes?.find(st => st.id === p.serviceTypeId)?.name.toUpperCase().includes('REVISION TECNICA');
+                const isRT = serviceTypes?.find(st => st.id === p.serviceTypeId)?.name?.toUpperCase().includes('REVISION TECNICA');
                 if (isRT && p.origin) {
                     setTimeout(() => handleSuggestPrt(index), 500); 
                 }
@@ -673,7 +673,7 @@ export default function NewServicePage() {
             // Client logic (Audit: Server Confirmation Check)
             if (data.clientRut) {
                 const clientsRef = collection(firestore, 'clients');
-                const clientQuery = query(clientsRef, where("rut", "==", data.clientRut.toUpperCase()));
+                const clientQuery = query(clientsRef, where("rut", "==", (data.clientRut || '').toUpperCase()));
                 const clientSnapshot = await getDocs(clientQuery);
     
                 if (!clientSnapshot.empty) {
@@ -686,7 +686,7 @@ export default function NewServicePage() {
             if (clientId) {
                 batch.update(doc(firestore, 'clients', clientId), sanitize({
                     name: clientFullName,
-                    email: data.clientEmail.toLowerCase(),
+                    email: (data.clientEmail || '').toLowerCase(),
                     phone: fullPhoneNumber,
                     company: companyName
                 }));
@@ -696,15 +696,15 @@ export default function NewServicePage() {
                 batch.set(newClientRef, sanitize({
                     id: clientId,
                     name: clientFullName,
-                    rut: data.clientRut.toUpperCase(),
-                    email: data.clientEmail.toLowerCase(),
+                    rut: (data.clientRut || '').toUpperCase(),
+                    email: (data.clientEmail || '').toLowerCase(),
                     phone: fullPhoneNumber,
                     company: companyName
                 }));
             }
     
             let vehicleId = '';
-            const plateNumber = data.vehiclePlate?.toUpperCase();
+            const plateNumber = (data.vehiclePlate || '').toUpperCase();
             if (plateNumber) {
                 const vehiclesRef = collection(firestore, 'vehicles');
                 const vehicleQuery = query(vehiclesRef, where("plateNumber", "==", plateNumber));
@@ -714,7 +714,7 @@ export default function NewServicePage() {
                     const vehicleDoc = vehicleSnapshot.docs[0];
                     vehicleId = vehicleDoc.id;
                     batch.update(doc(firestore, 'vehicles', vehicleId), sanitize({
-                        color: data.vehicleColor.toUpperCase() || undefined,
+                        color: (data.vehicleColor || '').toUpperCase() || undefined,
                         modelId: data.vehicleModelId || undefined,
                     }));
                 } else {
@@ -722,7 +722,7 @@ export default function NewServicePage() {
                     vehicleId = newVehicleRef.id;
                     batch.set(newVehicleRef, sanitize({
                         plateNumber: plateNumber,
-                        color: data.vehicleColor.toUpperCase() || '',
+                        color: (data.vehicleColor || '').toUpperCase() || '',
                         modelId: data.vehicleModelId || '',
                         vin: '',
                         currentMileage: 0,
@@ -758,8 +758,8 @@ export default function NewServicePage() {
                 const serviceData = sanitize({
                     id: newServiceRef.id,
                     expedienteId: newExpedienteId,
-                    clientInternalId: data.clientInternalId?.toUpperCase() || '',
-                    prestacionIdentifier: prestacion.prestacionIdentifier?.toUpperCase() || '',
+                    clientInternalId: (data.clientInternalId || '').toUpperCase() || '',
+                    prestacionIdentifier: (prestacion.prestacionIdentifier || '').toUpperCase() || '',
                     clientId: clientId,
                     driverId: user.uid, 
                     vehicleId: vehicleId,
@@ -771,13 +771,13 @@ export default function NewServicePage() {
                     totalPrice: parseFloat(prestacion.valor || '0'),
                     valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
                     flightNumber: prestacion.flightNumber || null,
-                    contract: data.contract.toUpperCase(),
+                    contract: (data.contract || '').toUpperCase(),
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     createdAt: new Date().toISOString(),
                     updatedAt: new Date().toISOString(),
                     clientName: clientFullName,
                     clientPhone: fullPhoneNumber,
-                    clientEmail: data.clientEmail.toLowerCase(),
+                    clientEmail: (data.clientEmail || '').toLowerCase(),
                     companyName: companyName,
                     driverName: user.displayName || user.email,
                     serviceTypeName: serviceType?.name || '',
@@ -915,7 +915,7 @@ export default function NewServicePage() {
                                             <Select onValueChange={field.onChange} defaultValue={field.value}>
                                                 <SelectTrigger id="status"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
-                                                    {[...serviceStatuses].sort((a,b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(status => (
+                                                    {[...serviceStatuses].sort((a,b) => (a || '').localeCompare(b || '', 'es', { sensitivity: 'base' })).map(status => (
                                                         <SelectItem key={status} value={status}>{status}</SelectItem>
                                                     ))}
                                                 </SelectContent>
@@ -939,7 +939,7 @@ export default function NewServicePage() {
                                                 <SelectTrigger id="companyId"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                                 <SelectContent>
                                                     {isLoadingCompanies ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                        [...(companies || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(company => (
+                                                        [...(companies || [])].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })).map(company => (
                                                             <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>
                                                         ))
                                                     }
@@ -1082,10 +1082,10 @@ export default function NewServicePage() {
                         <CardContent className="space-y-4">
                             {fields.map((field, index) => {
                                 const serviceTypeId = watch(`prestaciones.${index}.serviceTypeId`);
-                                const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name.toUpperCase().includes('REVISION TECNICA');
+                                const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name?.toUpperCase().includes('REVISION TECNICA');
                                 const originValue = watch(`prestaciones.${index}.origin`);
                                 const destValue = watch(`prestaciones.${index}.destination`);
-                                const isAirport = originValue?.toUpperCase().includes('AEROPUERTO') || destValue?.toUpperCase().includes('AEROPUERTO');
+                                const isAirport = (originValue || '').toUpperCase().includes('AEROPUERTO') || (destValue || '').toUpperCase().includes('AEROPUERTO');
                                 
                                 return (
                                 <div key={field.id} className="p-4 border rounded-lg space-y-4 relative">
@@ -1121,14 +1121,14 @@ export default function NewServicePage() {
                                                         <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                                         <SelectContent>
                                                             {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                                [...(serviceTypes || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => ( <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem> ))
+                                                                [...(serviceTypes || [])].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })).map(st => ( <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem> ))
                                                             }
                                                         </SelectContent>
                                                     </Select>
                                                 )}
                                             />
                                         </div>
-                                        {serviceTypes?.find(st => st.id === serviceTypeId)?.name.toUpperCase().includes('AEROPUERTO') && (
+                                        {serviceTypes?.find(st => st.id === serviceTypeId)?.name?.toUpperCase().includes('AEROPUERTO') && (
                                             <div className="space-y-2">
                                                 <Label>Número de Vuelo</Label>
                                                 <Input {...register(`prestaciones.${index}.flightNumber`)} placeholder="Ej: LA530" />
@@ -1143,7 +1143,7 @@ export default function NewServicePage() {
                                                     <Select onValueChange={field.onChange} value={field.value}>
                                                         <SelectTrigger><SelectValue/></SelectTrigger>
                                                         <SelectContent>
-                                                            {[...serviceStatuses].sort((a,b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(status => ( <SelectItem key={status} value={status}>{status}</SelectItem> ))}
+                                                            {[...serviceStatuses].sort((a,b) => (a || '').localeCompare(b || '', 'es', { sensitivity: 'base' })).map(status => ( <SelectItem key={status} value={status}>{status}</SelectItem> ))}
                                                         </SelectContent>
                                                     </Select>
                                                 )}
@@ -1159,7 +1159,7 @@ export default function NewServicePage() {
                                                         <SelectTrigger><SelectValue placeholder="-- Asignar --" /></SelectTrigger>
                                                         <SelectContent>
                                                             {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                                [...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name} ${a.lastName1 || ''}`.trim()).localeCompare(`${b.name} ${b.lastName1 || ''}`.trim(), 'es', { sensitivity: 'base' })).map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
+                                                                [...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare(`${b.name || ''} ${b.lastName1 || ''}`.trim(), 'es', { sensitivity: 'base' })).map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
                                                             }
                                                         </SelectContent>
                                                     </Select>
@@ -1232,10 +1232,10 @@ export default function NewServicePage() {
                                                             const terminalText = `Terminal ${value}`;
                                                             const airportAddress = 'AEROPUERTO SCL, PUDAHUEL';
 
-                                                            if (originField?.toUpperCase().includes(airportAddress)) {
+                                                            if ((originField || '').toUpperCase().includes(airportAddress)) {
                                                                 setValue(`prestaciones.${index}.originRef`, terminalText);
                                                             }
-                                                            if (destField?.toUpperCase().includes(airportAddress)) {
+                                                            if ((destField || '').toUpperCase().includes(airportAddress)) {
                                                                 setValue(`prestaciones.${index}.destinationRef`, terminalText);
                                                             }
                                                         }} 

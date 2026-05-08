@@ -425,8 +425,8 @@ function EditServiceDialog({
 
     const watchedServiceTypeId = watch('serviceTypeId');
     const serviceTypeName = useMemo(() => serviceTypes?.find(st => st.id === watchedServiceTypeId)?.name || '', [watchedServiceTypeId, serviceTypes]);
-    const isAirportService = serviceTypeName.toUpperCase().includes('AEROPUERTO');
-    const isRTService = serviceTypeName.toUpperCase().includes('REVISIÓN TÉCNICA');
+    const isAirportService = (serviceTypeName || '').toUpperCase().includes('AEROPUERTO');
+    const isRTService = (serviceTypeName || '').toUpperCase().includes('REVISIÓN TÉCNICA');
 
 
     useEffect(() => {
@@ -538,7 +538,7 @@ function EditServiceDialog({
             const originalClient = clients.find(c => c.id === data.clientId);
             if (originalClient) {
                  const clientUpdates: {[key: string]: any} = {};
-                 if (clientRut && originalClient.rut !== clientRut.toUpperCase()) clientUpdates.rut = clientRut.toUpperCase();
+                 if (clientRut && originalClient.rut !== (clientRut || '').toUpperCase()) clientUpdates.rut = (clientRut || '').toUpperCase();
                  if (clientPhone && originalClient.phone !== clientPhone) clientUpdates.phone = clientPhone;
                  if (clientEmail !== undefined && originalClient.email !== clientEmail) clientUpdates.email = clientEmail;
                  if(Object.keys(clientUpdates).length > 0) batch.update(doc(firestore, 'clients', data.clientId), clientUpdates);
@@ -624,7 +624,10 @@ function EditServiceDialog({
                                         )}
                                     />
                                 </div>
-                                <div className="space-y-2"><Label>ID Prestación Cliente</Label><Input {...register('prestacionIdentifier')} /></div>
+                                <div className="space-y-2">
+                                    <Label>ID Prestación Cliente</Label>
+                                    <Input {...register('prestacionIdentifier')} />
+                                </div>
                             </div>
                              {isAirportService && <div className="space-y-2"><Label>Número de Vuelo</Label><Input {...register('flightNumber')} /></div>}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -938,7 +941,7 @@ function BulkAssignDriverDialog({
 
 // Helper function to format phone numbers for Twilio, must be at top level
 function formatPhoneNumberForWhatsApp(phone: string): string | null {
-    let digits = phone.replace(/\D/g, '');
+    let digits = (phone || '').replace(/\D/g, '');
     if (digits.startsWith('569') && digits.length === 11) {
         return `whatsapp:+${digits}`;
     }
@@ -1060,7 +1063,7 @@ export default function MonitorPage() {
   const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
   const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
   const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-  const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [c.name.toUpperCase(), c.id])), [companies]);
+  const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [(c.name || '').toUpperCase(), c.id])), [companies]);
   const notificationStatusMap = useMemo(() => {
     const emailSet = new Set<string>();
     const whatsAppSet = new Set<string>();
@@ -1163,7 +1166,7 @@ export default function MonitorPage() {
         }
         if (selectedStatuses.length > 0 && !selectedStatuses.includes(service.status)) return false;
         if (searchTerm) {
-            const lowerSearchTerm = searchTerm.toLowerCase();
+            const lowerSearchTerm = (searchTerm || '').toLowerCase();
             const searchableText = [
                 service.client.name,
                 service.companyName,
@@ -1252,7 +1255,7 @@ export default function MonitorPage() {
   const handleQuickFilterClick = (category: keyof typeof quickFilterGroups) => {
     const serviceNames = quickFilterGroups[category as keyof typeof quickFilterGroups];
     const serviceIds = serviceTypes
-        ?.filter(st => serviceNames.includes(st.name.toUpperCase()))
+        ?.filter(st => serviceNames.includes((st.name || '').toUpperCase()))
         .map(st => st.id) || [];
     
     setSelectedServiceTypes(prevSelected => {
@@ -1331,7 +1334,7 @@ export default function MonitorPage() {
                 </div>
                 <p><strong>Importante:</strong> Nuestro conductor se pondrá en contacto contigo telefónicamente antes del horario programado para realizar cualquier coordinación final.</p>
                 <p>Si necesitas modificar algún dato de tu solicitud, por favor contáctanos directamente a nuestro WhatsApp +569 95997808.</p>
-                <br>
+                <br/>
                 <p>Atentamente,</p>
                 <p>
                     <strong>El equipo de yotesalvo.cl</strong><br/>
@@ -1537,7 +1540,7 @@ export default function MonitorPage() {
             <p className="text-sm font-medium">Filtros Rápidos:</p>
             {Object.keys(quickFilterGroups).map(groupName => {
                 const serviceNames = quickFilterGroups[groupName as keyof typeof quickFilterGroups];
-                const serviceIds = serviceTypes?.filter(st => serviceNames.includes(st.name.toUpperCase())).map(st => st.id) || [];
+                const serviceIds = serviceTypes?.filter(st => serviceNames.includes((st.name || '').toUpperCase())).map(st => st.id) || [];
                 const isActive = serviceIds.length > 0 && serviceIds.every(id => selectedServiceTypes.includes(id));
                 return (
                     <Button
@@ -1574,7 +1577,7 @@ export default function MonitorPage() {
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
-                    {[...(serviceTypes || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(st => (
+                    {[...(serviceTypes || [])].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })).map(st => (
                       <DropdownMenuCheckboxItem
                           key={st.id}
                           checked={selectedServiceTypes.includes(st.id)}
@@ -1600,7 +1603,7 @@ export default function MonitorPage() {
                   >
                       POR ASIGNAR
                   </DropdownMenuCheckboxItem>
-                    {[...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(driver => (
+                    {[...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' })).map(driver => (
                       <DropdownMenuCheckboxItem
                           key={driver.id}
                           checked={selectedDrivers.includes(driver.id)}
@@ -1620,7 +1623,7 @@ export default function MonitorPage() {
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
-                    {[...(companies || [])].sort((a,b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })).map(c => (
+                    {[...(companies || [])].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })).map(c => (
                       <DropdownMenuCheckboxItem
                           key={c.id}
                           checked={selectedCompanies.includes(c.id)}
@@ -1640,7 +1643,7 @@ export default function MonitorPage() {
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-[--radix-dropdown-menu-trigger-width]">
-                    {[...serviceStatuses].sort((a,b) => a.localeCompare(b, 'es', { sensitivity: 'base' })).map(s => (
+                    {[...serviceStatuses].sort((a,b) => (a || '').localeCompare(b || '', 'es', { sensitivity: 'base' })).map(s => (
                       <DropdownMenuCheckboxItem
                           key={s}
                           checked={selectedStatuses.includes(s)}
@@ -1808,7 +1811,7 @@ export default function MonitorPage() {
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email al CLIENTE" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp al CLIENTE" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
                                         <Button as="a" href={`tel:${service.client.phone}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} variant="ghost" size="icon" className="h-7 w-7 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400" title="Llamar al Cliente" disabled={!service.client.phone}><Phone className="h-4 w-4" /></Button>
-                                        <Button as="a" href={`https://wa.me/${service.client.phone?.replace(/\D/g, '')}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} target="_blank" rel="noopener noreferrer" variant="ghost" size="icon" className="h-7 w-7 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400" title="Chatear con Cliente por WhatsApp" disabled={!service.client.phone}>
+                                        <Button as="a" href={`https://wa.me/${(service.client.phone || '').replace(/\D/g, '')}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} target="_blank" rel="noopener noreferrer" variant="ghost" size="icon" className="h-7 w-7 bg-teal-100 text-teal-700 hover:bg-teal-200 hover:text-teal-800 disabled:bg-gray-100 disabled:text-gray-400" title="Chatear con Cliente por WhatsApp" disabled={!service.client.phone}>
                                             <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.048-.67.15-.197.198-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.099-.198.05-.371-.025-.52l-.968-2.323c-.222-.511-.445-.588-.644-.588-.197 0-.42.025-.618.025-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871-.118.571-.355 1.758-2.16 2.006-2.864.248-.704.248-1.289.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.89 9.89 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c0-5.455 4.436-9.891 9.891-9.891 2.72 0 5.291 1.056 7.243 2.996s2.996 4.522 2.996 7.243-1.056 5.291-2.996 7.243a9.87 9.87 0 0 1-7.243 2.996zm0-18c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8z"/></svg>
                                         </Button>
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-orange-100 text-orange-700 hover:bg-orange-200 hover:text-orange-800" title="Asignar Colaborador" onClick={() => { setSelectedService(service); setIsAssignDriverDialogOpen(true); }}><UserCheck className="h-4 w-4" /></Button>

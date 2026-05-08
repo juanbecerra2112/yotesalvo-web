@@ -99,8 +99,8 @@ export default function InternalServicePage() {
             .filter(d => {
                 const fullName = `${d.name || ''} ${d.lastName1 || ''}`.trim().toUpperCase();
                 return !excludedNames.includes(fullName);
-            }).sort((a, b) => (`${a.name} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' }))
-            .map(d => ({ value: d.id, label: `${d.name} ${d.lastName1 || ''}`.trim() }));
+            }).sort((a, b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare((`${b.name || ''} ${b.lastName1 || ''}`.trim()), 'es', { sensitivity: 'base' }))
+            .map(d => ({ value: d.id, label: `${d.name || ''} ${d.lastName1 || ''}`.trim() }));
     }, [drivers]);
 
     const onSubmit = async (data: InternalServiceFormData) => {
@@ -217,7 +217,7 @@ export default function InternalServicePage() {
                 origin: data.origen,
                 destination: data.destino,
                 notes: finalNotes,
-                clientName: serviceClientName.toUpperCase(),
+                clientName: (serviceClientName || '').toUpperCase(),
                 clientPhone: serviceClientPhone,
                 companyName: 'YOTESALVO.CL',
                 driverName: user.displayName || user.email,

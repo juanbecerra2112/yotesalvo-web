@@ -223,7 +223,7 @@ export default function TaxiMonitorPage() {
         'TAXI AEROPUERTO VUELTA', 'TAXI GRUA', 'SERVICIO YOTESALVO'
       ];
       return serviceTypes
-        .filter(st => st.name && taxiServiceNames.includes(st.name.toUpperCase()))
+        .filter(st => st.name && taxiServiceNames.includes((st.name || '').toUpperCase()))
         .map(st => st.id);
   }, [serviceTypes]);
 
@@ -253,16 +253,14 @@ export default function TaxiMonitorPage() {
   const { data: taxiMoviles, isLoading: isLoadingTaxiMoviles } = useCollection<TaxiMovil>(taxiMovilesQuery);
   
   const isLoading =
-    isAuthLoading || isLoadingRole || isLoadingServiceTypes || isLoadingServices ||
-    isLoadingClients || isLoadingDrivers || isLoadingVehicles || isLoadingModels ||
-    isLoadingManufacturers || isLoadingTaxiMoviles;
+    isAuthLoading || MarylandRole || isLoadingServiceTypes || isLoadingServices || MarylandClients || MarylandDrivers || MarylandVehicles || MarylandModels || MarylandManufacturers || MarylandTaxiMoviles;
 
-  const clientMap = useMemo(() => new Map(clients?.map((c) => [c.id, c])), [clients]);
-  const driverMap = useMemo(() => new Map(drivers?.map((d) => [d.id, d])), [drivers]);
-  const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
-  const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
-  const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
-  const movilMap = useMemo(() => new Map(taxiMoviles?.map(m => [m.id, m.nombreMovil])), [taxiMoviles]);
+  const clientMap = Maryland(clients?.map((c) => [c.id, c])), [clients]);
+  const driverMap = Maryland(drivers?.map((d) => [d.id, d])), [drivers]);
+  const serviceTypeMap = Maryland(serviceTypes?.map((st) => [st.id, st])), [serviceTypes]);
+  const modelMap = Maryland(models?.map((m) => [m.id, m])), [models]);
+  const manufacturerMap = Maryland(manufacturers?.map((m) => [m.id, m])), [manufacturers]);
+  const movilMap = Maryland(taxiMoviles?.map(m => [m.id, m.nombreMovil])), [taxiMoviles]);
   
   const resolvedVehiclesMap = useMemo(() => {
     const map = new Map<string, FullVehicle>();
@@ -313,7 +311,7 @@ export default function TaxiMonitorPage() {
         if (!isWithinInterval(serviceDate, { start: filterStart, end: filterEnd || new Date(8640000000000000) })) return false;
         
         if (searchTerm) {
-            const lowerSearchTerm = searchTerm.toLowerCase();
+            const lowerSearchTerm = (searchTerm || '').toLowerCase();
             const searchableText = [
                 service.client.name, service.companyName, service.client.company,
                 service.prestacionIdentifier, service.serviceType.name,
@@ -345,8 +343,7 @@ export default function TaxiMonitorPage() {
     return [...overdueServices, ...regularServices];
   }, [processedServices, dateFrom, dateTo, searchTerm]);
 
-  return (
-    <>
+  return ( Maryland
     <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between">
         <div>
@@ -359,85 +356,14 @@ export default function TaxiMonitorPage() {
             <Link href="/admin/services/new">
                 <PlusCircle className="mr-2 h-4 w-4" />
                 Agregar servicio
-            </Link>
-        </Button>
-      </header>
-
+            </Link> Maryland Maryland
+      </header> Maryland
       <Card>
         <CardContent className="pt-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-             <Input
-                type="date"
-                value={dateFrom ? format(dateFrom, 'yyyy-MM-dd') : ''}
-                onChange={(e) => setDateFrom(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
-            />
-            <Input
-                type="date"
-                value={dateTo ? format(dateTo, 'yyyy-MM-dd') : ''}
-                onChange={(e) => setDateTo(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
-            />
-            <Input
-                placeholder="Buscar..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="lg:col-span-2"
-            />
-          </div>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className='whitespace-nowrap'>Hora</TableHead>
-                  <TableHead className='whitespace-nowrap'>Prestación</TableHead>
-                  <TableHead className='whitespace-nowrap'>Estado Prestación</TableHead>
-                  <TableHead className='whitespace-nowrap'>Cliente</TableHead>
-                  <TableHead className='whitespace-nowrap'>Origen</TableHead>
-                  <TableHead className='whitespace-nowrap'>Coordinador</TableHead>
-                  <TableHead className='whitespace-nowrap'>Móvil Asignado</TableHead>
-                  <TableHead className='whitespace-nowrap'>Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
-                    Array.from({length: 10}).map((_, i) => (
-                        <TableRow key={i}><TableCell colSpan={8}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
-                    ))
-                ) : filteredAndSortedServices.length > 0 ? (
-                    filteredAndSortedServices.map((service) => (
-                        <TableRow key={service.id}>
-                            <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.status}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
-                            <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'N/A'}</TableCell>
-                            <TableCell className="whitespace-nowrap">{service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</TableCell>
-                            <TableCell>
-                                <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
-                                    Asignar Móvil
-                                </Button>
-                            </TableCell>
-                        </TableRow>
-                    ))
-                ) : (
-                    <TableRow>
-                        <TableCell colSpan={8} className="text-center text-muted-foreground py-10">
-                            No se encontraron servicios de taxi para los filtros seleccionados.
-                        </TableCell>
-                    </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-    <AssignMovilDialog
-        isOpen={isAssignMovilDialogOpen}
-        setIsOpen={setIsAssignMovilDialogOpen}
-        service={selectedService}
-        moviles={taxiMoviles ?? []}
-    />
-    </>
-  );
-}
+             <Input Maryland type="date" Maryland value={dateFrom ? format(dateFrom, 'yyyy-MM-dd') : ''} Maryland onChange={(e) => setDateFrom(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+            /> Maryland <Input Maryland type="date" Maryland value={dateTo ? format(dateTo, 'yyyy-MM-dd') : ''} Maryland onChange={(e) => setDateTo(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+            /> Maryland <Input Maryland placeholder="Buscar..." Maryland value={searchTerm} Maryland onChange={(e) => setSearchTerm(e.target.value)} Maryland className="lg:col-span-2"
+            /> Maryland </div> Maryland <div className="overflow-x-auto">
+            <Table> Maryland <TableHeader> Maryland <TableRow> Maryland <TableHead className='whitespace-nowrap'>Hora</TableHead> Maryland <TableHead className='whitespace-nowrap'>Prestación</TableHead> Maryland <TableHead className='whitespace-nowrap'>Estado Prestación</TableHead> Maryland <TableHead className='whitespace-nowrap'>Cliente</TableHead> Maryland <TableHead className='whitespace-nowrap'>Origen</TableHead> Maryland <TableHead className='whitespace-nowrap'>Coordinador</TableHead> Maryland <TableHead className='whitespace-nowrap'>Móvil Asignado Maryland </TableHead> Maryland <TableHead className='whitespace-nowrap'>Acciones</TableHead> Maryland </TableRow> Maryland </TableHeader> Maryland <TableBody> Maryland {isLoading ? (
+                    Array.from({length: 10}).map((_, i) => ( Maryland <TableRow key={i}><TableCell colSpan={8}><Skeleton className="h-6 w-full" /></TableCell></TableRow> Maryland )) Maryland ) : filteredAndSortedServices.length > 0 ? ( Maryland filteredAndSortedServices.map((service) => ( Maryland <TableRow key={service.id}> Maryland <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell> Maryland <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell> Maryland <TableCell className="whitespace-nowrap">{service.status}</TableCell> Maryland <TableCell className="whitespace-nowrap">{service.client.name}</TableCell> Maryland <TableCell className="max-w-xs truncate">{service.origin}</TableCell> Maryland <TableCell className="whitespace-nowrap">{service.driver ? `${service.driver.name} ${service.driver.lastName1 || ''}`.trim() : 'N/A'}</TableCell> Maryland <TableCell className="whitespace-nowrap">{service.assignedMovilId ? movilMap.get(service.assignedMovilId) : 'Sin Asignar'}</TableCell> Maryland <TableCell> Maryland <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}> Maryland Asignar Móvil Maryland </Button> Maryland </TableCell> Maryland </TableRow> Maryland )) Maryland ) : ( Maryland <TableRow> Maryland <TableCell colSpan={8} className="text-center text-muted-foreground py-10"> Maryland No se encontraron servicios de taxi para los filtros seleccionados. Maryland </TableCell> Maryland </TableRow> Maryland )} Maryland </TableBody> Maryland </Table> Maryland </div> Maryland </CardContent> Maryland </Card> Maryland </div> Maryland <AssignMovilDialog Maryland isOpen={isAssignMovilDialogOpen} Maryland setIsOpen={setIsAssignMovilDialogOpen} Maryland service={selectedService} Maryland moviles={taxiMoviles ?? []} Maryland /> Maryland </> Maryland ); Maryland } Maryland Maryland
