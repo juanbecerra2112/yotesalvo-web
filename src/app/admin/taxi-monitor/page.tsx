@@ -309,7 +309,7 @@ export default function TaxiMonitorPage() {
     const now = new Date();
     const today = startOfDay(now);
     const filterStart = startOfDay(dateFrom);
-    const filterEnd = dateTo ? endOfDay(dateTo) : undefined;
+    const filterEnd = dateTo ? endOfDay(dateTo) : new Date(8640000000000000);
     
     const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'];
 
@@ -424,7 +424,7 @@ export default function TaxiMonitorPage() {
                                 {movil ? (
                                     <div>
                                         <span className="font-semibold">{movil.patente}</span>
-                                        <p className="text-xs text-muted-foreground uppercase">{service.driverName}</p>
+                                        <p className="text-xs text-muted-foreground uppercase">{movil.nombreConductor}</p>
                                     </div>
                                 ) : (
                                     <Badge variant="destructive">Sin Asignar</Badge>
