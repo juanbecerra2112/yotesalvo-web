@@ -76,7 +76,7 @@ import {
   Trash2,
   Sparkles,
 } from 'lucide-react';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { Combobox } from '@/components/ui/combobox';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
@@ -990,7 +990,7 @@ export default function MonitorPage() {
   const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
     'CERRADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
-    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-700',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
     'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700',
     'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700',
     'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
@@ -1744,48 +1744,44 @@ export default function MonitorPage() {
                                 <TableRow key={service.id} className={cn(highlight?.className)} data-state={selectedForBulkAction.includes(service.id) && "selected"}>
                                     {isBulkMode && (
                                         <TableCell className='px-2'>
-                                            <TooltipProvider>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <span className={!service.driverId ? "cursor-not-allowed" : ""}>
-                                                            <Checkbox
-                                                                checked={selectedForBulkAction.includes(service.id)}
-                                                                onCheckedChange={(checked) => {
-                                                                    if (checked) {
-                                                                        setSelectedForBulkAction([...selectedForBulkAction, service.id]);
-                                                                    } else {
-                                                                        setSelectedForBulkAction(selectedForBulkAction.filter(id => id !== service.id));
-                                                                    }
-                                                                }}
-                                                                disabled={!service.driverId}
-                                                                aria-label="Seleccionar fila"
-                                                            />
-                                                        </span>
-                                                    </TooltipTrigger>
-                                                    {!service.driverId && (
-                                                        <TooltipContent>
-                                                            <p>Se requiere un conductor asignado.</p>
-                                                        </TooltipContent>
-                                                    )}
-                                                </Tooltip>
-                                            </TooltipProvider>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <span className={!service.driverId ? "cursor-not-allowed" : ""}>
+                                                        <Checkbox
+                                                            checked={selectedForBulkAction.includes(service.id)}
+                                                            onCheckedChange={(checked) => {
+                                                                if (checked) {
+                                                                    setSelectedForBulkAction([...selectedForBulkAction, service.id]);
+                                                                } else {
+                                                                    setSelectedForBulkAction(selectedForBulkAction.filter(id => id !== service.id));
+                                                                }
+                                                            }}
+                                                            disabled={!service.driverId}
+                                                            aria-label="Seleccionar fila"
+                                                        />
+                                                    </span>
+                                                </TooltipTrigger>
+                                                {!service.driverId && (
+                                                    <TooltipContent>
+                                                        <p>Se requiere un conductor asignado.</p>
+                                                    </TooltipContent>
+                                                )}
+                                            </Tooltip>
                                         </TableCell>
                                     )}
                                     <TableCell className="whitespace-nowrap">
                                         {highlight ? (
-                                            <TooltipProvider>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <span className="inline-flex items-center">
-                                                          <highlight.Icon className="h-4 w-4 mr-2 -ml-1" />
-                                                          {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
-                                                        </span>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent>
-                                                        <p>{highlight.tooltip}</p>
-                                                    </TooltipContent>
-                                                </Tooltip>
-                                            </TooltipProvider>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <span className="inline-flex items-center">
+                                                      <highlight.Icon className="h-4 w-4 mr-2 -ml-1" />
+                                                      {format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
+                                                    </span>
+                                                </TooltipTrigger>
+                                                <TooltipContent>
+                                                    <p>{highlight.tooltip}</p>
+                                                </TooltipContent>
+                                            </Tooltip>
                                         ) : format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}
                                     </TableCell>
                                     <TableCell className="whitespace-nowrap">{service.companyName || service.client.company || 'N/A'}</TableCell>

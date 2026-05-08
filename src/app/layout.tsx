@@ -7,6 +7,7 @@ import './globals.css';
 import { cn } from '@/lib/utils';
 import { ThemeProvider } from 'next-themes';
 import AdminWhatsAppIntegration from '@/components/AdminWhatsAppIntegration';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const inter = Inter({ 
   subsets: ['latin'],
@@ -37,9 +38,11 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <FirebaseClientProvider>
-            {children}
-            {/* Integración de WhatsApp con control de acceso administrativo */}
-            <AdminWhatsAppIntegration />
+            <TooltipProvider delayDuration={300}>
+                {children}
+                {/* Integración de WhatsApp con control de acceso administrativo */}
+                <AdminWhatsAppIntegration />
+            </TooltipProvider>
           </FirebaseClientProvider>
           <Toaster />
         </ThemeProvider>

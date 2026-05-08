@@ -448,7 +448,7 @@ export default function CorreoAuxiliaPage() {
 
     return (
         <div className="flex h-full flex-col overflow-hidden bg-background">
-             <header className="flex items-center justify-between border-b px-6 py-3">
+             <header className="flex items-center justify-between border-b px-6 py-3 shrink-0">
                 <div className="flex items-center gap-4">
                     <h1 className="flex items-center gap-2 text-xl font-bold"><Mail className="text-primary" /> Gmail Auxilia</h1>
                     <Badge variant="secondary" className="font-normal">agendamiento.auxilia@yotesalvo.cl</Badge>
@@ -460,9 +460,9 @@ export default function CorreoAuxiliaPage() {
                 </div>
             </header>
 
-            <div className="grid flex-1 grid-cols-[240px_minmax(320px,1fr)_2fr] gap-0 min-h-0">
+            <div className="flex flex-1 min-h-0 overflow-hidden">
                 {/* SIDEBAR DINAMICO */}
-                <div className="border-r bg-muted/20 p-4 space-y-6 overflow-y-auto">
+                <div className="w-[240px] border-r bg-muted/20 p-4 space-y-6 overflow-y-auto shrink-0">
                     <div className="space-y-1">
                         <Label className="text-[10px] uppercase text-muted-foreground px-2">Sistema</Label>
                         {['INBOX', 'SENT', 'DRAFT', 'TRASH', 'SPAM'].map(sys => {
@@ -496,8 +496,8 @@ export default function CorreoAuxiliaPage() {
                 </div>
                 
                 {/* LISTA DE CORREOS */}
-                 <div className="flex flex-col min-h-0 border-r">
-                    <div className="p-3 border-b">
+                 <div className="w-[380px] flex flex-col min-h-0 border-r shrink-0">
+                    <div className="p-3 border-b shrink-0">
                         <div className="relative">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                             <Input placeholder="Buscar..." className="pl-8 h-9" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') fetchEmailList(accessToken, currentFolder, searchQuery); }} />
@@ -537,38 +537,45 @@ export default function CorreoAuxiliaPage() {
                 </div>
 
                 {/* DETALLE DEL CORREO */}
-                <div className="flex min-h-0 flex-col bg-muted/5 p-4">
-                    {isLoadingDetail ? <Card className="flex-1 p-8"><div className="space-y-4"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-4 w-1/4" /><Separator /><Skeleton className="h-full w-full" /></div></Card> : selectedEmailDetail ? (
-                        <Card className="flex flex-1 flex-col min-h-0 shadow-sm">
-                            <CardHeader className="border-b p-6 space-y-4">
-                                <div className="flex items-start justify-between">
-                                    <div className="space-y-1">
-                                        <CardTitle className="text-xl">{selectedEmailDetail.subject || 'Sin Asunto'}</CardTitle>
-                                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                            <span className="font-semibold text-foreground">{selectedEmailDetail.from}</span>
-                                            <span>&bull;</span>
-                                            <span>Para: {selectedEmailDetail.to}</span>
+                <div className="flex-1 flex flex-col bg-muted/5 min-h-0">
+                    {isLoadingDetail ? <div className="flex-1 p-4"><Card className="h-full p-8"><div className="space-y-4"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-4 w-1/4" /><Separator /><Skeleton className="h-[400px] w-full" /></div></Card></div> : selectedEmailDetail ? (
+                        <div className="flex flex-1 flex-col min-h-0 p-4">
+                            <Card className="flex flex-1 flex-col min-h-0 shadow-sm overflow-hidden">
+                                <CardHeader className="border-b p-6 space-y-4 shrink-0">
+                                    <div className="flex items-start justify-between">
+                                        <div className="space-y-1">
+                                            <CardTitle className="text-xl">{selectedEmailDetail.subject || 'Sin Asunto'}</CardTitle>
+                                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                                <span className="font-semibold text-foreground">{selectedEmailDetail.from}</span>
+                                                <span>&bull;</span>
+                                                <span>Para: {selectedEmailDetail.to}</span>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Button size="sm" variant="outline" onClick={handleReply}><Reply className="mr-2 h-4 w-4" /> Responder</Button>
+                                            <Button size="sm" variant="secondary" onClick={handleMarkAsReviewed}><Check className="mr-2 h-4 w-4" /> Revisado</Button>
+                                            <Button 
+                                                size="sm" 
+                                                onClick={handleGenerateExpediente} 
+                                                disabled={isProcessingAI || !!isCurrentProcessed}
+                                            >
+                                                {isProcessingAI ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} 
+                                                {isCurrentProcessed ? 'Expediente Ya Generado' : 'Generar Expediente'}
+                                            </Button>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        <Button size="sm" variant="outline" onClick={handleReply}><Reply className="mr-2 h-4 w-4" /> Responder</Button>
-                                        <Button size="sm" variant="secondary" onClick={handleMarkAsReviewed}><Check className="mr-2 h-4 w-4" /> Revisado</Button>
-                                        <Button 
-                                            size="sm" 
-                                            onClick={handleGenerateExpediente} 
-                                            disabled={isProcessingAI || !!isCurrentProcessed}
-                                        >
-                                            {isProcessingAI ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} 
-                                            {isCurrentProcessed ? 'Expediente Ya Generado' : 'Generar Expediente'}
-                                        </Button>
-                                    </div>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="flex-1 p-0 overflow-hidden bg-white">
-                                <iframe id="email-body-iframe" srcDoc={selectedEmailDetail.body || ''} className="h-full w-full border-0" />
-                            </CardContent>
-                        </Card>
-                    ) : <div className="flex flex-1 items-center justify-center text-muted-foreground italic">Selecciona un mensaje para leer.</div>}
+                                </CardHeader>
+                                <CardContent className="flex-1 p-0 overflow-hidden bg-white">
+                                    <iframe 
+                                        key={selectedEmailDetail.id}
+                                        id="email-body-iframe" 
+                                        srcDoc={selectedEmailDetail.body || ''} 
+                                        className="h-full w-full border-0" 
+                                    />
+                                </CardContent>
+                            </Card>
+                        </div>
+                    ) : <div className="flex-1 flex items-center justify-center text-muted-foreground italic">Selecciona un mensaje para leer.</div>}
                 </div>
             </div>
 
@@ -626,7 +633,7 @@ export default function CorreoAuxiliaPage() {
                         </div>
                     </div>
 
-                    <DialogFooter className="p-6 border-t bg-muted/10">
+                    <DialogFooter className="p-6 border-t bg-muted/10 shrink-0">
                         <Button variant="outline" onClick={() => setIsComposeOpen(false)}>Cancelar</Button>
                         <Button onClick={handleSendEmail} disabled={isSending || !composeData.to}>
                             {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}

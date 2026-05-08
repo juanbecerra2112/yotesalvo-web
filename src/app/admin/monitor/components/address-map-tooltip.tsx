@@ -1,6 +1,6 @@
 'use client';
 
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { MapPin } from 'lucide-react';
 
 interface AddressMapTooltipProps {
@@ -25,8 +25,7 @@ export function AddressMapTooltip({ origin, destination }: AddressMapTooltipProp
   }
 
   return (
-    <TooltipProvider>
-      <Tooltip>
+    <Tooltip>
         <TooltipTrigger asChild>
           <span className="flex items-center gap-1 cursor-pointer hover:text-primary">
              <MapPin className="h-4 w-4 flex-shrink-0" />
@@ -44,7 +43,6 @@ export function AddressMapTooltip({ origin, destination }: AddressMapTooltipProp
             src={mapSrc}
           ></iframe>
         </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    </Tooltip>
   );
 }

@@ -26,9 +26,12 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
       return;
     }
 
+    // Create a local reference for robust cleanup
+    const currentInput = inputRef.current;
+
     if (!autocompleteRef.current) {
       autocompleteRef.current = new window.google.maps.places.Autocomplete(
-        inputRef.current,
+        currentInput,
         {
           types: ['establishment', 'geocode'],
           componentRestrictions: { country: 'cl' }, // Restrict to Chile
@@ -45,9 +48,18 @@ export const PlacesAutocomplete: React.FC<PlacesAutocompleteProps> = ({
     });
 
     return () => {
-      if (window.google && window.google.maps && listener) {
-        window.google.maps.event.removeListener(listener);
+      if (listener) {
+        window.google?.maps?.event?.removeListener(listener);
       }
+      
+      // Cleanup the global Google Maps dropdown containers
+      // This is a crucial fix for 'removeChild' errors when navigating
+      const pacContainers = document.querySelectorAll('.pac-container');
+      pacContainers.forEach(container => {
+        if (container && container.parentNode) {
+            container.parentNode.removeChild(container);
+        }
+      });
     };
   }, [onChange]);
   
