@@ -101,6 +101,10 @@ export default function CorreoAuxiliaPage() {
         }
     }, [allServices]);
 
+    // Mapeo dinámico de IDs de etiquetas para validaciones
+    const processedLabelId = useMemo(() => labels.find(l => l.name === 'PROCESADO_AUXILIA')?.id, [labels]);
+    const reviewedLabelId = useMemo(() => labels.find(l => l.name === 'REVISADO_AUXILIA')?.id, [labels]);
+
     const loadLabels = useCallback(async () => {
         const res = await getGmailLabels();
         if (res.success) {
@@ -339,7 +343,7 @@ export default function CorreoAuxiliaPage() {
                 ...composeData,
                 attachments,
                 threadId: isReplying ? selectedEmailDetail?.threadId : undefined,
-                inReplyTo: iisReplying ? selectedEmailDetail?.messageId : undefined,
+                inReplyTo: isReplying ? selectedEmailDetail?.messageId : undefined,
                 references: isReplying ? selectedEmailDetail?.references : undefined,
             });
 
@@ -382,6 +386,12 @@ export default function CorreoAuxiliaPage() {
     // Separación de etiquetas del sistema vs usuario
     const systemLabels = labels.filter(l => l.type === 'system');
     const userLabels = labels.filter(l => l.type === 'user');
+
+    // Validación de procesamiento actual
+    const isCurrentProcessed = useMemo(() => {
+        if (!selectedEmailDetail) return false;
+        return processedMessageIds.has(selectedEmailDetail.id) || (processedLabelId && selectedEmailDetail.labelIds.includes(processedLabelId));
+    }, [selectedEmailDetail, processedMessageIds, processedLabelId]);
 
     if (!accessToken) {
         return (
@@ -461,8 +471,8 @@ export default function CorreoAuxiliaPage() {
                     <ScrollArea className="flex-1">
                         {isLoadingList && emails.length === 0 ? <div className="p-4 space-y-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}</div> :
                             emails.length > 0 ? emails.map(email => {
-                                const isProcessed = processedMessageIds.has(email.id) || email.labelIds.includes('PROCESADO_AUXILIA');
-                                const isReviewed = reviewedMessageIds.has(email.id) || email.labelIds.includes('REVISADO_AUXILIA');
+                                const isProcessed = processedMessageIds.has(email.id) || (processedLabelId && email.labelIds.includes(processedLabelId));
+                                const isReviewed = reviewedMessageIds.has(email.id) || (reviewedLabelId && email.labelIds.includes(reviewedLabelId));
                                 const isUnread = email.labelIds?.includes('UNREAD');
                                 return (
                                     <div 
@@ -508,7 +518,14 @@ export default function CorreoAuxiliaPage() {
                                     <div className="flex items-center gap-2">
                                         <Button size="sm" variant="outline" onClick={handleReply}><Reply className="mr-2 h-4 w-4" /> Responder</Button>
                                         <Button size="sm" variant="secondary" onClick={handleMarkAsReviewed}><Check className="mr-2 h-4 w-4" /> Revisado</Button>
-                                        <Button size="sm" onClick={handleGenerateExpediente} disabled={isCapturing}>{isCapturing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} Generar Expediente</Button>
+                                        <Button 
+                                            size="sm" 
+                                            onClick={handleGenerateExpediente} 
+                                            disabled={isCapturing || !!isCurrentProcessed}
+                                        >
+                                            {isCapturing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} 
+                                            {isCurrentProcessed ? 'Expediente Ya Generado' : 'Generar Expediente'}
+                                        </Button>
                                     </div>
                                 </div>
                             </CardHeader>
