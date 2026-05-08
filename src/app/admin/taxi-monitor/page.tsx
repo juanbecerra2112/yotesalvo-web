@@ -87,6 +87,8 @@ type RawService = Omit<
   valorColaborador?: number;
   notes?: string;
   assignedMovilId?: string;
+  assignedMovilPlate?: string;
+  assignedMovilDriverName?: string;
 };
 
 type FullVehicle = Vehicle & {
@@ -138,12 +140,18 @@ function AssignMovilDialog({
               throw new Error("Móvil no encontrado.");
             }
 
-            await updateDoc(serviceRef, { 
+            // CRÍTICO: No sobrescribir driverId ni driverName. Guardar en campos de sub-asignación.
+            const dataToUpdate: any = { 
                 assignedMovilId: selectedMovilId,
-                driverId: selectedMovilId,
-                driverName: (selectedMovil.nombreConductor || '').toUpperCase(),
-                movilStatus: 'PENDIENTE',
-            });
+                assignedMovilPlate: selectedMovil.patente,
+                assignedMovilDriverName: (selectedMovil.nombreConductor || '').toUpperCase(),
+            };
+
+            if (!service.assignedMovilId) {
+                dataToUpdate.movilStatus = 'PENDIENTE';
+            }
+
+            await updateDoc(serviceRef, dataToUpdate);
 
             toast({ title: "Móvil Asignado", description: `El servicio ha sido asignado a ${selectedMovil.nombreConductor}.` });
             setIsOpen(false);
@@ -327,6 +335,8 @@ export default function TaxiMonitorPage() {
                 service.vehicle.plateNumber, service.vehicle.model.name,
                 service.vehicle.model.manufacturer.name,
                 service.driver ? service.driver.name : 'por asignar', service.origin,
+                service.assignedMovilPlate,
+                service.assignedMovilDriverName,
             ].filter(Boolean).join(' ').toLowerCase();
             if(!searchableText.includes(lowerSearchTerm)) return false;
         }
@@ -411,7 +421,6 @@ export default function TaxiMonitorPage() {
                     ))
                 ) : filteredAndSortedServices.length > 0 ? (
                     filteredAndSortedServices.map((service) => {
-                        const movil = service.assignedMovilId ? movilMap.get(service.assignedMovilId) : null;
                         return (
                         <TableRow key={service.id}>
                             <TableCell className="whitespace-nowrap">{format(parseISO(service.scheduledStartTime), 'HH:mm', { locale: es })}</TableCell>
@@ -421,10 +430,10 @@ export default function TaxiMonitorPage() {
                             <TableCell className="max-w-xs truncate">{service.origin}</TableCell>
                             <TableCell className="whitespace-nowrap">{service.driverName || 'N/A'}</TableCell>
                             <TableCell className="whitespace-nowrap">
-                                {movil ? (
+                                {service.assignedMovilId ? (
                                     <div>
-                                        <span className="font-semibold">{movil.patente}</span>
-                                        <p className="text-xs text-muted-foreground uppercase">{movil.nombreConductor}</p>
+                                        <span className="font-semibold">{service.assignedMovilPlate}</span>
+                                        <p className="text-xs text-muted-foreground uppercase">{service.assignedMovilDriverName}</p>
                                     </div>
                                 ) : (
                                     <Badge variant="destructive">Sin Asignar</Badge>

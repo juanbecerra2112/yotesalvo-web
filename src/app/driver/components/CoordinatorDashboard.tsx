@@ -85,6 +85,8 @@ type RawService = Omit<
   valorColaborador?: number;
   notes?: string;
   assignedMovilId?: string;
+  assignedMovilPlate?: string;
+  assignedMovilDriverName?: string;
 };
 
 type FullVehicle = Vehicle & {
@@ -134,10 +136,11 @@ function AssignMovilDialog({
                 throw new Error("Móvil seleccionado no es válido.");
             }
 
+            // CRÍTICO: No sobrescribir driverId ni driverName. Guardar en campos de sub-asignación.
             const dataToUpdate: any = { 
                 assignedMovilId: selectedMovilId,
-                driverId: selectedMovilId, 
-                driverName: (selectedMovil.nombreConductor || '').toUpperCase(), 
+                assignedMovilPlate: selectedMovil.patente,
+                assignedMovilDriverName: (selectedMovil.nombreConductor || '').toUpperCase(),
             };
 
             if (!service.assignedMovilId) {
@@ -274,8 +277,8 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                 service.prestacionIdentifier,
                 service.origin,
                 service.destination,
-                movilMap.get(service.assignedMovilId || '')?.nombreMovil,
-                movilMap.get(service.assignedMovilId || '')?.patente
+                service.assignedMovilPlate,
+                service.assignedMovilDriverName
              ].filter(Boolean).join(' ').toLowerCase();
              if(!searchableText.includes(lowerSearchTerm)) return false;
         }
@@ -289,7 +292,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     servicesToShow.sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
     return servicesToShow;
 
-  }, [processedServices, dateFrom, dateTo, searchTerm, movilMap]);
+  }, [processedServices, dateFrom, dateTo, searchTerm]);
 
   const servicesByDay = useMemo(() => {
     const grouped = new Map<string, FullService[]>();
@@ -383,7 +386,6 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                         </TableCell>
                                     </TableRow>
                                     {servicesInDay.map(service => {
-                                        const movil = service.assignedMovilId ? movilMap.get(service.assignedMovilId) : null;
                                         return (
                                             <TableRow key={service.id}>
                                                 <TableCell className="font-medium">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
@@ -401,10 +403,10 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                     <AddressMapTooltip origin={service.origin} destination={service.destination} />
                                                 </TableCell>
                                                 <TableCell>
-                                                    {movil ? (
+                                                    {service.assignedMovilId ? (
                                                         <div>
-                                                            <span className="font-semibold">{movil.patente}</span>
-                                                            <p className="text-xs text-muted-foreground uppercase">{movil.nombreConductor}</p>
+                                                            <span className="font-semibold">{service.assignedMovilPlate}</span>
+                                                            <p className="text-xs text-muted-foreground uppercase">{service.assignedMovilDriverName}</p>
                                                         </div>
                                                     ) : (
                                                         <Badge variant="destructive">Sin Asignar</Badge>
