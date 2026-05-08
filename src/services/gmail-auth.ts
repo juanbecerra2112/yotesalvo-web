@@ -1,13 +1,21 @@
 'use server';
 
 import { google } from 'googleapis';
-import { initializeFirebase } from '@/firebase/config';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import * as admin from 'firebase-admin';
 
 /**
  * @fileOverview Servicio de autenticación OAuth2 para Gmail (Independiente de Firebase Auth).
- * Maneja la lógica de intercambio de códigos, refresco de tokens y validación de configuración.
+ * Utiliza Firebase Admin SDK para la persistencia de tokens, evitando restricciones de seguridad del cliente.
  */
+
+// Inicialización de Firebase Admin para entorno de servidor (Next.js)
+if (!admin.apps.length) {
+  admin.initializeApp({
+    projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'studio-4369444708-bebcc',
+  });
+}
+
+const db = admin.firestore();
 
 // Helper para inicializar el cliente de forma segura y validar variables de entorno
 function getOauth2Client() {
@@ -50,23 +58,21 @@ export async function getGoogleAuthUrl() {
 }
 
 /**
- * Intercambia el código recibido en el callback por tokens y los guarda en Firestore.
+ * Intercambia el código recibido en el callback por tokens y los guarda en Firestore usando Admin SDK.
  */
 export async function exchangeCodeForTokens(code: string) {
   try {
-    const { firestore } = initializeFirebase();
     const oauth2Client = getOauth2Client();
-    
     const { tokens } = await oauth2Client.getToken(code);
     
-    // Guardar tokens en Firestore (Colección de configuración administrativa)
-    const configRef = doc(firestore, 'companies', 'CONFIGURACION_GMAIL');
-    await setDoc(configRef, {
+    // Guardar tokens en Firestore usando Admin SDK (Evita REGLAS DE SEGURIDAD)
+    await db.collection('companies').doc('CONFIGURACION_GMAIL').set({
       tokens,
       updatedAt: new Date().toISOString(),
       accountEmail: 'agendamiento.auxilia@yotesalvo.cl'
     }, { merge: true });
 
+    console.log('[GmailAuth] Tokens guardados exitosamente con Admin SDK.');
     return { success: true };
   } catch (error: any) {
     console.error("Error en POST correo-auxilia:", error);
@@ -76,18 +82,20 @@ export async function exchangeCodeForTokens(code: string) {
 
 /**
  * Obtiene un Access Token válido. Si ha expirado, utiliza el Refresh Token para renovarlo.
+ * Utiliza Admin SDK para leer la configuración.
  */
 export async function getGmailAccessToken() {
   try {
-    const { firestore } = initializeFirebase();
-    const configRef = doc(firestore, 'companies', 'CONFIGURACION_GMAIL');
-    const configSnap = await getDoc(configRef);
+    const configDoc = await db.collection('companies').doc('CONFIGURACION_GMAIL').get();
 
-    if (!configSnap.exists()) {
+    if (!configDoc.exists) {
       return null;
     }
 
-    const { tokens } = configSnap.data();
+    const data = configDoc.data();
+    if (!data || !data.tokens) return null;
+
+    const { tokens } = data;
     const oauth2Client = getOauth2Client();
     oauth2Client.setCredentials(tokens);
 
@@ -96,11 +104,11 @@ export async function getGmailAccessToken() {
     const isExpired = expiryDate ? Date.now() >= expiryDate : true;
 
     if (isExpired && tokens.refresh_token) {
-      console.log('[GmailAuth] Access Token expirado. Refrescando...');
+      console.log('[GmailAuth] Access Token expirado. Refrescando con Admin SDK...');
       const { credentials } = await oauth2Client.refreshAccessToken();
       
-      // Actualizar tokens en Firestore
-      await setDoc(configRef, {
+      // Actualizar tokens en Firestore usando Admin SDK
+      await db.collection('companies').doc('CONFIGURACION_GMAIL').set({
         tokens: credentials,
         updatedAt: new Date().toISOString()
       }, { merge: true });
@@ -116,13 +124,15 @@ export async function getGmailAccessToken() {
 }
 
 /**
- * Elimina la configuración de Gmail de la base de datos.
+ * Elimina la configuración de Gmail de la base de datos usando Admin SDK.
  */
 export async function disconnectGmail() {
   try {
-    const { firestore } = initializeFirebase();
-    const configRef = doc(firestore, 'companies', 'CONFIGURACION_GMAIL');
-    await setDoc(configRef, { tokens: null, updatedAt: new Date().toISOString() }, { merge: true });
+    await db.collection('companies').doc('CONFIGURACION_GMAIL').set({ 
+        tokens: null, 
+        updatedAt: new Date().toISOString() 
+    }, { merge: true });
+    
     return { success: true };
   } catch (error: any) {
     console.error("Error en POST correo-auxilia:", error);
