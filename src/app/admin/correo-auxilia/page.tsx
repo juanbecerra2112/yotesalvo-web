@@ -103,14 +103,6 @@ export default function CorreoAuxiliaPage() {
     const [nextPageToken, setNextPageToken] = useState<string | null>(null);
     const [pageTokenStack, setPageTokenStack] = useState<string[]>(['']);
 
-    // Reply Modal State
-    const [isReplyOpen, setIsReplyOpen] = useState(false);
-    const [replyMode, setReplyMode] = useState<'reply' | 'reply-all'>('reply');
-    const [replyTo, setReplyTo] = useState('');
-    const [replyCc, setReplyCc] = useState('');
-    const [replyBcc, setReplyBcc] = useState('');
-    const [replyBody, setReplyBody] = useState('');
-    const [showCcBcc, setShowCcBcc] = useState(false);
     const [isReprocessDialogOpen, setIsReprocessDialogOpen] = useState(false);
     const [isCapturing, setIsCapturing] = useState(false);
 
@@ -153,13 +145,17 @@ export default function CorreoAuxiliaPage() {
             const processCode = async () => {
                 setIsLoadingList(true);
                 try {
-                    await exchangeCodeForTokens(code);
+                    const res = await exchangeCodeForTokens(code);
+                    if (!res.success) {
+                        throw new Error(res.error || "Fallo desconocido en el intercambio de tokens.");
+                    }
+                    
                     toast({ title: 'Cuenta Vinculada', description: 'Gmail sincronizado correctamente.' });
-                    // Limpiar la URL y cargar el token
                     router.replace('/admin/correo-auxilia');
                     await loadPersistedToken();
                 } catch (e: any) {
                     toast({ variant: 'destructive', title: 'Error de Sincronización', description: e.message });
+                    setError(e.message);
                 } finally {
                     setIsLoadingList(false);
                 }
@@ -171,12 +167,21 @@ export default function CorreoAuxiliaPage() {
     }, [searchParams, router, loadPersistedToken, toast]);
 
     const handleDisconnect = async () => {
-        await disconnectGmail();
-        setAccessToken(null);
-        setEmails([]);
-        setSelectedEmail(null);
-        setSelectedEmailDetail(null);
-        toast({ title: 'Desconectado', description: 'Se ha eliminado el acceso a la cuenta de Gmail.' });
+        setIsLoadingList(true);
+        try {
+            const res = await disconnectGmail();
+            if (!res.success) throw new Error(res.error || "No se pudo desconectar.");
+            
+            setAccessToken(null);
+            setEmails([]);
+            setSelectedEmail(null);
+            setSelectedEmailDetail(null);
+            toast({ title: 'Desconectado', description: 'Se ha eliminado el acceso a la cuenta de Gmail.' });
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: 'Error', description: e.message });
+        } finally {
+            setIsLoadingList(false);
+        }
     };
 
     const playNotificationSound = useCallback(() => {
@@ -216,10 +221,17 @@ export default function CorreoAuxiliaPage() {
 
     const handleConnect = async () => {
         try {
-            const url = await getGoogleAuthUrl();
-            window.location.href = url; // Redirigir a Google sin afectar Firebase Auth
+            setIsLoadingList(true);
+            const res = await getGoogleAuthUrl();
+            if (res.success && res.url) {
+                window.location.href = res.url;
+            } else {
+                throw new Error(res.error || "No se pudo generar la URL de conexión.");
+            }
         } catch (e: any) {
-            toast({ variant: 'destructive', title: "Error", description: "No se pudo generar la URL de conexión." });
+            toast({ variant: 'destructive', title: "Error", description: e.message });
+        } finally {
+            setIsLoadingList(false);
         }
     };
 
@@ -380,7 +392,6 @@ export default function CorreoAuxiliaPage() {
                 body: JSON.stringify({ addLabelIds: [processedLabelId] })
             });
             setProcessedMessageIds(prev => new Set(prev).add(messageId));
-            toast({ title: 'Marcado como Procesado' });
         } catch(e) {}
     };
     
@@ -437,32 +448,6 @@ export default function CorreoAuxiliaPage() {
         else proceedWithGeneration();
     };
     
-    const handleSendReply = async () => {
-        if (!replyBody || !selectedEmailDetail || !accessToken) return;
-        setIsSubmittingLog(true);
-        try {
-            const subject = `Re: ${selectedEmailDetail.subject || 'Sin Asunto'}`;
-            const inReplyTo = selectedEmailDetail.messageId;
-            const references = `${selectedEmailDetail.references || ''} ${selectedEmailDetail.messageId}`.trim();
-            const emailBody = `${replyBody.replace(/\n/g, '<br>')}<br><br>---<br>${selectedEmailDetail.body || ''}`;
-            const email = [`Content-Type: text/html; charset="UTF-8"`, `To: ${replyTo}`, replyCc ? `Cc: ${replyCc}` : '', `Subject: ${subject}`, `In-Reply-To: ${inReplyTo}`, `References: ${references}`, '', emailBody].filter(Boolean).join('\r\n');
-            const raw = btoa(unescape(encodeURIComponent(email))).replace(/\+/g, '-').replace(/\//g, '_');
-
-            await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ raw, threadId: selectedEmailDetail.threadId })
-            });
-
-            toast({ title: "Respuesta Enviada" });
-            setIsReplyOpen(false);
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: "Error", description: e.message });
-        } finally {
-            setIsSubmittingLog(false);
-        }
-    };
-
     if (!accessToken) {
         return (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center">
