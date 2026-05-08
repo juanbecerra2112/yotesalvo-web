@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -22,7 +22,8 @@ import { useRouter } from "next/navigation";
 import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ImageUpload } from "@/components/ui/image-upload";
-import { extractServiceFromImage, type ExtractServiceOutput } from "@/ai/flows/extract-service-from-image-flow";
+import { extractServiceFromImage } from "@/ai/flows/extract-service-from-image-flow";
+import { extractServiceFromText } from "@/ai/flows/extract-service-from-text-flow";
 import { Checkbox } from "@/components/ui/checkbox"
 import { resizeImage } from "@/lib/image-utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
@@ -50,10 +51,7 @@ const CONVENIO_PLANTS = [
 
 async function getCoordinates(address: string): Promise<{ lat: number; lng: number } | null> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-    if (!apiKey) {
-        console.error("Google Maps API key is not configured.");
-        return null;
-    }
+    if (!apiKey) return null;
     const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}, Chile&key=${apiKey}`;
     try {
         const response = await fetch(url);
@@ -63,13 +61,12 @@ async function getCoordinates(address: string): Promise<{ lat: number; lng: numb
         }
         return null;
     } catch (error) {
-        console.error("Geocoding error:", error);
         return null;
     }
 }
 
 function haversineDistance(coords1: { lat: number; lng: number }, coords2: { lat: number; lng: number }): number {
-    const R = 6371; // Radius of the Earth in km
+    const R = 6371;
     const dLat = (coords2.lat - coords1.lat) * (Math.PI / 180);
     const dLon = (coords2.lng - coords1.lng) * (Math.PI / 180);
     const a =
@@ -77,7 +74,7 @@ function haversineDistance(coords1: { lat: number; lng: number }, coords2: { lat
         Math.cos(coords1.lat * (Math.PI / 180)) * Math.cos(coords2.lat * (Math.PI / 180)) *
         Math.sin(dLon / 2) * Math.sin(dLon / 2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c; // Distance in km
+    return R * c;
 }
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO', 'PENDIENTE REVISION'];
@@ -231,6 +228,7 @@ export default function NewServicePage() {
     const [aiImageFile, setAiImageFile] = useState<File | null>(null);
     const [aiImagePreview, setAiImagePreview] = useState<string | null>(null);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [pendingEmailText, setPendingEmailText] = useState<string | null>(null);
 
     // Dialog State
     const [isCreateManufacturerOpen, setIsCreateManufacturerOpen] = useState(false);
@@ -328,19 +326,7 @@ export default function NewServicePage() {
                 setValue(`prestaciones.${index}.destination`, 'Aeropuerto SCL, Pudahuel');
             } else if (serviceName.includes('VUELTA')) {
                 setValue(`prestaciones.${index}.origin`, 'Aeropuerto SCL, Pudahuel');
-            } else {
-                toast({
-                    variant: "default",
-                    title: "No se pudo determinar Origen/Destino",
-                    description: "Por favor, complete manualmente la dirección del aeropuerto."
-                });
             }
-        } else {
-            toast({
-                variant: "default",
-                title: "Seleccione un servicio de Aeropuerto",
-                description: "Esta función es para servicios de tipo 'IDA' o 'VUELTA' al aeropuerto."
-            })
         }
     };
     
@@ -355,7 +341,6 @@ export default function NewServicePage() {
         setSuggestions(prev => ({ ...prev, [index]: null }));
 
         const originAddress = prestacion.origin;
-
         if (!originAddress) {
             setIsSuggesting(prev => ({ ...prev, [index]: false }));
             return;
@@ -363,7 +348,6 @@ export default function NewServicePage() {
 
         const originCoords = await getCoordinates(originAddress);
         if (!originCoords) {
-            toast({ variant: 'destructive', title: 'Error de Geocodificación', description: 'No se pudo encontrar la dirección de origen.' });
             setIsSuggesting(prev => ({ ...prev, [index]: false }));
             return;
         }
@@ -378,7 +362,7 @@ export default function NewServicePage() {
         
         setSuggestions(prev => ({ ...prev, [index]: closestPlant }));
         setIsSuggesting(prev => ({ ...prev, [index]: false }));
-    }, [getValues, serviceTypes, toast]);
+    }, [getValues, serviceTypes]);
 
     // Effects for initialization
     useEffect(() => {
@@ -389,179 +373,15 @@ export default function NewServicePage() {
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
 
-        try {
-            const dataUrl = handoffState.screenshotDataUrl;
-            handoffState.screenshotDataUrl = null; // Clear immediately after reading
-            const gmailId = localStorage.getItem('aiExpedienteGmailId');
-            if(gmailId) localStorage.removeItem('aiExpedienteGmailId');
-
-            if (dataUrl) {
-                const dataUriToFile = (dataUrlString: string, filename: string): File => {
-                    const arr = dataUrlString.split(',');
-                    const mimeMatch = arr[0].match(/:(.*?);/);
-                    if (!mimeMatch) throw new Error('Invalid data URI string');
-                    const mime = mimeMatch[1];
-                    const bstr = atob(arr[1]);
-                    let n = bstr.length;
-                    const u8arr = new Uint8Array(n);
-                    while (n--) {
-                        u8arr[n] = bstr.charCodeAt(n);
-                    }
-                    return new File([u8arr], filename, { type: mime });
-                };
-
-                const imageFile = dataUriToFile(dataUrl, `captura-correo-${gmailId || 'actual'}.png`);
-                
-                setAiImageFile(imageFile);
-                setAiImagePreview(dataUrl);
-                setMode('ai');
-
-                toast({
-                    title: "Captura de Correo Cargada",
-                    description: "La imagen está lista para ser analizada por la IA.",
-                });
-            }
-        } catch (error: any) {
-            console.error("Error al procesar la captura desde el estado de handoff:", error);
-            toast({
-                variant: "destructive",
-                title: "Error de Carga",
-                description: "No se pudo cargar la imagen del correo para el análisis.",
-            });
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [firestore, toast]);
-    
-    useEffect(() => {
-        if (!serviceTypes) return;
-
-        const washServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'LAVADO');
-        const rtCostServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'COSTO REVISION TECNICA');
-
-        const hasWash = fields.some(field => field.serviceTypeId === washServiceType?.id);
-        const hasRTCost = fields.some(field => field.serviceTypeId === rtCostServiceType?.id);
-        
-        if (addWash && washServiceType && !hasWash) {
-            append({
-                ...defaultPrestacion,
-                serviceTypeId: washServiceType.id,
-                valor: String(washServiceType.basePrice || ''),
-                valorColaborador: String(washServiceType.defaultCollaboratorCost || ''),
-            });
-        } else if (!addWash && hasWash) {
-            const indexToRemove = fields.findIndex(field => field.serviceTypeId === washServiceType?.id);
-            if (indexToRemove > -1) remove(indexToRemove);
-        }
-
-        if (addRTcost && rtCostServiceType && !hasRTCost) {
-            append({
-                ...defaultPrestacion,
-                serviceTypeId: rtCostServiceType.id,
-                valor: '0',
-                valorColaborador: String(rtCostServiceType.basePrice || '0'),
-            });
-        } else if (!addRTcost && hasRTCost) {
-             const indexToRemove = fields.findIndex(field => field.serviceTypeId === rtCostServiceType?.id);
-            if (indexToRemove > -1) remove(indexToRemove);
-        }
-
-    }, [addWash, addRTcost, serviceTypes, fields, append, remove]);
-    
-    useEffect(() => {
-        if (!serviceTypes || !addWash || watchedPrestaciones.length < 1) return;
-    
-        const washServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'LAVADO');
-        const vueltaServiceType = serviceTypes.find(st => (st.name || '').toUpperCase() === 'CONDUCTOR AEROPUERTO (VUELTA)');
-    
-        if (!washServiceType || !vueltaServiceType) return;
-    
-        const washIndex = watchedPrestaciones.findIndex(p => p.serviceTypeId === washServiceType.id);
-        const vueltaIndex = watchedPrestaciones.findIndex(p => p.serviceTypeId === vueltaServiceType.id);
-    
-        if (washIndex > -1 && vueltaIndex > -1) {
-            const vueltaPrestacion = watchedPrestaciones[vueltaIndex];
-            const washPrestacion = watchedPrestaciones[washIndex];
-    
-            if (
-                vueltaPrestacion.scheduledDate &&
-                (vueltaPrestacion.scheduledDate !== washPrestacion.scheduledDate ||
-                 vueltaPrestacion.scheduledTime !== washPrestacion.scheduledTime)
-            ) {
-                setValue(`prestaciones.${washIndex}.scheduledDate`, vueltaPrestacion.scheduledDate);
-                setValue(`prestaciones.${washIndex}.scheduledTime`, vueltaPrestacion.scheduledTime);
-            }
-        }
-    }, [watchedPrestaciones, addWash, serviceTypes, setValue]);
-
-    const handlePlateBlur = async () => {
-        const plateNumber = getValues('vehiclePlate');
-        if (!firestore || !plateNumber) return;
-    
-        const vehiclesRef = collection(firestore, 'vehicles');
-        const q = query(vehiclesRef, where("plateNumber", "==", (plateNumber || '').toUpperCase()));
-        
-        try {
-            const querySnapshot = await getDocs(q);
-            if (!querySnapshot.empty) {
-                const vehicleDoc = querySnapshot.docs[0];
-                const vehicleData = vehicleDoc.data();
-                const model = models?.find(m => m.id === vehicleData.modelId);
-                
-                if (model) {
-                    setValue('vehicleColor', (vehicleData.color || '').toUpperCase(), { shouldValidate: true });
-                    setValue('vehicleManufacturerId', model.manufacturerId || '', { shouldValidate: true });
-                    setTimeout(() => {
-                        setValue('vehicleModelId', vehicleData.modelId || '', { shouldValidate: true });
-                    }, 100); // Timeout allows filteredModels to update
-                }
-            }
-        } catch (error) {
-            console.error("Error fetching vehicle by plate:", error);
-        }
-    };
-    
-    const fileToDataUri = (file: File): Promise<string> => {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.onerror = error => reject(error);
-            reader.readAsDataURL(file);
-        });
-    }
-
-    const handleAnalyzeWithAI = async () => {
-        if (!aiImageFile) {
-            toast({ variant: 'destructive', title: "Error", description: "Por favor, selecciona una imagen para analizar." });
-            return;
-        }
-        
-        setIsAnalyzing(true);
-        try {
-            const resizedFile = await resizeImage(aiImageFile);
-            const photoDataUri = await fileToDataUri(resizedFile);
-            
-            const aiInput = {
-                photoDataUri,
-                serviceTypes: serviceTypes?.map(st => ({ id: st.id, name: st.name || '' })) || [],
-                companies: companies?.map(c => ({ id: c.id, name: c.name || '' })) || [],
-            };
-
-            const result = await extractServiceFromImage(aiInput);
-            
-            populateFormWithAI(result);
-
-            toast({ title: "Análisis Completo", description: "Formulario rellenado con IA. Por favor, revisa los datos." });
+        if (handoffState.emailText) {
+            setPendingEmailText(handoffState.emailText);
+            handoffState.emailText = null;
             setMode('manual');
-
-        } catch (error) {
-            console.error("Error analyzing with AI:", error);
-            toast({ variant: "destructive", title: "Error de IA", description: "No se pudo analizar la imagen. Inténtalo de nuevo." });
-        } finally {
-            setIsAnalyzing(false);
+            toast({ title: "Contenido de Correo Detectado", description: "Inicia el análisis de IA para extraer los datos automáticamente." });
         }
-    };
+    }, [firestore, toast]);
 
-    const populateFormWithAI = useCallback((data: ExtractServiceOutput) => {
+    const populateFormWithAI = useCallback((data: any) => {
         reset(); 
         if (data.clientName) {
             const nameParts = data.clientName.split(' ');
@@ -573,8 +393,8 @@ export default function NewServicePage() {
         if (data.clientEmail) setValue('clientEmail', (data.clientEmail || '').toLowerCase());
         if (data.clientPhone) setValue('clientPhoneNumber', data.clientPhone);
         if (data.vehiclePlate) {
-            setValue('vehiclePlate', (data.vehiclePlate || '').toUpperCase(), { shouldDirty: true, shouldValidate: true });
-            handlePlateBlur(); // Trigger vehicle data lookup
+            setValue('vehiclePlate', (data.vehiclePlate || '').toUpperCase());
+            handlePlateBlur();
         }
         if (data.generalNotes) setValue('observations', (data.generalNotes || '').toUpperCase());
 
@@ -584,15 +404,11 @@ export default function NewServicePage() {
         }
         
         if (data.prestaciones && data.prestaciones.length > 0) {
-            const newPrestaciones = data.prestaciones.map(p => {
+            const newPrestaciones = data.prestaciones.map((p: any) => {
                 const foundServiceType = serviceTypes?.find(st => (st.name || '').toLowerCase() === (p.serviceTypeName || '').toLowerCase());
                 let scheduledDate: Date | undefined = undefined;
-                try {
-                    if (p.scheduledDate) {
-                        scheduledDate = parseISO(p.scheduledDate);
-                    }
-                } catch (e) {
-                    console.error("Invalid date from AI", p.scheduledDate);
+                if (p.scheduledDate) {
+                    try { scheduledDate = parseISO(p.scheduledDate); } catch {}
                 }
 
                 return {
@@ -608,267 +424,165 @@ export default function NewServicePage() {
                 };
             });
             replace(newPrestaciones);
-
-            newPrestaciones.forEach((p, index) => {
-                const isRT = serviceTypes?.find(st => st.id === p.serviceTypeId)?.name?.toUpperCase().includes('REVISION TECNICA');
-                if (isRT && p.origin) {
-                    setTimeout(() => handleSuggestPrt(index), 500); 
-                }
-            });
         } else {
             replace([defaultPrestacion]);
         }
-    }, [reset, setValue, companies, serviceTypes, replace, handleSuggestPrt]);
+    }, [reset, setValue, companies, serviceTypes, replace]);
 
+    const handleAnalyzeWithAI = async () => {
+        if (!aiImageFile && !pendingEmailText) {
+            toast({ variant: 'destructive', title: "Error", description: "Por favor, selecciona una imagen o carga un correo para analizar." });
+            return;
+        }
+        
+        setIsAnalyzing(true);
+        try {
+            const aiInput = {
+                serviceTypes: serviceTypes?.map(st => ({ id: st.id, name: st.name || '' })) || [],
+                companies: companies?.map(c => ({ id: c.id, name: c.name || '' })) || [],
+            };
+
+            let result;
+            if (pendingEmailText) {
+                result = await extractServiceFromText({ ...aiInput, emailText: pendingEmailText });
+                setPendingEmailText(null);
+            } else if (aiImageFile) {
+                const resizedFile = await resizeImage(aiImageFile);
+                const reader = new FileReader();
+                const photoDataUri = await new Promise<string>((res) => {
+                    reader.onload = () => res(reader.result as string);
+                    reader.readAsDataURL(resizedFile);
+                });
+                result = await extractServiceFromImage({ ...aiInput, photoDataUri });
+            }
+
+            if (result) {
+                populateFormWithAI(result);
+                toast({ title: "Análisis Completo", description: "Formulario rellenado exitosamente." });
+            }
+        } catch (error: any) {
+            toast({ variant: "destructive", title: "Error de IA", description: error.message });
+        } finally {
+            setIsAnalyzing(false);
+        }
+    };
+
+    const handlePlateBlur = async () => {
+        const plateNumber = getValues('vehiclePlate');
+        if (!firestore || !plateNumber) return;
+        const vehiclesRef = collection(firestore, 'vehicles');
+        const q = query(vehiclesRef, where("plateNumber", "==", plateNumber.toUpperCase()));
+        try {
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+                const vehicleData = snap.docs[0].data();
+                const model = models?.find(m => m.id === vehicleData.modelId);
+                if (model) {
+                    setValue('vehicleColor', (vehicleData.color || '').toUpperCase());
+                    setValue('vehicleManufacturerId', model.manufacturerId || '');
+                    setTimeout(() => setValue('vehicleModelId', vehicleData.modelId || ''), 100);
+                }
+            }
+        } catch {}
+    };
 
     const onSubmit = async (data: any) => {
-        if (!firestore || !user || !storage) {
-            toast({ variant: "destructive", title: "Error de Conexión", description: "No se ha podido conectar con la base de datos. Refresca la página." });
-            return;
-        }
-
+        if (!firestore || !user || !storage) return;
         const companyId = data.companyId;
-        if (!companyId) {
-            toast({ variant: "destructive", title: "Campo Requerido", description: "Debes seleccionar una empresa para continuar." });
-            return;
-        }
         const companyName = companies?.find(c => c.id === companyId)?.name || '';
-        if (!companyName) {
-             toast({ variant: "destructive", title: "Datos Inválidos", description: "La empresa seleccionada no es válida." });
+        if (!companyId || !companyName) {
+            toast({ variant: "destructive", title: "Empresa Requerida", description: "Debes seleccionar una empresa." });
             return;
         }
     
         try {
-            // --- AUDIT: EXPLICIT DATA CLEANING ---
-            const sanitize = (obj: any) => {
-                const clean: any = {};
-                Object.keys(obj).forEach(key => {
-                    if (obj[key] !== undefined && obj[key] !== null) {
-                        clean[key] = obj[key];
-                    }
-                });
-                return clean;
-            };
-
             const newExpedienteId = await generateExpedienteId(firestore, companyId, companyName);
-
-            // --- UPLOAD GENESIS IMAGE ---
-            let genesisImageAttachment: { url: string; name: string; type: string; } | null = null;
-            if (aiImageFile) {
-                const resizedImage = await resizeImage(aiImageFile);
-                const imageRef = ref(storage, `expediente_genesis/${newExpedienteId}/respaldo_original.jpg`);
-                await uploadBytes(imageRef, resizedImage);
-                const genesisImageUrl = await getDownloadURL(imageRef);
-                genesisImageAttachment = {
-                    url: genesisImageUrl,
-                    name: 'respaldo_original.jpg',
-                    type: resizedImage.type || 'image/jpeg',
-                };
-            }
-            
-            let clientId = '';
             const clientFullName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
             const fullPhoneNumber = `${data.clientPhoneCode || ''} ${data.clientPhoneNumber || ''}`.trim();
             
-            // Client logic (Audit: Server Confirmation Check)
+            let clientId = '';
             if (data.clientRut) {
-                const clientsRef = collection(firestore, 'clients');
-                const clientQuery = query(clientsRef, where("rut", "==", (data.clientRut || '').toUpperCase()));
-                const clientSnapshot = await getDocs(clientQuery);
-    
-                if (!clientSnapshot.empty) {
-                    clientId = clientSnapshot.docs[0].id;
-                }
+                const q = query(collection(firestore, 'clients'), where("rut", "==", data.clientRut.toUpperCase()));
+                const snap = await getDocs(q);
+                if (!snap.empty) clientId = snap.docs[0].id;
             }
             
             const batch = writeBatch(firestore);
-
             if (clientId) {
-                batch.update(doc(firestore, 'clients', clientId), sanitize({
-                    name: clientFullName,
-                    email: (data.clientEmail || '').toLowerCase(),
-                    phone: fullPhoneNumber,
-                    company: companyName
-                }));
+                batch.update(doc(firestore, 'clients', clientId), { name: clientFullName, email: data.clientEmail.toLowerCase(), phone: fullPhoneNumber, company: companyName });
             } else {
                 const newClientRef = doc(collection(firestore, 'clients'));
                 clientId = newClientRef.id;
-                batch.set(newClientRef, sanitize({
-                    id: clientId,
-                    name: clientFullName,
-                    rut: (data.clientRut || '').toUpperCase(),
-                    email: (data.clientEmail || '').toLowerCase(),
-                    phone: fullPhoneNumber,
-                    company: companyName
-                }));
+                batch.set(newClientRef, { id: clientId, name: clientFullName, rut: data.clientRut.toUpperCase(), email: data.clientEmail.toLowerCase(), phone: fullPhoneNumber, company: companyName });
             }
     
             let vehicleId = '';
-            const plateNumber = (data.vehiclePlate || '').toUpperCase();
-            if (plateNumber) {
-                const vehiclesRef = collection(firestore, 'vehicles');
-                const vehicleQuery = query(vehiclesRef, where("plateNumber", "==", plateNumber));
-                const vehicleSnapshot = await getDocs(vehicleQuery);
-    
-                if (!vehicleSnapshot.empty) {
-                    const vehicleDoc = vehicleSnapshot.docs[0];
-                    vehicleId = vehicleDoc.id;
-                    batch.update(doc(firestore, 'vehicles', vehicleId), sanitize({
-                        color: (data.vehicleColor || '').toUpperCase() || undefined,
-                        modelId: data.vehicleModelId || undefined,
-                    }));
+            const plate = (data.vehiclePlate || '').toUpperCase();
+            if (plate) {
+                const q = query(collection(firestore, 'vehicles'), where("plateNumber", "==", plate));
+                const snap = await getDocs(q);
+                if (!snap.empty) {
+                    vehicleId = snap.docs[0].id;
+                    batch.update(doc(firestore, 'vehicles', vehicleId), { color: data.vehicleColor.toUpperCase(), modelId: data.vehicleModelId });
                 } else {
-                    const newVehicleRef = doc(vehiclesRef);
-                    vehicleId = newVehicleRef.id;
-                    batch.set(newVehicleRef, sanitize({
-                        plateNumber: plateNumber,
-                        color: (data.vehicleColor || '').toUpperCase() || '',
-                        modelId: data.vehicleModelId || '',
-                        vin: '',
-                        currentMileage: 0,
-                        isActive: true,
-                    }));
+                    const vRef = doc(collection(firestore, 'vehicles'));
+                    vehicleId = vRef.id;
+                    batch.set(vRef, { plateNumber: plate, color: data.vehicleColor.toUpperCase(), modelId: data.vehicleModelId, vin: '', currentMileage: 0, isActive: true });
                 }
             }
     
-            // Process Prestaciones
             for (const prestacion of data.prestaciones) {
-                if (!prestacion.serviceTypeId) continue; 
-    
+                if (!prestacion.serviceTypeId) continue;
                 const newServiceRef = doc(collection(firestore, 'services'));
-    
-                let scheduledStartTimeISO = new Date().toISOString();
+                let startISO = new Date().toISOString();
                 if (prestacion.scheduledDate) {
-                    const finalDate = new Date(prestacion.scheduledDate);
-                    if (prestacion.scheduledTime) {
-                        const [hours, minutes] = prestacion.scheduledTime.split(':');
-                        finalDate.setHours(parseInt(hours, 10));
-                        finalDate.setMinutes(parseInt(minutes, 10));
-                    }
-                    scheduledStartTimeISO = finalDate.toISOString();
+                    const fd = new Date(prestacion.scheduledDate);
+                    const [h, m] = (prestacion.scheduledTime || '00:00').split(':');
+                    fd.setHours(parseInt(h), parseInt(m));
+                    startISO = fd.toISOString();
                 }
-    
-                const serviceType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
-                const manufacturer = manufacturers?.find(m => m.id === data.vehicleManufacturerId);
+                const sType = serviceTypes?.find(st => st.id === prestacion.serviceTypeId);
+                const manu = manufacturers?.find(m => m.id === data.vehicleManufacturerId);
                 const model = models?.find(m => m.id === data.vehicleModelId);
 
-                const origin = `${prestacion.origin || ''} ${prestacion.originRef || ''}`.trim().toUpperCase();
-                const destination = `${prestacion.destination || ''} ${prestacion.destinationRef || ''}`.trim().toUpperCase();
-
-                const serviceData = sanitize({
-                    id: newServiceRef.id,
-                    expedienteId: newExpedienteId,
-                    clientInternalId: (data.clientInternalId || '').toUpperCase() || '',
-                    prestacionIdentifier: (prestacion.prestacionIdentifier || '').toUpperCase() || '',
-                    clientId: clientId,
-                    driverId: user.uid, 
-                    vehicleId: vehicleId,
-                    serviceTypeId: prestacion.serviceTypeId,
-                    status: 'POR ASIGNAR',
-                    scheduledStartTime: scheduledStartTimeISO,
-                    origin: origin,
-                    destination: destination,
-                    totalPrice: parseFloat(prestacion.valor || '0'),
-                    valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
-                    flightNumber: prestacion.flightNumber || null,
-                    contract: (data.contract || '').toUpperCase(),
+                batch.set(newServiceRef, {
+                    id: newServiceRef.id, expedienteId: newExpedienteId, clientInternalId: data.clientInternalId.toUpperCase(),
+                    prestacionIdentifier: prestacion.prestacionIdentifier.toUpperCase(), clientId, driverId: user.uid, vehicleId,
+                    serviceTypeId: prestacion.serviceTypeId, status: 'POR ASIGNAR', scheduledStartTime: startISO,
+                    origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
+                    destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
+                    totalPrice: parseFloat(prestacion.valor || '0'), valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
+                    flightNumber: prestacion.flightNumber || null, contract: data.contract.toUpperCase(),
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
-                    clientName: clientFullName,
-                    clientPhone: fullPhoneNumber,
-                    clientEmail: (data.clientEmail || '').toLowerCase(),
-                    companyName: companyName,
-                    driverName: user.displayName || user.email,
-                    serviceTypeName: serviceType?.name || '',
-                    vehiclePlateNumber: plateNumber,
-                    vehicleManufacturerName: manufacturer?.name || '',
-                    vehicleModelName: model?.name || '',
+                    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+                    clientName: clientFullName, clientPhone: fullPhoneNumber, clientEmail: data.clientEmail.toLowerCase(),
+                    companyName, driverName: user.displayName || user.email, serviceTypeName: sType?.name || '',
+                    vehiclePlateNumber: plate, vehicleManufacturerName: manu?.name || '', vehicleModelName: model?.name || '',
                 });
-    
-                batch.set(newServiceRef, serviceData);
                 
-                const logRef = doc(collection(firestore, 'services', newServiceRef.id, 'logs'));
-                batch.set(logRef, sanitize({
-                    serviceId: newServiceRef.id,
-                    userId: user.uid,
-                    userName: user.displayName || user.email || 'Sistema',
-                    userAvatar: user.photoURL,
-                    timestamp: serverTimestamp(),
-                    eventType: genesisImageAttachment ? 'CREACION_CON_RESPALDO' : 'CREACION',
-                    description: "Expediente creado en el sistema.",
-                    attachments: genesisImageAttachment ? [genesisImageAttachment] : [],
-                }));
-            }
-    
-            // --- AUDIT: SERVER CONFIRMATION ---
-            await batch.commit();
-
-            // Offline warning check
-            if (!navigator.onLine) {
-                toast({
-                    variant: "default",
-                    title: "Guardado localmente",
-                    description: "No tienes conexión. El expediente se sincronizará automáticamente cuando recuperes la señal.",
+                batch.set(doc(collection(firestore, 'services', newServiceRef.id, 'logs')), {
+                    serviceId: newServiceRef.id, userId: user.uid, userName: user.displayName || user.email,
+                    timestamp: serverTimestamp(), eventType: 'CREACION', description: "Expediente creado."
                 });
-            } else {
-                toast({ title: "Servicio Creado", description: `El expediente ${newExpedienteId} ha sido confirmado por el servidor.` });
             }
-
+            await batch.commit();
+            toast({ title: "Expediente Creado", description: `ID: ${newExpedienteId}` });
             router.push('/admin/monitor');
-            router.refresh();
-    
         } catch (error: any) {
-            console.error("Critical Error during service creation:", error);
-            // SURFACING DETAILED ERROR TO USER
-            const errorMsg = error.message || 'Error de red o permisos insuficiente. Verifica tu conexión.';
-            toast({ 
-                variant: "destructive", 
-                title: "Fallo en la creación", 
-                description: `El servidor rechazó la solicitud: ${errorMsg}` 
-            });
+            toast({ variant: "destructive", title: "Error", description: error.message });
         }
     };
     
-    if (!isLoaded) {
-        return (
-            <div className="flex flex-col gap-6">
-                 <header className="flex items-center gap-4">
-                    <Skeleton className="h-9 w-9" />
-                    <Skeleton className="h-6 w-48" />
-                </header>
-                <div className="space-y-6">
-                    <Card><CardHeader><Skeleton className="h-6 w-32" /></CardHeader><CardContent><Skeleton className="h-24" /></CardContent></Card>
-                    <Card><CardHeader><Skeleton className="h-6 w-32" /></CardHeader><CardContent><Skeleton className="h-24" /></CardContent></Card>
-                    <Card><CardHeader><Skeleton className="h-6 w-32" /></CardHeader><CardContent><Skeleton className="h-24" /></CardContent></Card>
-                </div>
-            </div>
-        );
-    }
+    if (!isLoaded) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
 
     return (
-      <>
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
-             <header className="flex items-center justify-between">
-                 <div className="flex items-center gap-4">
-                    <Button asChild variant="outline" size="icon" className="h-7 w-7">
-                        <Link href="/admin/monitor">
-                            <ChevronLeft className="h-4 w-4" />
-                            <span className="sr-only">Volver</span>
-                        </Link>
-                    </Button>
-                    <div>
-                        <h1 className="text-xl font-semibold md:text-2xl">Agregar Servicio</h1>
-                    </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+            <header className="flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                    <Button asChild variant="outline" size="icon"><Link href="/admin/monitor"><ChevronLeft /></Link></Button>
+                    <h1 className="text-xl font-semibold md:text-2xl">Agregar Servicio</h1>
                 </div>
-                 {/* Audit: Ensure button shows explicit loading state */}
-                 <Button type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? (
-                        <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...</>
-                    ) : (
-                        'Guardar Expediente'
-                    )}
-                </Button>
+                <Button type="submit" disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar Expediente</Button>
             </header>
 
             <Tabs value={mode} onValueChange={(v) => setMode(v as 'ai' | 'manual')} className="w-full">
@@ -878,458 +592,93 @@ export default function NewServicePage() {
                 </TabsList>
                 <TabsContent value="ai" className="py-6">
                     <Card>
-                        <CardHeader>
-                            <CardTitle>Análisis con Inteligencia Artificial</CardTitle>
-                             <CardContent className="pt-6 space-y-4">
-                                <p className="text-sm text-muted-foreground">
-                                    Sube una captura de pantalla del correo con el requerimiento. La IA analizará la imagen y rellenará el formulario en la pestaña "Crear Manualmente" por ti.
-                                </p>
-                                <ImageUpload 
-                                    onFileChange={setAiImageFile}
-                                    preview={aiImagePreview}
-                                    setPreview={setAiImagePreview}
-                                    setFile={setAiImageFile}
-                                />
-                                <Button type="button" className="w-full" onClick={handleAnalyzeWithAI} disabled={!aiImageFile || isAnalyzing}>
-                                    {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                                    {isAnalyzing ? 'Analizando...' : 'Analizar con IA'}
-                                </Button>
-                            </CardContent>
-                        </CardHeader>
+                        <CardHeader><CardTitle>Análisis con IA</CardTitle></CardHeader>
+                        <CardContent className="space-y-4">
+                            {pendingEmailText ? (
+                                <Alert className="bg-blue-50 border-blue-200">
+                                    <Mail className="h-4 w-4 text-blue-600" />
+                                    <AlertTitle>Correo Pendiente</AlertTitle>
+                                    <AlertDescription>Hay un texto de correo listo para analizar. Esto es más preciso que usar una imagen.</AlertDescription>
+                                </Alert>
+                            ) : (
+                                <ImageUpload onFileChange={setAiImageFile} preview={aiImagePreview} setPreview={setAiImagePreview} setFile={setAiImageFile} />
+                            )}
+                            <Button type="button" className="w-full" onClick={handleAnalyzeWithAI} disabled={isAnalyzing || (!aiImageFile && !pendingEmailText)}>
+                                {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                                {isAnalyzing ? 'Analizando...' : 'Iniciar Análisis de IA'}
+                            </Button>
+                        </CardContent>
                     </Card>
                 </TabsContent>
                 <TabsContent value="manual" className="space-y-6 py-6">
-                    {/* Datos Servicio */}
+                    {pendingEmailText && (
+                        <Alert variant="destructive" className="bg-orange-50 border-orange-200">
+                            <AlertTriangle className="h-4 w-4 text-orange-600" />
+                            <AlertTitle>Correo sin analizar</AlertTitle>
+                            <AlertDescription>Tienes un correo pendiente en la pestaña "Crear con IA". Úsalo para ahorrar tiempo.</AlertDescription>
+                        </Alert>
+                    )}
                     <Card>
-                        <CardHeader>
-                            <CardTitle>Datos del Servicio</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="status">Estado General</Label>
-                                    <Controller
-                                        name="status"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                                <SelectTrigger id="status"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    {[...serviceStatuses].sort((a,b) => (a || '').localeCompare(b || '', 'es', { sensitivity: 'base' })).map(status => (
-                                                        <SelectItem key={status} value={status}>{status}</SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        )}
-                                    />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label>Periodo de facturación</Label>
-                                    <Input value={isClient ? billingPeriod : '...'} readOnly />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="companyId">Contrato (Empresa)</Label>
-                                    <Controller
-                                        name="companyId"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger id="companyId"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
-                                                <SelectContent>
-                                                    {isLoadingCompanies ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                        [...(companies || [])].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })).map(company => (
-                                                            <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>
-                                                        ))
-                                                    }
-                                                </SelectContent>
-                                            </Select>
-                                        )}
-                                    />
-                                </div>
-                                
-                                <div className="space-y-2">
-                                    <Label htmlFor="contract">Contrato</Label>
-                                    <Input id="contract" {...register('contract')} />
-                                </div>
-                                
-                                <div className="space-y-2">
-                                    <Label htmlFor="clientInternalId">ID Interno Cliente</Label>
-                                    <Input id="clientInternalId" {...register('clientInternalId')} />
-                                </div>
-
-                                <div className="space-y-2 col-span-full">
-                                    <Label htmlFor="observations">Observaciones Generales</Label>
-                                    <Textarea id="observations" rows={2} {...register('observations')} />
-                                </div>
-                            </div>
+                        <CardHeader><CardTitle>Datos del Servicio</CardTitle></CardHeader>
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="space-y-2"><Label>Estado General</Label><Controller name="status" control={control} render={({ field }) => <Select onValueChange={field.onChange} defaultValue={field.value}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>} /></div>
+                            <div className="space-y-2"><Label>Periodo de facturación</Label><Input value={isClient ? billingPeriod : '...'} readOnly /></div>
+                            <div className="space-y-2"><Label>Empresa</Label><Controller name="companyId" control={control} render={({ field }) => <Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger><SelectContent>{companies?.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent></Select>} /></div>
+                            <div className="space-y-2"><Label>Contrato</Label><Input {...register('contract')} /></div>
+                            <div className="space-y-2"><Label>ID Interno Cliente</Label><Input {...register('clientInternalId')} /></div>
+                            <div className="space-y-2 col-span-full"><Label>Observaciones Generales</Label><Textarea {...register('observations')} /></div>
                         </CardContent>
                     </Card>
-
-                    {/* Cliente */}
                     <Card>
-                        <CardHeader>
-                            <CardTitle>Cliente</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="space-y-2"><Label>RUT</Label><Input {...register('clientRut')} /></div>
-                                <div className="space-y-2"><Label>Nombres</Label><Input {...register('clientName')} /></div>
-                                <div className="space-y-2"><Label>Primer Apellido</Label><Input {...register('clientLastName1')} /></div>
-                                <div className="space-y-2"><Label>Segundo Apellido</Label><Input {...register('clientLastName2')} /></div>
-                                <div className="space-y-2"><Label>Email</Label><Input type="email" {...register('clientEmail')} /></div>
-                                <div className="space-y-2 lg:col-span-2">
-                                    <Label>Teléfono</Label>
-                                    <div className="flex gap-2">
-                                        <Input {...register('clientPhoneCode')} className="w-20" />
-                                        <Input type="tel" {...register('clientPhoneNumber')} className="flex-1" />
-                                    </div>
-                                </div>
-                            </div>
+                        <CardHeader><CardTitle>Cliente</CardTitle></CardHeader>
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="space-y-2"><Label>RUT</Label><Input {...register('clientRut')} /></div>
+                            <div className="space-y-2"><Label>Nombres</Label><Input {...register('clientName')} /></div>
+                            <div className="space-y-2"><Label>Primer Apellido</Label><Input {...register('clientLastName1')} /></div>
+                            <div className="space-y-2"><Label>Segundo Apellido</Label><Input {...register('clientLastName2')} /></div>
+                            <div className="space-y-2"><Label>Email</Label><Input type="email" {...register('clientEmail')} className="normal-case"/></div>
+                            <div className="space-y-2 lg:col-span-2"><Label>Teléfono</Label><div className="flex gap-2"><Input {...register('clientPhoneCode')} className="w-20" /><Input type="tel" {...register('clientPhoneNumber')} className="flex-1" /></div></div>
                         </CardContent>
                     </Card>
-                    
-                    {/* Vehículo */}
                     <Card>
-                        <CardHeader>
-                            <CardTitle>Vehículo</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="space-y-2"><Label>Patente</Label><Input {...register('vehiclePlate')} onBlur={handlePlateBlur} /></div>
-                                <div className="space-y-2"><Label>Color</Label><Input {...register('vehicleColor')} /></div>
-                                <div className="space-y-2">
-                                    <Label>Marca</Label>
-                                    <div className="flex items-center gap-2">
-                                        <div className="flex-grow">
-                                            <Controller
-                                                name="vehicleManufacturerId"
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <Combobox
-                                                        options={manufacturerOptions ?? []}
-                                                        value={field.value}
-                                                        onChange={(value) => {
-                                                            field.onChange(value);
-                                                            setValue('vehicleModelId', '');
-                                                        }}
-                                                        placeholder="Buscar marca..."
-                                                        disabled={isLoadingManufacturers}
-                                                    />
-                                                )}
-                                            />
-                                        </div>
-                                        <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => setIsCreateManufacturerOpen(true)}>
-                                            <PlusCircle />
-                                        </Button>
-                                    </div>
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Modelo</Label>
-                                    <div className="flex items-center gap-2">
-                                        <div className="flex-grow">
-                                            <Controller
-                                                name="vehicleModelId"
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <Combobox
-                                                        options={modelOptions ?? []}
-                                                        value={field.value}
-                                                        onChange={field.onChange}
-                                                        placeholder="Buscar modelo..."
-                                                        disabled={!selectedManufacturerId || isLoadingModels}
-                                                        notFoundMessage={selectedManufacturerId ? 'No hay modelos' : 'Seleccione una marca'}
-                                                    />
-                                                )}
-                                            />
-                                        </div>
-                                        <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => setIsCreateModelOpen(true)} disabled={!selectedManufacturerId}>
-                                            <PlusCircle />
-                                        </Button>
-                                    </div>
-                                </div>
-                            </div>
+                        <CardHeader><CardTitle>Vehículo</CardTitle></CardHeader>
+                        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="space-y-2"><Label>Patente</Label><Input {...register('vehiclePlate')} onBlur={handlePlateBlur} /></div>
+                            <div className="space-y-2"><Label>Color</Label><Input {...register('vehicleColor')} /></div>
+                            <div className="space-y-2"><Label>Marca</Label><div className="flex gap-2"><Controller name="vehicleManufacturerId" control={control} render={({ field }) => <Combobox options={manufacturerOptions} value={field.value} onChange={val => { field.onChange(val); setValue('vehicleModelId', ''); }} placeholder="Marca..." />} /><Button type="button" variant="outline" size="icon" onClick={() => setIsCreateManufacturerOpen(true)}><PlusCircle/></Button></div></div>
+                            <div className="space-y-2"><Label>Modelo</Label><div className="flex gap-2"><Controller name="vehicleModelId" control={control} render={({ field }) => <Combobox options={modelOptions} value={field.value} onChange={field.onChange} placeholder="Modelo..." disabled={!selectedManufacturerId} />} /><Button type="button" variant="outline" size="icon" onClick={() => setIsCreateModelOpen(true)} disabled={!selectedManufacturerId}><PlusCircle/></Button></div></div>
                         </CardContent>
                     </Card>
-
-                    {/* Servicios Adicionales */}
                     <Card>
-                         <CardHeader>
-                            <CardTitle>Servicios Adicionales</CardTitle>
-                            <CardContent className="pt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-                                <div className="flex items-center space-x-2">
-                                    <Checkbox id="addWash" checked={addWash} onCheckedChange={(checked) => setAddWash(!!checked)} />
-                                    <Label htmlFor="addWash" className="text-sm font-medium leading-none">Añadir Lavado</Label>
-                                </div>
-                                 <div className="flex items-center space-x-2">
-                                    <Checkbox id="addRTcost" checked={addRTcost} onCheckedChange={(checked) => setAddRTcost(!!checked)} />
-                                    <Label htmlFor="addRTcost" className="text-sm font-medium leading-none">Añadir Costo de Revisión Técnica</Label>
-                                </div>
-                            </CardContent>
-                        </CardHeader>
-                    </Card>
-
-                    {/* Prestaciones */}
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <CardTitle>Prestaciones</CardTitle>
-                            <Button type="button" variant="outline" size="sm" onClick={() => append(defaultPrestacion)}>
-                                <PlusCircle className="mr-2 h-4 w-4" />
-                                Añadir Prestación
-                            </Button>
-                        </CardHeader>
+                        <CardHeader className="flex flex-row items-center justify-between"><CardTitle>Prestaciones</CardTitle><Button type="button" variant="outline" size="sm" onClick={() => append(defaultPrestacion)}><PlusCircle className="mr-2 h-4 w-4" />Añadir</Button></CardHeader>
                         <CardContent className="space-y-4">
-                            {fields.map((field, index) => {
-                                const serviceTypeId = watch(`prestaciones.${index}.serviceTypeId`);
-                                const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name?.toUpperCase().includes('REVISION TECNICA');
-                                const originValue = watch(`prestaciones.${index}.origin`);
-                                const destValue = watch(`prestaciones.${index}.destination`);
-                                const isAirport = (originValue || '').toUpperCase().includes('AEROPUERTO') || (destValue || '').toUpperCase().includes('AEROPUERTO');
-                                
-                                return (
+                            {fields.map((field, i) => (
                                 <div key={field.id} className="p-4 border rounded-lg space-y-4 relative">
-                                    {index > 0 && (
-                                        <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 text-destructive hover:bg-destructive/10" onClick={() => remove(index)}>
-                                            <Trash2 className="h-4 w-4" />
-                                            <span className="sr-only">Anular Prestación</span>
-                                        </Button>
-                                    )}
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                        <div className="space-y-2">
-                                            <Label>ID Prestación</Label>
-                                            <Input {...register(`prestaciones.${index}.prestacionIdentifier`)} placeholder="ID personalizado" />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Prestación</Label>
-                                            <Controller
-                                                name={`prestaciones.${index}.serviceTypeId`}
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <Select
-                                                        onValueChange={(value) => {
-                                                            field.onChange(value);
-                                                            const selectedServiceType = serviceTypes?.find(st => st.id === value);
-                                                            if (selectedServiceType) {
-                                                                setValue(`prestaciones.${index}.valor`, String(selectedServiceType.basePrice ?? ''));
-                                                                setValue(`prestaciones.${index}.valorColaborador`, String(selectedServiceType.defaultCollaboratorCost ?? ''));
-                                                            }
-                                                        }}
-                                                        value={field.value}
-                                                    >
-                                                        <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
-                                                        <SelectContent>
-                                                            {isLoadingServiceTypes ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                                [...(serviceTypes || [])].sort((a,b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })).map(st => ( <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem> ))
-                                                            }
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-                                            />
-                                        </div>
-                                        {serviceTypes?.find(st => st.id === serviceTypeId)?.name?.toUpperCase().includes('AEROPUERTO') && (
-                                            <div className="space-y-2">
-                                                <Label>Número de Vuelo</Label>
-                                                <Input {...register(`prestaciones.${index}.flightNumber`)} placeholder="Ej: LA530" />
-                                            </div>
-                                        )}
-                                        <div className="space-y-2">
-                                            <Label>Estado Prestación</Label>
-                                            <Controller
-                                                name={`prestaciones.${index}.status`}
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} value={field.value}>
-                                                        <SelectTrigger><SelectValue/></SelectTrigger>
-                                                        <SelectContent>
-                                                            {[...serviceStatuses].sort((a,b) => (a || '').localeCompare(b || '', 'es', { sensitivity: 'base' })).map(status => ( <SelectItem key={status} value={status}>{status}</SelectItem> ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Colaborador</Label>
-                                            <Controller
-                                                name={`prestaciones.${index}.driverId`}
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} value={field.value}>
-                                                        <SelectTrigger><SelectValue placeholder="-- Asignar --" /></SelectTrigger>
-                                                        <SelectContent>
-                                                            {isLoadingDrivers ? <SelectItem value="loading" disabled>Cargando...</SelectItem> :
-                                                                [...(drivers || [])].filter(d => d.isActive !== false).sort((a,b) => (`${a.name || ''} ${a.lastName1 || ''}`.trim()).localeCompare(`${b.name || ''} ${b.lastName1 || ''}`.trim(), 'es', { sensitivity: 'base' })).map(driver => ( <SelectItem key={driver.id} value={driver.id}>{driver.name} {driver.lastName1}</SelectItem> ))
-                                                            }
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-                                            />
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                        <div className="space-y-2">
-                                            <Label>Fecha Pactada</Label>
-                                            <Controller
-                                                name={`prestaciones.${index}.scheduledDate`}
-                                                control={control}
-                                                render={({ field }) => {
-                                                    const dateValue = field.value ? format(new Date(field.value), 'yyyy-MM-dd') : '';
-                                                    return (
-                                                        <Input
-                                                            type="date"
-                                                            value={dateValue}
-                                                            onChange={(e) => {
-                                                                const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined;
-                                                                field.onChange(date);
-                                                            }}
-                                                        />
-                                                    );
-                                                }}
-                                            />
-                                        </div>
-                                        <div className="space-y-2"><Label>Hora Pactada</Label><Input type="time" {...register(`prestaciones.${index}.scheduledTime`)} /></div>
-                                        <div className="space-y-2"><Label>Valor</Label><Input type="number" placeholder="0" {...register(`prestaciones.${index}.valor`)} /></div>
-                                        <div className="space-y-2"><Label>Valor Colaborador</Label><Input type="number" placeholder="0" {...register(`prestaciones.${index}.valorColaborador`)} /></div>
-                                    </div>
-
-                                    <div className="space-y-2">
-                                         <div className="flex justify-between items-center">
-                                            <Label>Dirección Origen</Label>
-                                             <Button type="button" size="sm" variant="secondary" onClick={() => handleAirportAutofill(index)}><Plane className="mr-2 h-3 w-3"/>Aeropuerto</Button>
-                                        </div>
-                                        <div className="grid grid-cols-3 gap-4">
-                                            <Controller
-                                                name={`prestaciones.${index}.origin`}
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <PlacesAutocomplete
-                                                        value={field.value || ''}
-                                                        onChange={field.onChange}
-                                                        placeholder="Dirección"
-                                                        className="col-span-2"
-                                                        onBlur={() => handleSuggestPrt(index)}
-                                                    />
-                                                )}
-                                            />
-                                            <Input placeholder="Referencia" {...register(`prestaciones.${index}.originRef`)} />
-                                        </div>
-                                    </div>
-                                    
-                                     {isAirport && (
-                                        <div className="space-y-2 animate-in fade-in-50">
-                                            <Label className="font-semibold">Terminal Aeropuerto</Label>
-                                            <Controller
-                                                name={`prestaciones.${index}.terminal`}
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <RadioGroup 
-                                                        onValueChange={(value) => {
-                                                            field.onChange(value);
-                                                            const originField = getValues(`prestaciones.${index}.origin`);
-                                                            const destField = getValues(`prestaciones.${index}.destination`);
-                                                            const terminalText = `Terminal ${value}`;
-                                                            const airportAddress = 'AEROPUERTO SCL, PUDAHUEL';
-
-                                                            if ((originField || '').toUpperCase().includes(airportAddress)) {
-                                                                setValue(`prestaciones.${index}.originRef`, terminalText);
-                                                            }
-                                                            if ((destField || '').toUpperCase().includes(airportAddress)) {
-                                                                setValue(`prestaciones.${index}.destinationRef`, terminalText);
-                                                            }
-                                                        }} 
-                                                        value={field.value} 
-                                                        className="flex gap-4 pt-1"
-                                                    >
-                                                        <div className="flex items-center space-x-2"><RadioGroupItem value="NACIONAL" id={`nac-${index}`} /><Label htmlFor={`nac-${index}`} className="font-normal">Nacional</Label></div>
-                                                        <div className="flex items-center space-x-2"><RadioGroupItem value="INTERNACIONAL" id={`int-${index}`} /><Label htmlFor={`int-${index}`} className="font-normal">Internacional</Label></div>
-                                                    </RadioGroup>
-                                                )}
-                                            />
-                                        </div>
-                                    )}
-
-                                    {isRTService && (
-                                         <div className="space-y-4 rounded-lg border p-4 mt-4 bg-muted/20">
-                                            <Button type="button" onClick={() => handleSuggestPrt(index)} disabled={isSuggesting[index]}>
-                                                {isSuggesting[index] ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                                                Sugerir PRT más cercana
-                                            </Button>
-                                            {suggestions[index] && (
-                                                <Alert>
-                                                    <Sparkles className="h-4 w-4" />
-                                                    <AlertTitle>Sugerencia</AlertTitle>
-                                                    <AlertDescription>
-                                                        La planta más cercana es <strong>{suggestions[index]!.name}</strong> a {suggestions[index]!.distance.toFixed(1)} km.
-                                                        <p className="text-xs text-muted-foreground">{suggestions[index]!.address}</p>
-                                                        <Button size="sm" variant="link" type="button" className="p-0 h-auto" onClick={() => {
-                                                            setValue(`prestaciones.${index}.destination`, suggestions[index]!.address, { shouldDirty: true });
-                                                            setValue(`prestaciones.${index}.destinationRef`, suggestions[index]!.name, { shouldDirty: true });
-                                                        }}>
-                                                            Usar esta dirección como destino
-                                                        </Button>
-                                                    </AlertDescription>
-                                                </Alert>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    <div className="space-y-2">
-                                        <Label>Dirección Destino</Label>
-                                        <div className="grid grid-cols-3 gap-4">
-                                            <Controller
-                                                name={`prestaciones.${index}.destination`}
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <PlacesAutocomplete
-                                                        value={field.value || ''}
-                                                        onChange={field.onChange}
-                                                        placeholder="Dirección"
-                                                        className="col-span-2"
-                                                    />
-                                                )}
-                                            />
-                                            <Input placeholder="Referencia" {...register(`prestaciones.${index}.destinationRef`)} />
-                                        </div>
+                                    {i > 0 && <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 text-destructive" onClick={() => remove(i)}><Trash2 className="h-4 w-4" /></Button>}
+                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                        <div className="space-y-2"><Label>ID Prestación</Label><Input {...register(`prestaciones.${i}.prestacionIdentifier`)} /></div>
+                                        <div className="space-y-2"><Label>Prestación</Label><Controller name={`prestaciones.${i}.serviceTypeId`} control={control} render={({ field }) => <Select onValueChange={v => { field.onChange(v); const st = serviceTypes?.find(x => x.id === v); if(st){ setValue(`prestaciones.${i}.valor`, String(st.basePrice)); setValue(`prestaciones.${i}.valorColaborador`, String(st.defaultCollaboratorCost)); } }} value={field.value}><SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger><SelectContent>{serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}</SelectContent></Select>} /></div>
+                                        <div className="space-y-2"><Label>Fecha Pactada</Label><Controller name={`prestaciones.${i}.scheduledDate`} control={control} render={({ field }) => <Input type="date" value={field.value ? format(field.value, 'yyyy-MM-dd') : ''} onChange={e => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />} /></div>
+                                        <div className="space-y-2"><Label>Hora Pactada</Label><Input type="time" {...register(`prestaciones.${i}.scheduledTime`)} /></div>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Observaciones de la prestación</Label>
-                                        <Textarea rows={2} {...register(`prestaciones.${index}.notes`)} />
+                                        <div className="flex justify-between"><Label>Origen</Label><Button type="button" size="sm" variant="secondary" onClick={() => handleAirportAutofill(i)}>Aeropuerto</Button></div>
+                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.origin`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} onBlur={() => handleSuggestPrt(i)} />} /><Input placeholder="Ref" {...register(`prestaciones.${i}.originRef`)} /></div>
                                     </div>
+                                    <div className="space-y-2">
+                                        <Label>Destino</Label>
+                                        <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.destination`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} />} /><Input placeholder="Ref" {...register(`prestaciones.${i}.destinationRef`)} /></div>
+                                    </div>
+                                    <div className="space-y-2"><Label>Obs. Prestación</Label><Textarea rows={2} {...register(`prestaciones.${i}.notes`)} /></div>
                                 </div>
-                            )})}
+                            ))}
                         </CardContent>
                     </Card>
-
-                    <div className="flex justify-end gap-2 mt-4">
-                        <Button type="button" variant="outline" asChild>
-                            <Link href="/admin/monitor">Cancelar</Link>
-                        </Button>
-                        <Button type="submit" disabled={isSubmitting}>
-                            {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...</> : 'Guardar Expediente'}
-                        </Button>
-                    </div>
                 </TabsContent>
             </Tabs>
         </form>
-        <CreateManufacturerDialog
-            isOpen={isCreateManufacturerOpen}
-            setIsOpen={setIsCreateManufacturerOpen}
-            onSuccess={(newId) => {
-                setValue('vehicleManufacturerId', newId);
-                setValue('vehicleModelId', ''); // Reset model
-            }}
-        />
-        <CreateModelDialog
-            isOpen={isCreateModelOpen}
-            setIsOpen={setIsCreateModelOpen}
-            manufacturerId={selectedManufacturerId}
-            manufacturerName={selectedManufacturer?.name || ''}
-            onSuccess={(newId) => {
-                setValue('vehicleModelId', newId);
-            }}
-        />
+        <CreateManufacturerDialog isOpen={isCreateManufacturerOpen} setIsOpen={setIsCreateManufacturerOpen} onSuccess={id => setValue('vehicleManufacturerId', id)} />
+        <CreateModelDialog isOpen={isCreateModelOpen} setIsOpen={setIsCreateModelOpen} manufacturerId={selectedManufacturerId} manufacturerName={selectedManufacturer?.name || ''} onSuccess={id => setValue('vehicleModelId', id)} />
       </>
     )
 }

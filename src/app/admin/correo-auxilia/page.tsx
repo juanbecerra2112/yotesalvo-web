@@ -6,7 +6,6 @@ import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebas
 import { collection, query, where, doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { Mail, Loader2, Send, Sparkles, LogIn, LogOut, RefreshCw, Inbox, Search, AlertCircle, FileText, Trash2, ChevronLeft, ChevronRight, Paperclip, CornerDownRight, Users, Check, Plus, Folder, Tag, X, Reply } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,7 +13,6 @@ import { format, isToday } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import html2canvas from 'html2canvas';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -56,6 +54,52 @@ interface DecodedEmail {
   labelIds: string[];
 }
 
+/**
+ * Función para limpiar el HTML del correo y extraer texto útil para la IA.
+ */
+function cleanEmailText(subject: string, from: string, date: string, htmlBody: string): string {
+    // Header informativo
+    let text = `ASUNTO: ${subject}\nDE: ${from}\nFECHA: ${date}\n\nCONTENIDO DEL CORREO:\n`;
+    
+    // Procesar saltos de línea del HTML antes de limpiar tags
+    let body = htmlBody.replace(/<br\s*\/?>/gi, '\n');
+    body = body.replace(/<\/p>/gi, '\n');
+    body = body.replace(/<\/div>/gi, '\n');
+    body = body.replace(/<\/tr>/gi, '\n');
+    
+    // Eliminar etiquetas restantes
+    body = body.replace(/<[^>]*>?/gm, '');
+    
+    // Decodificar entidades comunes
+    body = body.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
+
+    // Listado de marcadores para cortar firmas y avisos legales (Limpieza)
+    const markers = [
+        "NOTA DE CONFIDENCIALIDAD:",
+        "Nota de confidencialidad",
+        "Quedamos atentos",
+        "Quedo atento",
+        "Cordialmente",
+        "Saludos cordiales",
+        "Atentamente",
+        "Atentamente,",
+        "Consulte nuestra política",
+        "--", // Separador de firma estándar
+    ];
+
+    let cutIndex = body.length;
+    for (const marker of markers) {
+        const index = body.indexOf(marker);
+        if (index !== -1 && index < cutIndex) {
+            cutIndex = index;
+        }
+    }
+    
+    body = body.substring(0, cutIndex).trim();
+
+    return text + body;
+}
+
 export default function CorreoAuxiliaPage() {
     const { toast } = useToast();
     const router = useRouter();
@@ -84,10 +128,7 @@ export default function CorreoAuxiliaPage() {
     const [isSending, setIsSending] = useState(false);
 
     const [isReprocessDialogOpen, setIsReprocessDialogOpen] = useState(false);
-    const [isCapturing, setIsCapturing] = useState(false);
-
-    const audioRef = useRef<HTMLAudioElement>(null);
-    const lastEmailIdRef = useRef<string | null>(null);
+    const [isProcessingAI, setIsProcessingAI] = useState(false);
 
     // Sync processed IDs from Firestore services
     const servicesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'services'), where('gmailMessageId', '!=', null)) : null, [firestore]);
@@ -150,7 +191,6 @@ export default function CorreoAuxiliaPage() {
     const fetchEmailList = useCallback(async (token: string, folder: string, customQuery: string, isSilent = false) => {
         if (!isSilent) setIsLoadingList(true);
         try {
-            // Folder can be a label ID or a system name
             const queryParts = [];
             if (customQuery?.trim()) {
                 queryParts.push(`(${customQuery.trim()})`);
@@ -288,42 +328,37 @@ export default function CorreoAuxiliaPage() {
         }
     };
 
+    /**
+     * Lógica de generación de expediente optimizada: Extracción de texto y limpieza.
+     */
     const proceedWithGeneration = async () => {
         if (!selectedEmailDetail) return;
-        setIsCapturing(true);
+        setIsProcessingAI(true);
         try {
-            const headerEl = document.getElementById('email-header-capture-area');
-            const iframe = document.getElementById('email-body-iframe') as HTMLIFrameElement;
-            const bodyEl = iframe?.contentWindow?.document.body;
-            if (!headerEl || !bodyEl) throw new Error("Error de renderizado.");
+            // 1. Limpieza y extracción del texto del correo
+            const cleanedText = cleanEmailText(
+                selectedEmailDetail.subject,
+                selectedEmailDetail.from,
+                selectedEmailDetail.date,
+                selectedEmailDetail.body
+            );
 
-            const canvasOptions = { scale: 4, useCORS: true, backgroundColor: '#ffffff', width: 1200 };
-            const headerCanvas = await html2canvas(headerEl, canvasOptions);
-            const bodyCanvas = await html2canvas(bodyEl, canvasOptions);
-
-            const combinedCanvas = document.createElement('canvas');
-            const ctx = combinedCanvas.getContext('2d')!;
-            combinedCanvas.width = 1240;
-            combinedCanvas.height = headerCanvas.height + bodyCanvas.height + 40;
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, combinedCanvas.width, combinedCanvas.height);
-            ctx.drawImage(headerCanvas, 20, 20);
-            ctx.drawImage(bodyCanvas, 20, headerCanvas.height + 40);
-
-            handoffState.screenshotDataUrl = combinedCanvas.toDataURL('image/png');
+            // 2. Almacenamiento en el estado de handoff (como texto)
+            handoffState.emailText = cleanedText;
             localStorage.setItem('aiExpedienteGmailId', selectedEmailDetail.id);
             
-            // Etiquetado automático PROCESADO
+            // 3. Etiquetado automático PROCESADO en Gmail
             const labelId = await ensureGmailLabel('PROCESADO_AUXILIA');
             if (labelId) {
                 await modifyGmailMessageLabels(selectedEmailDetail.id, [labelId], ['UNREAD']);
             }
 
+            // 4. Redirección al formulario de creación
             router.push('/admin/services/new');
         } catch (error: any) {
-            toast({ variant: "destructive", title: "Error", description: error.message });
+            toast({ variant: "destructive", title: "Error", description: "No se pudo procesar el contenido del correo." });
         } finally {
-            setIsCapturing(false);
+            setIsProcessingAI(false);
         }
     };
 
@@ -505,7 +540,7 @@ export default function CorreoAuxiliaPage() {
                 <div className="flex min-h-0 flex-col bg-muted/5 p-4">
                     {isLoadingDetail ? <Card className="flex-1 p-8"><div className="space-y-4"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-4 w-1/4" /><Separator /><Skeleton className="h-full w-full" /></div></Card> : selectedEmailDetail ? (
                         <Card className="flex flex-1 flex-col min-h-0 shadow-sm">
-                            <CardHeader id="email-header-capture-area" className="border-b p-6 space-y-4">
+                            <CardHeader className="border-b p-6 space-y-4">
                                 <div className="flex items-start justify-between">
                                     <div className="space-y-1">
                                         <CardTitle className="text-xl">{selectedEmailDetail.subject || 'Sin Asunto'}</CardTitle>
@@ -521,9 +556,9 @@ export default function CorreoAuxiliaPage() {
                                         <Button 
                                             size="sm" 
                                             onClick={handleGenerateExpediente} 
-                                            disabled={isCapturing || !!isCurrentProcessed}
+                                            disabled={isProcessingAI || !!isCurrentProcessed}
                                         >
-                                            {isCapturing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} 
+                                            {isProcessingAI ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} 
                                             {isCurrentProcessed ? 'Expediente Ya Generado' : 'Generar Expediente'}
                                         </Button>
                                     </div>
