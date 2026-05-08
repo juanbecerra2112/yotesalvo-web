@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car, Droplet } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -399,14 +399,16 @@ export default function NewServicePage() {
             setValue('clientLastName2', lastNameParts.join(' '));
         }
         if (data.clientEmail) setValue('clientEmail', (data.clientEmail || '').toLowerCase());
-        if (data.clientPhone) setValue('clientPhoneNumber', data.clientPhone);
+        if (data.clientPhoneNumber) setValue('clientPhoneNumber', data.clientPhoneNumber);
         if (data.vehiclePlate) {
             setValue('vehiclePlate', (data.vehiclePlate || '').toUpperCase());
             handlePlateBlur();
         }
         if (data.generalNotes) setValue('observations', (data.generalNotes || '').toUpperCase());
 
-        if (data.companyName && companies) {
+        if (data.companyId) {
+             setValue('companyId', data.companyId);
+        } else if (data.companyName && companies) {
             const foundCompany = companies.find(c => (c.name || '').toLowerCase() === (data.companyName || '').toLowerCase());
             if (foundCompany) setValue('companyId', foundCompany.id);
         }
@@ -655,8 +657,8 @@ export default function NewServicePage() {
                         <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                             <div className="space-y-2"><Label>Patente</Label><Input {...register('vehiclePlate')} onBlur={handlePlateBlur} /></div>
                             <div className="space-y-2"><Label>Color</Label><Input {...register('vehicleColor')} /></div>
-                            <div className="space-y-2"><Label>Marca</Label><div className="flex gap-2"><Controller name="vehicleManufacturerId" control={control} render={({ field }) => <Combobox options={manufacturerOptions} value={field.value} onChange={val => { field.onChange(val); setValue('vehicleModelId', ''); }} placeholder="Marca..." />} /><Button type="button" variant="outline" size="icon" onClick={() => setIsCreateManufacturerOpen(true)}><PlusCircle/></Button></div></div>
-                            <div className="space-y-2"><Label>Modelo</Label><div className="flex gap-2"><Controller name="vehicleModelId" control={control} render={({ field }) => <Combobox options={modelOptions} value={field.value} onChange={field.onChange} placeholder="Modelo..." disabled={!selectedManufacturerId} />} /><Button type="button" variant="outline" size="icon" onClick={() => setIsCreateModelOpen(true)} disabled={!selectedManufacturerId}><PlusCircle/></Button></div></div>
+                            <div className="space-y-2"><Label>Marca</Label><div className="flex gap-2"><Controller name="vehicleManufacturerId" control={control} render={({ field }) => <Combobox options={manufacturerOptions} value={field.value} onChange={val => { field.onChange(val); setValue('vehicleModelId', ''); }} placeholder="Marca..." />} /><Button type="button" variant="outline" size="icon" onClick={() => setIsCreateManufacturerOpen(true)}><PlusCircle className="h-4 w-4" /></Button></div></div>
+                            <div className="space-y-2"><Label>Modelo</Label><div className="flex gap-2"><Controller name="vehicleModelId" control={control} render={({ field }) => <Combobox options={modelOptions} value={field.value} onChange={field.onChange} placeholder="Modelo..." disabled={!selectedManufacturerId} />} /><Button type="button" variant="outline" size="icon" onClick={() => setIsCreateModelOpen(true)} disabled={!selectedManufacturerId}><PlusCircle className="h-4 w-4" /></Button></div></div>
                         </CardContent>
                     </Card>
                     <Card>
