@@ -7,10 +7,10 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car, Droplet } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car, Droplet, Save, AlertOctagon } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { format, parseISO } from "date-fns";
@@ -737,6 +737,17 @@ export default function NewServicePage() {
                                     <div className="space-y-2">
                                         <Label>Destino</Label>
                                         <div className="grid grid-cols-3 gap-2"><Controller name={`prestaciones.${i}.destination`} control={control} render={({ field }) => <PlacesAutocomplete value={field.value} onChange={field.onChange} />} /><Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.destinationRef`)} /></div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="space-y-2">
+                                            <Label>Valor Cliente (Neto)</Label>
+                                            <Input type="number" {...register(`prestaciones.${i}.valor`)} />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label>Valor Colaborador</Label>
+                                            <Input type="number" {...register(`prestaciones.${i}.valorColaborador`)} />
+                                        </div>
                                     </div>
                                     
                                     <div className="flex flex-col md:flex-row gap-4">
