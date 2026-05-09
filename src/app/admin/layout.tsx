@@ -1,4 +1,3 @@
-
 'use client';
 
 import Link from 'next/link';
@@ -126,13 +125,9 @@ export default function AdminLayout({
 
   const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
 
-  if (pathname.includes('/report')) {
-    return <main className="flex-1 bg-white">{children}</main>;
-  }
-
   const adminRoleRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
-    [firestore, user]
+    [firestore, user?.uid]
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
   
@@ -144,33 +139,30 @@ export default function AdminLayout({
   const isCoordinatorOnAllowedPage = isCoordinator && coordinatorAllowedPaths.some(path => pathname.startsWith(path));
 
   useEffect(() => {
-    if (isUserLoading || isLoadingRole) {
-      return;
-    }
+    // Solo redirigir si la carga ha finalizado
+    if (isUserLoading || isLoadingRole) return;
 
     if (!user) {
       router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
       return;
     }
 
+    // Si el documento de admin no existe, verificar si es la coordinadora en una ruta permitida
     if (!adminRole && !isCoordinatorOnAllowedPage) {
+      console.warn("Acceso admin denegado para:", user.email);
       router.replace('/');
       return;
     }
   }, [user, adminRole, isCoordinatorOnAllowedPage, isUserLoading, isLoadingRole, router, pathname]);
 
-  if (isUserLoading || isLoadingRole || (!adminRole && !isCoordinatorOnAllowedPage)) {
+  if (isUserLoading || isLoadingRole) {
     return <FullPageLoader />;
   }
 
-  if (isCoordinatorOnAllowedPage && !adminRole) {
-    return (
-        <div className="min-h-screen w-full bg-background font-sans antialiased">
-            <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
-                {children}
-            </div>
-        </div>
-    );
+  // Si llegamos aquí sin ser admin ni coordinadora autorizada, el useEffect nos sacará, 
+  // pero para evitar parpadeos de UI admin protegida:
+  if (!adminRole && !isCoordinatorOnAllowedPage) {
+    return <FullPageLoader />;
   }
 
   return (
