@@ -9,6 +9,7 @@ import {
   isWithinInterval,
   format,
   parseISO,
+  isBefore,
 } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
@@ -255,9 +256,15 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     return rawServices as FullService[];
   }, [rawServices]);
 
-  // Lógica de conteo para cierres pendientes
+  // Lógica de conteo para cierres pendientes (Servicios atrasados no terminados)
   const pendingClosuresCount = useMemo(() => {
-    return processedServices.filter(s => s.status === 'PENDIENTE REVISION').length;
+    const now = new Date();
+    const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
+    return processedServices.filter(s => {
+        if (!s.scheduledStartTime) return false;
+        const serviceDate = parseISO(s.scheduledStartTime);
+        return !terminalStatuses.includes(s.status) && isBefore(serviceDate, now);
+    }).length;
   }, [processedServices]);
   
   const filteredAndSortedServices = useMemo(() => {
