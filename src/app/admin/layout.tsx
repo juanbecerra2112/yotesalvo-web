@@ -70,9 +70,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBar } from '@/components/ui/status-bar';
 import NotificationButton from '@/components/ui/NotificationButton';
 
-// Estructura de navegación solicitada
+// Estructura de navegación solicitada - Monitor ahora es Principal
 const principalItems = [
     { href: '/admin', icon: BarChart, label: 'Dashboard' },
+    { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
     { href: '/admin/notificaciones', icon: Bell, label: 'Notificaciones' },
 ];
 
@@ -81,7 +82,6 @@ const menuGroups = [
         title: "Centro de Operaciones",
         icon: Tv,
         items: [
-            { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
             { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
             { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
             { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
@@ -134,12 +134,6 @@ const menuGroups = [
             { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
         ]
     }
-];
-
-// Lista plana para el esqueleto de carga
-const navItems = [
-    ...principalItems,
-    ...menuGroups.flatMap(g => g.items)
 ];
 
 function FullPageLoader() {
