@@ -11,14 +11,15 @@ import { startOfMonth, endOfMonth, format, subMonths, isWithinInterval, parseISO
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import type { Service, TaxiMovil } from '@/lib/types';
+import type { Service, TaxiMovil, ServiceType } from '@/lib/types';
+import { useTaxiAuth } from '../layout';
 
 // Components
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft, Edit2, History, Car, Clock, Flag, MapPin, User } from 'lucide-react';
+import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft, Edit2, History, Car, Clock, Flag, MapPin, User, Activity } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -29,6 +30,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Progress } from '@/components/ui/progress';
 
 
 const formatCurrency = (value: number) => {
@@ -36,6 +38,11 @@ const formatCurrency = (value: number) => {
         return '$0';
     }
     return value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' });
+};
+
+// Define a local type for the editable data structure
+type EditableServiceData = Service & {
+    // any local-only editable fields can go here if needed
 };
 
 const ServiceDetailDialog = ({ isOpen, setIsOpen, service, movil }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: Service | null, movil: TaxiMovil | null }) => {
@@ -90,7 +97,7 @@ export default function DriverProductionPage() {
     const isCoordinator = driverId === COORDINATOR_UID;
 
     const [selectedMonth, setSelectedMonth] = useState(startOfMonth(new Date()));
-    const [tableData, setTableData] = useState<Service[]>([]);
+    const [tableData, setTableData] = useState<EditableServiceData[]>([]);
     const [selectedServices, setSelectedServices] = useState<string[]>([]);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [invoiceNumber, setInvoiceNumber] = useState('');
@@ -219,6 +226,22 @@ export default function DriverProductionPage() {
         };
     }, [tableData, selectedServices]);
 
+    // Métrica de Eficiencia de Cierre
+    const closureStats = useMemo(() => {
+        const total = tableData.length;
+        if (total === 0) return { withMovilPct: 0, manualPct: 0, withMovilCount: 0, manualCount: 0 };
+        
+        const withMovilCount = tableData.filter(s => !!s.assignedMovilId).length;
+        const manualCount = total - withMovilCount;
+        
+        return {
+            withMovilPct: Number(((withMovilCount / total) * 100).toFixed(1)),
+            manualPct: Number(((manualCount / total) * 100).toFixed(1)),
+            withMovilCount,
+            manualCount
+        };
+    }, [tableData]);
+
     const monthOptions = useMemo(() => {
         const options = [];
         let currentDate = new Date();
@@ -284,7 +307,7 @@ export default function DriverProductionPage() {
                             </div>
                         </div>
                     </header>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
                          <Card>
                             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                                 <CardTitle className="text-sm font-medium">Mes de Producción</CardTitle>
@@ -299,20 +322,37 @@ export default function DriverProductionPage() {
                                 </Select>
                             </CardContent>
                         </Card>
+
+                        <Card>
+                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                                <CardTitle className="text-sm font-medium">Tipo de Cierre</CardTitle>
+                                <Activity className="h-4 w-4 text-muted-foreground" />
+                            </CardHeader>
+                            <CardContent className="space-y-2">
+                                <div className="flex justify-between text-xs font-bold">
+                                    <span className="text-green-600 uppercase">Vía App: {closureStats.withMovilPct}%</span>
+                                    <span className="text-red-600 uppercase">Manual: {closureStats.manualPct}%</span>
+                                </div>
+                                <Progress 
+                                    value={closureStats.withMovilPct} 
+                                    className="h-2 bg-red-100" 
+                                    style={{ '--progress-foreground': 'hsl(142 76% 36%)' } as React.CSSProperties}
+                                />
+                                <p className="text-[10px] text-muted-foreground text-center">Base: {tableData.length} servicios realizados.</p>
+                            </CardContent>
+                        </Card>
+
                         <Card>
                             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Total Neto</CardTitle><DollarSign className="h-4 w-4 text-muted-foreground" /></CardHeader>
                             <CardContent>{isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.neto)}</div>}</CardContent>
-                            <CardFooter><p className="text-xs text-muted-foreground">Total de {tableData.length} servicios: {formatCurrency(overallTotals.neto)}</p></CardFooter>
                         </Card>
                         <Card>
                             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">IVA (19%)</CardTitle><DollarSign className="h-4 w-4 text-muted-foreground" /></CardHeader>
                             <CardContent>{isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.iva)}</div>}</CardContent>
-                            <CardFooter><p className="text-xs text-muted-foreground">Total: {formatCurrency(overallTotals.iva)}</p></CardFooter>
                         </Card>
                         <Card>
                             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Total General</CardTitle><DollarSign className="h-4 w-4 text-muted-foreground" /></CardHeader>
                             <CardContent>{isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(selectedTotals.total)}</div>}</CardContent>
-                            <CardFooter><p className="text-xs text-muted-foreground">Total: {formatCurrency(overallTotals.total)}</p></CardFooter>
                         </Card>
                     </div>
                     <Card>
