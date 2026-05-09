@@ -140,7 +140,6 @@ function AssignMovilDialog({
                 throw new Error("Móvil seleccionado no es válido.");
             }
 
-            // CRÍTICO: No sobrescribir driverId ni driverName. Guardar en campos de sub-asignación.
             const dataToUpdate: any = { 
                 assignedMovilId: selectedMovilId,
                 assignedMovilPlate: selectedMovil.patente,
@@ -299,12 +298,15 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   }, [processedServices, dateFrom, dateTo, searchTerm]);
 
-  // Cálculo de Eficiencia para la cabecera
+  // Cálculo de Eficiencia CORREGIDO: Solo sobre terminados
   const closureStats = useMemo(() => {
-    const total = filteredAndSortedServices.length;
+    const finishedServices = filteredAndSortedServices.filter(s => 
+        ['FINALIZADO', 'FALLIDO', 'CERRADO'].includes(s.status)
+    );
+    const total = finishedServices.length;
     if (total === 0) return { appPct: 0, manualPct: 0, appCount: 0, manualCount: 0 };
     
-    const appCount = filteredAndSortedServices.filter(s => !!s.assignedMovilId).length;
+    const appCount = finishedServices.filter(s => !!s.assignedMovilId).length;
     const manualCount = total - appCount;
     
     return {
@@ -329,8 +331,8 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   return (
     <>
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-4">
+      <div className="space-y-6 max-w-7xl mx-auto">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-4">
             <Card className="flex-1">
                 <CardHeader className="py-3 px-4">
                     <CardTitle className="text-sm font-medium">Acciones Rápidas</CardTitle>
@@ -357,9 +359,9 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                 </CardContent>
             </Card>
 
-            <Card className="w-full md:w-80">
+            <Card className="w-full lg:w-80">
                 <CardHeader className="py-3 px-4">
-                    <CardTitle className="text-sm font-medium">Eficiencia de la App (Filtro Actual)</CardTitle>
+                    <CardTitle className="text-sm font-medium">Eficiencia de la App (Serv. Terminados)</CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 pb-4 flex items-center justify-between">
                     <div className="flex flex-col items-center">
@@ -421,20 +423,20 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                  <Table>
                     <TableHeader className="bg-muted/50">
                         <TableRow>
-                            <TableHead className="w-20">Hora</TableHead>
-                            <TableHead className="min-w-[150px]">Servicio</TableHead>
-                            <TableHead className="min-w-[200px]">Cliente / Empresa</TableHead>
-                            <TableHead className="min-w-[280px]">Ruta</TableHead>
-                            <TableHead className="w-48">Móvil / Conductor</TableHead>
-                            <TableHead className="w-32">Estado</TableHead>
-                            <TableHead className="text-right pr-4">Acciones</TableHead>
+                            <TableHead className="w-20 py-2">Hora</TableHead>
+                            <TableHead className="min-w-[150px] py-2">Servicio</TableHead>
+                            <TableHead className="min-w-[200px] py-2">Cliente / Empresa</TableHead>
+                            <TableHead className="min-w-[280px] py-2">Ruta</TableHead>
+                            <TableHead className="w-48 py-2">Móvil / Conductor</TableHead>
+                            <TableHead className="w-32 py-2">Estado</TableHead>
+                            <TableHead className="text-right pr-4 py-2">Acciones</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {isLoading ? (
                             Array.from({ length: 5 }).map((_, i) => (
                                 <TableRow key={i}>
-                                    <TableCell colSpan={7}><Skeleton className="h-8 w-full" /></TableCell>
+                                    <TableCell colSpan={7} className="py-2"><Skeleton className="h-8 w-full" /></TableCell>
                                 </TableRow>
                             ))
                         ) : servicesByDay.length > 0 ? (
@@ -450,9 +452,9 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                     {servicesInDay.map(service => {
                                         return (
                                             <TableRow key={service.id} className="hover:bg-muted/10 transition-colors">
-                                                <TableCell className="font-mono text-xs font-semibold">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
-                                                <TableCell className="text-xs font-medium">{service.serviceTypeName}</TableCell>
-                                                <TableCell>
+                                                <TableCell className="font-mono text-xs font-semibold py-2">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
+                                                <TableCell className="text-xs font-medium py-2">{service.serviceTypeName}</TableCell>
+                                                <TableCell className="py-2">
                                                     <div className="flex items-start gap-2 group">
                                                         <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                                                             <span className="font-bold text-sm truncate uppercase">{service.clientName}</span>
@@ -475,7 +477,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                         </Button>
                                                     </div>
                                                 </TableCell>
-                                                <TableCell className="max-w-[280px]">
+                                                <TableCell className="max-w-[280px] py-2">
                                                     <div className="flex flex-col gap-1">
                                                         <AddressMapTooltip origin={service.origin} destination={service.destination} />
                                                         {service.destination && (
@@ -486,7 +488,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                         )}
                                                     </div>
                                                 </TableCell>
-                                                <TableCell>
+                                                <TableCell className="py-2">
                                                     {service.assignedMovilId ? (
                                                         <div className="flex flex-col">
                                                             <span className="font-bold text-xs bg-slate-100 px-2 py-0.5 rounded border inline-block w-fit mb-0.5">{service.assignedMovilPlate}</span>
@@ -496,8 +498,8 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                         <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 text-[10px] py-0 font-bold uppercase">Sin Asignar</Badge>
                                                     )}
                                                 </TableCell>
-                                                <TableCell><Badge className={cn('border text-[9px] h-5 py-0 font-bold', statusColors[service.status])}>{service.status}</Badge></TableCell>
-                                                <TableCell className="text-right pr-4">
+                                                <TableCell className="py-2"><Badge className={cn('border text-[9px] h-5 py-0 font-bold', statusColors[service.status])}>{service.status}</Badge></TableCell>
+                                                <TableCell className="text-right pr-4 py-2">
                                                     <div className="flex gap-1 justify-end">
                                                         <Button 
                                                             variant="outline" 
