@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -71,6 +72,7 @@ export default function TaxiProductionPage() {
         
         const monthStart = selectedMonth;
         const monthEnd = endOfMonth(selectedMonth);
+        const terminalStatuses = ['FINALIZADO', 'CERRADO', 'FALLIDO'];
 
         const servicesInMonth = services.filter(service => {
             if (!service.scheduledStartTime) return false;
@@ -80,12 +82,14 @@ export default function TaxiProductionPage() {
 
         const grouped = new Map<string, Service[]>();
         for (const service of servicesInMonth) {
-            if (service.assignedMovilId) {
-                if (!grouped.has(service.assignedMovilId)) {
-                    grouped.set(service.assignedMovilId, []);
+            const movilIdKey = service.assignedMovilId || (terminalStatuses.includes(service.status) ? 'sin-movil' : null);
+            
+            if (movilIdKey) {
+                if (!grouped.has(movilIdKey)) {
+                    grouped.set(movilIdKey, []);
                 }
                 const serviceWithValue = service.status === 'ANULADO' ? { ...service, valorColaborador: 0 } : service;
-                grouped.get(service.assignedMovilId)!.push(serviceWithValue);
+                grouped.get(movilIdKey)!.push(serviceWithValue);
             }
         }
         return grouped;
@@ -98,8 +102,8 @@ export default function TaxiProductionPage() {
             const total = movilServices.reduce((acc, s) => acc + (s.valorColaborador || 0), 0);
             return {
                 movilId,
-                movilName: movil?.nombreMovil || 'Móvil Desconocido',
-                conductorName: movil?.nombreConductor || 'N/A',
+                movilName: movil ? movil.nombreMovil : (movilId === 'sin-movil' ? 'GESTIÓN MANUAL / SIN MÓVIL' : 'Móvil Desconocido'),
+                conductorName: movil ? movil.nombreConductor : (movilId === 'sin-movil' ? 'VARIOS' : 'N/A'),
                 services: movilServices,
                 total,
             };
@@ -203,31 +207,16 @@ export default function TaxiProductionPage() {
                         </CardContent>
                     </Card>
                     <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Total Neto</CardTitle>
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.neto)}</div>}
-                        </CardContent>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Total Neto</CardTitle><DollarSign className="h-4 w-4 text-muted-foreground" /></CardHeader>
+                        <CardContent>{isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.neto)}</div>}</CardContent>
                     </Card>
                      <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">IVA (19%)</CardTitle>
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.iva)}</div>}
-                        </CardContent>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">IVA (19%)</CardTitle><DollarSign className="h-4 w-4 text-muted-foreground" /></CardHeader>
+                        <CardContent>{isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.iva)}</div>}</CardContent>
                     </Card>
                      <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Total General</CardTitle>
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                             {isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.total)}</div>}
-                        </CardContent>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Total General</CardTitle><DollarSign className="h-4 w-4 text-muted-foreground" /></CardHeader>
+                        <CardContent>{isLoading ? <Skeleton className="h-8 w-24" /> : <div className="text-2xl font-bold">{formatCurrency(overallTotals.total)}</div>}</CardContent>
                     </Card>
                 </div>
                 
@@ -263,7 +252,7 @@ export default function TaxiProductionPage() {
                                                 <TableHeader>
                                                     <TableRow>
                                                         <TableHead className="w-12"><Checkbox 
-                                                            checked={services.every(s => selectedServices.includes(s.id))}
+                                                            checked={services.length > 0 && services.every(s => selectedServices.includes(s.id))}
                                                             onCheckedChange={(checked) => {
                                                                 const serviceIds = services.map(s => s.id);
                                                                 if (checked) {

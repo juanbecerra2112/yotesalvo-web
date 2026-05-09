@@ -177,22 +177,28 @@ export default function DriverProductionPage() {
     const productionData = useMemo(() => {
         if (!isCoordinator) return [];
         const grouped = new Map<string, Service[]>();
+        
+        const terminalStatuses = ['FINALIZADO', 'CERRADO', 'FALLIDO'];
+
         for (const service of tableData) {
-            if (service.assignedMovilId) {
-                if (!grouped.has(service.assignedMovilId)) {
-                    grouped.set(service.assignedMovilId, []);
+            const movilIdKey = service.assignedMovilId || (terminalStatuses.includes(service.status) ? 'sin-movil' : null);
+            
+            if (movilIdKey) {
+                if (!grouped.has(movilIdKey)) {
+                    grouped.set(movilIdKey, []);
                 }
                 const serviceWithValue = service.status === 'ANULADO' ? { ...service, valorColaborador: 0 } : service;
-                grouped.get(service.assignedMovilId)!.push(serviceWithValue);
+                grouped.get(movilIdKey)!.push(serviceWithValue);
             }
         }
+        
         return Array.from(grouped.entries()).map(([movilId, movilServices]) => {
             const movil = movilMap.get(movilId);
             const total = movilServices.reduce((acc, s) => acc + (s.valorColaborador || 0), 0);
             return {
                 movilId,
-                movilName: movil?.nombreMovil || 'Móvil Desconocido',
-                conductorName: movil?.nombreConductor || 'N/A',
+                movilName: movil ? movil.nombreMovil : (movilId === 'sin-movil' ? 'GESTIÓN MANUAL / SIN MÓVIL' : 'Móvil Desconocido'),
+                conductorName: movil ? movil.nombreConductor : (movilId === 'sin-movil' ? 'VARIOS' : 'N/A'),
                 services: movilServices,
                 total,
             };
@@ -258,8 +264,6 @@ export default function DriverProductionPage() {
         }
     };
     
-    console.log("Filtrando producción para el ID:", driverId);
-
     // --- RENDER LOGIC ---
 
     if (isCoordinator) {
