@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, FormEvent, ChangeEvent } from 'react';
+import React, { useState, FormEvent, ChangeEvent, useEffect } from 'react';
 import { useFirestore, useUser, useStorage } from '@/firebase';
 import { doc, writeBatch, collection, serverTimestamp, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -38,6 +38,13 @@ export default function CloseServiceDialog({ isOpen, setIsOpen, service, actionT
     const [files, setFiles] = useState<File[]>([]);
     const [filePreviews, setFilePreviews] = useState<string[]>([]);
     const [valor, setValor] = useState<number | string>('');
+
+    // Pre-poblar el valor cuando se abre el diálogo o cambia el servicio
+    useEffect(() => {
+        if (isOpen && service) {
+            setValor(service.valorColaborador !== undefined && service.valorColaborador !== null ? service.valorColaborador : '');
+        }
+    }, [isOpen, service]);
 
     const resetForm = () => {
         setReason('');
