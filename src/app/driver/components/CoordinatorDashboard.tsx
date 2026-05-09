@@ -254,6 +254,11 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     if (!rawServices) return [];
     return rawServices as FullService[];
   }, [rawServices]);
+
+  // Lógica de conteo para cierres pendientes
+  const pendingClosuresCount = useMemo(() => {
+    return processedServices.filter(s => s.status === 'PENDIENTE REVISION').length;
+  }, [processedServices]);
   
   const filteredAndSortedServices = useMemo(() => {
     if (!processedServices) return [];
@@ -353,6 +358,11 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                         <Link href={`/driver/${coordinatorId}/pending-services`}>
                             <Clock className="mr-2 h-3.5 w-3.5" />
                             Cierres
+                            {pendingClosuresCount > 0 && (
+                                <span className="bg-red-600 text-white animate-pulse rounded-full px-2 py-0.5 text-xs font-bold ml-2">
+                                    {pendingClosuresCount}
+                                </span>
+                            )}
                         </Link>
                     </Button>
                 </CardContent>
