@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -331,7 +330,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   return (
     <>
-      <div className="space-y-6 max-w-7xl mx-auto">
+      <div className="space-y-6 w-full mx-auto">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-4">
             <Card className="flex-1">
                 <CardHeader className="py-3 px-4">
@@ -383,7 +382,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
             </Card>
         </div>
         
-        <Card>
+        <Card className="w-full">
             <CardHeader className="pb-3 border-b">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
