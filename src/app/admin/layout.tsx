@@ -14,12 +14,22 @@ import {
   Sidebar,
   SidebarHeader,
   SidebarContent,
+  SidebarGroup,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuButton,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
+  SidebarMenuSubButton,
   SidebarInset,
   SidebarTrigger,
 } from '@/components/ui/sidebar';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
   Users,
   Car,
@@ -45,6 +55,7 @@ import {
   MessageSquare,
   CreditCard,
   Upload,
+  ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -59,30 +70,76 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBar } from '@/components/ui/status-bar';
 import NotificationButton from '@/components/ui/NotificationButton';
 
-const navItems = [
+// Estructura de navegación solicitada
+const principalItems = [
     { href: '/admin', icon: BarChart, label: 'Dashboard' },
-    { href: '/client-portal/auxilia/dashboard', icon: Shield, label: 'Portal Auxilia' },
-    { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
-    { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
-    { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
-    { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
-    { href: '/admin/correo-auxilia', icon: Mail, label: 'Correo Auxilia' },
-    { href: '/admin/carga-masiva', icon: Upload, label: 'Carga Masiva' },
-    { href: '/admin/internal-service', icon: Briefcase, label: 'Servicios Internos' },
-    { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
-    { href: '/admin/services', icon: Wrench, label: 'Servicios' },
-    { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
-    { href: '/admin/pre-invoices', icon: FileText, label: 'PreFacturas' },
-    { href: '/admin/cierre-produccion', icon: CreditCard, label: 'Liquidación Mensual' },
-    { href: '/admin/expenses', icon: DollarSign, label: 'Rendición de Gastos' },
-    { href: '/admin/taxi-production', icon: DollarSign, label: 'Producción Taxis' },
-    { href: '/admin/clients', icon: Users, label: 'Clientes' },
-    { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
-    { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
-    { href: '/admin/companies', icon: Building, label: 'Empresa' },
-    { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
-    { href: '/admin/chat', icon: MessageSquare, label: 'WhatsApp CRM' },
     { href: '/admin/notificaciones', icon: Bell, label: 'Notificaciones' },
+];
+
+const menuGroups = [
+    {
+        title: "Centro de Operaciones",
+        icon: Tv,
+        items: [
+            { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
+            { href: '/admin/taxi-management', icon: CarTaxiFront, label: 'Centro de Control Taxis' },
+            { href: '/admin/wash-monitor', icon: Droplet, label: 'Monitor de Lavados' },
+            { href: '/admin/map', icon: Map, label: 'Mapa Colaboradores' },
+        ]
+    },
+    {
+        title: "Gestión de Servicios",
+        icon: Wrench,
+        items: [
+            { href: '/admin/online-bookings', icon: ShoppingBag, label: 'Reservas Online' },
+            { href: '/admin/services', icon: Wrench, label: 'Servicios' },
+            { href: '/admin/internal-service', icon: Briefcase, label: 'Servicios Internos' },
+            { href: '/admin/service-types', icon: Briefcase, label: 'Prestaciones' },
+        ]
+    },
+    {
+        title: "CRM & Comunicaciones",
+        icon: MessageSquare,
+        items: [
+            { href: '/admin/chat', icon: MessageSquare, label: 'WhatsApp CRM' },
+            { href: '/client-portal/auxilia/dashboard', icon: Shield, label: 'Portal Auxilia' },
+            { href: '/admin/correo-auxilia', icon: Mail, label: 'Correo Auxilia' },
+        ]
+    },
+    {
+        title: "Finanzas y Liquidaciones",
+        icon: DollarSign,
+        items: [
+            { href: '/admin/pre-invoices', icon: FileText, label: 'PreFacturas' },
+            { href: '/admin/cierre-produccion', icon: CreditCard, label: 'Liquidación Mensual' },
+            { href: '/admin/expenses', icon: DollarSign, label: 'Rendición de Gastos' },
+            { href: '/admin/taxi-production', icon: DollarSign, label: 'Producción Taxis' },
+        ]
+    },
+    {
+        title: "Directorio",
+        icon: Users,
+        items: [
+            { href: '/admin/clients', icon: Users, label: 'Clientes' },
+            { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
+            { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
+            { href: '/admin/companies', icon: Building, label: 'Empresa' },
+        ]
+    },
+    {
+        title: "Configuración del Sistema",
+        icon: Cog,
+        items: [
+            { href: '/admin/carga-masiva', icon: Upload, label: 'Carga Masiva' },
+            { href: '/admin/master-data', icon: Database, label: 'Datos Maestros' },
+        ]
+    }
+];
+
+// Lista plana para el esqueleto de carga
+const navItems = [
+    ...principalItems,
+    ...menuGroups.flatMap(g => g.items)
 ];
 
 function FullPageLoader() {
@@ -93,7 +150,7 @@ function FullPageLoader() {
                   <Skeleton className="h-10 w-full" />
                 </div>
                 <div className="space-y-1 p-2">
-                    {Array.from({ length: navItems.length }).map((_, i) => (
+                    {Array.from({ length: 15 }).map((_, i) => (
                       <Skeleton key={i} className="h-8 w-full" />
                     ))}
                 </div>
@@ -175,22 +232,68 @@ export default function AdminLayout({
           </div>
         </SidebarHeader>
         <SidebarContent>
-          <SidebarMenu>
-            {navItems.map((item) => (
-              <SidebarMenuItem key={item.label}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={pathname.startsWith(item.href) && (item.href === '/admin' ? pathname === '/admin' : true)}
-                    tooltip={item.label}
-                  >
-                    <Link href={item.href}>
-                      <item.icon />
-                      <span>{item.label}</span>
-                    </Link>
-                  </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
+          {/* GRUPO PRINCIPAL */}
+          <SidebarGroup>
+            <SidebarGroupLabel>Principal</SidebarGroupLabel>
+            <SidebarMenu>
+                {principalItems.map((item) => (
+                <SidebarMenuItem key={item.label}>
+                    <SidebarMenuButton
+                        asChild
+                        isActive={pathname === item.href}
+                        tooltip={item.label}
+                    >
+                        <Link href={item.href}>
+                        <item.icon />
+                        <span>{item.label}</span>
+                        </Link>
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
+                ))}
+            </SidebarMenu>
+          </SidebarGroup>
+
+          {/* GRUPOS DESPLEGABLES */}
+          <SidebarGroup>
+            <SidebarGroupLabel>Módulos Operativos</SidebarGroupLabel>
+            <SidebarMenu>
+                {menuGroups.map((group) => (
+                    <Collapsible
+                        key={group.title}
+                        asChild
+                        defaultOpen={group.items.some(item => pathname === item.href || pathname.startsWith(item.href + '/'))}
+                        className="group/collapsible"
+                    >
+                        <SidebarMenuItem>
+                            <CollapsibleTrigger asChild>
+                                <SidebarMenuButton tooltip={group.title}>
+                                    <group.icon />
+                                    <span>{group.title}</span>
+                                    <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                                </SidebarMenuButton>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent>
+                                <SidebarMenuSub>
+                                    {group.items.map((item) => (
+                                        <SidebarMenuSubItem key={item.label}>
+                                            <SidebarMenuSubButton
+                                                asChild
+                                                isActive={pathname === item.href || pathname.startsWith(item.href + '/')}
+                                            >
+                                                <Link href={item.href}>
+                                                    <item.icon className="opacity-70" />
+                                                    <span>{item.label}</span>
+                                                </Link>
+                                            </SidebarMenuSubButton>
+                                        </SidebarMenuSubItem>
+                                    ))}
+                                </SidebarMenuSub>
+                            </CollapsibleContent>
+                        </SidebarMenuItem>
+                    </Collapsible>
+                ))}
+            </SidebarMenu>
+          </SidebarGroup>
         </SidebarContent>
       </Sidebar>
       <SidebarInset>
@@ -261,7 +364,7 @@ function UserMenu() {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem>
-          <Cog className="mr-2 h-4 w-4" />
+          < Cog className="mr-2 h-4 w-4" />
           <span>Configuración</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
