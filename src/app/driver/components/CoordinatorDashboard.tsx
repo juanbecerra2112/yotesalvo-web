@@ -463,16 +463,15 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                             </div>
                                                         </div>
                                                         <Button 
-                                                            variant="ghost" 
-                                                            size="icon" 
-                                                            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            variant="outline" 
+                                                            size="sm" 
+                                                            className="h-7 text-[10px] px-2"
                                                             onClick={() => {
                                                                 setSelectedService(service);
                                                                 setIsEditContactOpen(true);
                                                             }}
-                                                            title="Editar contacto rápido"
                                                         >
-                                                            <Edit2 className="h-3 w-3 text-primary" />
+                                                            Ver Contacto
                                                         </Button>
                                                     </div>
                                                 </TableCell>
