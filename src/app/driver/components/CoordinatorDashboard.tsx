@@ -60,7 +60,10 @@ import {
   History,
   Briefcase,
   BarChart,
-  Clock
+  Clock,
+  Edit2,
+  Smartphone,
+  MousePointer2
 } from 'lucide-react';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
@@ -69,6 +72,7 @@ import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-to
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import ServiceLogDialog from './ServiceLogDialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import EditContactDialog from './EditContactDialog';
 
 
 type RawService = Omit<
@@ -212,6 +216,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
   const [isAssignMovilDialogOpen, setIsAssignMovilDialogOpen] = useState(false);
+  const [isEditContactOpen, setIsEditContactOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<FullService | null>(null);
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [logServiceId, setLogServiceId] = useState<string | null>(null);
@@ -294,6 +299,22 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   }, [processedServices, dateFrom, dateTo, searchTerm]);
 
+  // Cálculo de Eficiencia para la cabecera
+  const closureStats = useMemo(() => {
+    const total = filteredAndSortedServices.length;
+    if (total === 0) return { appPct: 0, manualPct: 0, appCount: 0, manualCount: 0 };
+    
+    const appCount = filteredAndSortedServices.filter(s => !!s.assignedMovilId).length;
+    const manualCount = total - appCount;
+    
+    return {
+        appPct: Number(((appCount / total) * 100).toFixed(1)),
+        manualPct: Number(((manualCount / total) * 100).toFixed(1)),
+        appCount,
+        manualCount
+    };
+  }, [filteredAndSortedServices]);
+
   const servicesByDay = useMemo(() => {
     const grouped = new Map<string, FullService[]>();
     filteredAndSortedServices.forEach(service => {
@@ -309,63 +330,104 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
   return (
     <>
       <div className="space-y-6">
-        <Card>
-            <CardHeader>
-                <CardTitle>Acciones de Coordinación</CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Button asChild variant="outline" className="h-12 text-base shadow-sm">
-                    <Link href={`/driver/${coordinatorId}/moviles`}>
-                        <Briefcase className="mr-2 h-4 w-4" />
-                        Gestionar Móviles
-                    </Link>
-                </Button>
-                <Button asChild variant="outline" className="h-12 text-base shadow-sm">
-                    <Link href={`/driver/${coordinatorId}/production`}>
-                        <BarChart className="mr-2 h-4 w-4" />
-                        Producción Mensual
-                    </Link>
-                </Button>
-                 <Button asChild variant="outline" className="h-12 text-base shadow-sm">
-                    <Link href={`/driver/${coordinatorId}/pending-services`}>
-                        <Clock className="mr-2 h-4 w-4" />
-                        Cierres Pendientes
-                    </Link>
-                </Button>
-            </CardContent>
-        </Card>
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-4">
+            <Card className="flex-1">
+                <CardHeader className="py-3 px-4">
+                    <CardTitle className="text-sm font-medium">Acciones Rápidas</CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <Button asChild variant="outline" size="sm" className="h-9 text-xs">
+                        <Link href={`/driver/${coordinatorId}/moviles`}>
+                            <Briefcase className="mr-2 h-3.5 w-3.5" />
+                            Móviles
+                        </Link>
+                    </Button>
+                    <Button asChild variant="outline" size="sm" className="h-9 text-xs">
+                        <Link href={`/driver/${coordinatorId}/production`}>
+                            <BarChart className="mr-2 h-3.5 w-3.5" />
+                            Producción
+                        </Link>
+                    </Button>
+                    <Button asChild variant="outline" size="sm" className="h-9 text-xs">
+                        <Link href={`/driver/${coordinatorId}/pending-services`}>
+                            <Clock className="mr-2 h-3.5 w-3.5" />
+                            Cierres
+                        </Link>
+                    </Button>
+                </CardContent>
+            </Card>
+
+            <Card className="w-full md:w-80">
+                <CardHeader className="py-3 px-4">
+                    <CardTitle className="text-sm font-medium">Eficiencia de la App (Filtro Actual)</CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 flex items-center justify-between">
+                    <div className="flex flex-col items-center">
+                        <span className="text-xs text-muted-foreground uppercase font-bold mb-1">Vía App</span>
+                        <Badge className="bg-green-100 text-green-700 border-green-200 text-lg py-1 px-3">
+                            <Smartphone className="mr-1.5 h-4 w-4" />
+                            {closureStats.appPct}%
+                        </Badge>
+                    </div>
+                    <div className="h-8 w-px bg-border mx-2" />
+                    <div className="flex flex-col items-center">
+                        <span className="text-xs text-muted-foreground uppercase font-bold mb-1">Manual</span>
+                        <Badge className="bg-red-50 text-red-700 border-red-100 text-lg py-1 px-3">
+                            <MousePointer2 className="mr-1.5 h-4 w-4" />
+                            {closureStats.manualPct}%
+                        </Badge>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
         
         <Card>
-            <CardHeader>
-                <CardTitle>Centro de Control de Taxis</CardTitle>
-                <CardDescription>
-                    {filteredAndSortedServices.length} servicio(s) encontrado(s) para gestionar.
-                </CardDescription>
-            </CardHeader>
-            <CardContent>
-                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <Input
-                        type="date"
-                        value={dateFrom ? format(dateFrom, 'yyyy-MM-dd') : ''}
-                        onChange={(e) => setDateFrom(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
-                    />
-                    <Input
-                        type="date"
-                        value={dateTo ? format(dateTo, 'yyyy-MM-dd') : ''}
-                        onChange={(e) => setDateTo(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
-                    />
-                    <Input placeholder="Buscar por cliente, empresa, origen..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+            <CardHeader className="pb-3 border-b">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <CardTitle>Centro de Control de Taxis</CardTitle>
+                        <CardDescription>
+                            {filteredAndSortedServices.length} servicio(s) encontrado(s) para gestionar.
+                        </CardDescription>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                            type="date"
+                            className="w-40 h-9 text-xs"
+                            value={dateFrom ? format(dateFrom, 'yyyy-MM-dd') : ''}
+                            onChange={(e) => setDateFrom(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+                        />
+                        <Input
+                            type="date"
+                            className="w-40 h-9 text-xs"
+                            value={dateTo ? format(dateTo, 'yyyy-MM-dd') : ''}
+                            onChange={(e) => setDateTo(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)}
+                        />
+                        <div className="relative w-full sm:w-64">
+                            <Input 
+                                placeholder="Buscar por cliente, empresa, origen..." 
+                                className="h-9 text-xs pl-8"
+                                value={searchTerm} 
+                                onChange={(e) => setSearchTerm(e.target.value)} 
+                            />
+                            <div className="absolute left-2.5 top-2.5 text-muted-foreground">
+                                <History className="h-4 w-4 opacity-50" />
+                            </div>
+                        </div>
+                    </div>
                 </div>
+            </CardHeader>
+            <CardContent className="p-0">
                  <Table>
-                    <TableHeader>
+                    <TableHeader className="bg-muted/50">
                         <TableRow>
-                            <TableHead>Hora</TableHead>
+                            <TableHead className="w-20">Hora</TableHead>
                             <TableHead className="min-w-[150px]">Servicio</TableHead>
-                            <TableHead className="min-w-[180px]">Cliente / Empresa</TableHead>
-                            <TableHead className="min-w-[300px]">Ruta</TableHead>
-                            <TableHead>Móvil / Conductor</TableHead>
-                            <TableHead>Estado</TableHead>
-                            <TableHead className="text-right">Acciones</TableHead>
+                            <TableHead className="min-w-[200px]">Cliente / Empresa</TableHead>
+                            <TableHead className="min-w-[280px]">Ruta</TableHead>
+                            <TableHead className="w-48">Móvil / Conductor</TableHead>
+                            <TableHead className="w-32">Estado</TableHead>
+                            <TableHead className="text-right pr-4">Acciones</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -378,45 +440,72 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                         ) : servicesByDay.length > 0 ? (
                             servicesByDay.map(([day, servicesInDay]) => (
                                 <React.Fragment key={day}>
-                                    <TableRow className="bg-muted/30 hover:bg-muted/30">
-                                        <TableCell colSpan={7} className="py-3">
-                                            <h3 className="font-semibold text-base text-foreground capitalize">
+                                    <TableRow className="bg-muted/30 hover:bg-muted/30 border-y">
+                                        <TableCell colSpan={7} className="py-2 px-4">
+                                            <h3 className="font-bold text-xs text-muted-foreground uppercase tracking-wider">
                                                 {format(parseISO(day), "EEEE, d 'de' MMMM", { locale: es })}
                                             </h3>
                                         </TableCell>
                                     </TableRow>
                                     {servicesInDay.map(service => {
                                         return (
-                                            <TableRow key={service.id}>
-                                                <TableCell className="font-medium">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
-                                                <TableCell>{service.serviceTypeName}</TableCell>
+                                            <TableRow key={service.id} className="hover:bg-muted/10 transition-colors">
+                                                <TableCell className="font-mono text-xs font-semibold">{format(parseISO(service.scheduledStartTime), "HH:mm")}</TableCell>
+                                                <TableCell className="text-xs font-medium">{service.serviceTypeName}</TableCell>
                                                 <TableCell>
-                                                    <div className="flex flex-col gap-0.5">
-                                                        <span className="font-bold text-sm">{service.clientName}</span>
-                                                        <div className="flex flex-col text-[10px] leading-tight text-muted-foreground uppercase">
-                                                            <span>{service.companyName || 'PARTICULAR'}</span>
-                                                            {service.clientInternalId && <span className="font-mono">ID: {service.clientInternalId}</span>}
+                                                    <div className="flex items-start gap-2 group">
+                                                        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                                                            <span className="font-bold text-sm truncate uppercase">{service.clientName}</span>
+                                                            <div className="flex flex-col text-[10px] leading-tight text-muted-foreground uppercase">
+                                                                <span className="truncate">{service.companyName || 'PARTICULAR'}</span>
+                                                                {service.clientInternalId && <span className="font-mono text-[9px]">ID: {service.clientInternalId}</span>}
+                                                            </div>
                                                         </div>
+                                                        <Button 
+                                                            variant="ghost" 
+                                                            size="icon" 
+                                                            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            onClick={() => {
+                                                                setSelectedService(service);
+                                                                setIsEditContactOpen(true);
+                                                            }}
+                                                            title="Editar contacto rápido"
+                                                        >
+                                                            <Edit2 className="h-3 w-3 text-primary" />
+                                                        </Button>
                                                     </div>
                                                 </TableCell>
-                                                <TableCell className="max-w-xs truncate">
-                                                    <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                                <TableCell className="max-w-[280px]">
+                                                    <div className="flex flex-col gap-1">
+                                                        <AddressMapTooltip origin={service.origin} destination={service.destination} />
+                                                        {service.destination && (
+                                                            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground uppercase truncate">
+                                                                <div className="w-1.5 h-1.5 rounded-full bg-destructive/50" />
+                                                                {service.destination}
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </TableCell>
                                                 <TableCell>
                                                     {service.assignedMovilId ? (
-                                                        <div>
-                                                            <span className="font-semibold">{service.assignedMovilPlate}</span>
-                                                            <p className="text-xs text-muted-foreground uppercase">{service.assignedMovilDriverName}</p>
+                                                        <div className="flex flex-col">
+                                                            <span className="font-bold text-xs bg-slate-100 px-2 py-0.5 rounded border inline-block w-fit mb-0.5">{service.assignedMovilPlate}</span>
+                                                            <p className="text-[10px] text-muted-foreground uppercase truncate font-medium">{service.assignedMovilDriverName}</p>
                                                         </div>
                                                     ) : (
-                                                        <Badge variant="destructive" className="bg-red-800 hover:bg-red-900">Sin Asignar</Badge>
+                                                        <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 text-[10px] py-0 font-bold uppercase">Sin Asignar</Badge>
                                                     )}
                                                 </TableCell>
-                                                <TableCell><Badge className={cn('border', statusColors[service.status])}>{service.status}</Badge></TableCell>
-                                                <TableCell className="text-right">
+                                                <TableCell><Badge className={cn('border text-[9px] h-5 py-0 font-bold', statusColors[service.status])}>{service.status}</Badge></TableCell>
+                                                <TableCell className="text-right pr-4">
                                                     <div className="flex gap-1 justify-end">
-                                                        <Button variant="outline" size="sm" onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}>
-                                                            <CarTaxiFront className="mr-2 h-4 w-4" />
+                                                        <Button 
+                                                            variant="outline" 
+                                                            size="sm" 
+                                                            className="h-8 text-[11px] font-bold border-primary/20 text-primary hover:bg-primary/5"
+                                                            onClick={() => { setSelectedService(service); setIsAssignMovilDialogOpen(true); }}
+                                                        >
+                                                            <CarTaxiFront className="mr-1.5 h-3.5 w-3.5" />
                                                             Asignar
                                                         </Button>
                                                         
@@ -426,13 +515,13 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                                     <Button 
                                                                         variant="ghost" 
                                                                         size="icon" 
-                                                                        className="h-8 w-8" 
+                                                                        className="h-8 w-8 text-muted-foreground" 
                                                                         onClick={() => { setLogServiceId(service.id); setIsLogOpen(true); }}
                                                                     >
                                                                         <History className="h-4 w-4" />
                                                                     </Button>
                                                                 </TooltipTrigger>
-                                                                <TooltipContent><p>Ver Bitácora</p></TooltipContent>
+                                                                <TooltipContent className="text-[10px]">Ver Bitácora</TooltipContent>
                                                             </Tooltip>
                                                         </TooltipProvider>
 
@@ -440,13 +529,13 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                             <TooltipProvider>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
-                                                                        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600" asChild>
                                                                             <a href={service.reportUrl} target="_blank" rel="noopener noreferrer">
                                                                                 <FileText className="h-4 w-4" />
                                                                             </a>
                                                                         </Button>
                                                                     </TooltipTrigger>
-                                                                    <TooltipContent><p>Ver Formulario</p></TooltipContent>
+                                                                    <TooltipContent className="text-[10px]">Ver Formulario</TooltipContent>
                                                                 </Tooltip>
                                                             </TooltipProvider>
                                                         )}
@@ -454,24 +543,24 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                                                         <TooltipProvider>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-teal-600" asChild>
                                                                         <a href={`tel:${service.clientPhone}`}><Phone className="h-4 w-4" /></a>
                                                                     </Button>
                                                                 </TooltipTrigger>
-                                                                <TooltipContent><p>Llamar Cliente</p></TooltipContent>
+                                                                <TooltipContent className="text-[10px]">Llamar Cliente</TooltipContent>
                                                             </Tooltip>
                                                         </TooltipProvider>
 
                                                         <TooltipProvider>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" asChild>
                                                                         <a href={`https://wa.me/${service.clientPhone?.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">
                                                                             <MessageSquare className="h-4 w-4" />
                                                                         </a>
                                                                     </Button>
                                                                 </TooltipTrigger>
-                                                                <TooltipContent><p>WhatsApp Cliente</p></TooltipContent>
+                                                                <TooltipContent className="text-[10px]">WhatsApp Cliente</TooltipContent>
                                                             </Tooltip>
                                                         </TooltipProvider>
                                                     </div>
@@ -483,8 +572,11 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                             ))
                         ) : (
                              <TableRow>
-                                <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
-                                    No hay servicios de taxi para mostrar con los filtros actuales.
+                                <TableCell colSpan={7} className="text-center h-48 text-muted-foreground">
+                                    <div className="flex flex-col items-center justify-center gap-2">
+                                        <History className="h-8 w-8 opacity-20" />
+                                        <p className="text-sm italic">No hay servicios de taxi para mostrar con los filtros actuales.</p>
+                                    </div>
                                 </TableCell>
                             </TableRow>
                         )}
@@ -498,6 +590,11 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
             setIsOpen={setIsAssignMovilDialogOpen}
             service={selectedService}
             moviles={moviles ?? []}
+        />
+        <EditContactDialog
+            isOpen={isEditContactOpen}
+            setIsOpen={setIsEditContactOpen}
+            service={selectedService}
         />
         <ServiceLogDialog 
             isOpen={isLogOpen}
