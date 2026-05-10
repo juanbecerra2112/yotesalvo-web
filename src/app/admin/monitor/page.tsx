@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -992,7 +991,7 @@ export default function MonitorPage() {
   const statusColors: Record<ServiceStatus, string> = {
     'FINALIZADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
     'CERRADO': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
-    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-700',
     'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700',
     'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700',
     'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
@@ -1294,6 +1293,35 @@ export default function MonitorPage() {
     return null;
   };
   
+  const handleRegenerateReport = (e: React.MouseEvent, service: FullService) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!window.confirm("¿Estás seguro de que deseas regenerar el informe para este servicio? Esto activará el proceso automático del servidor.")) return;
+    
+    if (!firestore || !service.id) return;
+    
+    const serviceRef = doc(firestore, 'services', service.id);
+    const updateData = {
+        status: 'REGENERAR_MANUAL',
+        lastModifiedBy: 'ADMIN_PORTAL',
+        updatedAt: serverTimestamp(),
+    };
+
+    updateDoc(serviceRef, updateData)
+      .then(() => {
+          toast({ title: 'Petición enviada', description: 'El informe será regenerado en breve por el servidor.' });
+      })
+      .catch(async (error) => {
+          const permissionError = new FirestorePermissionError({
+              path: serviceRef.path,
+              operation: 'update',
+              requestResourceData: updateData,
+          });
+          errorEmitter.emit('permission-error', permissionError);
+      });
+  };
+  
     /**
      * RESTORED: Manual Client Assignment Email Notification
      */
@@ -1489,24 +1517,6 @@ export default function MonitorPage() {
     toast({ title: 'Envío Masivo Completado', description: `${successCount} notificaciones de WhatsApp enviadas. ${errorCount} fallaron.` });
     setSelectedForBulkAction([]);
   }
-
-  const handleRegenerateReport = async (service: FullService) => {
-    if (!window.confirm("¿Estás seguro de que deseas regenerar el informe para este servicio? Esto activará el proceso automático del servidor.")) return;
-    
-    if (!firestore) return;
-    
-    try {
-        const serviceRef = doc(firestore, 'services', service.id);
-        await updateDoc(serviceRef, {
-            status: 'REGENERAR_MANUAL',
-            lastModifiedBy: 'ADMIN_PORTAL',
-            updatedAt: serverTimestamp(),
-        });
-        toast({ title: 'Petición enviada', description: 'El informe será regenerado en breve por el servidor.' });
-    } catch (error: any) {
-        toast({ variant: 'destructive', title: 'Error', description: error.message });
-    }
-  };
 
   return (
     <>
@@ -1831,7 +1841,7 @@ export default function MonitorPage() {
                                                 size="icon" 
                                                 className="h-7 w-7 bg-orange-500 text-white hover:bg-orange-600" 
                                                 title="Regenerar Informe" 
-                                                onClick={() => handleRegenerateReport(service)}
+                                                onClick={(e) => handleRegenerateReport(e, service)}
                                             >
                                                 <RefreshCw className="h-4 w-4" />
                                             </Button>

@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useMemo, useState } from 'react';
@@ -39,6 +38,8 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 
 // Raw types to match Firestore structure to avoid breaking changes in lib/types.ts
@@ -115,21 +116,34 @@ function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, 
     
     if (!service) return null;
 
-    const handleRegenerateReport = async () => {
+    const handleRegenerateReport = (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+
         if (!window.confirm("¿Deseas solicitar la regeneración manual del informe PDF para este servicio?")) return;
         
-        try {
-            const serviceRef = doc(firestore, 'services', service.id);
-            await updateDoc(serviceRef, {
-                status: 'REGENERAR_MANUAL',
-                lastModifiedBy: 'ADMIN_PORTAL',
-                updatedAt: serverTimestamp(),
+        if (!firestore || !service.id) return;
+
+        const serviceRef = doc(firestore, 'services', service.id);
+        const updateData = {
+            status: 'REGENERAR_MANUAL',
+            lastModifiedBy: 'ADMIN_PORTAL',
+            updatedAt: serverTimestamp(),
+        };
+
+        updateDoc(serviceRef, updateData)
+            .then(() => {
+                toast({ title: 'Petición enviada', description: 'El servidor procesará el nuevo informe en breve.' });
+                setIsOpen(false);
+            })
+            .catch(async (error) => {
+                const permissionError = new FirestorePermissionError({
+                    path: serviceRef.path,
+                    operation: 'update',
+                    requestResourceData: updateData,
+                });
+                errorEmitter.emit('permission-error', permissionError);
             });
-            toast({ title: 'Petición enviada', description: 'El servidor procesará el nuevo informe en breve.' });
-            setIsOpen(false);
-        } catch (error: any) {
-            toast({ variant: 'destructive', title: 'Error', description: error.message });
-        }
     };
 
     const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType, label: string, value: string | React.ReactNode }) => (
