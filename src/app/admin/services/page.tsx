@@ -1,11 +1,10 @@
 
-
 'use client';
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -15,7 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -39,6 +38,7 @@ import {
     DialogClose,
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
+import { useToast } from '@/hooks/use-toast';
 
 
 // Raw types to match Firestore structure to avoid breaking changes in lib/types.ts
@@ -110,7 +110,27 @@ const statusColors: Record<ServiceStatus, string> = {
 
 
 function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: FullService | null }) {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    
     if (!service) return null;
+
+    const handleRegenerateReport = async () => {
+        if (!window.confirm("¿Deseas solicitar la regeneración manual del informe PDF para este servicio?")) return;
+        
+        try {
+            const serviceRef = doc(firestore, 'services', service.id);
+            await updateDoc(serviceRef, {
+                status: 'REGENERAR_MANUAL',
+                lastModifiedBy: 'ADMIN_PORTAL',
+                updatedAt: serverTimestamp(),
+            });
+            toast({ title: 'Petición enviada', description: 'El servidor procesará el nuevo informe en breve.' });
+            setIsOpen(false);
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error', description: error.message });
+        }
+    };
 
     const InfoRow = ({ icon: Icon, label, value }: { icon: React.ElementType, label: string, value: string | React.ReactNode }) => (
         <div className="flex items-start gap-3 text-sm">
@@ -181,6 +201,12 @@ function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, 
 
                 </div>
                 <DialogFooter className="gap-2 sm:justify-end">
+                    {(service.status === 'PENDIENTE REVISION' || service.status === 'FINALIZADO') && (
+                        <Button variant="outline" className="border-orange-500 text-orange-600 hover:bg-orange-50" onClick={handleRegenerateReport}>
+                            <RefreshCw className="mr-2 h-4 w-4" />
+                            Regenerar Informe
+                        </Button>
+                    )}
                     <Button asChild variant="secondary">
                         <Link href={`/admin/services/${service.id}#log`} onClick={() => setIsOpen(false)}>
                             <History className="mr-2 h-4 w-4" />

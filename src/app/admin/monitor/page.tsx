@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -75,6 +76,7 @@ import {
   Plane,
   Trash2,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -1488,6 +1490,24 @@ export default function MonitorPage() {
     setSelectedForBulkAction([]);
   }
 
+  const handleRegenerateReport = async (service: FullService) => {
+    if (!window.confirm("¿Estás seguro de que deseas regenerar el informe para este servicio? Esto activará el proceso automático del servidor.")) return;
+    
+    if (!firestore) return;
+    
+    try {
+        const serviceRef = doc(firestore, 'services', service.id);
+        await updateDoc(serviceRef, {
+            status: 'REGENERAR_MANUAL',
+            lastModifiedBy: 'ADMIN_PORTAL',
+            updatedAt: serverTimestamp(),
+        });
+        toast({ title: 'Petición enviada', description: 'El informe será regenerado en breve por el servidor.' });
+    } catch (error: any) {
+        toast({ variant: 'destructive', title: 'Error', description: error.message });
+    }
+  };
+
   return (
     <>
     <div className="flex flex-col gap-6">
@@ -1804,6 +1824,19 @@ export default function MonitorPage() {
                                     <div className="flex gap-1">
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación" onClick={() => { setSelectedService(service); setIsEditDialogOpen(true); }}><FileText className="h-4 w-4" /></Button>
                                         <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"><Link href={`/admin/services/${service.id}#log`}><History className="h-4 w-4" /></Link></Button>
+                                        
+                                        {(service.status === 'PENDIENTE REVISION' || service.status === 'FINALIZADO') && (
+                                            <Button 
+                                                variant="ghost" 
+                                                size="icon" 
+                                                className="h-7 w-7 bg-orange-500 text-white hover:bg-orange-600" 
+                                                title="Regenerar Informe" 
+                                                onClick={() => handleRegenerateReport(service)}
+                                            >
+                                                <RefreshCw className="h-4 w-4" />
+                                            </Button>
+                                        )}
+
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email al CLIENTE" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp al CLIENTE" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
                                         <Button as="a" href={`tel:${service.client.phone}`} onClick={(e) => {if (!service.client.phone) e.preventDefault();}} variant="ghost" size="icon" className="h-7 w-7 bg-sky-100 text-sky-700 hover:bg-sky-200 hover:text-sky-800 disabled:bg-gray-100 disabled:text-gray-400" title="Llamar al Cliente" disabled={!service.client.phone}><Phone className="h-4 w-4" /></Button>
