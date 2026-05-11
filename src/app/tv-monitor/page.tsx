@@ -11,9 +11,10 @@ import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun, Plane } from 'lucide-react';
+import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun, Plane, X } from 'lucide-react';
 import type { Service } from '@/lib/types';
 import { StatusBar } from '@/components/ui/status-bar';
+import { Button } from '@/components/ui/button';
 
 /**
  * TV Monitor Page - Diseño de Monitor de Aeropuerto Profesional
@@ -25,6 +26,7 @@ function MonitorContent() {
 
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dbError, setDbError] = useState<string | null>(null);
   const [referenceTime, setReferenceTime] = useState<Date | null>(null);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
@@ -63,9 +65,11 @@ function MonitorContent() {
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Service));
       setServices(data);
+      setDbError(null);
       setLoading(false);
     }, (error) => {
       console.error("Error en monitor real-time:", error);
+      setDbError(error.message || "Error desconocido al conectar con la base de datos.");
       setLoading(false);
     });
 
@@ -150,7 +154,25 @@ function MonitorContent() {
       </header>
 
       {/* TABLERO DE OPERACIONES 24/7 */}
-      <main className="flex-1 flex overflow-hidden p-6 gap-6 bg-slate-200/50">
+      <main className="flex-1 flex overflow-hidden p-6 gap-6 bg-slate-200/50 relative">
+        {/* CAPA DE DIAGNÓSTICO DE ERRORES PARA SMART TV */}
+        {dbError && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-2xl animate-in slide-in-from-top-4 duration-300">
+             <div className="bg-red-600 text-white p-4 rounded-xl shadow-2xl flex items-center gap-4 border-2 border-white/20">
+                <div className="bg-white/20 p-2 rounded-full">
+                  <AlertTriangle className="h-6 w-6 text-white" />
+                </div>
+                <div className="flex-1">
+                  <p className="font-black text-sm uppercase tracking-wider">Error de Conexión</p>
+                  <p className="text-xs font-mono opacity-90 break-all">{dbError}</p>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setDbError(null)} className="text-white hover:bg-white/20">
+                  <X className="h-5 w-5" />
+                </Button>
+             </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
             <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -165,6 +187,7 @@ function MonitorContent() {
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
                 {columns.porIniciar.map(s => <MonitorCard key={s.id} service={s} variant="pending" currentTime={currentTime} />)}
+                {columns.porIniciar.length === 0 && <p className="text-center text-slate-400 text-sm mt-10 italic">No hay servicios programados</p>}
               </div>
             </section>
 
@@ -176,6 +199,7 @@ function MonitorContent() {
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
                 {columns.enRuta.map(s => <MonitorCard key={s.id} service={s} variant="active" currentTime={currentTime} />)}
+                {columns.enRuta.length === 0 && <p className="text-center text-slate-400 text-sm mt-10 italic">No hay servicios en curso</p>}
               </div>
             </section>
 
@@ -187,6 +211,7 @@ function MonitorContent() {
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
                 {columns.finalizados.map(s => <MonitorCard key={s.id} service={s} variant="success" currentTime={currentTime} />)}
+                {columns.finalizados.length === 0 && <p className="text-center text-slate-400 text-sm mt-10 italic">No hay servicios finalizados</p>}
               </div>
             </section>
           </>
