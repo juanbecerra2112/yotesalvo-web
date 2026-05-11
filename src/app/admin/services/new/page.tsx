@@ -278,7 +278,7 @@ export default function NewServicePage() {
     const { data: companies } = useCollection<Company>(companiesQuery);
 
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
-    const { data: serviceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
     const { data: manufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
@@ -412,7 +412,8 @@ export default function NewServicePage() {
         setIsClient(true);
         if (firestore) {
             const now = new Date();
-            const period = format(now, 'MMMM yotesalvo yyyy', { locale: es });
+            // FIXED: Escaping literal text to avoid RangeError
+            const period = format(now, "MMMM 'yotesalvo' yyyy", { locale: es });
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
 
@@ -638,7 +639,7 @@ export default function NewServicePage() {
                     origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
                     destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
                     totalPrice: parseFloat(prestacion.valor || '0'), valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
-                    notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').join(' | ').toUpperCase(),
+                    notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     serviceTypeName: sType?.name || '',
                     relatedServiceId: washServiceId
                 });
@@ -666,7 +667,7 @@ export default function NewServicePage() {
                     <Button asChild variant="outline" size="icon"><Link href="/admin/monitor"><ChevronLeft /></Link></Button>
                     <h1 className="text-xl font-semibold md:text-2xl">Agregar Servicio</h1>
                 </div>
-                <Button type="submit" disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar Expediente</Button>
+                <Button type="submit" disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" /> }Guardar Expediente</Button>
             </header>
 
             <Tabs value={mode} onValueChange={(v) => setMode(v as 'ai' | 'manual')} className="w-full">
