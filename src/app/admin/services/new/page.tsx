@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
-import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car, Droplet, Save, AlertOctagon } from 'lucide-react'
+import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car, Droplet, Save, AlertOctagon, MapPin, Clock } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
 import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -33,7 +33,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { generateExpedienteId } from "@/lib/firestore-utils";
 import { useJsApiLoader } from '@react-google-maps/api';
 import { Skeleton } from "@/components/ui/skeleton";
-
+import { Badge } from "@/components/ui/badge";
 
 const CONVENIO_PLANTS = [
     { name: 'TÜV RHEINLAND - QUILICURA', address: 'Av. Cañaveral 500, Quilicura', coords: { lat: -33.3533, lng: -70.7225 } },
@@ -48,34 +48,6 @@ const CONVENIO_PLANTS = [
     { name: 'UVT - LA FLORIDA', address: 'Av. La Florida 11573, La Florida', coords: { lat: -33.5658, lng: -70.5794 } },
     { name: 'UVT - MAIPU', address: 'Caletera, Av. Américo Vespucio 2562, Maipú', coords: { lat: -33.5042, lng: -70.7601 } }
 ];
-
-async function getCoordinates(address: string): Promise<{ lat: number; lng: number } | null> {
-    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-    if (!apiKey) return null;
-    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}, Chile&key=${apiKey}`;
-    try {
-        const response = await fetch(url);
-        const data = await response.json();
-        if (data.status === 'OK' && data.results[0]) {
-            return data.results[0].geometry.location;
-        }
-        return null;
-    } catch (error) {
-        return null;
-    }
-}
-
-function haversineDistance(coords1: { lat: number; lng: number }, coords2: { lat: number; lng: number }): number {
-    const R = 6371;
-    const dLat = (coords2.lat - coords1.lat) * (Math.PI / 180);
-    const dLon = (coords2.lng - coords1.lng) * (Math.PI / 180);
-    const a =
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(coords1.lat * (Math.PI / 180)) * Math.cos(coords2.lat * (Math.PI / 180)) *
-        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-}
 
 const serviceStatuses: ServiceStatus[] = ['POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO', 'ANULADO', 'CERRADO', 'PENDIENTE REVISION'];
 
@@ -99,7 +71,6 @@ const defaultPrestacion = {
 };
 
 const MAP_LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places'];
-
 
 function CreateManufacturerDialog({ isOpen, setIsOpen, onSuccess }: { isOpen: boolean, setIsOpen: (open: boolean) => void, onSuccess: (newId: string) => void }) {
   const firestore = useFirestore();
@@ -214,6 +185,13 @@ function CreateModelDialog({ isOpen, setIsOpen, onSuccess, manufacturerId, manuf
   );
 }
 
+interface PrtSuggestion {
+    name: string;
+    address: string;
+    distance: string;
+    duration: string;
+}
+
 export default function NewServicePage() {
     const firestore = useFirestore();
     const storage = useStorage();
@@ -234,13 +212,9 @@ export default function NewServicePage() {
     // Dialog State
     const [isCreateManufacturerOpen, setIsCreateManufacturerOpen] = useState(false);
     const [isCreateModelOpen, setIsCreateModelOpen] = useState(false);
-
-    // Additional Services State
-    const [addWash, setAddWash] = useState(false);
-    const [addRTcost, setAddRTcost] = useState(false);
     
-    // Suggestion State
-    const [suggestions, setSuggestions] = useState<Record<number, { name: string; address: string; distance: number } | null>>({});
+    // Suggestion State (Array of Top 2)
+    const [prtSuggestions, setPrtSuggestions] = useState<Record<number, PrtSuggestion[]>>({});
     const [isSuggesting, setIsSuggesting] = useState<Record<number, boolean>>({});
     
     const { isLoaded } = useJsApiLoader({
@@ -280,22 +254,21 @@ export default function NewServicePage() {
     const selectedManufacturerId = watch('vehicleManufacturerId');
     const watchedPrestaciones = watch('prestaciones');
 
-
     // Firestore data fetching
     const companiesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'companies') : null, [firestore]);
-    const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
+    const { data: companies } = useCollection<Company>(companiesQuery);
 
     const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
-    const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+    const { data: serviceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
     const manufacturersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleManufacturers') : null, [firestore]);
-    const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
+    const { data: manufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
     
     const modelsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'vehicleModels') : null, [firestore]);
-    const { data: models, isLoading: isLoadingModels } = useCollection<VehicleModel>(modelsQuery);
+    const { data: models } = useCollection<VehicleModel>(modelsQuery);
     
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
-    const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+    const { data: drivers } = useCollection<Driver>(driversQuery);
 
     const manufacturerOptions = useMemo(() => {
         if (!manufacturers) return [];
@@ -338,39 +311,56 @@ export default function NewServicePage() {
         }
     };
     
-    const handleSuggestPrt = useCallback(async (index: number) => {
+    /**
+     * Misión 1: Sugerencia de PRT usando Google Distance Matrix API
+     */
+    const handleSuggestPrtByRoute = useCallback(async (index: number) => {
+        if (!window.google || !isLoaded) return;
+
         const prestacion = getValues(`prestaciones.${index}`);
         const serviceTypeId = prestacion.serviceTypeId;
         const isRTService = serviceTypes?.find(st => st.id === serviceTypeId)?.name?.toUpperCase().includes('REVISION TECNICA');
 
-        if (!isRTService) return;
+        if (!isRTService || !prestacion.origin) return;
 
         setIsSuggesting(prev => ({ ...prev, [index]: true }));
-        setSuggestions(prev => ({ ...prev, [index]: null }));
+        setPrtSuggestions(prev => ({ ...prev, [index]: [] }));
 
-        const originAddress = prestacion.origin;
-        if (!originAddress) {
-            setIsSuggesting(prev => ({ ...prev, [index]: false }));
-            return;
-        }
+        const service = new google.maps.DistanceMatrixService();
+        
+        try {
+            service.getDistanceMatrix({
+                origins: [prestacion.origin],
+                destinations: CONVENIO_PLANTS.map(p => p.address),
+                travelMode: google.maps.TravelMode.DRIVING,
+                unitSystem: google.maps.UnitSystem.METRIC,
+            }, (response, status) => {
+                if (status === 'OK' && response) {
+                    const results = response.rows[0].elements;
+                    const mappedResults = results.map((element, idx) => ({
+                        ...CONVENIO_PLANTS[idx],
+                        distanceVal: element.distance?.value || Infinity,
+                        distance: element.distance?.text || 'N/A',
+                        duration: element.duration?.text || 'N/A'
+                    }));
 
-        const originCoords = await getCoordinates(originAddress);
-        if (!originCoords) {
+                    // Ordenar por distancia real y tomar las top 2
+                    const top2 = mappedResults
+                        .sort((a, b) => a.distanceVal - b.distanceVal)
+                        .slice(0, 2);
+
+                    setPrtSuggestions(prev => ({ ...prev, [index]: top2 }));
+                } else {
+                    console.error("Distance Matrix Error:", status);
+                    toast({ variant: 'destructive', title: 'Error de Ruta', description: 'No se pudieron calcular las rutas hacia las plantas PRT.' });
+                }
+                setIsSuggesting(prev => ({ ...prev, [index]: false }));
+            });
+        } catch (error) {
+            console.error(error);
             setIsSuggesting(prev => ({ ...prev, [index]: false }));
-            return;
         }
-        
-        let closestPlant: { name: string; address: string; distance: number } | null = null;
-        for (const plant of CONVENIO_PLANTS) {
-            const distance = haversineDistance(originCoords, plant.coords);
-            if (!closestPlant || distance < closestPlant.distance) {
-                closestPlant = { ...plant, distance };
-            }
-        }
-        
-        setSuggestions(prev => ({ ...prev, [index]: closestPlant }));
-        setIsSuggesting(prev => ({ ...prev, [index]: false }));
-    }, [getValues, serviceTypes]);
+    }, [getValues, serviceTypes, isLoaded, toast]);
 
     // Effects for initialization
     useEffect(() => {
@@ -504,6 +494,8 @@ export default function NewServicePage() {
             toast({ variant: "destructive", title: "Empresa Requerida", description: "Debes seleccionar una empresa." });
             return;
         }
+
+        const washServiceType = serviceTypes?.find(st => st.name?.toUpperCase() === 'LAVADO');
     
         try {
             const newExpedienteId = await generateExpedienteId(firestore, companyId, companyName);
@@ -556,19 +548,55 @@ export default function NewServicePage() {
                 const model = models?.find(m => m.id === data.vehicleModelId);
                 const driver = drivers?.find(d => d.id === prestacion.driverId);
 
+                const baseServiceData = {
+                    expedienteId: newExpedienteId, clientInternalId: data.clientInternalId.toUpperCase(),
+                    clientId, driverId: prestacion.driverId || user.uid, vehicleId,
+                    scheduledStartTime: startISO,
+                    flightNumber: prestacion.flightNumber || null, contract: data.contract.toUpperCase(),
+                    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+                    clientName: clientFullName, clientPhone: fullPhoneNumber, clientEmail: data.clientEmail.toLowerCase(),
+                    companyName, driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : user.displayName || user.email,
+                    vehiclePlateNumber: plate, vehicleManufacturerName: manu?.name || '', vehicleModelName: model?.name || '',
+                };
+
+                // Misión 2: Creación vinculada de Lavado
+                let washServiceId = null;
+                if (prestacion.addWash && washServiceType) {
+                    const washRef = doc(collection(firestore, 'services'));
+                    washServiceId = washRef.id;
+                    batch.set(washRef, {
+                        ...baseServiceData,
+                        id: washRef.id,
+                        prestacionIdentifier: `${prestacion.prestacionIdentifier.toUpperCase()}-LAV`,
+                        serviceTypeId: washServiceType.id,
+                        serviceTypeName: 'LAVADO',
+                        status: 'POR ASIGNAR',
+                        origin: 'ESTACIONAMIENTO YOTESALVO',
+                        destination: 'ESTACIONAMIENTO YOTESALVO',
+                        totalPrice: washServiceType.basePrice || 0,
+                        valorColaborador: washServiceType.defaultCollaboratorCost || 0,
+                        notes: `[VINCULADO A TRASLADO ${newServiceRef.id}]`,
+                        relatedServiceId: newServiceRef.id
+                    });
+                    
+                    batch.set(doc(collection(firestore, 'services', washRef.id, 'logs')), {
+                        serviceId: washRef.id, userId: user.uid, userName: user.displayName || user.email,
+                        timestamp: serverTimestamp(), eventType: 'CREACION', description: "Servicio de lavado vinculado creado."
+                    });
+                }
+
                 batch.set(newServiceRef, {
-                    id: newServiceRef.id, expedienteId: newExpedienteId, clientInternalId: data.clientInternalId.toUpperCase(),
-                    prestacionIdentifier: prestacion.prestacionIdentifier.toUpperCase(), clientId, driverId: prestacion.driverId || user.uid, vehicleId,
-                    serviceTypeId: prestacion.serviceTypeId, status: prestacion.status || 'POR ASIGNAR', scheduledStartTime: startISO,
+                    ...baseServiceData,
+                    id: newServiceRef.id, 
+                    prestacionIdentifier: prestacion.prestacionIdentifier.toUpperCase(),
+                    serviceTypeId: prestacion.serviceTypeId, 
+                    status: prestacion.status || 'POR ASIGNAR', 
                     origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
                     destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
                     totalPrice: parseFloat(prestacion.valor || '0'), valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
-                    flightNumber: prestacion.flightNumber || null, contract: data.contract.toUpperCase(),
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
-                    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-                    clientName: clientFullName, clientPhone: fullPhoneNumber, clientEmail: data.clientEmail.toLowerCase(),
-                    companyName, driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : user.displayName || user.email, serviceTypeName: sType?.name || '',
-                    vehiclePlateNumber: plate, vehicleManufacturerName: manu?.name || '', vehicleModelName: model?.name || '',
+                    serviceTypeName: sType?.name || '',
+                    relatedServiceId: washServiceId
                 });
                 
                 batch.set(doc(collection(firestore, 'services', newServiceRef.id, 'logs')), {
@@ -701,13 +729,30 @@ export default function NewServicePage() {
                                         </div>
                                     </div>
 
-                                    {/* Lógica Aeropuerto */}
+                                    {/* Lógica Aeropuerto VUELTA con Vinculación de Lavado */}
                                     {serviceTypes?.find(st => st.id === watchedPrestaciones[i]?.serviceTypeId)?.name?.toUpperCase().includes('AEROPUERTO') && (
                                         <div className="p-4 border rounded-md bg-sky-50 dark:bg-sky-950/20 space-y-4">
-                                            <div className="flex items-center gap-2 text-sky-700 dark:text-sky-300">
-                                                <Plane className="h-4 w-4" />
-                                                <span className="font-semibold text-sm">Opciones de Aeropuerto</span>
+                                            <div className="flex items-center justify-between">
+                                                <div className="flex items-center gap-2 text-sky-700 dark:text-sky-300">
+                                                    <Plane className="h-4 w-4" />
+                                                    <span className="font-semibold text-sm">Opciones de Aeropuerto</span>
+                                                </div>
+                                                
+                                                {/* Misión 2: Toggle de Lavado vinculado para VUELTA */}
+                                                {serviceTypes?.find(st => st.id === watchedPrestaciones[i]?.serviceTypeId)?.name?.toUpperCase().includes('VUELTA') && (
+                                                    <div className="flex items-center gap-2 bg-blue-100 dark:bg-blue-900/40 px-3 py-1.5 rounded-full border border-blue-200">
+                                                        <Checkbox 
+                                                            id={`add-wash-${i}`} 
+                                                            checked={watchedPrestaciones[i]?.addWash} 
+                                                            onCheckedChange={(v) => setValue(`prestaciones.${i}.addWash`, !!v)} 
+                                                        />
+                                                        <Label htmlFor={`add-wash-${i}`} className="text-xs font-bold text-blue-700 dark:text-blue-300 cursor-pointer flex items-center gap-1">
+                                                            <Droplet className="h-3 w-3" /> ¿Asociar requerimiento de Lavado?
+                                                        </Label>
+                                                    </div>
+                                                )}
                                             </div>
+
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                 <div className="space-y-2">
                                                     <Label>Vuelo</Label>
@@ -730,13 +775,13 @@ export default function NewServicePage() {
                                         </div>
                                     )}
 
-                                    {/* Lógica de Direcciones con Autocompletado Protegido */}
+                                    {/* Misión 1: Sugerencia de PRT más cercana por RUTA REAL */}
                                     <div className="space-y-2" translate="no">
                                         <div className="flex justify-between items-center"><Label>Origen</Label><Button type="button" size="sm" variant="ghost" onClick={() => handleAirportAutofill(i)} className="h-7 text-xs text-primary"><Plane className="mr-1 h-3 w-3"/>Autocompletar Aeropuerto</Button></div>
                                         <div className="grid grid-cols-3 gap-2">
                                             <div className="col-span-2">
                                                 <Controller name={`prestaciones.${i}.origin`} control={control} render={({ field }) => (
-                                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} onBlur={() => handleSuggestPrt(i)} />
+                                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} onBlur={() => handleSuggestPrtByRoute(i)} />
                                                 )} />
                                             </div>
                                             <Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.originRef`)} />
@@ -753,28 +798,45 @@ export default function NewServicePage() {
                                             </div>
                                             <Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.destinationRef`)} />
                                         </div>
+                                        
+                                        {/* Bloque de sugerencias PRT (Misión 1) */}
+                                        {prtSuggestions[i] && prtSuggestions[i].length > 0 && (
+                                            <div className="pt-2 animate-in fade-in slide-in-from-top-1 duration-300">
+                                                <p className="text-[10px] font-bold text-muted-foreground uppercase mb-2 flex items-center gap-1">
+                                                    <Sparkles className="h-3 w-3 text-yellow-500" /> Plantas PRT sugeridas por ruta real:
+                                                </p>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                    {prtSuggestions[i].map((prt, idx) => (
+                                                        <Button 
+                                                            key={idx}
+                                                            type="button"
+                                                            variant="outline"
+                                                            className="h-auto py-2 px-3 flex flex-col items-start text-left border-primary/20 hover:border-primary hover:bg-primary/5"
+                                                            onClick={() => setValue(`prestaciones.${i}.destination`, `${prt.address} - ${prt.name}`)}
+                                                        >
+                                                            <span className="text-xs font-bold uppercase line-clamp-1">{prt.name}</span>
+                                                            <div className="flex items-center gap-3 mt-1 opacity-80">
+                                                                <span className="text-[10px] flex items-center gap-1 font-mono"><MapPin className="h-2.5 w-2.5" /> {prt.distance}</span>
+                                                                <span className="text-[10px] flex items-center gap-1 font-mono"><Clock className="h-2.5 w-2.5" /> {prt.duration}</span>
+                                                            </div>
+                                                        </Button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                        {isSuggesting[i] && (
+                                            <div className="flex items-center gap-2 text-[10px] text-muted-foreground py-2 italic">
+                                                <Loader2 className="h-3 w-3 animate-spin" /> Calculando rutas hacia plantas PRT...
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <div className="space-y-2">
-                                            <Label>Valor Cliente (Neto)</Label>
-                                            <Input type="number" {...register(`prestaciones.${i}.valor`)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label>Valor Colaborador</Label>
-                                            <Input type="number" {...register(`prestaciones.${i}.valorColaborador`)} />
-                                        </div>
+                                        <div className="space-y-2"><Label>Valor Cliente (Neto)</Label><Input type="number" {...register(`prestaciones.${i}.valor`)} /></div>
+                                        <div className="space-y-2"><Label>Valor Colaborador</Label><Input type="number" {...register(`prestaciones.${i}.valorColaborador`)} /></div>
                                     </div>
                                     
-                                    <div className="flex flex-col md:flex-row gap-4">
-                                        <div className="flex-1 space-y-2"><Label>Obs. Prestación</Label><Textarea rows={2} {...register(`prestaciones.${i}.notes`)} /></div>
-                                        <div className="w-full md:w-48 flex items-center justify-center border rounded-md p-4 bg-background">
-                                            <div className="flex items-center space-x-2">
-                                                <Checkbox id={`wash-${i}`} checked={watchedPrestaciones[i]?.addWash} onCheckedChange={(v) => setValue(`prestaciones.${i}.addWash`, !!v)} />
-                                                <Label htmlFor={`wash-${i}`} className="flex items-center gap-2 cursor-pointer"><Droplet className="h-4 w-4 text-blue-500" /> Incluir Lavado</Label>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <div className="space-y-2"><Label>Obs. Prestación</Label><Textarea rows={2} {...register(`prestaciones.${i}.notes`)} /></div>
                                 </div>
                             ))}
                         </CardContent>
@@ -786,4 +848,4 @@ export default function NewServicePage() {
         <CreateModelDialog isOpen={isCreateModelOpen} setIsOpen={setIsCreateModelOpen} manufacturerId={selectedManufacturerId} manufacturerName={selectedManufacturer?.name || ''} onSuccess={id => setValue('vehicleModelId', id)} />
       </>
     )
-} //
+}
