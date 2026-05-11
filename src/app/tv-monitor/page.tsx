@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle } from 'lucide-react';
-import type { Service, ServiceStatus } from '@/lib/types';
+import type { Service } from '@/lib/types';
 
 /**
  * TV Monitor Page - Diseñado para visualización en Smart TVs / Centros de Control.
@@ -23,22 +23,40 @@ function MonitorContent() {
 
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
-  const [referenceTime, setReferenceTime] = useState(new Date());
+  const [referenceTime, setReferenceTime] = useState<Date | null>(null);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
   // 1. Seguridad de acceso
   const isAuthorized = token === 'yotesalvo_monitor_2026';
 
-  // 2. Refresh de la ventana deslizante cada 5 minutos
+  // 2. Refresh de la ventana deslizante cada 5 minutos y reloj visual
   useEffect(() => {
-    const timer = setInterval(() => {
+    if (!isAuthorized) return;
+
+    // Inicializamos el tiempo solo en el cliente para evitar errores de hidratación
+    const now = new Date();
+    setReferenceTime(now);
+    setCurrentTime(now);
+
+    // Timer para la ventana deslizante (Query de Firestore)
+    const queryRefreshTimer = setInterval(() => {
       setReferenceTime(new Date());
     }, 300000); // 5 minutos
-    return () => clearInterval(timer);
-  }, []);
+
+    // Timer para el reloj visual (Segundero)
+    const clockTimer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+
+    return () => {
+      clearInterval(queryRefreshTimer);
+      clearInterval(clockTimer);
+    };
+  }, [isAuthorized]);
 
   // 3. Suscripción a Firestore en Tiempo Real (onSnapshot)
   useEffect(() => {
-    if (!firestore || !isAuthorized) return;
+    if (!firestore || !isAuthorized || !referenceTime) return;
 
     // Filtramos servicios desde hace 2 horas para que el monitor siempre tenga contexto reciente
     const cutoffDate = subHours(referenceTime, 2).toISOString();
@@ -106,9 +124,11 @@ function MonitorContent() {
           </Badge>
         </div>
         <div className="text-right">
-          <p className="text-5xl font-mono font-bold">{format(referenceTime, 'HH:mm:ss')}</p>
+          <p className="text-5xl font-mono font-bold">
+            {currentTime ? format(currentTime, 'HH:mm:ss') : '--:--:--'}
+          </p>
           <p className="text-xl text-muted-foreground uppercase tracking-widest">
-            {format(referenceTime, "EEEE d 'de' MMMM", { locale: es })}
+            {currentTime ? format(currentTime, "EEEE d 'de' MMMM", { locale: es }) : 'Cargando...'}
           </p>
         </div>
       </header>
