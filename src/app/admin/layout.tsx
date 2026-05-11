@@ -70,10 +70,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBar } from '@/components/ui/status-bar';
 import NotificationButton from '@/components/ui/NotificationButton';
 
-// Estructura de navegación solicitada - Monitor ahora es Principal
+// Estructura de navegación principal
 const principalItems = [
     { href: '/admin', icon: BarChart, label: 'Dashboard' },
     { href: '/admin/monitor', icon: Tv, label: 'Monitor' },
+    { href: '/tv-monitor?token=yotesalvo_monitor_2026', icon: Tv, label: 'Monitor TV', target: '_blank' },
     { href: '/admin/notificaciones', icon: Bell, label: 'Notificaciones' },
 ];
 
@@ -239,7 +240,7 @@ export default function AdminLayout({
                         isActive={pathname === item.href}
                         tooltip={item.label}
                     >
-                        <Link href={item.href}>
+                        <Link href={item.href} target={item.target} rel={item.target === '_blank' ? 'noopener noreferrer' : undefined}>
                         <item.icon />
                         <span>{item.label}</span>
                         </Link>
