@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
@@ -10,8 +11,9 @@ import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun } from 'lucide-react';
+import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun, Plane } from 'lucide-react';
 import type { Service } from '@/lib/types';
+import { StatusBar } from '@/components/ui/status-bar';
 
 /**
  * TV Monitor Page - Diseño de Monitor de Aeropuerto Profesional
@@ -35,9 +37,9 @@ function MonitorContent() {
     setReferenceTime(now);
     setCurrentTime(now);
 
-    // Actualiza la query cada 5 minutos
+    // Actualiza la query cada 5 minutos para mover la ventana de tiempo
     const queryRefreshTimer = setInterval(() => setReferenceTime(new Date()), 300000);
-    // Actualiza el reloj cada segundo
+    // Actualiza el reloj cada segundo para fluidez visual
     const clockTimer = setInterval(() => setCurrentTime(new Date()), 1000);
 
     return () => {
@@ -49,6 +51,7 @@ function MonitorContent() {
   useEffect(() => {
     if (!firestore || !isAuthorized || !referenceTime) return;
 
+    // Ventana deslizante: Servicios desde hace 2 horas en adelante
     const cutoffDate = subHours(referenceTime, 2).toISOString();
     
     const q = query(
@@ -62,7 +65,7 @@ function MonitorContent() {
       setServices(data);
       setLoading(false);
     }, (error) => {
-      console.error("Error en monitor:", error);
+      console.error("Error en monitor real-time:", error);
       setLoading(false);
     });
 
@@ -76,9 +79,11 @@ function MonitorContent() {
       const typeName = (s.serviceTypeName || '').toLowerCase();
       const status = (s.status || '').toUpperCase();
 
+      // Filtros de exclusión solicitados
       if (status === 'ANULADO') return;
       if (typeName.includes('lavado') || typeName.includes('taxi')) return;
 
+      // Filtros de inclusión logística
       const isAllowed = typeName.includes('aeropuerto') || 
                         typeName.includes('revision') || 
                         typeName.includes('revisión') || 
@@ -113,7 +118,7 @@ function MonitorContent() {
 
   return (
     <div className="flex flex-col h-screen w-full bg-slate-100 text-slate-900 overflow-hidden font-sans">
-      {/* HEADER OFICIAL YOTESALVO (Estilo Aeropuerto) */}
+      {/* HEADER CORPORATIVO OFICIAL */}
       <header className="flex items-center justify-between px-8 py-3 bg-[#0f172a] text-white shadow-2xl z-20 border-b border-white/10">
         <div className="flex items-center gap-8">
             <Image
@@ -125,13 +130,7 @@ function MonitorContent() {
                 className="brightness-110"
             />
           <div className="h-8 w-px bg-white/20"></div>
-          <div className="flex items-center gap-3">
-            <CloudSun className="h-6 w-6 text-sky-400" />
-            <div className="flex flex-col leading-none">
-                <span className="text-sm font-bold text-sky-400 uppercase tracking-wider">Santiago, CL</span>
-                <span className="text-lg font-black">24°C</span>
-            </div>
-          </div>
+          <StatusBar />
         </div>
         
         <div className="flex items-center gap-8">
@@ -142,7 +141,7 @@ function MonitorContent() {
             </p>
           </div>
           <div className="text-left">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Fecha</p>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Fecha Actual</p>
             <p className="text-lg font-bold uppercase tracking-tight">
               {currentTime ? format(currentTime, "EEEE d 'de' MMMM", { locale: es }) : 'Cargando...'}
             </p>
@@ -150,7 +149,7 @@ function MonitorContent() {
         </div>
       </header>
 
-      {/* TABLERO DE OPERACIONES */}
+      {/* TABLERO DE OPERACIONES 24/7 */}
       <main className="flex-1 flex overflow-hidden p-6 gap-6 bg-slate-200/50">
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
@@ -208,7 +207,7 @@ function MonitorContent() {
 }
 
 /**
- * Tarjeta de servicio optimizada para alta densidad
+ * Tarjeta de servicio optimizada para alta densidad visual (Estilo Kiosco)
  */
 function MonitorCard({ 
     service, 
@@ -221,11 +220,11 @@ function MonitorCard({
 }) {
   const startTime = service.scheduledStartTime ? parseISO(service.scheduledStartTime) : new Date();
   
-  // Lógica de alerta: 30 minutos o menos para iniciar
+  // Lógica de alerta visual: 30 minutos o menos para iniciar (solo para servicios pendientes)
   const isAlert = useMemo(() => {
     if (!currentTime || variant !== 'pending') return false;
     const diff = differenceInMinutes(startTime, currentTime);
-    return diff <= 30 && diff >= -15; // Muestra alerta hasta 15 min pasado el inicio
+    return diff <= 30 && diff >= -60; // Muestra alerta hasta 1 hora pasado el inicio si sigue pendiente
   }, [startTime, currentTime, variant]);
 
   const variants = {
@@ -244,7 +243,7 @@ function MonitorCard({
       variants[variant]
     )}>
       <CardContent className="p-4 space-y-3">
-        {/* CABECERA TARJETA */}
+        {/* CABECERA TARJETA: TIEMPO Y VEHÍCULO */}
         <div className="flex justify-between items-start">
           <div className="flex flex-col">
             <div className="flex items-center gap-2">
@@ -253,14 +252,20 @@ function MonitorCard({
                     {format(startTime, 'HH:mm')}
                 </span>
             </div>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Hora Salida</p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Horario</p>
           </div>
-          <Badge className="bg-slate-900 text-white font-black font-mono tracking-widest text-lg px-3 py-1 rounded-lg">
-            {service.vehiclePlateNumber || '---'}
-          </Badge>
+          
+          <div className="flex flex-col items-end">
+            <Badge className="bg-slate-900 text-white font-black font-mono tracking-widest text-lg px-3 py-1 rounded-lg">
+                {service.vehiclePlateNumber || '---'}
+            </Badge>
+            <p className="text-[10px] font-bold text-slate-500 uppercase mt-1">
+                {service.vehicleManufacturerName} {service.vehicleModelName}
+            </p>
+          </div>
         </div>
 
-        {/* CONTENIDO PRINCIPAL */}
+        {/* CONTENIDO PRINCIPAL: CLIENTE Y PRESTACIÓN */}
         <div className="space-y-1">
           <h3 className="text-xl font-black text-slate-900 uppercase truncate tracking-tight">
             {service.clientName}
@@ -269,9 +274,17 @@ function MonitorCard({
             <Car className="h-3.5 w-3.5" />
             {service.serviceTypeName}
           </div>
+          
+          {/* NÚMERO DE VUELO (SI APLICA) */}
+          {(service.serviceTypeName?.toUpperCase().includes('AEROPUERTO') || service.flightNumber) && service.flightNumber && (
+            <div className="flex items-center gap-1.5 text-sky-600 font-black text-[11px] uppercase mt-1 bg-sky-50 w-fit px-2 py-0.5 rounded border border-sky-100">
+                <Plane className="h-3.5 w-3.5" />
+                Vuelo: {service.flightNumber}
+            </div>
+          )}
         </div>
 
-        {/* RUTA */}
+        {/* RUTA: ORIGEN Y DESTINO */}
         <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5 border border-slate-100">
            <div className="flex items-center gap-2 overflow-hidden">
               <MapPin className="h-4 w-4 text-slate-400 shrink-0" />
@@ -285,14 +298,14 @@ function MonitorCard({
            )}
         </div>
 
-        {/* PIE DE TARJETA */}
-        <div className="flex justify-between items-center pt-1">
+        {/* PIE DE TARJETA: COLABORADOR Y ALERTAS */}
+        <div className="flex justify-between items-center pt-1 border-t border-slate-100">
             <div className="flex items-center gap-2">
                 <div className="h-7 w-7 rounded-full bg-slate-200 flex items-center justify-center">
                     <User className="h-4 w-4 text-slate-500" />
                 </div>
-                <span className="text-xs font-black text-slate-600 uppercase">
-                  {service.driverName || '---'}
+                <span className="text-xs font-black text-slate-600 uppercase truncate max-w-[150px]">
+                  {service.driverName || 'Por Asignar'}
                 </span>
             </div>
             {isAlert && <Badge className="bg-red-600 text-white animate-bounce text-[10px] font-black uppercase">¡Próximo!</Badge>}
