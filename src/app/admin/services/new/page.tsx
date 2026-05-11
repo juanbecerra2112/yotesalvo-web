@@ -68,6 +68,8 @@ const defaultPrestacion = {
     notes: '',
     terminal: 'Nacional',
     addWash: false,
+    isWashLinked: false,
+    internalLinkId: '',
 };
 
 const MAP_LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places', 'geometry'];
@@ -329,9 +331,24 @@ export default function NewServicePage() {
             }
         }
     };
+
+    /**
+     * Sincronización de fecha y hora para lavados vinculados
+     */
+    const syncLinkedWash = (index: number, key: 'scheduledDate' | 'scheduledTime', value: any) => {
+        const master = getValues(`prestaciones.${index}`);
+        if (!master.addWash || !master.internalLinkId) return;
+
+        const allPrestaciones = getValues('prestaciones');
+        const washIndex = allPrestaciones.findIndex(p => p.isWashLinked && p.internalLinkId === master.internalLinkId);
+        
+        if (washIndex !== -1) {
+            setValue(`prestaciones.${washIndex}.${key}`, value);
+        }
+    };
     
     /**
-     * Misión 1 Refactoreada: Sugerencia de PRT con Fallback Matemático
+     * Misión 1: Sugerencia de PRT con Fallback Matemático
      */
     const handleSuggestPrtByRoute = useCallback(async (index: number) => {
         if (!window.google || !isLoaded) return;
@@ -345,7 +362,6 @@ export default function NewServicePage() {
         setIsSuggesting(prev => ({ ...prev, [index]: true }));
         setPrtSuggestions(prev => ({ ...prev, [index]: [] }));
 
-        // FALLBACK: Lógica de cálculo matemático (Haversine) si la API falla
         const performFallbackSuggestion = async () => {
             const originCoords = await getCoordinates(prestacion.origin);
             if (!originCoords) {
@@ -372,7 +388,6 @@ export default function NewServicePage() {
             setIsSuggesting(prev => ({ ...prev, [index]: false }));
         };
 
-        // Intento 1: API Distance Matrix (Ruta Real)
         try {
             const service = new google.maps.DistanceMatrixService();
             service.getDistanceMatrix({
@@ -397,22 +412,18 @@ export default function NewServicePage() {
                     setPrtSuggestions(prev => ({ ...prev, [index]: top2 }));
                     setIsSuggesting(prev => ({ ...prev, [index]: false }));
                 } else {
-                    console.warn("Distance Matrix API (Legacy) not enabled. Using mathematical fallback.");
                     performFallbackSuggestion();
                 }
             });
         } catch (error) {
-            console.warn("Exception calling Distance Matrix. Using mathematical fallback.");
             performFallbackSuggestion();
         }
-    }, [getValues, serviceTypes, isLoaded, toast]);
+    }, [getValues, serviceTypes, isLoaded]);
 
-    // Effects for initialization
     useEffect(() => {
         setIsClient(true);
         if (firestore) {
             const now = new Date();
-            // FIXED: Escaping literal text to avoid RangeError
             const period = format(now, "MMMM 'yotesalvo' yyyy", { locale: es });
             setBillingPeriod(period.charAt(0).toUpperCase() + period.slice(1));
         }
@@ -541,8 +552,6 @@ export default function NewServicePage() {
             return;
         }
 
-        const washServiceType = serviceTypes?.find(st => st.name?.toUpperCase() === 'LAVADO');
-    
         try {
             const newExpedienteId = await generateExpedienteId(firestore, companyId, companyName);
             const clientFullName = `${data.clientName} ${data.clientLastName1} ${data.clientLastName2}`.trim().toUpperCase();
@@ -594,7 +603,7 @@ export default function NewServicePage() {
                 const model = models?.find(m => m.id === data.vehicleModelId);
                 const driver = drivers?.find(d => d.id === prestacion.driverId);
 
-                const baseServiceData = {
+                batch.set(newServiceRef, {
                     expedienteId: newExpedienteId, clientInternalId: data.clientInternalId.toUpperCase(),
                     clientId, driverId: prestacion.driverId || user.uid, vehicleId,
                     scheduledStartTime: startISO,
@@ -603,50 +612,20 @@ export default function NewServicePage() {
                     clientName: clientFullName, clientPhone: fullPhoneNumber, clientEmail: data.clientEmail.toLowerCase(),
                     companyName, driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : user.displayName || user.email,
                     vehiclePlateNumber: plate, vehicleManufacturerName: manu?.name || '', vehicleModelName: model?.name || '',
-                };
-
-                let washServiceId = null;
-                if (prestacion.addWash && washServiceType) {
-                    const washRef = doc(collection(firestore, 'services'));
-                    washServiceId = washRef.id;
-                    batch.set(washRef, {
-                        ...baseServiceData,
-                        id: washRef.id,
-                        prestacionIdentifier: `${prestacion.prestacionIdentifier.toUpperCase()}-LAV`,
-                        serviceTypeId: washServiceType.id,
-                        serviceTypeName: 'LAVADO',
-                        status: 'POR ASIGNAR',
-                        origin: 'ESTACIONAMIENTO YOTESALVO',
-                        destination: 'ESTACIONAMIENTO YOTESALVO',
-                        totalPrice: washServiceType.basePrice || 0,
-                        valorColaborador: washServiceType.defaultCollaboratorCost || 0,
-                        notes: `[VINCULADO A TRASLADO ${newServiceRef.id}]`,
-                        relatedServiceId: newServiceRef.id
-                    });
-                    
-                    batch.set(doc(collection(firestore, 'services', washRef.id, 'logs')), {
-                        serviceId: washRef.id, userId: user.uid, userName: user.displayName || user.email,
-                        timestamp: serverTimestamp(), eventType: 'CREACION', description: "Servicio de lavado vinculado creado."
-                    });
-                }
-
-                batch.set(newServiceRef, {
-                    ...baseServiceData,
                     id: newServiceRef.id, 
                     prestacionIdentifier: prestacion.prestacionIdentifier.toUpperCase(),
                     serviceTypeId: prestacion.serviceTypeId, 
                     status: prestacion.status || 'POR ASIGNAR', 
-                    origin: `${prestacion.origin} ${prestacion.originRef}`.trim().toUpperCase(),
-                    destination: `${prestacion.destination} ${prestacion.destinationRef}`.trim().toUpperCase(),
+                    origin: `${prestacion.origin} ${prestacion.originRef || ''}`.trim().toUpperCase(),
+                    destination: `${prestacion.destination} ${prestacion.destinationRef || ''}`.trim().toUpperCase(),
                     totalPrice: parseFloat(prestacion.valor || '0'), valorColaborador: parseFloat(prestacion.valorColaborador || '0'),
                     notes: [data.observations, prestacion.notes].filter(Boolean).join(' | ').toUpperCase(),
                     serviceTypeName: sType?.name || '',
-                    relatedServiceId: washServiceId
                 });
                 
                 batch.set(doc(collection(firestore, 'services', newServiceRef.id, 'logs')), {
                     serviceId: newServiceRef.id, userId: user.uid, userName: user.displayName || user.email,
-                    timestamp: serverTimestamp(), eventType: 'CREACION', description: "Expediente creado."
+                    timestamp: serverTimestamp(), eventType: 'CREACION', description: "Prestación creada."
                 });
             }
             await batch.commit();
@@ -739,18 +718,18 @@ export default function NewServicePage() {
                         <CardContent className="space-y-4">
                             {fields.map((field, i) => (
                                 <div key={field.id} className="p-4 border rounded-lg space-y-4 relative bg-muted/20">
-                                    {i > 0 && <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 text-destructive" onClick={() => remove(i)}><Trash2 className="h-4 w-4" /></Button>}
+                                    {(i > 0 && !(field as any).isWashLinked) && <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 text-destructive" onClick={() => remove(i)}><Trash2 className="h-4 w-4" /></Button>}
                                     
                                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                        <div className="space-y-2"><Label>ID Prestación</Label><Input {...register(`prestaciones.${i}.prestacionIdentifier`)} /></div>
-                                        <div className="space-y-2"><Label>Prestación</Label><Controller name={`prestaciones.${i}.serviceTypeId`} control={control} render={({ field }) => <Select onValueChange={v => { field.onChange(v); const st = serviceTypes?.find(x => x.id === v); if(st){ setValue(`prestaciones.${i}.valor`, String(st.basePrice)); setValue(`prestaciones.${i}.valorColaborador`, String(st.defaultCollaboratorCost)); handleAirportAutofill(i); } }} value={field.value}><SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger><SelectContent>{serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}</SelectContent></Select>} /></div>
-                                        <div className="space-y-2"><Label>Fecha Pactada</Label><Controller name={`prestaciones.${i}.scheduledDate`} control={control} render={({ field }) => <Input type="date" value={field.value ? format(field.value, 'yyyy-MM-dd') : ''} onChange={e => field.onChange(e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined)} />} /></div>
-                                        <div className="space-y-2"><Label>Hora Pactada</Label><Input type="time" {...register(`prestaciones.${i}.scheduledTime`)} /></div>
+                                        <div className="space-y-2"><Label>ID Prestación</Label><Input {...register(`prestaciones.${i}.prestacionIdentifier`)} disabled={(field as any).isWashLinked} /></div>
+                                        <div className="space-y-2"><Label>Prestación</Label><Controller name={`prestaciones.${i}.serviceTypeId`} control={control} render={({ field: selectField }) => <Select onValueChange={v => { selectField.onChange(v); const st = serviceTypes?.find(x => x.id === v); if(st){ setValue(`prestaciones.${i}.valor`, String(st.basePrice)); setValue(`prestaciones.${i}.valorColaborador`, String(st.defaultCollaboratorCost)); handleAirportAutofill(i); } }} value={selectField.value} disabled={(field as any).isWashLinked}><SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger><SelectContent>{serviceTypes?.map(st => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}</SelectContent></Select>} /></div>
+                                        <div className="space-y-2"><Label>Fecha Pactada</Label><Controller name={`prestaciones.${i}.scheduledDate`} control={control} render={({ field: dateField }) => <Input type="date" value={dateField.value ? format(dateField.value, 'yyyy-MM-dd') : ''} onChange={e => { const date = e.target.value ? new Date(e.target.value + 'T00:00:00') : undefined; dateField.onChange(date); syncLinkedWash(i, 'scheduledDate', date); }} disabled={(field as any).isWashLinked} />} /></div>
+                                        <div className="space-y-2"><Label>Hora Pactada</Label><Input type="time" {...register(`prestaciones.${i}.scheduledTime`)} onChange={e => { const val = e.target.value; setValue(`prestaciones.${i}.scheduledTime`, val); syncLinkedWash(i, 'scheduledTime', val); }} disabled={(field as any).isWashLinked} /></div>
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <div className="space-y-2"><Label>Estado Individual</Label><Controller name={`prestaciones.${i}.status`} control={control} render={({ field }) => <Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>} /></div>
-                                        <div className="space-y-2"><Label>Asignar Conductor</Label><Controller name={`prestaciones.${i}.driverId`} control={control} render={({ field }) => <Combobox options={driverOptions} value={field.value} onChange={field.onChange} placeholder="-- Por Asignar --" />} /></div>
+                                        <div className="space-y-2"><Label>Estado Individual</Label><Controller name={`prestaciones.${i}.status`} control={control} render={({ field: statusField }) => <Select onValueChange={statusField.onChange} value={statusField.value}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{serviceStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>} /></div>
+                                        <div className="space-y-2"><Label>Asignar Conductor</Label><Controller name={`prestaciones.${i}.driverId`} control={control} render={({ field: driverField }) => <Combobox options={driverOptions} value={driverField.value} onChange={driverField.onChange} placeholder="-- Por Asignar --" />} /></div>
                                     </div>
 
                                     {serviceTypes?.find(st => st.id === watchedPrestaciones[i]?.serviceTypeId)?.name?.toUpperCase().includes('AEROPUERTO') && (
@@ -761,15 +740,52 @@ export default function NewServicePage() {
                                                     <span className="font-semibold text-sm">Opciones de Aeropuerto</span>
                                                 </div>
                                                 {serviceTypes?.find(st => st.id === watchedPrestaciones[i]?.serviceTypeId)?.name?.toUpperCase().includes('VUELTA') && (
-                                                    <div className="flex items-center gap-2 bg-blue-100 dark:bg-blue-900/40 px-3 py-1.5 rounded-full border border-blue-200">
-                                                        <Checkbox id={`add-wash-${i}`} checked={watchedPrestaciones[i]?.addWash} onCheckedChange={(v) => setValue(`prestaciones.${i}.addWash`, !!v)} />
+                                                    <div className="flex items-center gap-2 bg-blue-100 dark:bg-blue-900/40 px-3 py-1.5 rounded-full border border-blue-200 shadow-sm">
+                                                        <Checkbox 
+                                                            id={`add-wash-${i}`} 
+                                                            checked={watchedPrestaciones[i]?.addWash} 
+                                                            onCheckedChange={(checked) => {
+                                                                const isChecked = !!checked;
+                                                                setValue(`prestaciones.${i}.addWash`, isChecked);
+                                                                
+                                                                const washServiceType = serviceTypes?.find(st => st.name?.toUpperCase() === 'LAVADO');
+                                                                
+                                                                if (isChecked && washServiceType) {
+                                                                    const master = getValues(`prestaciones.${i}`);
+                                                                    const linkId = Math.random().toString(36).substring(7);
+                                                                    setValue(`prestaciones.${i}.internalLinkId`, linkId);
+                                                                    
+                                                                    append({
+                                                                        ...defaultPrestacion,
+                                                                        prestacionIdentifier: master.prestacionIdentifier ? `${master.prestacionIdentifier}-LAV` : 'LAVADO',
+                                                                        serviceTypeId: washServiceType.id,
+                                                                        scheduledDate: master.scheduledDate,
+                                                                        scheduledTime: master.scheduledTime,
+                                                                        origin: 'ESTACIONAMIENTO YOTESALVO',
+                                                                        destination: 'ESTACIONAMIENTO YOTESALVO',
+                                                                        valor: String(washServiceType.basePrice || '0'),
+                                                                        valorColaborador: String(washServiceType.defaultCollaboratorCost || '0'),
+                                                                        notes: `[VINCULADO A ${master.prestacionIdentifier || 'TRASLADO'}]`,
+                                                                        isWashLinked: true,
+                                                                        internalLinkId: linkId
+                                                                    });
+                                                                } else if (!isChecked) {
+                                                                    const master = getValues(`prestaciones.${i}`);
+                                                                    const currentPrestaciones = getValues('prestaciones');
+                                                                    const washIdx = currentPrestaciones.findIndex(p => p.isWashLinked && p.internalLinkId === master.internalLinkId);
+                                                                    if (washIdx !== -1) {
+                                                                        remove(washIdx);
+                                                                    }
+                                                                }
+                                                            }} 
+                                                        />
                                                         <Label htmlFor={`add-wash-${i}`} className="text-xs font-bold text-blue-700 dark:text-blue-300 cursor-pointer flex items-center gap-1"><Droplet className="h-3 w-3" /> ¿Asociar requerimiento de Lavado?</Label>
                                                     </div>
                                                 )}
                                             </div>
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                 <div className="space-y-2"><Label>Vuelo</Label><Input {...register(`prestaciones.${i}.flightNumber`)} placeholder="Ej: JA5838" /></div>
-                                                <div className="space-y-2"><Label>Terminal</Label><Controller name={`prestaciones.${i}.terminal`} control={control} render={({ field }) => <RadioGroup value={field.value} onValueChange={(v) => { field.onChange(v); handleAirportAutofill(i); }} className="flex gap-4 pt-2"><div className="flex items-center space-x-2"><RadioGroupItem value="Nacional" id={`t1-${i}`} /><Label htmlFor={`t1-${i}`}>Nacional (T1)</Label></div><div className="flex items-center space-x-2"><RadioGroupItem value="Internacional" id={`t2-${i}`} /><Label htmlFor={`t2-${i}`}>Internacional (T2)</Label></div></RadioGroup>} /></div>
+                                                <div className="space-y-2"><Label>Terminal</Label><Controller name={`prestaciones.${i}.terminal`} control={control} render={({ field: radioField }) => <RadioGroup value={radioField.value} onValueChange={(v) => { radioField.onChange(v); handleAirportAutofill(i); }} className="flex gap-4 pt-2"><div className="flex items-center space-x-2"><RadioGroupItem value="Nacional" id={`t1-${i}`} /><Label htmlFor={`t1-${i}`}>Nacional (T1)</Label></div><div className="flex items-center space-x-2"><RadioGroupItem value="Internacional" id={`t2-${i}`} /><Label htmlFor={`t2-${i}`}>Internacional (T2)</Label></div></RadioGroup>} /></div>
                                             </div>
                                         </div>
                                     )}
@@ -778,8 +794,8 @@ export default function NewServicePage() {
                                         <div className="flex justify-between items-center"><Label>Origen</Label><Button type="button" size="sm" variant="ghost" onClick={() => handleAirportAutofill(i)} className="h-7 text-xs text-primary"><Plane className="mr-1 h-3 w-3"/>Autocompletar Aeropuerto</Button></div>
                                         <div className="grid grid-cols-3 gap-2">
                                             <div className="col-span-2">
-                                                <Controller name={`prestaciones.${i}.origin`} control={control} render={({ field }) => (
-                                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} onBlur={() => handleSuggestPrtByRoute(i)} />
+                                                <Controller name={`prestaciones.${i}.origin`} control={control} render={({ field: originField }) => (
+                                                    <PlacesAutocomplete value={originField.value || ''} onChange={originField.onChange} onBlur={() => handleSuggestPrtByRoute(i)} />
                                                 )} />
                                             </div>
                                             <Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.originRef`)} />
@@ -790,8 +806,8 @@ export default function NewServicePage() {
                                         <Label>Destino</Label>
                                         <div className="grid grid-cols-3 gap-2">
                                             <div className="col-span-2">
-                                                <Controller name={`prestaciones.${i}.destination`} control={control} render={({ field }) => (
-                                                    <PlacesAutocomplete value={field.value || ''} onChange={field.onChange} />
+                                                <Controller name={`prestaciones.${i}.destination`} control={control} render={({ field: destField }) => (
+                                                    <PlacesAutocomplete value={destField.value || ''} onChange={destField.onChange} />
                                                 )} />
                                             </div>
                                             <Input placeholder="Ref / Depto / Casa" {...register(`prestaciones.${i}.destinationRef`)} />
@@ -835,6 +851,15 @@ export default function NewServicePage() {
                                     </div>
                                     
                                     <div className="space-y-2"><Label>Obs. Prestación</Label><Textarea rows={2} {...register(`prestaciones.${i}.notes`)} /></div>
+                                    
+                                    {(field as any).isWashLinked && (
+                                        <div className="absolute bottom-2 left-4 flex items-center gap-2">
+                                            <Badge variant="secondary" className="bg-blue-100 text-blue-700 hover:bg-blue-100 font-bold border-blue-200">
+                                                <Droplet className="mr-1 h-3 w-3" /> VINCULADO
+                                            </Badge>
+                                            <p className="text-[10px] text-muted-foreground italic">Este servicio se actualiza con la fecha/hora del traslado.</p>
+                                        </div>
+                                    )}
                                 </div>
                             ))}
                         </CardContent>
