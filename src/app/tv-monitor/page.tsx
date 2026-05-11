@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Image from 'next/image';
 import { useFirestore } from '@/firebase';
 import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
-import { subHours, format, parseISO } from 'date-fns';
+import { subHours, format, parseISO, differenceInMinutes } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,7 +14,7 @@ import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun } from
 import type { Service } from '@/lib/types';
 
 /**
- * TV Monitor Page - Diseño Corporativo Adaptable
+ * TV Monitor Page - Diseño de Monitor de Aeropuerto Profesional
  */
 function MonitorContent() {
   const firestore = useFirestore();
@@ -34,7 +35,9 @@ function MonitorContent() {
     setReferenceTime(now);
     setCurrentTime(now);
 
+    // Actualiza la query cada 5 minutos
     const queryRefreshTimer = setInterval(() => setReferenceTime(new Date()), 300000);
+    // Actualiza el reloj cada segundo
     const clockTimer = setInterval(() => setCurrentTime(new Date()), 1000);
 
     return () => {
@@ -66,7 +69,6 @@ function MonitorContent() {
     return () => unsubscribe();
   }, [firestore, isAuthorized, referenceTime]);
 
-  // FILTRADO ESTRICTO Y CORREGIDO
   const columns = useMemo(() => {
     const categories = { porIniciar: [] as Service[], enRuta: [] as Service[], finalizados: [] as Service[] };
 
@@ -74,11 +76,9 @@ function MonitorContent() {
       const typeName = (s.serviceTypeName || '').toLowerCase();
       const status = (s.status || '').toUpperCase();
 
-      // 1. Exclusiones Absolutas
       if (status === 'ANULADO') return;
       if (typeName.includes('lavado') || typeName.includes('taxi')) return;
 
-      // 2. Inclusiones Permitidas (Atrapa con o sin paréntesis)
       const isAllowed = typeName.includes('aeropuerto') || 
                         typeName.includes('revision') || 
                         typeName.includes('revisión') || 
@@ -87,7 +87,6 @@ function MonitorContent() {
       
       if (!isAllowed) return;
 
-      // 3. Mapeo a Columnas
       if (['POR ASIGNAR', 'ASIGNADO', 'SOLICITADO'].includes(status)) {
         categories.porIniciar.push(s);
       } else if (['EN CURSO'].includes(status)) {
@@ -105,87 +104,90 @@ function MonitorContent() {
       <div className="flex h-screen w-full items-center justify-center bg-slate-100 text-slate-800 p-10">
         <div className="text-center space-y-4">
           <AlertTriangle className="h-20 w-20 text-red-600 mx-auto" />
-          <h1 className="text-4xl font-bold">ACCESO DENEGADO</h1>
-          <p className="text-xl">Requiere token de autorización para la sala de descanso.</p>
+          <h1 className="text-4xl font-bold uppercase tracking-tighter">Acceso Denegado</h1>
+          <p className="text-xl font-medium text-slate-500">Se requiere token de autorización operativo.</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-slate-100 text-slate-800 overflow-hidden">
-      {/* HEADER CORPORATIVO YOTESALVO */}
-      <header className="flex items-center justify-between px-6 py-4 2xl:py-5 bg-[#0f172a] text-white shadow-lg z-10">
-        <div className="flex items-center gap-6 2xl:gap-8">
-          <div className="bg-white text-[#0f172a] px-4 py-1.5 2xl:px-6 2xl:py-2 rounded-xl text-2xl 2xl:text-3xl font-black tracking-tight shadow-sm">
-            YOTESALVO
-          </div>
-          <div className="h-8 2xl:h-10 w-px bg-white/20"></div>
-          <div className="flex items-center gap-2 2xl:gap-3 text-lg 2xl:text-xl font-medium text-slate-200">
-            <CloudSun className="h-6 w-6 2xl:h-8 2xl:w-8 text-yellow-400" />
-            <span>Santiago</span>
+    <div className="flex flex-col h-screen w-full bg-slate-100 text-slate-900 overflow-hidden font-sans">
+      {/* HEADER OFICIAL YOTESALVO (Estilo Aeropuerto) */}
+      <header className="flex items-center justify-between px-8 py-3 bg-[#0f172a] text-white shadow-2xl z-20 border-b border-white/10">
+        <div className="flex items-center gap-8">
+            <Image
+                src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/LOGO%20YOTESALVO%20bLANCO.png?alt=media&token=e0779ece-4338-4159-802b-94e-e4a7334d"
+                alt="YOTESALVO.CL Logo"
+                width={180}
+                height={48}
+                priority
+                className="brightness-110"
+            />
+          <div className="h-8 w-px bg-white/20"></div>
+          <div className="flex items-center gap-3">
+            <CloudSun className="h-6 w-6 text-sky-400" />
+            <div className="flex flex-col leading-none">
+                <span className="text-sm font-bold text-sky-400 uppercase tracking-wider">Santiago, CL</span>
+                <span className="text-lg font-black">24°C</span>
+            </div>
           </div>
         </div>
         
-        <div className="flex items-center gap-4 2xl:gap-6">
-          <Badge className="text-sm 2xl:text-xl py-1 px-3 2xl:px-4 bg-green-500/20 text-green-400 border border-green-500/50 animate-pulse">
-            LIVE KIOSK
-          </Badge>
-          <div className="text-right">
-            <p className="text-3xl 2xl:text-5xl font-mono font-black tracking-wider leading-none">
+        <div className="flex items-center gap-8">
+          <div className="text-right border-r border-white/20 pr-8">
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Hora Local</p>
+            <p className="text-4xl font-mono font-black tabular-nums tracking-tighter">
               {currentTime ? format(currentTime, 'HH:mm:ss') : '--:--:--'}
             </p>
-            <p className="text-sm 2xl:text-lg text-slate-400 uppercase tracking-widest font-semibold mt-1">
+          </div>
+          <div className="text-left">
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Fecha</p>
+            <p className="text-lg font-bold uppercase tracking-tight">
               {currentTime ? format(currentTime, "EEEE d 'de' MMMM", { locale: es }) : 'Cargando...'}
             </p>
           </div>
         </div>
       </header>
 
-      {/* ÁREA DE COLUMNAS */}
-      <main className="flex-1 flex overflow-hidden p-4 2xl:p-6 gap-4 2xl:gap-6 bg-slate-100">
+      {/* TABLERO DE OPERACIONES */}
+      <main className="flex-1 flex overflow-hidden p-6 gap-6 bg-slate-200/50">
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
-            <Loader2 className="h-16 w-16 animate-spin text-blue-600" />
+            <Loader2 className="h-12 w-12 animate-spin text-primary" />
           </div>
         ) : (
           <>
-            {/* COLUMNA 1: POR INICIAR */}
-            <section className="flex-1 flex flex-col bg-slate-200/50 rounded-2xl border border-slate-300 shadow-inner overflow-hidden">
-              <div className="p-3 2xl:p-5 bg-amber-100 border-b-4 border-amber-400">
-                <h2 className="text-xl 2xl:text-3xl font-black text-amber-800 uppercase flex items-center justify-between">
-                  Por Iniciar
-                  <span className="bg-amber-400 text-amber-900 rounded-full h-8 w-8 2xl:h-10 2xl:w-10 flex items-center justify-center text-lg 2xl:text-xl">{columns.porIniciar.length}</span>
-                </h2>
+            {/* COLUMNA 1: PROGRAMADOS / POR INICIAR */}
+            <section className="flex-1 flex flex-col bg-white/40 rounded-2xl border border-slate-300 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 bg-slate-800 text-white flex items-center justify-between shadow-md">
+                <h2 className="text-xl font-black uppercase tracking-widest">Programados</h2>
+                <Badge className="bg-amber-500 text-amber-950 font-black px-3">{columns.porIniciar.length}</Badge>
               </div>
-              <div className="flex-1 overflow-y-auto p-3 2xl:p-4 space-y-3 2xl:space-y-4 custom-scrollbar">
-                {columns.porIniciar.map(s => <MonitorCard key={s.id} service={s} variant="warning" />)}
+              <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+                {columns.porIniciar.map(s => <MonitorCard key={s.id} service={s} variant="pending" currentTime={currentTime} />)}
               </div>
             </section>
 
             {/* COLUMNA 2: EN EJECUCIÓN */}
-            <section className="flex-1 flex flex-col bg-slate-200/50 rounded-2xl border border-slate-300 shadow-inner overflow-hidden">
-              <div className="p-3 2xl:p-5 bg-blue-100 border-b-4 border-blue-500">
-                <h2 className="text-xl 2xl:text-3xl font-black text-blue-800 uppercase flex items-center justify-between">
-                  En Ejecución
-                  <span className="bg-blue-600 text-white rounded-full h-8 w-8 2xl:h-10 2xl:w-10 flex items-center justify-center text-lg 2xl:text-xl">{columns.enRuta.length}</span>
-                </h2>
+            <section className="flex-1 flex flex-col bg-white/40 rounded-2xl border border-slate-300 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 bg-blue-700 text-white flex items-center justify-between shadow-md">
+                <h2 className="text-xl font-black uppercase tracking-widest">En Ejecución</h2>
+                <Badge className="bg-white text-blue-900 font-black px-3">{columns.enRuta.length}</Badge>
               </div>
-              <div className="flex-1 overflow-y-auto p-3 2xl:p-4 space-y-3 2xl:space-y-4 custom-scrollbar">
-                {columns.enRuta.map(s => <MonitorCard key={s.id} service={s} variant="info" />)}
+              <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+                {columns.enRuta.map(s => <MonitorCard key={s.id} service={s} variant="active" currentTime={currentTime} />)}
               </div>
             </section>
 
             {/* COLUMNA 3: FINALIZADOS */}
-            <section className="flex-1 flex flex-col bg-slate-200/50 rounded-2xl border border-slate-300 shadow-inner overflow-hidden">
-              <div className="p-3 2xl:p-5 bg-emerald-100 border-b-4 border-emerald-500">
-                <h2 className="text-xl 2xl:text-3xl font-black text-emerald-800 uppercase flex items-center justify-between">
-                  Finalizados
-                  <span className="bg-emerald-600 text-white rounded-full h-8 w-8 2xl:h-10 2xl:w-10 flex items-center justify-center text-lg 2xl:text-xl">{columns.finalizados.length}</span>
-                </h2>
+            <section className="flex-1 flex flex-col bg-white/40 rounded-2xl border border-slate-300 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 bg-emerald-700 text-white flex items-center justify-between shadow-md">
+                <h2 className="text-xl font-black uppercase tracking-widest">Finalizados</h2>
+                <Badge className="bg-white text-emerald-900 font-black px-3">{columns.finalizados.length}</Badge>
               </div>
-              <div className="flex-1 overflow-y-auto p-3 2xl:p-4 space-y-3 2xl:space-y-4 custom-scrollbar">
-                {columns.finalizados.map(s => <MonitorCard key={s.id} service={s} variant="success" />)}
+              <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+                {columns.finalizados.map(s => <MonitorCard key={s.id} service={s} variant="success" currentTime={currentTime} />)}
               </div>
             </section>
           </>
@@ -193,84 +195,107 @@ function MonitorContent() {
       </main>
 
       <style jsx global>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0,0,0,0.05); border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
+        .no-scrollbar::-webkit-scrollbar {
+          display: none;
+        }
+        .no-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
       `}</style>
     </div>
   );
 }
 
 /**
- * Tarjeta de servicio adaptable: Usa clases md: y 2xl: para escalar texto e iconos
+ * Tarjeta de servicio optimizada para alta densidad
  */
-function MonitorCard({ service, variant }: { service: Service, variant: 'warning' | 'info' | 'success' }) {
+function MonitorCard({ 
+    service, 
+    variant, 
+    currentTime 
+}: { 
+    service: Service, 
+    variant: 'pending' | 'active' | 'success',
+    currentTime: Date | null
+}) {
   const startTime = service.scheduledStartTime ? parseISO(service.scheduledStartTime) : new Date();
   
-  const cardStyles = {
-    warning: 'border-l-amber-400 bg-white text-slate-800',
-    info: 'border-l-blue-500 bg-white text-slate-800',
-    success: 'border-l-emerald-500 bg-slate-50 text-slate-500 opacity-95'
+  // Lógica de alerta: 30 minutos o menos para iniciar
+  const isAlert = useMemo(() => {
+    if (!currentTime || variant !== 'pending') return false;
+    const diff = differenceInMinutes(startTime, currentTime);
+    return diff <= 30 && diff >= -15; // Muestra alerta hasta 15 min pasado el inicio
+  }, [startTime, currentTime, variant]);
+
+  const variants = {
+    pending: isAlert 
+        ? "border-l-[10px] border-red-500 bg-red-50 animate-pulse shadow-[0_0_20px_rgba(239,68,68,0.3)] ring-2 ring-red-500/20" 
+        : "border-l-[10px] border-amber-400 bg-white",
+    active: "border-l-[10px] border-blue-600 bg-white shadow-lg",
+    success: "border-l-[10px] border-emerald-500 bg-emerald-50/50 opacity-80"
   };
 
-  const timeColor = {
-    warning: 'text-amber-600',
-    info: 'text-blue-600',
-    success: 'text-emerald-600'
-  };
+  const textTimeColor = isAlert ? "text-red-600" : "text-slate-900";
 
   return (
     <Card className={cn(
-      "border-y-0 border-r-0 border-l-[8px] 2xl:border-l-[12px] shadow-md rounded-xl overflow-hidden transition-all duration-300 transform hover:scale-[1.02]",
-      cardStyles[variant]
+      "border-y-0 border-r-0 rounded-xl overflow-hidden transition-all duration-500",
+      variants[variant]
     )}>
-      <CardContent className="p-3 2xl:p-5 space-y-2 2xl:space-y-3">
-        {/* FILA 1: HORA Y PATENTE */}
-        <div className="flex justify-between items-center border-b border-slate-200 pb-2 2xl:pb-3">
-          <div className="flex items-center gap-2 2xl:gap-3">
-            <Clock className={cn("h-5 w-5 2xl:h-8 2xl:w-8", timeColor[variant])} />
-            <span className="text-2xl 2xl:text-4xl font-black font-mono">{format(startTime, 'HH:mm')}</span>
+      <CardContent className="p-4 space-y-3">
+        {/* CABECERA TARJETA */}
+        <div className="flex justify-between items-start">
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+                <Clock className={cn("h-5 w-5", isAlert ? "text-red-500" : "text-slate-400")} />
+                <span className={cn("text-3xl font-black font-mono leading-none tracking-tighter", textTimeColor)}>
+                    {format(startTime, 'HH:mm')}
+                </span>
+            </div>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Hora Salida</p>
           </div>
-          <Badge className="text-sm 2xl:text-xl px-2 py-0.5 2xl:px-4 2xl:py-1 bg-slate-800 text-white font-black font-mono tracking-widest rounded-md 2xl:rounded-lg">
-            {service.vehiclePlateNumber || 'SIN INFO'}
+          <Badge className="bg-slate-900 text-white font-black font-mono tracking-widest text-lg px-3 py-1 rounded-lg">
+            {service.vehiclePlateNumber || '---'}
           </Badge>
         </div>
 
-        {/* FILA 2: CLIENTE Y TIPO DE SERVICIO */}
-        <div className="space-y-0.5 2xl:space-y-1 pt-1">
-          <p className="text-base 2xl:text-2xl font-black text-slate-900 uppercase truncate">
+        {/* CONTENIDO PRINCIPAL */}
+        <div className="space-y-1">
+          <h3 className="text-xl font-black text-slate-900 uppercase truncate tracking-tight">
             {service.clientName}
-          </p>
-          <p className={cn("text-sm 2xl:text-xl font-bold uppercase flex items-center gap-1.5 2xl:gap-2", timeColor[variant])}>
-            <Car className="h-4 w-4 2xl:h-6 2xl:w-6" /> {service.serviceTypeName}
-          </p>
+          </h3>
+          <div className="flex items-center gap-2 text-primary font-black uppercase text-xs tracking-wider">
+            <Car className="h-3.5 w-3.5" />
+            {service.serviceTypeName}
+          </div>
         </div>
 
-        {/* FILA 3: DIRECCIONES */}
-        <div className="grid grid-cols-1 gap-1 2xl:gap-1.5 pt-1 2xl:pt-2">
-           <div className="flex items-start gap-2 2xl:gap-3">
-              <MapPin className="h-4 w-4 2xl:h-6 2xl:w-6 text-slate-400 shrink-0 mt-0.5" />
-              <span className="text-xs 2xl:text-lg text-slate-600 font-medium truncate uppercase">{service.origin}</span>
+        {/* RUTA */}
+        <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5 border border-slate-100">
+           <div className="flex items-center gap-2 overflow-hidden">
+              <MapPin className="h-4 w-4 text-slate-400 shrink-0" />
+              <span className="text-xs text-slate-500 font-bold truncate uppercase">{service.origin}</span>
            </div>
            {service.destination && (
-             <div className="flex items-start gap-2 2xl:gap-3">
-                <Flag className="h-4 w-4 2xl:h-6 2xl:w-6 text-slate-800 shrink-0 mt-0.5" />
-                <span className="text-xs 2xl:text-lg font-bold text-slate-800 truncate uppercase">{service.destination}</span>
+             <div className="flex items-center gap-2 overflow-hidden">
+                <Flag className="h-4 w-4 text-slate-900 shrink-0" />
+                <span className="text-xs font-black text-slate-800 truncate uppercase">{service.destination}</span>
              </div>
            )}
         </div>
 
-        {/* FILA 4: CONDUCTOR Y ESTADO */}
-        <div className="flex justify-between items-center pt-2 2xl:pt-3 mt-1 2xl:mt-2 border-t border-slate-100">
-            <div className="flex items-center gap-1.5 2xl:gap-2">
-                <User className="h-4 w-4 2xl:h-6 2xl:w-6 text-slate-400" />
-                <span className="text-sm 2xl:text-xl font-black text-slate-700 uppercase">
-                  {service.driverName || 'POR ASIGNAR'}
+        {/* PIE DE TARJETA */}
+        <div className="flex justify-between items-center pt-1">
+            <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-full bg-slate-200 flex items-center justify-center">
+                    <User className="h-4 w-4 text-slate-500" />
+                </div>
+                <span className="text-xs font-black text-slate-600 uppercase">
+                  {service.driverName || '---'}
                 </span>
             </div>
-            <Badge variant="outline" className="text-xs 2xl:text-base px-2 py-0.5 2xl:px-3 2xl:py-1 font-bold border-slate-300 text-slate-600">
-                {service.status}
-            </Badge>
+            {isAlert && <Badge className="bg-red-600 text-white animate-bounce text-[10px] font-black uppercase">¡Próximo!</Badge>}
         </div>
       </CardContent>
     </Card>
@@ -279,7 +304,7 @@ function MonitorCard({ service, variant }: { service: Service, variant: 'warning
 
 export default function MonitorPage() {
   return (
-    <Suspense fallback={<div className="h-screen w-full bg-slate-100 flex items-center justify-center"><Loader2 className="h-16 w-16 animate-spin text-blue-600" /></div>}>
+    <Suspense fallback={<div className="h-screen w-full bg-slate-100 flex items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>}>
       <MonitorContent />
     </Suspense>
   );
