@@ -187,10 +187,13 @@ export default function AdminLayout({
     '/admin/internal-service',
     '/admin/taxi-production',
   ];
+
+  // EXCEPCIÓN CRÍTICA: Permitir que los conductores accedan a la página del reporte para generarlo
+  const isReportPath = pathname.includes('/report');
+
   const isCoordinatorOnAllowedPage = isCoordinator && coordinatorAllowedPaths.some(path => pathname.startsWith(path));
 
   useEffect(() => {
-    // Solo redirigir si la carga ha finalizado
     if (isUserLoading || isLoadingRole) return;
 
     if (!user) {
@@ -198,21 +201,20 @@ export default function AdminLayout({
       return;
     }
 
-    // Si el documento de admin no existe, verificar si es la coordinadora en una ruta permitida
-    if (!adminRole && !isCoordinatorOnAllowedPage) {
+    // Si no es admin, ni coordinadora en ruta permitida, NI es la ruta del reporte -> Expulsar
+    if (!adminRole && !isCoordinatorOnAllowedPage && !isReportPath) {
       console.warn("Acceso admin denegado para:", user.email);
       router.replace('/');
       return;
     }
-  }, [user, adminRole, isCoordinatorOnAllowedPage, isUserLoading, isLoadingRole, router, pathname]);
+  }, [user, adminRole, isCoordinatorOnAllowedPage, isReportPath, isUserLoading, isLoadingRole, router, pathname]);
 
   if (isUserLoading || isLoadingRole) {
     return <FullPageLoader />;
   }
 
-  // Si llegamos aquí sin ser admin ni coordinadora autorizada, el useEffect nos sacará, 
-  // pero para evitar parpadeos de UI admin protegida:
-  if (!adminRole && !isCoordinatorOnAllowedPage) {
+  // Permitir renderizar el contenido si es la ruta del reporte, incluso sin ser admin
+  if (!adminRole && !isCoordinatorOnAllowedPage && !isReportPath) {
     return <FullPageLoader />;
   }
 
