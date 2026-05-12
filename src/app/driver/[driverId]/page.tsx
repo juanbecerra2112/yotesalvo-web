@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@radix-ui/react-tabs';
 import { signOut } from 'firebase/auth';
 import { BotonRastrearVuelo } from '../components/flight-status-card';
 import { Separator } from '@/components/ui/separator';
@@ -462,7 +462,7 @@ export default function DriverDashboard() {
                         </Link>
                     </Button>
                 </CardContent>
-            </div>
+            </Card>
         </div>
 
         <section>
