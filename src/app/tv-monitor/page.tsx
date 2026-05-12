@@ -11,7 +11,7 @@ import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun, Plane, X } from 'lucide-react';
+import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun, Plane, X, ExternalLink } from 'lucide-react';
 import type { Service } from '@/lib/types';
 import { StatusBar } from '@/components/ui/status-bar';
 import { Button } from '@/components/ui/button';
@@ -281,7 +281,7 @@ function MonitorCard({
           </div>
           
           <div className="flex flex-col items-end">
-            <Badge className="bg-slate-900 text-white font-black font-mono tracking-widest text-lg px-3 py-1 rounded-lg">
+            <Badge className="bg-slate-900 text-white font-black font-mono tracking-widest text-lg px-3 py-1 rounded-lg border-0">
                 {service.vehiclePlateNumber || '---'}
             </Badge>
             <p className="text-[10px] font-bold text-slate-500 uppercase mt-1">
@@ -300,12 +300,19 @@ function MonitorCard({
             {service.serviceTypeName}
           </div>
           
-          {/* NÚMERO DE VUELO (SI APLICA) */}
+          {/* NÚMERO DE VUELO - ETIQUETA INTELIGENTE INTERACTIVA */}
           {(service.serviceTypeName?.toUpperCase().includes('AEROPUERTO') || service.flightNumber) && service.flightNumber && (
-            <div className="flex items-center gap-1.5 text-sky-600 font-black text-[11px] uppercase mt-1 bg-sky-50 w-fit px-2 py-0.5 rounded border border-sky-100">
-                <Plane className="h-3.5 w-3.5" />
-                Vuelo: {service.flightNumber}
-            </div>
+            <a 
+                href={`https://www.google.com/search?q=vuelo+${service.flightNumber.replace(/\s+/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 text-sky-700 font-black text-[12px] uppercase mt-2 bg-sky-100 hover:bg-sky-200 transition-all w-fit px-3 py-1.5 rounded-lg border border-sky-200 shadow-sm cursor-pointer group/flight no-underline"
+                onClick={(e) => e.stopPropagation()} // Evita conflictos con otros eventos de la tarjeta
+            >
+                <Plane className="h-4 w-4 animate-pulse group-hover/flight:scale-110 transition-transform" />
+                <span>Rastrear Vuelo: {service.flightNumber}</span>
+                <ExternalLink className="h-3 w-3 opacity-50 ml-1" />
+            </a>
           )}
         </div>
 
@@ -333,7 +340,7 @@ function MonitorCard({
                   {service.driverName || 'Por Asignar'}
                 </span>
             </div>
-            {isAlert && <Badge className="bg-red-600 text-white animate-bounce text-[10px] font-black uppercase">¡Próximo!</Badge>}
+            {isAlert && <Badge className="bg-red-600 text-white animate-bounce text-[10px] font-black uppercase border-0">¡Próximo!</Badge>}
         </div>
       </CardContent>
     </Card>
