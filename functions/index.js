@@ -138,9 +138,6 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
       count++;
     });
 
-    // Firestore batch limit is 500 operations. 
-    // Para una migración real masiva se necesitaría chunking, 
-    // pero para este volumen actual un batch es suficiente.
     await batch.commit();
     
     console.log(`Migración completada. ${count} vehículos sincronizados.`);
@@ -151,3 +148,88 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
     throw new functions.https.HttpsError('internal', 'Error al procesar la migración: ' + error.message);
   }
 });
+
+/**
+ * SISTEMA DE RESCATE DE EMERGENCIA (SRE)
+ * Genera un PDF básico si el frontend falla en completar el ciclo de cierre.
+ */
+exports.emergencyPdfRescuer = functions.firestore
+  .document("services/{serviceId}")
+  .onUpdate(async (change, context) => {
+    const dataAfter = change.after.data();
+    const serviceId = context.params.serviceId;
+
+    // Se activa si el estado es PENDIENTE REVISION y NO hay una URL de reporte ya asignada
+    if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl && !dataAfter.reportUrl) {
+      console.log(`[SRE-RESCUE] Iniciando generación de emergencia para: ${serviceId}`);
+      
+      try {
+        const { jsPDF } = require("jspdf");
+        const doc = new jsPDF();
+
+        // Construcción del documento minimalista de respaldo
+        doc.setFontSize(20);
+        doc.setTextColor(26, 35, 126);
+        doc.text("YOTESALVO.CL", 20, 20);
+        
+        doc.setFontSize(14);
+        doc.setTextColor(0, 0, 0);
+        doc.text("COMPROBANTE DE RESPALDO (RESCATE DE SISTEMA)", 20, 35);
+        
+        doc.line(20, 40, 190, 40);
+
+        doc.setFontSize(11);
+        doc.text(`ID SERVICIO: ${dataAfter.prestacionIdentifier || serviceId}`, 20, 55);
+        doc.text(`FECHA PACTADA: ${dataAfter.scheduledStartTime || "N/A"}`, 20, 65);
+        doc.text(`PRESTACIÓN: ${dataAfter.serviceTypeName || "ASISTENCIA"}`, 20, 75);
+        
+        doc.text("DATOS DEL CLIENTE:", 20, 95);
+        doc.text(`Nombre: ${dataAfter.clientName || "N/A"}`, 30, 105);
+        doc.text(`Empresa: ${dataAfter.companyName || "PARTICULAR"}`, 30, 115);
+
+        doc.text("DATOS DEL VEHÍCULO:", 20, 135);
+        doc.text(`Patente: ${dataAfter.vehiclePlateNumber || "N/A"}`, 30, 145);
+        doc.text(`Marca/Modelo: ${dataAfter.vehicleManufacturerName || ""} ${dataAfter.vehicleModelName || ""}`, 30, 155);
+
+        doc.text("DATOS DEL COLABORADOR:", 20, 175);
+        doc.text(`Nombre: ${dataAfter.driverName || "N/A"}`, 30, 185);
+
+        doc.setFontSize(9);
+        doc.setTextColor(150);
+        doc.text("Este documento ha sido generado automáticamente por el servidor debido a una interrupción", 20, 260);
+        doc.text("en la sesión del dispositivo móvil. Validez legal interna para yotesalvo.cl.", 20, 265);
+
+        // Convertir PDF a Buffer para subida directa
+        const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
+
+        // Subir a Storage
+        const bucket = admin.storage().bucket();
+        const filePath = `reports/${serviceId}/backup_rescue_${Date.now()}.pdf`;
+        const file = bucket.file(filePath);
+
+        await file.save(pdfBuffer, {
+          metadata: { contentType: "application/pdf" },
+          public: true
+        });
+
+        const downloadUrl = `https://storage.googleapis.com/${bucket.name}/${filePath}`;
+
+        // Actualizar Firestore con la URL y finalizar el servicio
+        await admin.firestore().doc(`services/${serviceId}`).update({
+          pdfUrl: downloadUrl,
+          reportUrl: downloadUrl,
+          status: "FINALIZADO",
+          metadata: {
+            generatedBy: "CLOUD_RESCUE_SYSTEM",
+            generatedAt: admin.firestore.FieldValue.serverTimestamp()
+          }
+        });
+
+        console.log(`[SRE-SUCCESS] Rescate completado para ${serviceId}. URL: ${downloadUrl}`);
+
+      } catch (err) {
+        console.error(`[SRE-CRITICAL-FAIL] Error rescatando servicio ${serviceId}:`, err.message);
+      }
+    }
+    return null;
+  });
