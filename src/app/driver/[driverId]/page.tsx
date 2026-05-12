@@ -279,7 +279,7 @@ export default function DriverDashboard() {
         return (
             <div className="space-y-4">
             {services.map(service => {
-                const { status, clientName, clientPhone, scheduledStartTime, vehiclePlateNumber, origin, destination } = service;
+                const { status, clientName, clientPhone, scheduledStartTime, vehiclePlateNumber, vehicleManufacturerName, vehicleModelName, origin, destination } = service;
                 const dateToFormat = isClient && scheduledStartTime ? safeGetDate(scheduledStartTime) : null;
                 const isAirportService = service.serviceTypeName?.toUpperCase().includes('AEROPUERTO');
                 
@@ -307,7 +307,15 @@ export default function DriverDashboard() {
                             </div>
                             <div className="flex items-center gap-3">
                                 <Car className="h-4 w-4 text-muted-foreground" />
-                                <span className="font-medium">{vehiclePlateNumber}</span>
+                                <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                                    <span className="uppercase">{vehiclePlateNumber}</span>
+                                    {(vehicleManufacturerName || vehicleModelName) && (
+                                        <span className="text-muted-foreground flex items-center gap-1.5">
+                                            <span className="text-xs opacity-50">•</span>
+                                            <span className="capitalize">{[vehicleManufacturerName, vehicleModelName].filter(Boolean).join(' ')}</span>
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                             <div className="flex items-start gap-3">
                                 <MapPin className="h-5 w-5 text-green-600 dark:text-green-500 mt-0.5 flex-shrink-0" />
