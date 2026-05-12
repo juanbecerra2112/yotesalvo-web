@@ -11,7 +11,7 @@ import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, CloudSun, Plane, X, ExternalLink } from 'lucide-react';
+import { Loader2, Clock, Car, MapPin, Flag, User, AlertTriangle, Plane, X, ExternalLink } from 'lucide-react';
 import type { Service } from '@/lib/types';
 import { StatusBar } from '@/components/ui/status-bar';
 import { Button } from '@/components/ui/button';
@@ -261,6 +261,7 @@ function MonitorCard({
   };
 
   const textTimeColor = isAlert ? "text-red-600" : "text-slate-900";
+  const isAirportService = service.serviceTypeName?.toUpperCase().includes('AEROPUERTO');
 
   return (
     <Card className={cn(
@@ -297,22 +298,42 @@ function MonitorCard({
           </h3>
           <div className="flex items-center gap-2 text-primary font-black uppercase text-xs tracking-wider">
             <Car className="h-3.5 w-3.5" />
-            {service.serviceTypeName}
+            {service.serviceType?.name || service.serviceTypeName}
           </div>
           
-          {/* NÚMERO DE VUELO - ETIQUETA INTELIGENTE INTERACTIVA */}
-          {(service.serviceTypeName?.toUpperCase().includes('AEROPUERTO') || service.flightNumber) && service.flightNumber && (
-            <a 
-                href={`https://www.google.com/search?q=vuelo+${service.flightNumber.replace(/\s+/g, '')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 text-sky-700 font-black text-[12px] uppercase mt-2 bg-sky-100 hover:bg-sky-200 transition-all w-fit px-3 py-1.5 rounded-lg border border-sky-200 shadow-sm cursor-pointer group/flight no-underline"
-                onClick={(e) => e.stopPropagation()} // Evita conflictos con otros eventos de la tarjeta
-            >
-                <Plane className="h-4 w-4 animate-pulse group-hover/flight:scale-110 transition-transform" />
-                <span>Rastrear Vuelo: {service.flightNumber}</span>
-                <ExternalLink className="h-3 w-3 opacity-50 ml-1" />
-            </a>
+          {/* RASTREO DE VUELO - INTEGRACIÓN TÁCTICA IFRAME */}
+          {isAirportService && service.flightNumber && (
+            <div className="mt-3 space-y-2">
+              <a 
+                  href={`https://www.google.com/search?q=vuelo+${service.flightNumber.replace(/\s+/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-sky-700 font-black text-[12px] uppercase bg-sky-100 hover:bg-sky-200 transition-all w-fit px-3 py-1.5 rounded-lg border border-sky-200 shadow-sm group/flight no-underline"
+              >
+                  <Plane className="h-4 w-4 animate-pulse group-hover/flight:scale-110 transition-transform" />
+                  <span>Vuelo: {service.flightNumber}</span>
+                  <ExternalLink className="h-3 w-3 opacity-50 ml-1" />
+              </a>
+
+              {/* IFRAME HACK PARA MONITOR PASIVO (SOLO EN ALERTA O ACTIVO) */}
+              {(isAlert || variant === 'active') && (
+                <div className="w-full mt-2 rounded-xl border-2 border-sky-200 bg-white overflow-hidden shadow-inner" style={{ height: '180px' }}>
+                    <iframe
+                        src={`https://www.google.com/search?q=vuelo+${service.flightNumber.replace(/\s+/g, '')}&igu=1`}
+                        style={{
+                            width: '125%',
+                            height: '125%',
+                            transform: 'scale(0.8)',
+                            transformOrigin: '0 0',
+                            border: 'none',
+                            pointerEvents: 'none'
+                        }}
+                        title="Estado de Vuelo en Tiempo Real"
+                        loading="lazy"
+                    />
+                </div>
+              )}
+            </div>
           )}
         </div>
 
