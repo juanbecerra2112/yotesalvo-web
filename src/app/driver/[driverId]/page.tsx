@@ -13,7 +13,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useAuth } from '@/firebase';
 import { collection, query, where, orderBy, doc, setDoc, serverTimestamp, GeoPoint } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -309,12 +309,17 @@ export default function DriverDashboard() {
                                 <Car className="h-4 w-4 text-muted-foreground" />
                                 <div className="flex flex-wrap items-center gap-1.5 font-medium">
                                     <span className="uppercase">{vehiclePlateNumber}</span>
-                                    {(vehicleManufacturerName || vehicleModelName) && (
-                                        <span className="text-muted-foreground flex items-center gap-1.5">
-                                            <span className="text-xs opacity-50">•</span>
-                                            <span className="capitalize">{[vehicleManufacturerName, vehicleModelName].filter(Boolean).join(' ')}</span>
-                                        </span>
-                                    )}
+                                    <span className="text-muted-foreground flex items-center gap-1.5 text-xs sm:text-sm font-normal">
+                                        {[
+                                            (vehicleManufacturerName || vehicleModelName) ? [vehicleManufacturerName, vehicleModelName].filter(Boolean).join(' ') : null,
+                                            (service as any).vehicleColor || (service as any).color
+                                        ].filter(Boolean).map((info, idx) => (
+                                            <React.Fragment key={idx}>
+                                                <span className="opacity-50">•</span>
+                                                <span className="capitalize">{info}</span>
+                                            </React.Fragment>
+                                        ))}
+                                    </span>
                                 </div>
                             </div>
                             <div className="flex items-start gap-3">
@@ -457,8 +462,7 @@ export default function DriverDashboard() {
                         </Link>
                     </Button>
                 </CardContent>
-            </Card>
-        </div>
+            </div>
 
         <section>
             <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
