@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { ArrowRight, Clock, Car, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell } from 'lucide-react';
+import { ArrowRight, Clock, Car, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell, MapPin } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -462,7 +462,7 @@ export default function DriverDashboard() {
                         </Link>
                     </Button>
                 </CardContent>
-            </Card>
+            </div>
         </div>
 
         <section>
