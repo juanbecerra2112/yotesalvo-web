@@ -317,16 +317,16 @@ function MonitorCard({
 
               {/* IFRAME DE ALTA DENSIDAD: CENTRADO MEDIANTE CLIP VIEWPORT */}
               {(isAlert || variant === 'active') && (
-                <div className="w-full mt-2 rounded-xl border-2 border-sky-200 bg-white overflow-hidden shadow-inner relative" style={{ height: '150px' }}>
+                <div className="w-full mt-2 rounded-xl border-2 border-sky-200 bg-white overflow-hidden shadow-inner relative" style={{ height: '180px' }}>
                     <iframe
                         src={`https://www.google.com/search?q=vuelo+${service.flightNumber.replace(/\s+/g, '')}&igu=1`}
                         style={{
                             position: 'absolute',
-                            top: '-215px', // Hack para saltarse la barra de búsqueda
+                            top: '-315px', // Ajustado para ocultar pestañas de fecha
                             left: '-10px',  // Ajuste para centrar el gráfico
-                            width: '125%', // Compensación del scale
-                            height: '500px',
-                            transform: 'scale(0.8)',
+                            width: '112%', // Compensación para el scale de 0.9
+                            height: '600px',
+                            transform: 'scale(0.9)',
                             transformOrigin: '0 0',
                             border: 'none',
                             pointerEvents: 'none'
