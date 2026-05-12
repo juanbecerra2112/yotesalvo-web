@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import Link from 'next/link'
 import { ChevronLeft, PlusCircle, Trash2, Loader2, Sparkles, Plane, AlertTriangle, Mail, Car, Droplet, Save, AlertOctagon, MapPin, Clock } from 'lucide-react'
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from "@/firebase";
-import { collection, doc, query, where, getDocs, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, doc, query, where, getDocs, getDoc, writeBatch, addDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
@@ -524,23 +524,42 @@ export default function NewServicePage() {
         }
     };
 
+    /**
+     * Misión: Autocompletado Mágico de Vehículos
+     */
     const handlePlateBlur = async () => {
-        const plateNumber = getValues('vehiclePlate');
-        if (!firestore || !plateNumber) return;
-        const vehiclesRef = collection(firestore, 'vehicles');
-        const q = query(vehiclesRef, where("plateNumber", "==", plateNumber.toUpperCase()));
+        const plateRaw = getValues('vehiclePlate');
+        if (!firestore || !plateRaw) return;
+        
+        const formattedPlate = plateRaw.trim().toUpperCase();
+        const vehicleDocRef = doc(firestore, 'vehicles', formattedPlate);
+        
         try {
-            const snap = await getDocs(q);
-            if (!snap.empty) {
-                const vehicleData = snap.docs[0].data();
-                const model = models?.find(m => m.id === vehicleData.modelId);
-                if (model) {
-                    setValue('vehicleColor', (vehicleData.color || '').toUpperCase());
-                    setValue('vehicleManufacturerId', model.manufacturerId || '');
-                    setTimeout(() => setValue('vehicleModelId', vehicleData.modelId || ''), 100);
+            const vehicleSnap = await getDoc(vehicleDocRef);
+            if (vehicleSnap.exists()) {
+                const vehicleData = vehicleSnap.data();
+                
+                // Autocompletar Color
+                if (vehicleData.color) {
+                    setValue('vehicleColor', vehicleData.color.toUpperCase());
                 }
+                
+                // Autocompletar Marca y Modelo
+                const modelId = vehicleData.modelId;
+                if (modelId && models) {
+                    const model = models.find(m => m.id === modelId);
+                    if (model) {
+                        setValue('vehicleManufacturerId', model.manufacturerId || '');
+                        // Pequeño delay para permitir que el select de marca actualice la lista de modelos
+                        setTimeout(() => setValue('vehicleModelId', modelId), 100);
+                    }
+                }
+                
+                toast({ title: "Vehículo Encontrado", description: "Datos autocompletados desde el catálogo maestro." });
             }
-        } catch {}
+        } catch (error) {
+            console.error("Error autocompletando vehículo:", error);
+        }
     };
 
     const onSubmit = async (data: any) => {
@@ -573,18 +592,15 @@ export default function NewServicePage() {
                 batch.set(newClientRef, { id: clientId, name: clientFullName, rut: data.clientRut.toUpperCase(), email: data.clientEmail.toLowerCase(), phone: fullPhoneNumber, company: companyName });
             }
     
-            let vehicleId = '';
-            const plate = (data.vehiclePlate || '').toUpperCase();
-            if (plate) {
-                const q = query(collection(firestore, 'vehicles'), where("plateNumber", "==", plate));
-                const snap = await getDocs(q);
-                if (!snap.empty) {
-                    vehicleId = snap.docs[0].id;
-                    batch.update(doc(firestore, 'vehicles', vehicleId), { color: data.vehicleColor.toUpperCase(), modelId: data.vehicleModelId });
+            // Lógica de Vehículo usando Patente como ID
+            let vehicleId = (data.vehiclePlate || '').trim().toUpperCase();
+            if (vehicleId) {
+                const vRef = doc(firestore, 'vehicles', vehicleId);
+                const vSnap = await getDoc(vRef);
+                if (vSnap.exists()) {
+                    batch.update(vRef, { color: data.vehicleColor.toUpperCase(), modelId: data.vehicleModelId });
                 } else {
-                    const vRef = doc(collection(firestore, 'vehicles'));
-                    vehicleId = vRef.id;
-                    batch.set(vRef, { plateNumber: plate, color: data.vehicleColor.toUpperCase(), modelId: data.vehicleModelId, vin: '', currentMileage: 0, isActive: true });
+                    batch.set(vRef, { plateNumber: vehicleId, color: data.vehicleColor.toUpperCase(), modelId: data.vehicleModelId, vin: '', currentMileage: 0, isActive: true });
                 }
             }
     
@@ -611,7 +627,7 @@ export default function NewServicePage() {
                     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
                     clientName: clientFullName, clientPhone: fullPhoneNumber, clientEmail: data.clientEmail.toLowerCase(),
                     companyName, driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim() : user.displayName || user.email,
-                    vehiclePlateNumber: plate, vehicleManufacturerName: manu?.name || '', vehicleModelName: model?.name || '',
+                    vehiclePlateNumber: vehicleId, vehicleManufacturerName: manu?.name || '', vehicleModelName: model?.name || '',
                     id: newServiceRef.id, 
                     prestacionIdentifier: prestacion.prestacionIdentifier.toUpperCase(),
                     serviceTypeId: prestacion.serviceTypeId, 
