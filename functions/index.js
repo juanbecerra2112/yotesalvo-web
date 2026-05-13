@@ -76,7 +76,7 @@ exports.adminRegenerateReport = functions.firestore
           lastModifiedBy: "ADMIN_PORTAL",
           updatedAt: admin.firestore.FieldValue.serverTimestamp()
         });
-        console.log(`Reporte regenerado exitosamente para el servicio: ${serviceId}`);
+        console.log(`Reporte generada exitosamente para el servicio: ${serviceId}`);
       } catch (error) {
         console.error(`Fallo en adminRegenerateReport para ${serviceId}:`, error);
         await admin.firestore().doc(`services/${serviceId}`).update({
@@ -161,14 +161,48 @@ exports.rescueServiceForm = functions
     const serviceId = context.params.serviceId;
     const dataAfter = change.after.data();
 
+    console.log(`[RESCUE-CHECK] Trigger detectado para: ${serviceId}. Estado: ${dataAfter.status}, tienePdfUrl: ${!!dataAfter.pdfUrl}`);
+
     // Verificación de activación SRE
     if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl) {
-      console.log(`[RESCUE-START] Generando Reporte Corporativo para: ${serviceId}`);
+      console.log(`[RESCUE-START] Iniciando Generación de Reporte V3 para: ${serviceId}`);
       
       try {
         const { jsPDF } = require("jspdf");
         const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
         const bucket = admin.storage().bucket();
+
+        // --- DATA MINING ADICIONAL ---
+        const [logsSnap, formEntriesSnap] = await Promise.all([
+          admin.firestore().collection("services").doc(serviceId).collection("logs").orderBy("timestamp", "asc").get(),
+          admin.firestore().collection("services").doc(serviceId).collection("formEntries").limit(1).get()
+        ]);
+
+        let actualStartTimeStr = "-";
+        let actualEndTimeStr = "-";
+        logsSnap.forEach(logDoc => {
+          const l = logDoc.data();
+          if (l.eventType === "START_SERVICE" && l.timestamp) {
+            const d = l.timestamp.toDate();
+            actualStartTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          }
+          if (l.eventType === "FINISH_SERVICE" && l.timestamp) {
+            const d = l.timestamp.toDate();
+            actualEndTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          }
+        });
+
+        let damageText = "Sin daños suministrados";
+        if (!formEntriesSnap.empty) {
+          const entry = formEntriesSnap.docs[0].data();
+          if (entry.damageLog && Array.isArray(entry.damageLog) && entry.damageLog.length > 0) {
+            damageText = entry.damageLog.map(d => `${d.part}: ${d.type}`).join(" | ");
+          }
+        }
+
+        const kmStart = dataAfter.odometerStart || dataAfter.startMileage || 0;
+        const kmEnd = dataAfter.odometerEnd || dataAfter.endMileage || 0;
+        const kmTotal = (kmEnd > 0 && kmStart > 0) ? (kmEnd - kmStart) : "-";
 
         // Configuración de Estética Corporativa
         const CORPORATE_BLUE = [26, 35, 126];
@@ -224,10 +258,14 @@ exports.rescueServiceForm = functions
 
         // 1. INFORMACIÓN GENERAL
         drawSectionHeader("INFORMACIÓN GENERAL");
+        const schedDate = dataAfter.scheduledStartTime ? new Date(dataAfter.scheduledStartTime) : null;
+        const dateStr = schedDate ? schedDate.toLocaleDateString('es-CL') : "-";
+        const hourStr = schedDate ? `${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}` : "-";
+
         doc.setFont("helvetica", "bold"); doc.text("Fecha:", col1, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceDate || dataAfter.fecha || "-", col1 + 12, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dateStr, col1 + 12, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Hora:", col2, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceTime || dataAfter.hora || "-", col2 + 10, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(hourStr, col2 + 10, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Contrato:", col3, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.contract || "-", col3 + 16, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Prestación:", col4, yPos);
@@ -253,14 +291,24 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "bold"); doc.text("Color:", col4, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehicleColor || "-", col4 + 11, yPos);
         yPos += 7;
-        doc.setFont("helvetica", "bold"); doc.text("Kilometraje:", col1, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(`${dataAfter.vehicleMileage || dataAfter.odometerStart || "-"} KM`, col1 + 18, yPos);
-        doc.setFont("helvetica", "bold"); doc.text("Combustible:", col2, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dataAfter.fuelLevel || "-", col2 + 22, yPos);
+        
+        doc.setFont("helvetica", "bold"); doc.text("KM Inicio:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(kmStart > 0 ? `${kmStart} KM` : "-", col1 + 18, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("KM Término:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(kmEnd > 0 ? `${kmEnd} KM` : "-", col2 + 22, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Recorridos:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(kmTotal !== "-" ? `${kmTotal} KM` : "-", col3 + 18, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Combustible:", col4, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.fuelLevel || "-", col4 + 22, yPos);
         yPos += 15;
 
         // 4. DETALLES DE RUTA
         drawSectionHeader("DETALLES DEL SERVICIO");
+        doc.setFont("helvetica", "bold"); doc.text("Inicio Real:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(actualStartTimeStr, col1 + 18, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Término Real:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(actualEndTimeStr, col2 + 22, yPos);
+        yPos += 7;
         doc.setFont("helvetica", "bold"); doc.text("Origen:", col1, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.origin || "-", col1 + 15, yPos);
         yPos += 6;
@@ -268,7 +316,13 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.destination || "-", col1 + 15, yPos);
         yPos += 15;
 
-        // 5. SET FOTOGRÁFICO (Cuadrícula 3xN)
+        // 5. DAÑOS PREEXISTENTES
+        drawSectionHeader("DAÑOS PREEXISTENTES / NO CONFORMIDADES");
+        const splitDamage = doc.splitTextToSize(damageText, contentWidth);
+        doc.text(splitDamage, marginLeft, yPos);
+        yPos += (splitDamage.length * 5) + 10;
+
+        // 6. SET FOTOGRÁFICO (Cuadrícula 3xN)
         const addImagesFromPath = async (path, sectionTitle) => {
           const [files] = await bucket.getFiles({ prefix: path });
           const imageFiles = files.filter(f => /\.(jpg|jpeg|png)$/i.test(f.name) && !f.name.includes('signature.png'));
@@ -310,9 +364,9 @@ exports.rescueServiceForm = functions
 
         // Escanear carpetas de fotos
         await addImagesFromPath(`services/${serviceId}/`, "SET FOTOGRÁFICO DE RESPALDO");
-        await addImagesFromPath(`services/${serviceId}/danos_preexistentes/`, "REGISTRO DE DAÑOS Y NO CONFORMIDADES");
+        await addImagesFromPath(`services/${serviceId}/danos_preexistentes/`, "REGISTRO FOTOGRÁFICO DE DAÑOS");
 
-        // 6. CONFORMIDAD Y FIRMA
+        // 7. CONFORMIDAD Y FIRMA
         if (yPos > 240) { doc.addPage(); yPos = 20; }
         drawSectionHeader("CONFORMIDAD");
         
@@ -339,26 +393,27 @@ exports.rescueServiceForm = functions
 
         // Finalización del documento
         const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
-        const reportPath = `reports/${serviceId}/RESCUE_FINAL_${Date.now()}.pdf`;
+        const reportPath = `reports/${serviceId}/RESCUE_V3_${Date.now()}.pdf`;
         await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
 
-        const finalUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
+        const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
+        console.log(`[RESCUE-STORAGE] PDF subido con éxito: ${fileUrl}`);
 
         await admin.firestore().doc(`services/${serviceId}`).update({
-          pdfUrl: finalUrl,
-          reportUrl: finalUrl,
+          pdfUrl: fileUrl,
+          reportUrl: fileUrl,
           status: "FINALIZADO",
           metadata: {
-            generatedBy: "CLOUD_RESCUE_V3_DESIGN",
-            style: "CORPORATE_STANDARD",
+            generatedBy: "CLOUD_RESCUE_V3_ENGINE",
+            style: "CORPORATE_STANDARD_V3",
             generatedAt: admin.firestore.FieldValue.serverTimestamp()
           }
         });
 
-        console.log(`[RESCUE-SUCCESS] Reporte corporativo V3 generado con éxito para ${serviceId}`);
+        console.log(`[RESCUE-SUCCESS] Reporte V3 rescatado con éxito para ${serviceId}`);
 
-      } catch (err) {
-        console.error("[RESCUE-ERROR] Falló la generación del diseño V3:", err);
+      } catch (error) {
+        console.error("[RESCUE-ERROR] Falló el rescate V3:", error);
       }
     }
     return null;
