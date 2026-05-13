@@ -165,9 +165,12 @@ exports.rescueServiceForm = functions
       const dataAfter = change.after.data();
       const dataBefore = change.before.data();
 
+      // LOG DE DIAGNÓSTICO: Verificación de estado previo al filtro
+      console.log(`[RESCUE-CHECK] Estado: ${dataAfter.status}, tienePdfUrl: ${!!dataAfter.pdfUrl}`);
+
       // Se activa si el estado es PENDIENTE REVISION y NO hay una URL de reporte ya asignada
       if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl && !dataAfter.reportUrl) {
-        console.log(`[RESCUE-START] Iniciando generación de emergencia para: ${serviceId}`);
+        console.log("[RESCUE-START] Iniciando generación de PDF con jsPDF...");
         
         const { jsPDF } = require("jspdf");
         const doc = new jsPDF();
@@ -218,6 +221,7 @@ exports.rescueServiceForm = functions
         });
 
         const downloadUrl = `https://storage.googleapis.com/${bucket.name}/${filePath}`;
+        console.log(`[RESCUE-STORAGE] PDF subido con éxito: ${downloadUrl}`);
 
         // Actualizar Firestore con la URL y finalizar el servicio
         await admin.firestore().doc(`services/${serviceId}`).update({
@@ -233,7 +237,7 @@ exports.rescueServiceForm = functions
         console.log(`[RESCUE-SUCCESS] Rescate completado para ${serviceId}. URL: ${downloadUrl}`);
       }
     } catch (err) {
-      console.error(`[RESCUE-CRITICAL-FAIL] Error rescatando servicio ${serviceId}:`, err.message);
+      console.error("[RESCUE-ERROR] Falló el rescate:", err);
     }
     return null;
   });
