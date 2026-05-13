@@ -1,8 +1,22 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
+const axios = require("axios");
 
 if (!admin.apps.length) {
   admin.initializeApp();
+}
+
+/**
+ * Función auxiliar para descargar imágenes y convertirlas en Buffer
+ */
+async function getImageBuffer(url) {
+  try {
+    const response = await axios.get(url, { responseType: 'arraybuffer' });
+    return Buffer.from(response.data, 'binary');
+  } catch (error) {
+    console.error(`Error descargando imagen: ${url}`, error);
+    return null;
+  }
 }
 
 /**
@@ -46,7 +60,6 @@ exports.notifyDriverOnAssignment = functions.firestore
 
 /**
  * Cloud Function para regenerar un reporte manualmente desde el portal admin.
- * Se activa cuando el estado del servicio cambia a 'REGENERAR_MANUAL'.
  */
 exports.adminRegenerateReport = functions.firestore
   .document("services/{serviceId}")
@@ -77,7 +90,6 @@ exports.adminRegenerateReport = functions.firestore
 
 /**
  * MISIÓN 1: Sincronización en tiempo real de Servicios -> Vehículos.
- * Se dispara al crear o actualizar cualquier servicio.
  */
 exports.syncServiceToVehicle = functions.firestore
   .document("services/{serviceId}")
@@ -92,8 +104,6 @@ exports.syncServiceToVehicle = functions.firestore
     const plate = data.vehiclePlateNumber.toUpperCase().trim();
     const vehicleRef = admin.firestore().doc(`vehicles/${plate}`);
 
-    console.log(`Sincronizando vehículo desde servicio ${context.params.serviceId}. Patente: ${plate}`);
-
     return vehicleRef.set({
       plateNumber: plate,
       vehicleManufacturerName: data.vehicleManufacturerName || "",
@@ -105,11 +115,8 @@ exports.syncServiceToVehicle = functions.firestore
 
 /**
  * MISIÓN 2: Script de migración masiva para datos históricos.
- * Extrae vehículos de todos los servicios y actualiza la colección maestra.
  */
 exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context) => {
-  console.log("Iniciando migración histórica de vehículos...");
-  
   try {
     const servicesSnap = await admin.firestore().collection('services').get();
     const uniqueVehicles = new Map();
@@ -131,113 +138,228 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
     
     uniqueVehicles.forEach((v, plate) => {
       const vRef = admin.firestore().doc(`vehicles/${plate}`);
-      batch.set(vRef, {
-        ...v,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp()
-      }, { merge: true });
+      batch.set(vRef, { ...v, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
       count++;
     });
 
     await batch.commit();
-    
-    console.log(`Migración completada. ${count} vehículos sincronizados.`);
     return { success: true, message: `Se han sincronizado ${count} vehículos correctamente.` };
-    
   } catch (error) {
-    console.error("Error en migración de vehículos:", error);
-    throw new functions.https.HttpsError('internal', 'Error al procesar la migración: ' + error.message);
+    throw new functions.https.HttpsError('internal', error.message);
   }
 });
 
 /**
- * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - Función rescueServiceForm
- * Genera un PDF básico si el frontend falla en completar el ciclo de cierre.
+ * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - Versión V3 Corporativa Final
  */
 exports.rescueServiceForm = functions
   .region('southamerica-east1')
+  .runWith({ timeoutSeconds: 300, memory: '1GB' })
   .firestore
   .document("services/{serviceId}")
   .onUpdate(async (change, context) => {
     const serviceId = context.params.serviceId;
-    console.log(`[RESCUE-TRIGGER] Trigger detectado para el servicio: ${serviceId}`);
+    const dataAfter = change.after.data();
 
-    try {
-      const dataAfter = change.after.data();
-      const dataBefore = change.before.data();
-
-      // LOG DE DIAGNÓSTICO: Verificación de estado previo al filtro
-      console.log(`[RESCUE-CHECK] Estado: ${dataAfter.status}, tienePdfUrl: ${!!dataAfter.pdfUrl}`);
-
-      // Se activa si el estado es PENDIENTE REVISION y NO hay una URL de reporte ya asignada
-      if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl && !dataAfter.reportUrl) {
-        console.log("[RESCUE-START] Iniciando generación de PDF con jsPDF...");
-        
+    // Verificación de activación SRE
+    if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl) {
+      console.log(`[RESCUE-START] Generando Reporte Corporativo para: ${serviceId}`);
+      
+      try {
         const { jsPDF } = require("jspdf");
-        const doc = new jsPDF();
-
-        // Construcción del documento minimalista de respaldo
-        doc.setFontSize(20);
-        doc.setTextColor(26, 35, 126);
-        doc.text("YOTESALVO.CL", 20, 20);
-        
-        doc.setFontSize(14);
-        doc.setTextColor(0, 0, 0);
-        doc.text("COMPROBANTE DE RESPALDO (RESCATE DE SISTEMA)", 20, 35);
-        
-        doc.line(20, 40, 190, 40);
-
-        doc.setFontSize(11);
-        doc.text(`ID SERVICIO: ${dataAfter.prestacionIdentifier || serviceId}`, 20, 55);
-        doc.text(`FECHA PACTADA: ${dataAfter.scheduledStartTime || "N/A"}`, 20, 65);
-        doc.text(`PRESTACIÓN: ${dataAfter.serviceTypeName || "ASISTENCIA"}`, 20, 75);
-        
-        doc.text("DATOS DEL CLIENTE:", 20, 95);
-        doc.text(`Nombre: ${dataAfter.clientName || "N/A"}`, 30, 105);
-        doc.text(`Empresa: ${dataAfter.companyName || "PARTICULAR"}`, 30, 115);
-
-        doc.text("DATOS DEL VEHÍCULO:", 20, 135);
-        doc.text(`Patente: ${dataAfter.vehiclePlateNumber || "N/A"}`, 30, 145);
-        doc.text(`Marca/Modelo: ${dataAfter.vehicleManufacturerName || ""} ${dataAfter.vehicleModelName || ""}`, 30, 155);
-
-        doc.text("DATOS DEL COLABORADOR:", 20, 175);
-        doc.text(`Nombre: ${dataAfter.driverName || "N/A"}`, 30, 185);
-
-        doc.setFontSize(9);
-        doc.setTextColor(150);
-        doc.text("Este documento ha sido generado automáticamente por el servidor debido a una interrupción", 20, 260);
-        doc.text("en la sesión del dispositivo móvil. Validez legal interna para yotesalvo.cl.", 20, 265);
-
-        // Convertir PDF a Buffer para subida directa
-        const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
-
-        // Subir a Storage
+        const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
         const bucket = admin.storage().bucket();
-        const filePath = `reports/${serviceId}/backup_rescue_${Date.now()}.pdf`;
-        const file = bucket.file(filePath);
 
-        await file.save(pdfBuffer, {
-          metadata: { contentType: "application/pdf" },
-          public: true
-        });
+        // Configuración de Estética Corporativa
+        const CORPORATE_BLUE = [26, 35, 126];
+        const marginLeft = 20;
+        const pageWidth = 210;
+        const contentWidth = pageWidth - (marginLeft * 2);
+        let yPos = 20;
 
-        const downloadUrl = `https://storage.googleapis.com/${bucket.name}/${filePath}`;
-        console.log(`[RESCUE-STORAGE] PDF subido con éxito: ${downloadUrl}`);
+        // --- HEADER ---
+        try {
+          const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
+          const logoBuffer = await getImageBuffer(logoUrl);
+          if (logoBuffer) {
+            doc.addImage(logoBuffer, 'PNG', marginLeft, 10, 40, 15);
+          }
+        } catch (e) {
+          console.log("No se pudo cargar el logo:", e.message);
+        }
 
-        // Actualizar Firestore con la URL y finalizar el servicio
+        doc.setFontSize(14);
+        doc.setTextColor(...CORPORATE_BLUE);
+        doc.setFont("helvetica", "bold");
+        doc.text("REGISTRO PRESTACIÓN DE SERVICIO", pageWidth - marginLeft, 18, { align: 'right' });
+        doc.setFontSize(10);
+        doc.setTextColor(100);
+        doc.text(`ID: ${dataAfter.prestacionIdentifier || serviceId}`, pageWidth - marginLeft, 23, { align: 'right' });
+        
+        doc.setDrawColor(200);
+        doc.setLineWidth(0.5);
+        doc.line(marginLeft, 28, pageWidth - marginLeft, 28);
+        yPos = 40;
+
+        // Helper para dibujar cabeceras de sección con línea
+        const drawSectionHeader = (title) => {
+          if (yPos > 260) { doc.addPage(); yPos = 20; }
+          doc.setFontSize(11);
+          doc.setTextColor(...CORPORATE_BLUE);
+          doc.setFont("helvetica", "bold");
+          doc.text(title, marginLeft, yPos);
+          yPos += 2;
+          doc.setDrawColor(...CORPORATE_BLUE);
+          doc.line(marginLeft, yPos, pageWidth - marginLeft, yPos);
+          yPos += 7;
+          doc.setTextColor(0);
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(9);
+        };
+
+        const col1 = marginLeft;
+        const col2 = marginLeft + 45;
+        const col3 = marginLeft + 90;
+        const col4 = marginLeft + 135;
+
+        // 1. INFORMACIÓN GENERAL
+        drawSectionHeader("INFORMACIÓN GENERAL");
+        doc.setFont("helvetica", "bold"); doc.text("Fecha:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceDate || dataAfter.fecha || "-", col1 + 12, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Hora:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceTime || dataAfter.hora || "-", col2 + 10, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Contrato:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.contract || "-", col3 + 16, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Prestación:", col4, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceTypeName || "-", col4 + 18, yPos);
+        yPos += 12;
+
+        // 2. CLIENTE
+        drawSectionHeader("CLIENTE");
+        doc.setFont("helvetica", "bold"); doc.text("Nombre:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.clientName || "-", col1 + 15, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("RUT:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.clientRut || "-", col3 + 10, yPos);
+        yPos += 12;
+
+        // 3. VEHÍCULO
+        drawSectionHeader("VEHÍCULO");
+        doc.setFont("helvetica", "bold"); doc.text("Patente:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehiclePlateNumber || "-", col1 + 15, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Marca:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehicleManufacturerName || "-", col2 + 12, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Modelo:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehicleModelName || "-", col3 + 14, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Color:", col4, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehicleColor || "-", col4 + 11, yPos);
+        yPos += 7;
+        doc.setFont("helvetica", "bold"); doc.text("Kilometraje:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(`${dataAfter.vehicleMileage || dataAfter.odometerStart || "-"} KM`, col1 + 18, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Combustible:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.fuelLevel || "-", col2 + 22, yPos);
+        yPos += 15;
+
+        // 4. DETALLES DE RUTA
+        drawSectionHeader("DETALLES DEL SERVICIO");
+        doc.setFont("helvetica", "bold"); doc.text("Origen:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.origin || "-", col1 + 15, yPos);
+        yPos += 6;
+        doc.setFont("helvetica", "bold"); doc.text("Destino:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.destination || "-", col1 + 15, yPos);
+        yPos += 15;
+
+        // 5. SET FOTOGRÁFICO (Cuadrícula 3xN)
+        const addImagesFromPath = async (path, sectionTitle) => {
+          const [files] = await bucket.getFiles({ prefix: path });
+          const imageFiles = files.filter(f => /\.(jpg|jpeg|png)$/i.test(f.name) && !f.name.includes('signature.png'));
+          
+          if (imageFiles.length > 0) {
+            drawSectionHeader(sectionTitle);
+            
+            const cols = 3;
+            const gap = 4;
+            const imgWidth = (contentWidth - (gap * (cols - 1))) / cols;
+            const imgHeight = imgWidth * 0.75;
+            
+            let currentCol = 0;
+            for (const file of imageFiles) {
+              const [url] = await file.getSignedUrl({ action: 'read', expires: '03-09-2491' });
+              const buffer = await getImageBuffer(url);
+              if (buffer) {
+                if (yPos + imgHeight > 280) { doc.addPage(); yPos = 20; }
+                const x = marginLeft + (currentCol * (imgWidth + gap));
+                
+                // Borde gris muy fino
+                doc.setDrawColor(230);
+                doc.setLineWidth(0.1);
+                doc.rect(x - 0.1, yPos - 0.1, imgWidth + 0.2, imgHeight + 0.2);
+                
+                doc.addImage(buffer, 'JPEG', x, yPos, imgWidth, imgHeight);
+                
+                currentCol++;
+                if (currentCol === cols) {
+                  currentCol = 0;
+                  yPos += imgHeight + gap;
+                }
+              }
+            }
+            if (currentCol !== 0) yPos += imgHeight + gap;
+            yPos += 5;
+          }
+        };
+
+        // Escanear carpetas de fotos
+        await addImagesFromPath(`services/${serviceId}/`, "SET FOTOGRÁFICO DE RESPALDO");
+        await addImagesFromPath(`services/${serviceId}/danos_preexistentes/`, "REGISTRO DE DAÑOS Y NO CONFORMIDADES");
+
+        // 6. CONFORMIDAD Y FIRMA
+        if (yPos > 240) { doc.addPage(); yPos = 20; }
+        drawSectionHeader("CONFORMIDAD");
+        
+        const conformityText = dataAfter.conformityText || "Declaro haber recibido el vehículo en las condiciones descritas en este informe y acepto la prestación del servicio realizado por yotesalvo.cl, certificando que el mismo se entrega conforme a lo acordado.";
+        const splitText = doc.splitTextToSize(conformityText, contentWidth * 0.65);
+        doc.text(splitText, marginLeft, yPos + 5);
+        
+        // Firma a la derecha
+        const signatureFile = bucket.file(`services/${serviceId}/signature.png`);
+        const [sigExists] = await signatureFile.exists();
+        if (sigExists) {
+          const [sigUrl] = await signatureFile.getSignedUrl({ action: 'read', expires: '03-09-2491' });
+          const sigBuffer = await getImageBuffer(sigUrl);
+          if (sigBuffer) {
+            const sigX = pageWidth - marginLeft - 55;
+            doc.addImage(sigBuffer, 'PNG', sigX, yPos, 55, 22);
+            doc.setDrawColor(0);
+            doc.setLineWidth(0.5);
+            doc.line(sigX, yPos + 23, sigX + 55, yPos + 23);
+            doc.setFontSize(8);
+            doc.text("Firma del Cliente", sigX + 27.5, yPos + 27, { align: 'center' });
+          }
+        }
+
+        // Finalización del documento
+        const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
+        const reportPath = `reports/${serviceId}/RESCUE_FINAL_${Date.now()}.pdf`;
+        await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
+
+        const finalUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
+
         await admin.firestore().doc(`services/${serviceId}`).update({
-          pdfUrl: downloadUrl,
-          reportUrl: downloadUrl,
+          pdfUrl: finalUrl,
+          reportUrl: finalUrl,
           status: "FINALIZADO",
           metadata: {
-            generatedBy: "CLOUD_RESCUE_SYSTEM",
+            generatedBy: "CLOUD_RESCUE_V3_DESIGN",
+            style: "CORPORATE_STANDARD",
             generatedAt: admin.firestore.FieldValue.serverTimestamp()
           }
         });
 
-        console.log(`[RESCUE-SUCCESS] Rescate completado para ${serviceId}. URL: ${downloadUrl}`);
+        console.log(`[RESCUE-SUCCESS] Reporte corporativo V3 generado con éxito para ${serviceId}`);
+
+      } catch (err) {
+        console.error("[RESCUE-ERROR] Falló la generación del diseño V3:", err);
       }
-    } catch (err) {
-      console.error("[RESCUE-ERROR] Falló el rescate:", err);
     }
     return null;
   });
