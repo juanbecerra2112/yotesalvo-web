@@ -150,20 +150,25 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
 });
 
 /**
- * SISTEMA DE RESCATE DE EMERGENCIA (SRE)
+ * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - Función rescueServiceForm
  * Genera un PDF básico si el frontend falla en completar el ciclo de cierre.
  */
-exports.emergencyPdfRescuer = functions.firestore
+exports.rescueServiceForm = functions
+  .region('southamerica-east1')
+  .firestore
   .document("services/{serviceId}")
   .onUpdate(async (change, context) => {
-    const dataAfter = change.after.data();
     const serviceId = context.params.serviceId;
+    console.log(`[RESCUE-TRIGGER] Trigger detectado para el servicio: ${serviceId}`);
 
-    // Se activa si el estado es PENDIENTE REVISION y NO hay una URL de reporte ya asignada
-    if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl && !dataAfter.reportUrl) {
-      console.log(`[SRE-RESCUE] Iniciando generación de emergencia para: ${serviceId}`);
-      
-      try {
+    try {
+      const dataAfter = change.after.data();
+      const dataBefore = change.before.data();
+
+      // Se activa si el estado es PENDIENTE REVISION y NO hay una URL de reporte ya asignada
+      if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl && !dataAfter.reportUrl) {
+        console.log(`[RESCUE-START] Iniciando generación de emergencia para: ${serviceId}`);
+        
         const { jsPDF } = require("jspdf");
         const doc = new jsPDF();
 
@@ -225,11 +230,10 @@ exports.emergencyPdfRescuer = functions.firestore
           }
         });
 
-        console.log(`[SRE-SUCCESS] Rescate completado para ${serviceId}. URL: ${downloadUrl}`);
-
-      } catch (err) {
-        console.error(`[SRE-CRITICAL-FAIL] Error rescatando servicio ${serviceId}:`, err.message);
+        console.log(`[RESCUE-SUCCESS] Rescate completado para ${serviceId}. URL: ${downloadUrl}`);
       }
+    } catch (err) {
+      console.error(`[RESCUE-CRITICAL-FAIL] Error rescatando servicio ${serviceId}:`, err.message);
     }
     return null;
   });
