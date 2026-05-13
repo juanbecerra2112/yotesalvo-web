@@ -113,7 +113,7 @@ export default function PreInvoicesPage() {
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
     const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map(st => [st.id, st])), [serviceTypes]);
     const companyMap = useMemo(() => new Map(companies?.map(c => [c.id, c])), [companies]);
-    const companyNameToIdMap = useMemo(() => new Map(companies?.map(c => [c.name.toUpperCase(), c.id])), [companies]);
+    const companyNameToIdMap = useMemo(() => new Map(companies?.filter(c => c.name).map(c => [c.name.toUpperCase(), c.id])), [companies]);
 
     const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
     const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])),[manufacturers]);

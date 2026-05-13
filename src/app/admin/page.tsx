@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useMemo, useState } from 'react';
@@ -14,7 +13,7 @@ import {
     Tooltip, Legend, Line, Bar 
 } from 'recharts';
 import { TrendingUp, TrendingDown, DollarSign, Wrench, Users, BarChart as BarChartIcon, Filter, Trophy } from 'lucide-react';
-import type { Service, ServiceType, Driver, ServiceStatus } from '@/lib/types';
+import type { Service, ServiceType, Driver, ServiceStatus, Company } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
@@ -108,6 +107,9 @@ export default function DashboardPage() {
 
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
+
+    const companiesQuery = useMemoFirebase(() => (firestore) ? collection(firestore, 'companies') : null, [firestore]);
+    const { data: companies } = useCollection<Company>(companiesQuery);
 
     const isLoading = isLoadingServices || isLoadingServiceTypes || isLoadingDrivers;
 
