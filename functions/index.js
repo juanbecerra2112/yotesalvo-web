@@ -151,6 +151,7 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
 
 /**
  * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - Versión V3 Corporativa Final
+ * Extrae datos avanzados de logs y formEntries para máxima fidelidad.
  */
 exports.rescueServiceForm = functions
   .region('southamerica-east1')
@@ -172,12 +173,13 @@ exports.rescueServiceForm = functions
         const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
         const bucket = admin.storage().bucket();
 
-        // --- DATA MINING ADICIONAL ---
+        // --- MINERÍA DE DATOS AVANZADA ---
         const [logsSnap, formEntriesSnap] = await Promise.all([
           admin.firestore().collection("services").doc(serviceId).collection("logs").orderBy("timestamp", "asc").get(),
           admin.firestore().collection("services").doc(serviceId).collection("formEntries").limit(1).get()
         ]);
 
+        // 1. Extraer Horarios Reales de Logs
         let actualStartTimeStr = "-";
         let actualEndTimeStr = "-";
         logsSnap.forEach(logDoc => {
@@ -192,6 +194,7 @@ exports.rescueServiceForm = functions
           }
         });
 
+        // 2. Extraer Daños de FormEntries
         let damageText = "Sin daños suministrados";
         if (!formEntriesSnap.empty) {
           const entry = formEntriesSnap.docs[0].data();
@@ -200,9 +203,10 @@ exports.rescueServiceForm = functions
           }
         }
 
-        const kmStart = dataAfter.odometerStart || dataAfter.startMileage || 0;
-        const kmEnd = dataAfter.odometerEnd || dataAfter.endMileage || 0;
-        const kmTotal = (kmEnd > 0 && kmStart > 0) ? (kmEnd - kmStart) : "-";
+        // 3. Cálculo Seguro de Kilometraje
+        const kmStart = Number(dataAfter.odometerStart || dataAfter.startMileage || 0);
+        const kmEnd = Number(dataAfter.odometerEnd || dataAfter.endMileage || 0);
+        const kmTotal = (kmEnd > 0 && kmStart > 0 && kmEnd >= kmStart) ? (kmEnd - kmStart) : "-";
 
         // Configuración de Estética Corporativa
         const CORPORATE_BLUE = [26, 35, 126];
@@ -235,7 +239,7 @@ exports.rescueServiceForm = functions
         doc.line(marginLeft, 28, pageWidth - marginLeft, 28);
         yPos = 40;
 
-        // Helper para dibujar cabeceras de sección con línea
+        // Helper para dibujar cabeceras de sección
         const drawSectionHeader = (title) => {
           if (yPos > 260) { doc.addPage(); yPos = 20; }
           doc.setFontSize(11);
@@ -302,7 +306,7 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.fuelLevel || "-", col4 + 22, yPos);
         yPos += 15;
 
-        // 4. DETALLES DE RUTA
+        // 4. DETALLES DE SERVICIO
         drawSectionHeader("DETALLES DEL SERVICIO");
         doc.setFont("helvetica", "bold"); doc.text("Inicio Real:", col1, yPos);
         doc.setFont("helvetica", "normal"); doc.text(actualStartTimeStr, col1 + 18, yPos);
@@ -343,7 +347,7 @@ exports.rescueServiceForm = functions
                 if (yPos + imgHeight > 280) { doc.addPage(); yPos = 20; }
                 const x = marginLeft + (currentCol * (imgWidth + gap));
                 
-                // Borde gris muy fino
+                // Borde gris fino
                 doc.setDrawColor(230);
                 doc.setLineWidth(0.1);
                 doc.rect(x - 0.1, yPos - 0.1, imgWidth + 0.2, imgHeight + 0.2);
@@ -362,7 +366,6 @@ exports.rescueServiceForm = functions
           }
         };
 
-        // Escanear carpetas de fotos
         await addImagesFromPath(`services/${serviceId}/`, "SET FOTOGRÁFICO DE RESPALDO");
         await addImagesFromPath(`services/${serviceId}/danos_preexistentes/`, "REGISTRO FOTOGRÁFICO DE DAÑOS");
 
@@ -397,7 +400,7 @@ exports.rescueServiceForm = functions
         await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
 
         const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
-        console.log(`[RESCUE-STORAGE] PDF subido con éxito: ${fileUrl}`);
+        console.log(`[RESCUE-STORAGE] PDF V3 subido con éxito: ${fileUrl}`);
 
         await admin.firestore().doc(`services/${serviceId}`).update({
           pdfUrl: fileUrl,
