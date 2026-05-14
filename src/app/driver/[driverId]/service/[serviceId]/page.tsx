@@ -8,9 +8,9 @@ import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Clock, Car, Wrench, User, History, Phone, Mail, Edit } from 'lucide-react';
+import { ArrowLeft, Clock, Car, Wrench, User, History, Phone, Mail, Edit, AlertTriangle } from 'lucide-react';
 import { StatusBar } from '@/components/ui/status-bar';
 
 import type { Service } from '@/lib/types';
@@ -81,7 +81,7 @@ export default function DriverServiceDetailPage() {
         return <div className="p-4 text-center">Servicio no encontrado.</div>
     }
 
-    const { scheduledStartTime, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName, clientPhone, clientEmail, origin, destination } = service;
+    const { scheduledStartTime, vehicleManufacturerName, vehicleModelName, vehiclePlateNumber, clientName, serviceTypeName, clientPhone, clientEmail, origin, destination, notes } = service;
 
     const infoItems = [
         { icon: Clock, label: 'Hora Agendada', value: format(parseISO(scheduledStartTime), "d 'de' MMMM, HH:mm 'hrs'", { locale: es }) },
@@ -127,6 +127,23 @@ export default function DriverServiceDetailPage() {
                             ))}
                         </CardContent>
                     </Card>
+
+                    {/* NUEVO: Cuadro de Observaciones de la Prestación */}
+                    {notes && (
+                        <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20 shadow-sm">
+                            <CardHeader className="pb-2">
+                                <CardTitle className="text-sm font-black flex items-center gap-2 text-amber-800 dark:text-amber-400 uppercase tracking-wider">
+                                    <AlertTriangle className="h-4 w-4" />
+                                    Instrucciones y Observaciones
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-sm whitespace-pre-wrap text-amber-900 dark:text-amber-100 font-semibold leading-relaxed">
+                                    {notes}
+                                </p>
+                            </CardContent>
+                        </Card>
+                    )}
 
                     <ServiceMap origin={origin} destination={destination} />
                     
