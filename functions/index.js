@@ -307,7 +307,7 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.destination || "-", col1 + 15, yPos);
         yPos += 15;
 
-        drawSectionHeader("DAÑOS PREEXISTENTES / NO CONFORMIDADES");
+        drawSectionHeader("DAÑOS PREEXISTENTES");
         const splitDamage = doc.splitTextToSize(damageText, contentWidth);
         doc.text(splitDamage, marginLeft, yPos);
         yPos += (splitDamage.length * 5) + 10;
@@ -363,16 +363,19 @@ exports.rescueServiceForm = functions
         // 2. DESPACHO AUTOMATIZADO V6
         const notificationPromises = [];
 
-        // WhatsApp (Twilio)
-        if (clientInfoAtService.phone && process.env.TWILIO_SID && process.env.TWILIO_TOKEN) {
-            const twilioClient = twilio(process.env.TWILIO_SID, process.env.TWILIO_TOKEN);
+        // WhatsApp (Twilio) - Usando nombres exactos de tu .env
+        const twilioSid = process.env.TWILIO_ACCOUNT_SID;
+        const twilioToken = process.env.TWILIO_AUTH_TOKEN;
+
+        if (clientInfoAtService.phone && twilioSid && twilioToken) {
+            const twilioClient = require('twilio')(twilioSid, twilioToken);
             let phone = clientInfoAtService.phone.replace(/\D/g, '');
             if (phone.length === 9) phone = `56${phone}`;
             
             notificationPromises.push(
                 twilioClient.messages.create({
                     to: `whatsapp:+${phone}`,
-                    messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID,
+                    from: process.env.TWILIO_PHONE_NUMBER || 'whatsapp:+56981522056',
                     contentSid: process.env.TWILIO_FINISH_SERVICE_TEMPLATE_SID,
                     contentVariables: JSON.stringify({
                         "1": clientInfoAtService.name,
@@ -384,18 +387,21 @@ exports.rescueServiceForm = functions
             );
         }
 
-        // Email (Nodemailer)
-        if (clientInfoAtService.email && process.env.EMAIL_USER && process.env.EMAIL_PASS) {
-            const transporter = nodemailer.createTransport({
+        // Email (Nodemailer) - Usando nombres exactos de tu .env
+        if (clientInfoAtService.email && process.env.SMTP_USER && process.env.SMTP_PASS) {
+            const transporter = require('nodemailer').createTransport({
                 host: process.env.SMTP_HOST || 'smtp.gmail.com',
                 port: parseInt(process.env.SMTP_PORT || '465'),
                 secure: true,
-                auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
+                auth: { 
+                    user: process.env.SMTP_USER, 
+                    pass: process.env.SMTP_PASS 
+                }
             });
 
             notificationPromises.push(
                 transporter.sendMail({
-                    from: `"yotesalvo.cl" <${process.env.EMAIL_USER}>`,
+                    from: `"yotesalvo.cl" <${process.env.SMTP_USER}>`,
                     to: clientInfoAtService.email,
                     subject: `Registro de Prestación Finalizado - ID: ${dataAfter.prestacionIdentifier || serviceId}`,
                     html: `
@@ -418,7 +424,9 @@ exports.rescueServiceForm = functions
         }
 
         const results = await Promise.allSettled(notificationPromises);
-        const errorLogs = results.filter(r => r.status === 'fulfilled' && String(r.value).includes('Fallo')).map(r => r.value);
+        const errorLogs = results
+            .filter(r => r.status === 'fulfilled' && String(r.value).includes('Fallo'))
+            .map(r => r.value);
 
         // 3. CIERRE DE EXPEDIENTE
         await admin.firestore().doc(`services/${serviceId}`).update({
