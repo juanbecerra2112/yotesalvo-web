@@ -3,7 +3,7 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, serverTimestamp, writeBatch, where, getDoc } from 'firebase/firestore';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -13,7 +13,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2 } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2 } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -38,9 +39,7 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
-
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
     id: string;
@@ -105,53 +104,184 @@ const statusColors: Record<ServiceStatus, string> = {
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
 
-
-function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, setIsOpen: (open: boolean) => void, service: FullService | null }) {
+/**
+ * MODAL DE EDICIÓN RÁPIDA (ADMIN V1)
+ */
+function EditExpedienteDialog({ isOpen, setIsOpen, expediente }: { isOpen: boolean, setIsOpen: (open: boolean) => void, expediente: Expediente | null }) {
     const firestore = useFirestore();
     const { toast } = useToast();
-    const isMounted = useRef(true);
+    const [isSaving, setIsSaving] = useState(false);
+    
+    // Estados locales para los campos editables
+    const [clientName, setClientName] = useState('');
+    const [companyName, setCompanyName] = useState('');
+    const [clientInternalId, setClientInternalId] = useState('');
+    const [plateNumber, setPlateNumber] = useState('');
+    const [manufacturer, setManufacturer] = useState('');
+    const [model, setModel] = useState('');
+    const [status, setStatus] = useState<ServiceStatus>('POR ASIGNAR');
+    
+    // Estado para prestaciones individuales
+    const [prestaciones, setPrestaciones] = useState<{ id: string, name: string }[]>([]);
 
     useEffect(() => {
-        isMounted.current = true;
-        return () => { isMounted.current = false; };
-    }, []);
-    
-    if (!service) return null;
+        if (expediente && isOpen) {
+            const main = expediente.mainService;
+            setClientName(main.clientName || main.client.name || '');
+            setCompanyName(main.companyName || '');
+            setClientInternalId(main.clientInternalId || '');
+            setPlateNumber(main.vehiclePlateNumber || main.vehicle.plateNumber || '');
+            setManufacturer(main.vehicleManufacturerName || main.vehicle.model.manufacturer.name || '');
+            setModel(main.vehicleModelName || main.vehicle.model.name || '');
+            setStatus(main.status);
+            setPrestaciones(expediente.services.map(s => ({ id: s.id, name: s.serviceTypeName || '' })));
+        }
+    }, [expediente, isOpen]);
 
-    const handleRegenerateReport = (e: React.MouseEvent) => {
-        e.preventDefault();
-        if (!firestore || !service.id) return;
+    const handleSave = async () => {
+        if (!firestore || !expediente) return;
+        setIsSaving(true);
+        
+        try {
+            const batch = writeBatch(firestore);
+            
+            // 1. Datos del expediente (Se actualizan en TODOS los servicios del grupo para mantener consistencia)
+            const updates: any = {};
+            const main = expediente.mainService;
 
-        const serviceRef = doc(firestore, 'services', service.id);
-        const updateData = { status: 'REGENERAR_MANUAL', updatedAt: serverTimestamp() };
+            if (clientName !== (main.clientName || main.client.name)) updates.clientName = clientName.toUpperCase();
+            if (companyName !== main.companyName) updates.companyName = companyName.toUpperCase();
+            if (clientInternalId !== main.clientInternalId) updates.clientInternalId = clientInternalId.toUpperCase();
+            if (plateNumber !== (main.vehiclePlateNumber || main.vehicle.plateNumber)) updates.vehiclePlateNumber = plateNumber.toUpperCase();
+            if (manufacturer !== (main.vehicleManufacturerName || main.vehicle.model.manufacturer.name)) updates.vehicleManufacturerName = manufacturer.toUpperCase();
+            if (model !== (main.vehicleModelName || main.vehicle.model.name)) updates.vehicleModelName = model.toUpperCase();
+            if (status !== main.status) updates.status = status;
 
-        updateDoc(serviceRef, updateData).then(() => {
-            if (isMounted.current) {
-                toast({ title: 'Petición enviada' });
-                setIsOpen(false);
-            }
-        });
+            expediente.services.forEach(s => {
+                const sRef = doc(firestore, 'services', s.id);
+                // Buscar si el nombre de esta prestación cambió específicamente
+                const prestacionInfo = prestaciones.find(p => p.id === s.id);
+                const localUpdates = { ...updates };
+                if (prestacionInfo && prestacionInfo.name !== s.serviceTypeName) {
+                    localUpdates.serviceTypeName = prestacionInfo.name.toUpperCase();
+                }
+
+                if (Object.keys(localUpdates).length > 0) {
+                    batch.update(sRef, { ...localUpdates, updatedAt: serverTimestamp() });
+                }
+            });
+
+            await batch.commit();
+            toast({ title: "Expediente Actualizado", description: "Los cambios han sido guardados exitosamente." });
+            setIsOpen(false);
+        } catch (error: any) {
+            console.error("Error al actualizar expediente:", error);
+            toast({ variant: 'destructive', title: "Error", description: error.message });
+        } finally {
+            setIsSaving(false);
+        }
     };
+
+    if (!expediente) return null;
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-xl">
-                <DialogHeader>
-                    <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
-                    <DialogDescription>ID: {service.prestacionIdentifier || service.id}</DialogDescription>
+            <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0">
+                <DialogHeader className="p-6 pb-0">
+                    <DialogTitle className="text-xl font-bold flex items-center gap-2">
+                        <FileText className="h-5 w-5 text-primary" />
+                        Edición Rápida de Expediente
+                    </DialogTitle>
+                    <DialogDescription>ID: {expediente.id}</DialogDescription>
                 </DialogHeader>
-                 <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto pr-4">
-                    <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Estado</span><Badge className={cn('border font-normal', statusColors[service.status])}>{service.status}</Badge></div>
-                    <Separator />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="text-xs space-y-1"><p className="text-muted-foreground font-bold uppercase">Cliente</p><p className="font-medium">{service.client.name}</p></div>
-                        <div className="text-xs space-y-1"><p className="text-muted-foreground font-bold uppercase">Patente</p><p className="font-medium font-mono uppercase">{service.vehicle.plateNumber}</p></div>
+
+                <ScrollArea className="flex-1 px-6 py-4">
+                    <div className="space-y-6">
+                        {/* SECCIÓN 1: CLIENTE Y EMPRESA */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="space-y-2">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground">ID Cliente (Interno)</Label>
+                                <Input value={clientInternalId} onChange={e => setClientInternalId(e.target.value)} placeholder="N/A" />
+                            </div>
+                            <div className="space-y-2 md:col-span-2">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Empresa / Contrato</Label>
+                                <Input value={companyName} onChange={e => setCompanyName(e.target.value)} placeholder="PARTICULAR" />
+                            </div>
+                            <div className="space-y-2 md:col-span-3">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Nombre del Cliente</Label>
+                                <Input value={clientName} onChange={e => setClientName(e.target.value)} placeholder="NOMBRE COMPLETO" />
+                            </div>
+                        </div>
+
+                        <Separator />
+
+                        {/* SECCIÓN 2: VEHÍCULO */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="space-y-2">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Patente</Label>
+                                <Input value={plateNumber} onChange={e => setPlateNumber(e.target.value)} className="font-mono uppercase" placeholder="AAAA00" />
+                            </div>
+                            <div className="space-y-2">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Marca</Label>
+                                <Input value={manufacturer} onChange={e => setManufacturer(e.target.value)} placeholder="MARCA" />
+                            </div>
+                            <div className="space-y-2">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Modelo</Label>
+                                <Input value={model} onChange={e => setModel(e.target.value)} placeholder="MODELO" />
+                            </div>
+                        </div>
+
+                        <Separator />
+
+                        {/* SECCIÓN 3: ESTADO Y PRESTACIONES */}
+                        <div className="space-y-4">
+                            <div className="space-y-2 w-full md:w-1/2">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Estado del Expediente</Label>
+                                <Select value={status} onValueChange={(v: any) => setStatus(v)}>
+                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        {Object.keys(statusColors).map(s => (
+                                            <SelectItem key={s} value={s}>{s}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="space-y-3 bg-muted/30 p-4 rounded-lg border">
+                                <Label className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-2">
+                                    <Wrench className="h-3 w-3" />
+                                    Detalle de Prestaciones
+                                </Label>
+                                <div className="space-y-3">
+                                    {prestaciones.map((p, idx) => (
+                                        <div key={p.id} className="flex items-center gap-2">
+                                            <span className="text-[10px] font-bold text-muted-foreground w-6">#{idx+1}</span>
+                                            <Input 
+                                                value={p.name} 
+                                                onChange={e => {
+                                                    const updated = [...prestaciones];
+                                                    updated[idx].name = e.target.value;
+                                                    setPrestaciones(updated);
+                                                }} 
+                                                placeholder="Nombre de la prestación..."
+                                                className="h-8 text-xs"
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                </div>
-                <DialogFooter className="gap-2">
-                    <Button variant="outline" className="text-orange-600 border-orange-200" onClick={handleRegenerateReport}>Regenerar Informe</Button>
-                    <Button asChild variant="secondary"><Link href={`/admin/services/${service.id}#log`} onClick={() => setIsOpen(false)}>Ver Bitácora</Link></Button>
-                    <DialogClose asChild><Button variant="outline">Cerrar</Button></DialogClose>
+                </ScrollArea>
+
+                <DialogFooter className="p-6 bg-muted/20 border-t">
+                    <DialogClose asChild>
+                        <Button variant="outline">Cancelar</Button>
+                    </DialogClose>
+                    <Button onClick={handleSave} disabled={isSaving}>
+                        {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                        Guardar Cambios
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -165,8 +295,10 @@ export default function ServicesPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
     const [expedienteToAnular, setExpedienteToAnular] = useState<Expediente | null>(null);
-    const [isDetailOpen, setIsDetailOpen] = useState(false);
-    const [selectedService, setSelectedService] = useState<FullService | null>(null);
+    
+    // Estado para edición rápida
+    const [isEditQuickOpen, setIsEditQuickOpen] = useState(false);
+    const [expedienteToEdit, setExpedienteToEdit] = useState<Expediente | null>(null);
 
     const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
@@ -252,8 +384,8 @@ export default function ServicesPage() {
                 : list.map((e) => {
                     const vehicleInfo = [
                         e.mainService.vehicle.plateNumber,
-                        e.mainService.vehicle.model.manufacturer.name,
-                        e.mainService.vehicle.model.name
+                        e.mainService.vehicleManufacturerName || e.mainService.vehicle.model.manufacturer.name,
+                        e.mainService.vehicleModelName || e.mainService.vehicle.model.name
                     ].filter(Boolean).join(' - ').toUpperCase();
 
                     return (
@@ -298,7 +430,10 @@ export default function ServicesPage() {
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onSelect={() => router.push(`/admin/services/${e.mainService.id}`)}>Ver Expediente</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => { setExpedienteToEdit(e); setIsEditQuickOpen(true); }}>
+                                            Editar Rápido
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => router.push(`/admin/services/${e.mainService.id}`)}>Ver Expediente Completo</DropdownMenuItem>
                                         {!isAnnulled && <DropdownMenuItem className="text-destructive" onSelect={() => { setExpedienteToAnular(e); setIsAnularDialogOpen(true); }}>Anular</DropdownMenuItem>}
                                     </DropdownMenuContent>
                                 </DropdownMenu>
@@ -327,7 +462,13 @@ export default function ServicesPage() {
             </Tabs>
 
              <AnularServicioDialog isOpen={isAnularDialogOpen} setIsOpen={setIsAnularDialogOpen} serviceIds={expedienteToAnular ? expedienteToAnular.services.map(s => s.id) : []} onSuccess={() => { setExpedienteToAnular(null); }} />
-             <ServiceDetailDialog isOpen={isDetailOpen} setIsOpen={setIsDetailOpen} service={selectedService} />
+             
+             {/* MODAL DE EDICIÓN RÁPIDA */}
+             <EditExpedienteDialog 
+                isOpen={isEditQuickOpen} 
+                setIsOpen={setIsEditQuickOpen} 
+                expediente={expedienteToEdit} 
+             />
         </div>
     );
 }
