@@ -13,7 +13,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2 } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -228,7 +228,7 @@ export default function ServicesPage() {
         });
 
         const filtered = !searchTerm.trim() ? all : all.filter(e => {
-            const searchStr = [e.id, e.mainService.client.name, e.mainService.vehicle.plateNumber].join(' ').toLowerCase();
+            const searchStr = [e.id, e.mainService.client.name, e.mainService.vehicle.plateNumber, e.mainService.companyName].join(' ').toLowerCase();
             return searchStr.includes(searchTerm.toLowerCase());
         });
 
@@ -239,32 +239,73 @@ export default function ServicesPage() {
         <Table>
             <TableHeader className="bg-muted/50">
                 <TableRow>
-                    <TableHead>ID Cliente</TableHead>
+                    <TableHead className="w-[180px]">ID Cliente</TableHead>
+                    <TableHead>Empresa</TableHead>
                     <TableHead>Cliente</TableHead>
-                    <TableHead>Patente</TableHead>
+                    <TableHead>Vehículo</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {isLoading ? Array.from({ length: 5 }).map((_, i) => (<TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-6 w-full" /></TableCell></TableRow>))
-                : list.map((e) => (
-                    <TableRow key={e.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${e.mainService.id}`)}>
-                        <TableCell className="font-mono text-[10px] font-bold uppercase">{e.mainService.clientInternalId || 'N/A'}</TableCell>
-                        <TableCell className="text-xs font-bold uppercase">{e.mainService.client.name}</TableCell>
-                        <TableCell className="font-mono text-xs font-bold uppercase">{e.mainService.vehicle.plateNumber}</TableCell>
-                        <TableCell><Badge className={cn('text-[9px] h-5 py-0 px-2 font-bold', isAnnulled ? 'bg-red-50 text-red-700' : expedienteStatusColors[e.expedienteStatus])}>{isAnnulled ? 'ANULADO' : e.expedienteStatus}</Badge></TableCell>
-                        <TableCell className="text-right" onClick={c => c.stopPropagation()}>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem onSelect={() => router.push(`/admin/services/${e.mainService.id}`)}>Ver Expediente</DropdownMenuItem>
-                                    {!isAnnulled && <DropdownMenuItem className="text-destructive" onSelect={() => { setExpedienteToAnular(e); setIsAnularDialogOpen(true); }}>Anular</DropdownMenuItem>}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </TableCell>
-                    </TableRow>
-                ))}
+                {isLoading ? Array.from({ length: 5 }).map((_, i) => (<TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell></TableRow>))
+                : list.map((e) => {
+                    const vehicleInfo = [
+                        e.mainService.vehicle.plateNumber,
+                        e.mainService.vehicle.model.manufacturer.name,
+                        e.mainService.vehicle.model.name
+                    ].filter(Boolean).join(' - ').toUpperCase();
+
+                    return (
+                        <TableRow key={e.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${e.mainService.id}`)}>
+                            <TableCell className="py-3">
+                                <div className="flex flex-col gap-1">
+                                    <span className="font-mono text-[11px] font-black text-primary uppercase">{e.mainService.clientInternalId || e.id.substring(0, 8)}</span>
+                                    <div className="flex flex-col gap-0.5">
+                                        {e.services.map((s, idx) => (
+                                            <div key={s.id} className="flex items-center gap-1.5 text-[9px] text-muted-foreground uppercase font-semibold">
+                                                <div className="w-1 h-1 rounded-full bg-slate-300" />
+                                                {s.serviceTypeName}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase">
+                                    <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                                    {e.mainService.companyName || 'PARTICULAR'}
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                <div className="flex items-center gap-2 text-xs font-bold uppercase">
+                                    <User className="h-3.5 w-3.5 text-slate-400" />
+                                    {e.mainService.client.name}
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                <div className="flex items-center gap-2 text-xs font-bold font-mono text-slate-600 uppercase">
+                                    <Car className="h-3.5 w-3.5 text-slate-400" />
+                                    {vehicleInfo}
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                <Badge className={cn('text-[9px] h-5 py-0 px-2 font-bold uppercase', isAnnulled ? 'bg-red-50 text-red-700' : expedienteStatusColors[e.expedienteStatus])}>
+                                    {isAnnulled ? 'ANULADO' : e.expedienteStatus}
+                                </Badge>
+                            </TableCell>
+                            <TableCell className="text-right" onClick={c => c.stopPropagation()}>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem onSelect={() => router.push(`/admin/services/${e.mainService.id}`)}>Ver Expediente</DropdownMenuItem>
+                                        {!isAnnulled && <DropdownMenuItem className="text-destructive" onSelect={() => { setExpedienteToAnular(e); setIsAnularDialogOpen(true); }}>Anular</DropdownMenuItem>}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </TableCell>
+                        </TableRow>
+                    );
+                })}
             </TableBody>
         </Table>
     );
@@ -274,7 +315,7 @@ export default function ServicesPage() {
             <header className="flex items-center justify-between">
                 <div><h1 className="text-3xl font-bold tracking-tight">Expedientes</h1></div>
                 <div className="flex gap-2">
-                    <Input placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-64" />
+                    <Input placeholder="Buscar por ID, Cliente, Patente o Empresa..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-80" />
                     <Button asChild><Link href="/admin/services/new"><PlusCircle className="mr-2 h-4 w-4" /> Nuevo</Link></Button>
                 </div>
             </header>
