@@ -1,6 +1,8 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const axios = require("axios");
+const nodemailer = require("nodemailer");
+const twilio = require("twilio");
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -149,8 +151,8 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
 });
 
 /**
- * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - VERSIÓN V4 CORPORATIVA FINAL
- * Generación de PDF redundante en Cloud con auditoría de datos avanzada.
+ * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - VERSIÓN V6 DESPACHO AUTOMATIZADO
+ * Generación de PDF y envío multicanal al cliente.
  */
 exports.rescueServiceForm = functions
   .region('southamerica-east1')
@@ -164,7 +166,7 @@ exports.rescueServiceForm = functions
     console.log(`[RESCUE-CHECK] Trigger detectado para: ${serviceId}. Estado: ${dataAfter.status}, tienePdfUrl: ${!!dataAfter.pdfUrl}`);
 
     if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl) {
-      console.log(`[RESCUE-START] Iniciando Generación de Reporte V4 Corporativo para: ${serviceId}`);
+      console.log(`[RESCUE-START] Iniciando Generación de Reporte V6 Automatizado para: ${serviceId}`);
       
       try {
         const { jsPDF } = require("jspdf");
@@ -177,7 +179,6 @@ exports.rescueServiceForm = functions
           admin.firestore().collection("services").doc(serviceId).collection("formEntries").limit(1).get()
         ]);
 
-        // Mapeo de Horarios desde Logs (Misión Horarios)
         let actualStartTimeStr = "-";
         let actualEndTimeStr = "-";
         logsSnap.forEach(logDoc => {
@@ -192,37 +193,24 @@ exports.rescueServiceForm = functions
           }
         });
 
-        // Respaldo de horarios si no se encuentran en logs
-        if (actualStartTimeStr === "-" && dataAfter.actualStartTime) {
-            const d = dataAfter.actualStartTime.toDate ? dataAfter.actualStartTime.toDate() : new Date(dataAfter.actualStartTime);
-            actualStartTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        }
-
-        // Mapeo de Daños (Misión Daños en Español)
         const partTranslations = {
-          'front-bumper': 'Parachoque Delantero',
-          'hood': 'Capó',
-          'windshield': 'Parabrisas',
-          'roof': 'Techo',
-          'rear-windshield': 'Luneta Trasera',
-          'trunk': 'Maletero',
-          'rear-bumper': 'Parachoque Trasero',
-          'fender-front-left': 'Tapabarro Delantero Izquierdo',
-          'door-front-left': 'Puerta Delantera Izquierda',
-          'door-rear-left': 'Puerta Trasera Izquierda',
-          'fender-rear-left': 'Tapabarro Trasero Izquierdo',
-          'fender-front-right': 'Tapabarro Delantero Derecho',
-          'door-front-right': 'Puerta Delantera Derecha',
-          'door-rear-right': 'Puerta Trasera Derecha',
-          'fender-rear-right': 'Tapabarro Trasero Derecho',
-          'tire-front-left': 'Neumático Delantero Izquierdo',
-          'tire-front-right': 'Neumático Delantero Derecho',
-          'tire-rear-left': 'Neumático Trasero Izquierdo',
-          'tire-rear-right': 'Neumático Trasero Derecho'
+          'front-bumper': 'Parachoque Delantero', 'hood': 'Capó', 'windshield': 'Parabrisas', 'roof': 'Techo',
+          'rear-windshield': 'Luneta Trasera', 'trunk': 'Maletero', 'rear-bumper': 'Parachoque Trasero',
+          'fender-front-left': 'Tapabarro Delantero Izquierdo', 'door-front-left': 'Puerta Delantera Izquierda',
+          'door-rear-left': 'Puerta Trasera Izquierda', 'fender-rear-left': 'Tapabarro Trasero Izquierdo',
+          'fender-front-right': 'Tapabarro Delantero Derecho', 'door-front-right': 'Puerta Delantera Derecha',
+          'door-rear-right': 'Puerta Trasera Derecha', 'fender-rear-right': 'Tapabarro Trasero Derecho',
+          'tire-front-left': 'Neumático Delantero Izquierdo', 'tire-front-right': 'Neumático Delantero Derecho',
+          'tire-rear-left': 'Neumático Trasero Izquierdo', 'tire-rear-right': 'Neumático Trasero Derecho'
         };
 
         let damageText = "Sin daños suministrados";
-        let clientInfoAtService = { name: dataAfter.clientName || "-", rut: dataAfter.clientRut || "-" };
+        let clientInfoAtService = { 
+            name: dataAfter.clientName || "-", 
+            rut: dataAfter.clientRut || "-",
+            email: dataAfter.clientEmail || dataAfter.email || null,
+            phone: dataAfter.clientPhone || dataAfter.phone || null
+        };
 
         if (!formEntriesSnap.empty) {
           const entry = formEntriesSnap.docs[0].data();
@@ -231,73 +219,49 @@ exports.rescueServiceForm = functions
           }
           if (entry.clientNameAtService) clientInfoAtService.name = entry.clientNameAtService;
           if (entry.clientRutAtService) clientInfoAtService.rut = entry.clientRutAtService;
+          if (entry.clientEmailAtService) clientInfoAtService.email = entry.clientEmailAtService;
         }
 
-        // Cálculo de Kilometraje (Misión Kilometraje Seguro)
         const kmStart = Number(dataAfter.odometerStart || 0);
         const kmEnd = Number(dataAfter.odometerEnd || 0);
         const kmTotal = (kmEnd > 0 && kmStart > 0 && kmEnd >= kmStart) ? (kmEnd - kmStart) : (kmEnd > 0 ? 0 : "-");
 
-        // CONFIGURACIÓN VISUAL V4
         const CORPORATE_BLUE = [26, 35, 126];
         const marginLeft = 20;
         const pageWidth = 210;
         const contentWidth = pageWidth - (marginLeft * 2);
         let yPos = 20;
 
-        // --- HEADER ---
+        // HEADER
         try {
           const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
           const logoBuffer = await getImageBuffer(logoUrl);
-          if (logoBuffer) {
-            doc.addImage(logoBuffer, 'PNG', marginLeft, 10, 40, 15);
-          }
-        } catch (e) { console.log("Logo load fail:", e.message); }
+          if (logoBuffer) doc.addImage(logoBuffer, 'PNG', marginLeft, 10, 40, 15);
+        } catch (e) {}
 
-        doc.setFontSize(14);
-        doc.setTextColor(...CORPORATE_BLUE);
-        doc.setFont("helvetica", "bold");
+        doc.setFontSize(14); doc.setTextColor(...CORPORATE_BLUE); doc.setFont("helvetica", "bold");
         doc.text("REGISTRO PRESTACIÓN DE SERVICIO", pageWidth - marginLeft, 18, { align: 'right' });
-        doc.setFontSize(10);
-        doc.setTextColor(100);
+        doc.setFontSize(10); doc.setTextColor(100);
         doc.text(`ID: ${dataAfter.prestacionIdentifier || serviceId}`, pageWidth - marginLeft, 23, { align: 'right' });
-        
-        doc.setDrawColor(200);
-        doc.setLineWidth(0.5);
         doc.line(marginLeft, 28, pageWidth - marginLeft, 28);
         yPos = 40;
 
-        // HELPER SECCIONES
         const drawSectionHeader = (title) => {
           if (yPos > 260) { doc.addPage(); yPos = 20; }
-          doc.setFontSize(11);
-          doc.setTextColor(...CORPORATE_BLUE);
-          doc.setFont("helvetica", "bold");
-          doc.text(title, marginLeft, yPos);
-          yPos += 2;
-          doc.setDrawColor(...CORPORATE_BLUE);
-          doc.line(marginLeft, yPos, pageWidth - marginLeft, yPos);
-          yPos += 7;
-          doc.setTextColor(0);
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(9);
+          doc.setFontSize(11); doc.setTextColor(...CORPORATE_BLUE); doc.setFont("helvetica", "bold");
+          doc.text(title, marginLeft, yPos); yPos += 2;
+          doc.line(marginLeft, yPos, pageWidth - marginLeft, yPos); yPos += 7;
+          doc.setTextColor(0); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
         };
 
-        const col1 = marginLeft;
-        const col2 = marginLeft + 45;
-        const col3 = marginLeft + 90;
-        const col4 = marginLeft + 135;
+        const col1 = marginLeft; const col2 = marginLeft + 45; const col3 = marginLeft + 90; const col4 = marginLeft + 135;
 
-        // 1. INFORMACIÓN GENERAL
         drawSectionHeader("INFORMACIÓN GENERAL");
         const schedDate = dataAfter.scheduledStartTime ? new Date(dataAfter.scheduledStartTime) : new Date();
-        const dateStr = schedDate.toLocaleDateString('es-CL');
-        const hourStr = `${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}`;
-
         doc.setFont("helvetica", "bold"); doc.text("Fecha:", col1, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dateStr, col1 + 12, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(schedDate.toLocaleDateString('es-CL'), col1 + 12, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Hora Pactada:", col2, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(hourStr, col2 + 22, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(`${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}`, col2 + 22, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Contrato:", col3, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.contract || "-", col3 + 16, yPos);
         yPos += 7;
@@ -305,7 +269,6 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceTypeName || "-", col1 + 18, yPos);
         yPos += 10;
 
-        // 2. CLIENTE
         drawSectionHeader("CLIENTE");
         doc.setFont("helvetica", "bold"); doc.text("Nombre:", col1, yPos);
         doc.setFont("helvetica", "normal"); doc.text(clientInfoAtService.name, col1 + 15, yPos);
@@ -313,7 +276,6 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "normal"); doc.text(clientInfoAtService.rut, col3 + 10, yPos);
         yPos += 12;
 
-        // 3. VEHÍCULO
         drawSectionHeader("VEHÍCULO");
         doc.setFont("helvetica", "bold"); doc.text("Patente:", col1, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehiclePlateNumber || "-", col1 + 15, yPos);
@@ -324,18 +286,14 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "bold"); doc.text("Color:", col4, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehicleColor || "-", col4 + 11, yPos);
         yPos += 7;
-        
         doc.setFont("helvetica", "bold"); doc.text("KM Inicio:", col1, yPos);
         doc.setFont("helvetica", "normal"); doc.text(kmStart > 0 ? `${kmStart} KM` : "-", col1 + 18, yPos);
         doc.setFont("helvetica", "bold"); doc.text("KM Término:", col2, yPos);
         doc.setFont("helvetica", "normal"); doc.text(kmEnd > 0 ? `${kmEnd} KM` : "-", col2 + 22, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Recorridos:", col3, yPos);
         doc.setFont("helvetica", "normal"); doc.text(kmTotal !== "-" ? `${kmTotal} KM` : "-", col3 + 18, yPos);
-        doc.setFont("helvetica", "bold"); doc.text("Combustible:", col4, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dataAfter.fuelLevel || "-", col4 + 22, yPos);
         yPos += 15;
 
-        // 4. DETALLES DE SERVICIO
         drawSectionHeader("DETALLES DEL SERVICIO");
         doc.setFont("helvetica", "bold"); doc.text("Inicio Real:", col1, yPos);
         doc.setFont("helvetica", "normal"); doc.text(actualStartTimeStr, col1 + 18, yPos);
@@ -349,55 +307,38 @@ exports.rescueServiceForm = functions
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.destination || "-", col1 + 15, yPos);
         yPos += 15;
 
-        // 5. DAÑOS PREEXISTENTES
         drawSectionHeader("DAÑOS PREEXISTENTES / NO CONFORMIDADES");
         const splitDamage = doc.splitTextToSize(damageText, contentWidth);
         doc.text(splitDamage, marginLeft, yPos);
         yPos += (splitDamage.length * 5) + 10;
 
-        // 6. FOTOGRAFÍAS (Misión Cuadrícula V4)
         const addImagesFromPath = async (path, sectionTitle) => {
           const [files] = await bucket.getFiles({ prefix: path });
           const imageFiles = files.filter(f => /\.(jpg|jpeg|png)$/i.test(f.name) && !f.name.includes('signature.png'));
-          
           if (imageFiles.length > 0) {
             drawSectionHeader(sectionTitle);
-            const cols = 3;
-            const gap = 4;
-            const imgWidth = (contentWidth - (gap * (cols - 1))) / cols;
-            const imgHeight = imgWidth * 0.75;
+            const cols = 3; const gap = 4; const imgWidth = (contentWidth - (gap * (cols - 1))) / cols; const imgHeight = imgWidth * 0.75;
             let currentCol = 0;
-
             for (const file of imageFiles) {
               const [url] = await file.getSignedUrl({ action: 'read', expires: '03-09-2491' });
               const buffer = await getImageBuffer(url);
               if (buffer) {
                 if (yPos + imgHeight > 280) { doc.addPage(); yPos = 20; }
                 const x = marginLeft + (currentCol * (imgWidth + gap));
-                doc.setDrawColor(230);
-                doc.setLineWidth(0.1);
-                doc.rect(x - 0.1, yPos - 0.1, imgWidth + 0.2, imgHeight + 0.2);
                 doc.addImage(buffer, 'JPEG', x, yPos, imgWidth, imgHeight);
-                currentCol++;
-                if (currentCol === cols) { currentCol = 0; yPos += imgHeight + gap; }
+                currentCol++; if (currentCol === cols) { currentCol = 0; yPos += imgHeight + gap; }
               }
             }
             if (currentCol !== 0) yPos += imgHeight + gap;
             yPos += 5;
           }
         };
-
         await addImagesFromPath(`services/${serviceId}/`, "SET FOTOGRÁFICO DE RESPALDO");
-        await addImagesFromPath(`services/${serviceId}/danos_preexistentes/`, "REGISTRO FOTOGRÁFICO DE DAÑOS");
 
-        // 7. CONFORMIDAD Y FIRMA
-        if (yPos > 240) { doc.addPage(); yPos = 20; }
         drawSectionHeader("CONFORMIDAD");
-        const conformityText = dataAfter.conformityText || "Declaro haber recibido el vehículo en las condiciones descritas en este informe y acepto la prestación del servicio realizado por yotesalvo.cl, certificando que el mismo se entrega conforme a lo acordado.";
-        const splitText = doc.splitTextToSize(conformityText, contentWidth * 0.65);
-        doc.text(splitText, marginLeft, yPos + 5);
+        const conformityText = "Declaro haber recibido el vehículo en las condiciones descritas en este informe y acepto la prestación del servicio realizado por yotesalvo.cl, certificando que el mismo se entrega conforme a lo acordado.";
+        doc.text(doc.splitTextToSize(conformityText, contentWidth * 0.65), marginLeft, yPos + 5);
         
-        // Firma y Datos Cliente
         const signatureFile = bucket.file(`services/${serviceId}/signature.png`);
         const [sigExists] = await signatureFile.exists();
         if (sigExists) {
@@ -406,46 +347,98 @@ exports.rescueServiceForm = functions
           if (sigBuffer) {
             const sigX = pageWidth - marginLeft - 55;
             doc.addImage(sigBuffer, 'PNG', sigX, yPos, 55, 22);
-            doc.setDrawColor(0); doc.setLineWidth(0.5); doc.line(sigX, yPos + 23, sigX + 55, yPos + 23);
-            doc.setFontSize(8); doc.setFont("helvetica", "bold");
-            doc.text(clientInfoAtService.name, sigX + 27.5, yPos + 27, { align: 'center' });
-            doc.setFont("helvetica", "normal");
-            doc.text(`RUT: ${clientInfoAtService.rut}`, sigX + 27.5, yPos + 31, { align: 'center' });
+            doc.line(sigX, yPos + 23, sigX + 55, yPos + 23);
+            doc.setFontSize(8); doc.setFont("helvetica", "bold"); doc.text(clientInfoAtService.name, sigX + 27.5, yPos + 27, { align: 'center' });
+            doc.setFont("helvetica", "normal"); doc.text(`RUT: ${clientInfoAtService.rut}`, sigX + 27.5, yPos + 31, { align: 'center' });
           }
         }
 
-        // FOOTER GLOBAL (Misión Pie de Página V4)
-        const pageCount = doc.internal.getNumberOfPages();
-        const driverName = dataAfter.driverName || "-";
-        const driverRut = dataAfter.driverRut || "-";
-        for (let i = 1; i <= pageCount; i++) {
-          doc.setPage(i);
-          doc.setFontSize(7);
-          doc.setTextColor(150);
-          const footerText = `Colaborador: ${driverName} | RUT: ${driverRut} | Emitido: ${new Date().toLocaleString('es-CL')} | Página ${i} de ${pageCount}`;
-          doc.text(footerText, pageWidth / 2, 290, { align: 'center' });
+        const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
+        const reportPath = `reports/${serviceId}/RESCUE_V6_${Date.now()}.pdf`;
+        await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
+        const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
+
+        console.log(`[RESCUE-PDF] Generado: ${fileUrl}. Iniciando despacho automatizado V6...`);
+
+        // 2. DESPACHO AUTOMATIZADO V6
+        const notificationPromises = [];
+
+        // WhatsApp (Twilio)
+        if (clientInfoAtService.phone && process.env.TWILIO_SID && process.env.TWILIO_TOKEN) {
+            const twilioClient = twilio(process.env.TWILIO_SID, process.env.TWILIO_TOKEN);
+            let phone = clientInfoAtService.phone.replace(/\D/g, '');
+            if (phone.length === 9) phone = `56${phone}`;
+            
+            notificationPromises.push(
+                twilioClient.messages.create({
+                    to: `whatsapp:+${phone}`,
+                    messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID,
+                    contentSid: process.env.TWILIO_FINISH_SERVICE_TEMPLATE_SID,
+                    contentVariables: JSON.stringify({
+                        "1": clientInfoAtService.name,
+                        "2": dataAfter.serviceTypeName || "Asistencia",
+                        "3": dataAfter.prestacionIdentifier || serviceId,
+                        "4": fileUrl
+                    })
+                }).then(() => "WhatsApp Enviado").catch(e => `Fallo WhatsApp: ${e.message}`)
+            );
         }
 
-        const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
-        const reportPath = `reports/${serviceId}/RESCUE_V4_${Date.now()}.pdf`;
-        await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
+        // Email (Nodemailer)
+        if (clientInfoAtService.email && process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+            const transporter = nodemailer.createTransport({
+                host: process.env.SMTP_HOST || 'smtp.gmail.com',
+                port: parseInt(process.env.SMTP_PORT || '465'),
+                secure: true,
+                auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
+            });
 
-        const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
+            notificationPromises.push(
+                transporter.sendMail({
+                    from: `"yotesalvo.cl" <${process.env.EMAIL_USER}>`,
+                    to: clientInfoAtService.email,
+                    subject: `Registro de Prestación Finalizado - ID: ${dataAfter.prestacionIdentifier || serviceId}`,
+                    html: `
+                        <div style="font-family: sans-serif; color: #333;">
+                            <div style="text-align: center; margin-bottom: 20px;">
+                                <img src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" width="180" />
+                            </div>
+                            <p>Estimado/a ${clientInfoAtService.name},</p>
+                            <p>Adjuntamos el enlace para visualizar su <strong>Registro de Prestación de Servicio</strong> en formato PDF, correspondiente a la solicitud: <strong>${dataAfter.serviceTypeName}</strong>.</p>
+                            <div style="text-align: center; margin: 30px 0;">
+                                <a href="${fileUrl}" style="background: #1a237e; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold;">VER REPORTE PDF</a>
+                            </div>
+                            <p>Quedamos a su disposición para cualquier consulta adicional.</p>
+                            <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+                            <p style="font-size: 11px; color: #999;">Mensaje generado automáticamente por el sistema de gestión de yotesalvo.cl</p>
+                        </div>
+                    `
+                }).then(() => "Email Enviado").catch(e => `Fallo Email: ${e.message}`)
+            );
+        }
+
+        const results = await Promise.allSettled(notificationPromises);
+        const errorLogs = results.filter(r => r.status === 'fulfilled' && String(r.value).includes('Fallo')).map(r => r.value);
+
+        // 3. CIERRE DE EXPEDIENTE
         await admin.firestore().doc(`services/${serviceId}`).update({
           pdfUrl: fileUrl,
           reportUrl: fileUrl,
           status: "FINALIZADO",
+          notificationsSent: true,
+          sentAt: admin.firestore.FieldValue.serverTimestamp(),
+          notificationErrorLog: errorLogs.length > 0 ? errorLogs.join(' | ') : null,
           metadata: {
-            generatedBy: "CLOUD_RESCUE_V4_ENGINE",
+            generatedBy: "CLOUD_RESCUE_V6_ENGINE",
             style: "CORPORATE_STANDARD_V4",
             generatedAt: admin.firestore.FieldValue.serverTimestamp()
           }
         });
 
-        console.log(`[RESCUE-SUCCESS] Reporte V4 rescatado con éxito para ${serviceId}`);
+        console.log(`[RESCUE-SUCCESS] Proceso V6 terminado para ${serviceId}. Errores: ${errorLogs.length}`);
 
       } catch (error) {
-        console.error("[RESCUE-ERROR] Falló el rescate V4:", error);
+        console.error("[RESCUE-ERROR] Falló el rescate V6:", error);
       }
     }
     return null;
