@@ -451,3 +451,259 @@ exports.rescueServiceForm = functions
     }
     return null;
   });
+
+/**
+ * MOTOR DE SERVICIO TAXI - VERSIÓN V1 CLOUD TAXI ENGINE
+ * Generación de comprobante simplificado y despacho para Taxis.
+ */
+exports.taxiServiceForm = functions
+  .region('southamerica-east1')
+  .runWith({ timeoutSeconds: 300, memory: '1GB' })
+  .firestore
+  .document("services/{serviceId}")
+  .onUpdate(async (change, context) => {
+    const serviceId = context.params.serviceId;
+    const dataAfter = change.after.data();
+
+    console.log(`[TAXI-CHECK] Trigger detectado para: ${serviceId}. Estado: ${dataAfter.status}, tienePdfUrl: ${!!dataAfter.pdfUrl}`);
+
+    if (dataAfter.status === "PENDIENTE REVISION TAXI" && !dataAfter.pdfUrl) {
+      console.log(`[TAXI-START] Iniciando Generación de Reporte Taxi para: ${serviceId}`);
+      
+      try {
+        const { jsPDF } = require("jspdf");
+        const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+        const bucket = admin.storage().bucket();
+
+        // 1. MINERÍA DE DATOS
+        const logsSnap = await admin.firestore().collection("services").doc(serviceId).collection("logs").orderBy("timestamp", "asc").get();
+
+        let actualStartTimeStr = "-";
+        let actualEndTimeStr = "-";
+        logsSnap.forEach(logDoc => {
+          const l = logDoc.data();
+          if ((l.eventType === "START_SERVICE" || l.eventType === "STATUS_CHANGE") && l.timestamp) {
+            const d = l.timestamp.toDate();
+            actualStartTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          }
+          if ((l.eventType === "FINISH_SERVICE" || l.eventType === "FINALIZACION") && l.timestamp) {
+            const d = l.timestamp.toDate();
+            actualEndTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          }
+        });
+
+        const kmStart = Number(dataAfter.odometerStart || 0);
+        const kmEnd = Number(dataAfter.odometerEnd || 0);
+        const kmTotal = (kmEnd > 0 && kmStart > 0 && kmEnd >= kmStart) ? (kmEnd - kmStart) : (kmEnd > 0 ? 0 : "-");
+
+        const CORPORATE_BLUE = [26, 35, 126];
+        const marginLeft = 20;
+        const pageWidth = 210;
+        const contentWidth = pageWidth - (marginLeft * 2);
+        let yPos = 20;
+
+        // HEADER
+        try {
+          const logoUrl = "https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31";
+          const logoBuffer = await getImageBuffer(logoUrl);
+          if (logoBuffer) doc.addImage(logoBuffer, 'PNG', marginLeft, 10, 40, 15);
+        } catch (e) {}
+
+        doc.setFontSize(14); doc.setTextColor(...CORPORATE_BLUE); doc.setFont("helvetica", "bold");
+        doc.text("REGISTRO DE SERVICIO TAXI", pageWidth - marginLeft, 18, { align: 'right' });
+        doc.setFontSize(10); doc.setTextColor(100);
+        doc.text(`ID: ${dataAfter.prestacionIdentifier || serviceId}`, pageWidth - marginLeft, 23, { align: 'right' });
+        doc.line(marginLeft, 28, pageWidth - marginLeft, 28);
+        yPos = 40;
+
+        const drawSectionHeader = (title) => {
+          if (yPos > 260) { doc.addPage(); yPos = 20; }
+          doc.setFontSize(11); doc.setTextColor(...CORPORATE_BLUE); doc.setFont("helvetica", "bold");
+          doc.text(title, marginLeft, yPos); yPos += 2;
+          doc.line(marginLeft, yPos, pageWidth - marginLeft, yPos); yPos += 7;
+          doc.setTextColor(0); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+        };
+
+        const col1 = marginLeft; const col2 = marginLeft + 45; const col3 = marginLeft + 90;
+
+        drawSectionHeader("INFORMACIÓN GENERAL");
+        const schedDate = dataAfter.scheduledStartTime ? new Date(dataAfter.scheduledStartTime) : new Date();
+        doc.setFont("helvetica", "bold"); doc.text("Fecha:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(schedDate.toLocaleDateString('es-CL'), col1 + 12, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Hora Pactada:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(`${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}`, col2 + 22, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Contrato:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.contract || "-", col3 + 16, yPos);
+        yPos += 7;
+        doc.setFont("helvetica", "bold"); doc.text("Prestación:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceTypeName || "-", col1 + 18, yPos);
+        yPos += 10;
+
+        drawSectionHeader("CLIENTE");
+        doc.setFont("helvetica", "bold"); doc.text("Nombre:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.clientName || "-", col1 + 15, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("RUT:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.clientRut || "-", col3 + 10, yPos);
+        yPos += 12;
+
+        drawSectionHeader("MÓVIL / VEHÍCULO");
+        doc.setFont("helvetica", "bold"); doc.text("Patente:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehiclePlateNumber || "-", col1 + 15, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Marca:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehicleManufacturerName || "-", col2 + 12, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Modelo:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.vehicleModelName || "-", col3 + 14, yPos);
+        yPos += 7;
+        doc.setFont("helvetica", "bold"); doc.text("KM Inicio:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(kmStart > 0 ? `${kmStart} KM` : "-", col1 + 18, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("KM Término:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(kmEnd > 0 ? `${kmEnd} KM` : "-", col2 + 22, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Recorridos:", col3, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(kmTotal !== "-" ? `${kmTotal} KM` : "-", col3 + 18, yPos);
+        yPos += 15;
+
+        drawSectionHeader("DETALLES DEL SERVICIO");
+        doc.setFont("helvetica", "bold"); doc.text("Inicio Real:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(actualStartTimeStr, col1 + 18, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Término Real:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(actualEndTimeStr, col2 + 22, yPos);
+        yPos += 7;
+        doc.setFont("helvetica", "bold"); doc.text("Origen:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.origin || "-", col1 + 15, yPos);
+        yPos += 6;
+        doc.setFont("helvetica", "bold"); doc.text("Destino:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.destination || "-", col1 + 15, yPos);
+        yPos += 15;
+
+        const addImagesFromPath = async (path, sectionTitle, limit) => {
+          const [files] = await bucket.getFiles({ prefix: path });
+          let imageFiles = files.filter(f => /\.(jpg|jpeg|png)$/i.test(f.name) && !f.name.includes('signature.png'));
+          imageFiles = imageFiles.slice(0, limit);
+
+          if (imageFiles.length > 0) {
+            drawSectionHeader(sectionTitle);
+            const cols = 2; const gap = 4; const imgWidth = (contentWidth - (gap * (cols - 1))) / cols; const imgHeight = imgWidth * 0.75;
+            let currentCol = 0;
+            for (const file of imageFiles) {
+              const [url] = await file.getSignedUrl({ action: 'read', expires: '03-09-2491' });
+              const buffer = await getImageBuffer(url);
+              if (buffer) {
+                if (yPos + imgHeight > 280) { doc.addPage(); yPos = 20; }
+                const x = marginLeft + (currentCol * (imgWidth + gap));
+                doc.addImage(buffer, 'JPEG', x, yPos, imgWidth, imgHeight);
+                currentCol++; if (currentCol === cols) { currentCol = 0; yPos += imgHeight + gap; }
+              }
+            }
+            if (currentCol !== 0) yPos += imgHeight + gap;
+            yPos += 5;
+          }
+        };
+        await addImagesFromPath(`services/${serviceId}/`, "REGISTRO FOTOGRÁFICO (TAXI)", 2);
+
+        drawSectionHeader("CONFORMIDAD");
+        const conformityText = "Declaro que el servicio de traslado ha sido ejecutado en los tiempos establecidos y de manera satisfactoria, cumpliendo con el recorrido acordado y sin incidencias que reportar.";
+        doc.text(doc.splitTextToSize(conformityText, contentWidth * 0.65), marginLeft, yPos + 5);
+        
+        const signatureFile = bucket.file(`services/${serviceId}/signature.png`);
+        const [sigExists] = await signatureFile.exists();
+        if (sigExists) {
+          const [sigUrl] = await signatureFile.getSignedUrl({ action: 'read', expires: '03-09-2491' });
+          const sigBuffer = await getImageBuffer(sigUrl);
+          if (sigBuffer) {
+            const sigX = pageWidth - marginLeft - 55;
+            doc.addImage(sigBuffer, 'PNG', sigX, yPos, 55, 22);
+            doc.line(sigX, yPos + 23, sigX + 55, yPos + 23);
+            doc.setFontSize(8); doc.setFont("helvetica", "bold"); doc.text(dataAfter.clientName || "-", sigX + 27.5, yPos + 27, { align: 'center' });
+            doc.setFont("helvetica", "normal"); doc.text(`RUT: ${dataAfter.clientRut || "-"}`, sigX + 27.5, yPos + 31, { align: 'center' });
+          }
+        }
+
+        const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
+        const reportPath = `reports/${serviceId}/TAXI_SERVICE_${Date.now()}.pdf`;
+        await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
+        const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
+
+        console.log(`[TAXI-PDF] Generado: ${fileUrl}. Iniciando despacho automatizado...`);
+
+        // 2. DESPACHO AUTOMATIZADO
+        const notificationPromises = [];
+        const twilioSid = process.env.TWILIO_ACCOUNT_SID;
+        const twilioToken = process.env.TWILIO_AUTH_TOKEN;
+
+        if (dataAfter.clientPhone && twilioSid && twilioToken) {
+            const twilioClient = require('twilio')(twilioSid, twilioToken);
+            let phone = dataAfter.clientPhone.replace(/\D/g, '');
+            if (phone.length === 9) phone = `56${phone}`;
+            
+            notificationPromises.push(
+                twilioClient.messages.create({
+                    to: `whatsapp:+${phone}`,
+                    from: process.env.TWILIO_PHONE_NUMBER || 'whatsapp:+56981522056',
+                    contentSid: process.env.TWILIO_FINISH_SERVICE_TEMPLATE_SID,
+                    contentVariables: JSON.stringify({
+                        "1": dataAfter.clientName || "Cliente",
+                        "2": "Servicio de Taxi",
+                        "3": dataAfter.prestacionIdentifier || serviceId,
+                        "4": fileUrl
+                    })
+                }).then(() => "WhatsApp Enviado").catch(e => `Fallo WhatsApp: ${e.message}`)
+            );
+        }
+
+        if (dataAfter.clientEmail && process.env.SMTP_USER && process.env.SMTP_PASS) {
+            const transporter = require('nodemailer').createTransport({
+                host: process.env.SMTP_HOST || 'smtp.gmail.com',
+                port: parseInt(process.env.SMTP_PORT || '465'),
+                secure: true,
+                auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+            });
+
+            notificationPromises.push(
+                transporter.sendMail({
+                    from: `"yotesalvo.cl" <${process.env.SMTP_USER}>`,
+                    to: dataAfter.clientEmail,
+                    subject: `Comprobante Servicio Taxi - ID: ${dataAfter.prestacionIdentifier || serviceId}`,
+                    html: `
+                        <div style="font-family: sans-serif; color: #333;">
+                            <div style="text-align: center; margin-bottom: 20px;">
+                                <img src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" width="180" />
+                            </div>
+                            <p>Estimado/a ${dataAfter.clientName},</p>
+                            <p>Adjuntamos el comprobante de su <strong>Servicio de Taxi</strong> finalizado.</p>
+                            <div style="text-align: center; margin: 30px 0;">
+                                <a href="${fileUrl}" style="background: #1a237e; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold;">VER COMPROBANTE PDF</a>
+                            </div>
+                            <p>Quedamos a su disposición para cualquier consulta.</p>
+                            <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+                            <p style="font-size: 11px; color: #999;">Mensaje generado automáticamente por yotesalvo.cl</p>
+                        </div>
+                    `
+                }).then(() => "Email Enviado").catch(e => `Fallo Email: ${e.message}`)
+            );
+        }
+
+        const results = await Promise.allSettled(notificationPromises);
+        const errorLogs = results.filter(r => r.status === 'fulfilled' && String(r.value).includes('Fallo')).map(r => r.value);
+
+        // 3. CIERRE
+        await admin.firestore().doc(`services/${serviceId}`).update({
+          pdfUrl: fileUrl,
+          reportUrl: fileUrl,
+          status: "FINALIZADO",
+          notificationsSent: true,
+          sentAt: admin.firestore.FieldValue.serverTimestamp(),
+          notificationErrorLog: errorLogs.length > 0 ? errorLogs.join(' | ') : null,
+          metadata: {
+            generatedBy: "CLOUD_TAXI_ENGINE_V1",
+            generatedAt: admin.firestore.FieldValue.serverTimestamp()
+          }
+        });
+
+        console.log(`[TAXI-SUCCESS] Reporte Taxi terminado para ${serviceId}`);
+
+      } catch (error) {
+        console.error("[TAXI-ERROR] Falló el proceso de taxi:", error);
+      }
+    }
+    return null;
+  });

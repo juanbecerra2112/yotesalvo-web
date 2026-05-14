@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 
 import { useFirestore, useDoc, useMemoFirebase, useUser, useStorage, useFirebaseApp } from '@/firebase';
-import { doc, collection, addDoc, updateDoc, writeBatch, serverTimestamp, GeoPoint } from 'firebase/firestore';
+import { doc, collection, addDoc, updateDoc, writeBatch, serverTimestamp, GeoPoint, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, uploadString, type FirebaseStorage } from 'firebase/storage';
 import { format, parseISO, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -243,7 +243,7 @@ export default function TaxiServiceDetailPage() {
 
             const serviceRef = doc(firestore, 'services', serviceId);
             batch.update(serviceRef, { 
-                status: 'PENDIENTE REVISION', 
+                status: 'PENDIENTE REVISION TAXI', 
                 actualEndTime: serverTimestamp(),
                 odometerEnd: Number(endKmNum),
                 signatureUri: signatureUrl,
@@ -326,8 +326,8 @@ export default function TaxiServiceDetailPage() {
     }
 
     const { status, clientName, clientPhone, clientEmail, origin, destination, serviceTypeName, scheduledStartTime } = service;
-    const isStarted = status === 'EN CURSO' || status === 'FINALIZADO' || status === 'CERRADO' || status === 'PENDIENTE REVISION';
-    const isCompleted = status === 'FINALIZADO' || status === 'CERRADO' || status === 'PENDIENTE REVISION';
+    const isStarted = status === 'EN CURSO' || status === 'FINALIZADO' || status === 'CERRADO' || status === 'PENDIENTE REVISION' || status === 'PENDIENTE REVISION TAXI';
+    const isCompleted = status === 'FINALIZADO' || status === 'CERRADO' || status === 'PENDIENTE REVISION' || status === 'PENDIENTE REVISION TAXI';
     
     return (
         <div className="space-y-6 p-4">
