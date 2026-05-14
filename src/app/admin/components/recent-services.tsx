@@ -25,6 +25,7 @@ const statusColors: Record<ServiceStatus, string> = {
     'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
     'FALLIDO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
     'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'PENDIENTE REVISION TAXI': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
     'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
 };
@@ -37,7 +38,7 @@ export function RecentServices({ services, isLoading }: RecentServicesProps) {
     setIsClient(true);
   }, []);
 
-  const renderSkeleton = () => (
+  const render skeleton = () => (
     Array.from({ length: 5 }).map((_, i) => (
         <TableRow key={i}>
             <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell>

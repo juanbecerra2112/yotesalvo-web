@@ -45,7 +45,7 @@ interface RawVehicleModel {
 
 const serviceStatuses: ServiceStatus[] = [
   'POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO',
-  'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
+  'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'PENDIENTE REVISION TAXI', 'SOLICITADO', 'SOLICITADU'
 ];
 
 async function notifyDriver(
@@ -95,7 +95,7 @@ async function notifyDriver(
         }
 
         const htmlBody = body.replace(/\n/g, '<br>');
-        const recipientEmail = settings?.emailOperativo || driver.email;
+        const recipientEmail = settings.emailOperativo || driver.email;
 
         if (!recipientEmail) throw new Error("No hay email de destino.");
 

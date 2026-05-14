@@ -10,6 +10,7 @@ export type ServiceStatus =
   | 'CERRADO'
   | 'SOLICITADO'
   | 'PENDIENTE REVISION'
+  | 'PENDIENTE REVISION TAXI'
   | 'SOLICITADU';
 
 export type MovilStatus = 'PENDIENTE' | 'ACEPTADO' | 'RECHAZADO';

@@ -117,7 +117,7 @@ type FullService = RawService & {
 
 const serviceStatuses: ServiceStatus[] = [
   'POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO',
-  'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'SOLICITADO', 'SOLICITADU'
+  'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'PENDIENTE REVISION TAXI', 'SOLICITADO', 'SOLICITADU'
 ];
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -129,6 +129,7 @@ const statusColors: Record<ServiceStatus, string> = {
     'ANULADO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
     'FALLIDO': 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700',
     'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
+    'PENDIENTE REVISION TAXI': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
     'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700',
 };
@@ -862,12 +863,12 @@ export default function WashMonitorPage() {
 
   const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
   const { data: notifications, isLoading: isLoadingNotifications } = useCollection<Notification>(notificationsQuery);
-  const { data: clients, isLoading: isLoadingClients } = useCollection<Client>(clientsQuery);
-  const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
-  const { data: vehicles, isLoading: isLoadingVehicles } = useCollection<Omit<Vehicle, 'model'> & { modelId: string }>(vehiclesQuery);
-  const { data: models, isLoading: isLoadingModels } = useCollection<Omit<VehicleModel, 'manufacturer'> & { manufacturerId: string }>(modelsQuery);
-  const { data: manufacturers, isLoading: isLoadingManufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
-  const { data: companies, isLoading: isLoadingCompanies } = useCollection<Company>(companiesQuery);
+  const { data: clients } = useCollection<Client>(clientsQuery);
+  const { data: drivers } = useCollection<Driver>(driversQuery);
+  const { data: vehicles } = useCollection<Omit<Vehicle, 'model'> & { modelId: string }>(vehiclesQuery);
+  const { data: models } = useCollection<Omit<VehicleModel, 'manufacturer'> & { manufacturerId: string }>(modelsQuery);
+  const { data: manufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
+  const { data: companies } = useCollection<Company>(companiesQuery);
 
   const isLoading =
     isAuthLoading ||

@@ -100,6 +100,7 @@ const statusColors: Record<ServiceStatus, string> = {
     'ANULADO': 'bg-red-100 text-red-800 border-red-200',
     'FALLIDO': 'bg-red-100 text-red-800 border-red-200',
     'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200',
+    'PENDIENTE REVISION TAXI': 'bg-gray-100 text-gray-800 border-gray-200',
     'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200',
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
@@ -139,7 +140,7 @@ function ServiceDetailDialog({ isOpen, setIsOpen, service }: { isOpen: boolean, 
                     <DialogTitle>{service.serviceTypeName || 'Detalle de Prestación'}</DialogTitle>
                     <DialogDescription>ID: {service.prestacionIdentifier || service.id}</DialogDescription>
                 </DialogHeader>
-                 <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto">
+                 <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto pr-4">
                     <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Estado</span><Badge className={cn('border font-normal', statusColors[service.status])}>{service.status}</Badge></div>
                     <Separator />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
