@@ -21,7 +21,6 @@ async function getImageBuffer(url) {
 
 /**
  * Cloud Function que se dispara al actualizar un servicio.
- * Si el conductor cambia, envía una notificación push vía FCM.
  */
 exports.notifyDriverOnAssignment = functions.firestore
   .document("services/{serviceId}")
@@ -40,7 +39,7 @@ exports.notifyDriverOnAssignment = functions.firestore
         if (fcmToken) {
           const message = {
             notification: {
-              title: "🚕 Nuevo Servicio Asignado",
+              title: " Nuevo Servicio Asignado",
               body: "Se te ha asignado un nuevo servicio. Toca para ver los detalles.",
             },
             token: fcmToken,
@@ -89,7 +88,7 @@ exports.adminRegenerateReport = functions.firestore
   });
 
 /**
- * MISIÓN 1: Sincronización en tiempo real de Servicios -> Vehículos.
+ * Sincronización en tiempo real de Servicios -> Vehículos.
  */
 exports.syncServiceToVehicle = functions.firestore
   .document("services/{serviceId}")
@@ -114,7 +113,7 @@ exports.syncServiceToVehicle = functions.firestore
   });
 
 /**
- * MISIÓN 2: Script de migración masiva para datos históricos.
+ * Script de migración masiva para datos históricos.
  */
 exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context) => {
   try {
@@ -150,8 +149,8 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
 });
 
 /**
- * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - Versión V3 Corporativa Final
- * Extrae datos avanzados de logs y formEntries para máxima fidelidad.
+ * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - VERSIÓN V4 CORPORATIVA FINAL
+ * Generación de PDF redundante en Cloud con auditoría de datos avanzada.
  */
 exports.rescueServiceForm = functions
   .region('southamerica-east1')
@@ -164,51 +163,82 @@ exports.rescueServiceForm = functions
 
     console.log(`[RESCUE-CHECK] Trigger detectado para: ${serviceId}. Estado: ${dataAfter.status}, tienePdfUrl: ${!!dataAfter.pdfUrl}`);
 
-    // Verificación de activación SRE
     if (dataAfter.status === "PENDIENTE REVISION" && !dataAfter.pdfUrl) {
-      console.log(`[RESCUE-START] Iniciando Generación de Reporte V3 para: ${serviceId}`);
+      console.log(`[RESCUE-START] Iniciando Generación de Reporte V4 Corporativo para: ${serviceId}`);
       
       try {
         const { jsPDF } = require("jspdf");
         const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
         const bucket = admin.storage().bucket();
 
-        // --- MINERÍA DE DATOS AVANZADA ---
+        // 1. MINERÍA DE DATOS AVANZADA
         const [logsSnap, formEntriesSnap] = await Promise.all([
           admin.firestore().collection("services").doc(serviceId).collection("logs").orderBy("timestamp", "asc").get(),
           admin.firestore().collection("services").doc(serviceId).collection("formEntries").limit(1).get()
         ]);
 
-        // 1. Extraer Horarios Reales de Logs
+        // Mapeo de Horarios desde Logs (Misión Horarios)
         let actualStartTimeStr = "-";
         let actualEndTimeStr = "-";
         logsSnap.forEach(logDoc => {
           const l = logDoc.data();
-          if (l.eventType === "START_SERVICE" && l.timestamp) {
+          if ((l.eventType === "START_SERVICE" || l.eventType === "STATUS_CHANGE") && l.timestamp) {
             const d = l.timestamp.toDate();
             actualStartTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
           }
-          if (l.eventType === "FINISH_SERVICE" && l.timestamp) {
+          if ((l.eventType === "FINISH_SERVICE" || l.eventType === "FINALIZACION") && l.timestamp) {
             const d = l.timestamp.toDate();
             actualEndTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
           }
         });
 
-        // 2. Extraer Daños de FormEntries
+        // Respaldo de horarios si no se encuentran en logs
+        if (actualStartTimeStr === "-" && dataAfter.actualStartTime) {
+            const d = dataAfter.actualStartTime.toDate ? dataAfter.actualStartTime.toDate() : new Date(dataAfter.actualStartTime);
+            actualStartTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        }
+
+        // Mapeo de Daños (Misión Daños en Español)
+        const partTranslations = {
+          'front-bumper': 'Parachoque Delantero',
+          'hood': 'Capó',
+          'windshield': 'Parabrisas',
+          'roof': 'Techo',
+          'rear-windshield': 'Luneta Trasera',
+          'trunk': 'Maletero',
+          'rear-bumper': 'Parachoque Trasero',
+          'fender-front-left': 'Tapabarro Delantero Izquierdo',
+          'door-front-left': 'Puerta Delantera Izquierda',
+          'door-rear-left': 'Puerta Trasera Izquierda',
+          'fender-rear-left': 'Tapabarro Trasero Izquierdo',
+          'fender-front-right': 'Tapabarro Delantero Derecho',
+          'door-front-right': 'Puerta Delantera Derecha',
+          'door-rear-right': 'Puerta Trasera Derecha',
+          'fender-rear-right': 'Tapabarro Trasero Derecho',
+          'tire-front-left': 'Neumático Delantero Izquierdo',
+          'tire-front-right': 'Neumático Delantero Derecho',
+          'tire-rear-left': 'Neumático Trasero Izquierdo',
+          'tire-rear-right': 'Neumático Trasero Derecho'
+        };
+
         let damageText = "Sin daños suministrados";
+        let clientInfoAtService = { name: dataAfter.clientName || "-", rut: dataAfter.clientRut || "-" };
+
         if (!formEntriesSnap.empty) {
           const entry = formEntriesSnap.docs[0].data();
           if (entry.damageLog && Array.isArray(entry.damageLog) && entry.damageLog.length > 0) {
-            damageText = entry.damageLog.map(d => `${d.part}: ${d.type}`).join(" | ");
+            damageText = entry.damageLog.map(d => `${partTranslations[d.part] || d.part}: ${d.type}`).join(" | ");
           }
+          if (entry.clientNameAtService) clientInfoAtService.name = entry.clientNameAtService;
+          if (entry.clientRutAtService) clientInfoAtService.rut = entry.clientRutAtService;
         }
 
-        // 3. Cálculo Seguro de Kilometraje
-        const kmStart = Number(dataAfter.odometerStart || dataAfter.startMileage || 0);
-        const kmEnd = Number(dataAfter.odometerEnd || dataAfter.endMileage || 0);
-        const kmTotal = (kmEnd > 0 && kmStart > 0 && kmEnd >= kmStart) ? (kmEnd - kmStart) : "-";
+        // Cálculo de Kilometraje (Misión Kilometraje Seguro)
+        const kmStart = Number(dataAfter.odometerStart || 0);
+        const kmEnd = Number(dataAfter.odometerEnd || 0);
+        const kmTotal = (kmEnd > 0 && kmStart > 0 && kmEnd >= kmStart) ? (kmEnd - kmStart) : (kmEnd > 0 ? 0 : "-");
 
-        // Configuración de Estética Corporativa
+        // CONFIGURACIÓN VISUAL V4
         const CORPORATE_BLUE = [26, 35, 126];
         const marginLeft = 20;
         const pageWidth = 210;
@@ -222,9 +252,7 @@ exports.rescueServiceForm = functions
           if (logoBuffer) {
             doc.addImage(logoBuffer, 'PNG', marginLeft, 10, 40, 15);
           }
-        } catch (e) {
-          console.log("No se pudo cargar el logo:", e.message);
-        }
+        } catch (e) { console.log("Logo load fail:", e.message); }
 
         doc.setFontSize(14);
         doc.setTextColor(...CORPORATE_BLUE);
@@ -239,7 +267,7 @@ exports.rescueServiceForm = functions
         doc.line(marginLeft, 28, pageWidth - marginLeft, 28);
         yPos = 40;
 
-        // Helper para dibujar cabeceras de sección
+        // HELPER SECCIONES
         const drawSectionHeader = (title) => {
           if (yPos > 260) { doc.addPage(); yPos = 20; }
           doc.setFontSize(11);
@@ -262,26 +290,27 @@ exports.rescueServiceForm = functions
 
         // 1. INFORMACIÓN GENERAL
         drawSectionHeader("INFORMACIÓN GENERAL");
-        const schedDate = dataAfter.scheduledStartTime ? new Date(dataAfter.scheduledStartTime) : null;
-        const dateStr = schedDate ? schedDate.toLocaleDateString('es-CL') : "-";
-        const hourStr = schedDate ? `${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}` : "-";
+        const schedDate = dataAfter.scheduledStartTime ? new Date(dataAfter.scheduledStartTime) : new Date();
+        const dateStr = schedDate.toLocaleDateString('es-CL');
+        const hourStr = `${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}`;
 
         doc.setFont("helvetica", "bold"); doc.text("Fecha:", col1, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dateStr, col1 + 12, yPos);
-        doc.setFont("helvetica", "bold"); doc.text("Hora:", col2, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(hourStr, col2 + 10, yPos);
+        doc.setFont("helvetica", "bold"); doc.text("Hora Pactada:", col2, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(hourStr, col2 + 22, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Contrato:", col3, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.contract || "-", col3 + 16, yPos);
-        doc.setFont("helvetica", "bold"); doc.text("Prestación:", col4, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceTypeName || "-", col4 + 18, yPos);
-        yPos += 12;
+        yPos += 7;
+        doc.setFont("helvetica", "bold"); doc.text("Prestación:", col1, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(dataAfter.serviceTypeName || "-", col1 + 18, yPos);
+        yPos += 10;
 
         // 2. CLIENTE
         drawSectionHeader("CLIENTE");
         doc.setFont("helvetica", "bold"); doc.text("Nombre:", col1, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dataAfter.clientName || "-", col1 + 15, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(clientInfoAtService.name, col1 + 15, yPos);
         doc.setFont("helvetica", "bold"); doc.text("RUT:", col3, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(dataAfter.clientRut || "-", col3 + 10, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(clientInfoAtService.rut, col3 + 10, yPos);
         yPos += 12;
 
         // 3. VEHÍCULO
@@ -326,39 +355,31 @@ exports.rescueServiceForm = functions
         doc.text(splitDamage, marginLeft, yPos);
         yPos += (splitDamage.length * 5) + 10;
 
-        // 6. SET FOTOGRÁFICO (Cuadrícula 3xN)
+        // 6. FOTOGRAFÍAS (Misión Cuadrícula V4)
         const addImagesFromPath = async (path, sectionTitle) => {
           const [files] = await bucket.getFiles({ prefix: path });
           const imageFiles = files.filter(f => /\.(jpg|jpeg|png)$/i.test(f.name) && !f.name.includes('signature.png'));
           
           if (imageFiles.length > 0) {
             drawSectionHeader(sectionTitle);
-            
             const cols = 3;
             const gap = 4;
             const imgWidth = (contentWidth - (gap * (cols - 1))) / cols;
             const imgHeight = imgWidth * 0.75;
-            
             let currentCol = 0;
+
             for (const file of imageFiles) {
               const [url] = await file.getSignedUrl({ action: 'read', expires: '03-09-2491' });
               const buffer = await getImageBuffer(url);
               if (buffer) {
                 if (yPos + imgHeight > 280) { doc.addPage(); yPos = 20; }
                 const x = marginLeft + (currentCol * (imgWidth + gap));
-                
-                // Borde gris fino
                 doc.setDrawColor(230);
                 doc.setLineWidth(0.1);
                 doc.rect(x - 0.1, yPos - 0.1, imgWidth + 0.2, imgHeight + 0.2);
-                
                 doc.addImage(buffer, 'JPEG', x, yPos, imgWidth, imgHeight);
-                
                 currentCol++;
-                if (currentCol === cols) {
-                  currentCol = 0;
-                  yPos += imgHeight + gap;
-                }
+                if (currentCol === cols) { currentCol = 0; yPos += imgHeight + gap; }
               }
             }
             if (currentCol !== 0) yPos += imgHeight + gap;
@@ -372,12 +393,11 @@ exports.rescueServiceForm = functions
         // 7. CONFORMIDAD Y FIRMA
         if (yPos > 240) { doc.addPage(); yPos = 20; }
         drawSectionHeader("CONFORMIDAD");
-        
         const conformityText = dataAfter.conformityText || "Declaro haber recibido el vehículo en las condiciones descritas en este informe y acepto la prestación del servicio realizado por yotesalvo.cl, certificando que el mismo se entrega conforme a lo acordado.";
         const splitText = doc.splitTextToSize(conformityText, contentWidth * 0.65);
         doc.text(splitText, marginLeft, yPos + 5);
         
-        // Firma a la derecha
+        // Firma y Datos Cliente
         const signatureFile = bucket.file(`services/${serviceId}/signature.png`);
         const [sigExists] = await signatureFile.exists();
         if (sigExists) {
@@ -386,37 +406,46 @@ exports.rescueServiceForm = functions
           if (sigBuffer) {
             const sigX = pageWidth - marginLeft - 55;
             doc.addImage(sigBuffer, 'PNG', sigX, yPos, 55, 22);
-            doc.setDrawColor(0);
-            doc.setLineWidth(0.5);
-            doc.line(sigX, yPos + 23, sigX + 55, yPos + 23);
-            doc.setFontSize(8);
-            doc.text("Firma del Cliente", sigX + 27.5, yPos + 27, { align: 'center' });
+            doc.setDrawColor(0); doc.setLineWidth(0.5); doc.line(sigX, yPos + 23, sigX + 55, yPos + 23);
+            doc.setFontSize(8); doc.setFont("helvetica", "bold");
+            doc.text(clientInfoAtService.name, sigX + 27.5, yPos + 27, { align: 'center' });
+            doc.setFont("helvetica", "normal");
+            doc.text(`RUT: ${clientInfoAtService.rut}`, sigX + 27.5, yPos + 31, { align: 'center' });
           }
         }
 
-        // Finalización del documento
+        // FOOTER GLOBAL (Misión Pie de Página V4)
+        const pageCount = doc.internal.getNumberOfPages();
+        const driverName = dataAfter.driverName || "-";
+        const driverRut = dataAfter.driverRut || "-";
+        for (let i = 1; i <= pageCount; i++) {
+          doc.setPage(i);
+          doc.setFontSize(7);
+          doc.setTextColor(150);
+          const footerText = `Colaborador: ${driverName} | RUT: ${driverRut} | Emitido: ${new Date().toLocaleString('es-CL')} | Página ${i} de ${pageCount}`;
+          doc.text(footerText, pageWidth / 2, 290, { align: 'center' });
+        }
+
         const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
-        const reportPath = `reports/${serviceId}/RESCUE_V3_${Date.now()}.pdf`;
+        const reportPath = `reports/${serviceId}/RESCUE_V4_${Date.now()}.pdf`;
         await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
 
         const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
-        console.log(`[RESCUE-STORAGE] PDF V3 subido con éxito: ${fileUrl}`);
-
         await admin.firestore().doc(`services/${serviceId}`).update({
           pdfUrl: fileUrl,
           reportUrl: fileUrl,
           status: "FINALIZADO",
           metadata: {
-            generatedBy: "CLOUD_RESCUE_V3_ENGINE",
-            style: "CORPORATE_STANDARD_V3",
+            generatedBy: "CLOUD_RESCUE_V4_ENGINE",
+            style: "CORPORATE_STANDARD_V4",
             generatedAt: admin.firestore.FieldValue.serverTimestamp()
           }
         });
 
-        console.log(`[RESCUE-SUCCESS] Reporte V3 rescatado con éxito para ${serviceId}`);
+        console.log(`[RESCUE-SUCCESS] Reporte V4 rescatado con éxito para ${serviceId}`);
 
       } catch (error) {
-        console.error("[RESCUE-ERROR] Falló el rescate V3:", error);
+        console.error("[RESCUE-ERROR] Falló el rescate V4:", error);
       }
     }
     return null;
