@@ -248,11 +248,12 @@ export default function TaxiServiceDetailPage() {
                 odometerEnd: Number(endKmNum),
                 signatureUri: signatureUrl,
                 observations: conformityNotes || 'CONFORME',
+                clientAcceptance: conformityStatus === 'conforme'
             });
             
             await batch.commit();
             
-            toast({ title: "Sincronización Exitosa", description: "Datos enviados a la nube. El reporte se generará automáticamente." });
+            toast({ title: "Sincronización Exitosa", description: "Viaje sincronizado con la central. El comprobante será enviado automáticamente." });
             router.push('/taxi');
 
         } catch (err: any) {
@@ -371,7 +372,7 @@ export default function TaxiServiceDetailPage() {
                             <ImageUpload onFileChange={setOdometerStartPhoto} preview={odometerStartPreview} setPreview={setOdometerStartPreview} setFile={setOdometerStartPhoto} />
                         </div>
                         <Button onClick={handleStartService} disabled={isSubmitting || odometerStart === undefined || !odometerStartPhoto} className="w-full h-12 text-lg">
-                            {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sincronizando...</> : <><Car className="mr-2 h-5 w-5"/>Comenzar Viaje</>}
+                            {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sincronizando viaje con la central...</> : <><Car className="mr-2 h-5 w-5"/>Comenzar Viaje</>}
                         </Button>
                     </CardContent>
                 </Card>
@@ -412,7 +413,7 @@ export default function TaxiServiceDetailPage() {
                             </div>
                             <div className="space-y-2"><Label>Firma del Cliente</Label><SignaturePad ref={signatureRef} /></div>
                             <Button type="submit" disabled={isSubmitting} className="w-full h-12 text-lg">
-                                {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sincronizando datos con la nube...</> : <><CheckCircle className="mr-2 h-5 w-5"/>Completar y Firmar</>}
+                                {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sincronizando viaje con la central...</> : <><CheckCircle className="mr-2 h-5 w-5"/>Completar y Firmar</>}
                             </Button>
                         </form>
                     </CardContent>
