@@ -225,7 +225,7 @@ function EditExpedienteDialog({ isOpen, setIsOpen, expediente }: { isOpen: boole
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-4xl max-h-[95vh] flex flex-col p-0 overflow-hidden shadow-2xl border-primary/10">
+            <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden shadow-2xl border-primary/10">
                 <DialogHeader className="p-6 pb-4 bg-slate-900 text-white shrink-0">
                     <div className="flex justify-between items-start">
                         <div>
@@ -241,7 +241,7 @@ function EditExpedienteDialog({ isOpen, setIsOpen, expediente }: { isOpen: boole
                 </DialogHeader>
 
                 <ScrollArea className="flex-1">
-                    <div className="p-8 space-y-8">
+                    <div className="p-8 space-y-8 pb-12">
                         {/* SECCIÓN 1: DATOS CORPORATIVOS */}
                         <div className="space-y-4">
                             <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
