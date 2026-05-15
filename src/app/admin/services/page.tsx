@@ -240,7 +240,7 @@ function EditExpedienteDialog({ isOpen, setIsOpen, expediente }: { isOpen: boole
                     </div>
                 </DialogHeader>
 
-                <ScrollArea className="flex-1">
+                <div className="flex-1 overflow-y-auto">
                     <div className="p-8 space-y-8 pb-12">
                         {/* SECCIÓN 1: DATOS CORPORATIVOS */}
                         <div className="space-y-4">
@@ -416,7 +416,7 @@ function EditExpedienteDialog({ isOpen, setIsOpen, expediente }: { isOpen: boole
                             </div>
                         </div>
                     </div>
-                </ScrollArea>
+                </div>
 
                 <DialogFooter className="p-6 bg-slate-50 border-t flex items-center justify-between shrink-0">
                     <div className="text-[10px] text-muted-foreground italic max-w-[300px] hidden md:block leading-tight">
