@@ -1,22 +1,23 @@
+
 'use client';
 
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc, serverTimestamp, writeBatch, where, getDoc } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, serverTimestamp, writeBatch, where, getDoc, addDoc } from 'firebase/firestore';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useJsApiLoader } from '@react-google-maps/api';
 import { PlacesAutocomplete } from '@/components/ui/places-autocomplete';
 
-import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus, Driver } from '@/lib/types';
+import type { Service, Client, Vehicle, VehicleModel, VehicleManufacturer, ServiceStatus, Driver, ServiceType, Company } from '@/lib/types';
 
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar, UserCheck } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -49,6 +50,8 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Textarea } from '@/components/ui/textarea';
+import { Combobox } from '@/components/ui/combobox';
 
 const MAP_LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places'];
 
@@ -121,75 +124,164 @@ const statusColors: Record<ServiceStatus, string> = {
 };
 
 /**
- * MODAL DE EDICIÓN AVANZADA (ADMIN V2)
+ * MODAL DE EDICIÓN AVANZADA V3 (ARRAY DINÁMICO)
  */
-function EditExpedienteDialog({ isOpen, setIsOpen, expediente }: { isOpen: boolean, setIsOpen: (open: boolean) => void, expediente: Expediente | null }) {
+function EditExpedienteDialog({ 
+    isOpen, 
+    setIsOpen, 
+    expediente,
+    drivers,
+    serviceTypes,
+    companies
+}: { 
+    isOpen: boolean, 
+    setIsOpen: (open: boolean) => void, 
+    expediente: Expediente | null,
+    drivers: Driver[],
+    serviceTypes: ServiceType[],
+    companies: Company[]
+}) {
     const firestore = useFirestore();
+    const { user } = useUser();
     const { toast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
     
     // Header States
     const [clientName, setClientName] = useState('');
+    const [clientLastName1, setClientLastName1] = useState('');
+    const [clientLastName2, setClientLastName2] = useState('');
+    const [clientRut, setClientRut] = useState('');
+    const [clientEmail, setClientEmail] = useState('');
+    const [clientPhone, setClientPhone] = useState('');
+    const [companyId, setCompanyId] = useState('');
     const [companyName, setCompanyName] = useState('');
+    const [contract, setContract] = useState('');
     const [clientInternalId, setClientInternalId] = useState('');
+    
     const [plateNumber, setPlateNumber] = useState('');
     const [manufacturer, setManufacturer] = useState('');
     const [model, setModel] = useState('');
-    const [status, setStatus] = useState<ServiceStatus>('POR ASIGNAR');
+    const [color, setColor] = useState('');
     
-    // Detailed Prestaciones State
+    // Prestaciones State (Dynamic Array)
     const [prestaciones, setPrestaciones] = useState<any[]>([]);
 
     useEffect(() => {
         if (expediente && isOpen) {
             const main = expediente.mainService;
-            setClientName(main.clientName || main.client?.name || '');
+            const client = main.client;
+            
+            // Header
+            setClientName(client?.name?.split(' ')[0] || '');
+            setClientLastName1(client?.name?.split(' ')[1] || '');
+            setClientLastName2(client?.name?.split(' ').slice(2).join(' ') || '');
+            setClientRut(client?.rut || '');
+            setClientEmail(client?.email || '');
+            setClientPhone(client?.phone || '');
             setCompanyName(main.companyName || '');
+            setContract(main.contract || '');
             setClientInternalId(main.clientInternalId || '');
-            setPlateNumber(main.vehiclePlateNumber || main.vehicle?.plateNumber || '');
-            setManufacturer(main.vehicleManufacturerName || main.vehicle?.model?.manufacturer?.name || '');
-            setModel(main.vehicleModelName || main.vehicle?.model?.name || '');
-            setStatus(main.status);
+            setPlateNumber(main.vehiclePlateNumber || '');
+            setManufacturer(main.vehicleManufacturerName || '');
+            setModel(main.vehicleModelName || '');
+            setColor(main.vehicle?.color || '');
 
-            // Mapear servicios a estado editable detallado
+            const foundCompany = companies?.find(c => (c.name || '').toUpperCase() === (main.companyName || '').toUpperCase());
+            if (foundCompany) setCompanyId(foundCompany.id);
+
+            // Detailed Mapping of lines
             setPrestaciones(expediente.services.map(s => {
                 const date = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date();
                 return {
                     id: s.id,
+                    serviceTypeId: s.serviceTypeId || '',
                     serviceTypeName: s.serviceTypeName || '',
+                    prestacionIdentifier: s.prestacionIdentifier || '',
+                    status: s.status || 'POR ASIGNAR',
+                    driverId: s.driverId || '',
                     scheduledDate: format(date, 'yyyy-MM-dd'),
                     scheduledTime: format(date, 'HH:mm'),
                     origin: s.origin || '',
                     destination: s.destination || '',
-                    status: s.status || 'POR ASIGNAR'
+                    totalPrice: s.totalPrice || 0,
+                    valorColaborador: s.valorColaborador || 0,
+                    notes: s.notes || '',
+                    isNew: false
                 };
             }));
         }
-    }, [expediente, isOpen]);
+    }, [expediente, isOpen, companies]);
+
+    const handleAddPrestacion = () => {
+        const last = prestaciones[prestaciones.length - 1];
+        setPrestaciones([...prestaciones, {
+            id: `temp-${Date.now()}`,
+            serviceTypeId: last?.serviceTypeId || '',
+            serviceTypeName: last?.serviceTypeName || '',
+            prestacionIdentifier: last?.prestacionIdentifier ? `${last.prestacionIdentifier}-N` : '',
+            status: 'POR ASIGNAR',
+            driverId: '',
+            scheduledDate: last?.scheduledDate || format(new Date(), 'yyyy-MM-dd'),
+            scheduledTime: last?.scheduledTime || '08:00',
+            origin: last?.origin || '',
+            destination: last?.destination || '',
+            totalPrice: last?.totalPrice || 0,
+            valorColaborador: last?.valorColaborador || 0,
+            notes: '',
+            isNew: true
+        }]);
+    };
+
+    const handleRemovePrestacion = (index: number) => {
+        if (prestaciones.length <= 1) return;
+        setPrestaciones(prestaciones.filter((_, i) => i !== index));
+    };
 
     const handleSave = async () => {
-        if (!firestore || !expediente) return;
+        if (!firestore || !expediente || !user) return;
         setIsSaving(true);
         
         try {
             const batch = writeBatch(firestore);
-            
-            // Datos comunes del encabezado
-            const headerUpdates = {
-                clientName: clientName.toUpperCase(),
-                companyName: companyName.toUpperCase(),
-                clientInternalId: clientInternalId.toUpperCase(),
-                vehiclePlateNumber: plateNumber.toUpperCase(),
-                vehicleManufacturerName: manufacturer.toUpperCase(),
-                vehicleModelName: model.toUpperCase(),
-                updatedAt: serverTimestamp()
-            };
+            const clientId = expediente.mainService.clientId;
+            const clientFullName = [clientName, clientLastName1, clientLastName2].filter(Boolean).join(' ').toUpperCase();
+            const currentCompany = companies.find(c => c.id === companyId);
+            const resolvedCompanyName = currentCompany?.name?.toUpperCase() || companyName.toUpperCase() || 'PARTICULAR';
 
-            // Procesar cada prestación individualmente
+            // 1. Update Client Record
+            batch.update(doc(firestore, 'clients', clientId), {
+                name: clientFullName,
+                rut: clientRut.toUpperCase(),
+                email: clientEmail.toLowerCase(),
+                phone: clientPhone,
+                company: resolvedCompanyName
+            });
+
+            // 2. Update/Verify Vehicle (using plate as key if needed, or by ID)
+            const vehicleId = expediente.mainService.vehicleId;
+            if (vehicleId) {
+                batch.update(doc(firestore, 'vehicles', vehicleId), {
+                    color: color.toUpperCase(),
+                    plateNumber: plateNumber.toUpperCase()
+                });
+            }
+
+            // 3. Process Services (Prestaciones)
+            const initialIds = expediente.services.map(s => s.id);
+            const keptIds = prestaciones.map(p => p.id).filter(id => !id.startsWith('temp-'));
+            
+            // Delete removed services
+            initialIds.forEach(id => {
+                if (!keptIds.includes(id)) {
+                    batch.delete(doc(firestore, 'services', id));
+                }
+            });
+
+            // Add or Update services
             prestaciones.forEach(p => {
-                const sRef = doc(firestore, 'services', p.id);
+                const sType = serviceTypes.find(st => st.id === p.serviceTypeId);
+                const driver = drivers.find(d => d.id === p.driverId);
                 
-                // Construir timestamp ISO
                 let startISO = new Date().toISOString();
                 if (p.scheduledDate && p.scheduledTime) {
                     try {
@@ -198,235 +290,283 @@ function EditExpedienteDialog({ isOpen, setIsOpen, expediente }: { isOpen: boole
                     } catch (e) {}
                 }
 
-                const individualUpdate = {
-                    ...headerUpdates,
-                    serviceTypeName: p.serviceTypeName.toUpperCase(),
+                const payload: any = {
+                    clientName: clientFullName,
+                    clientEmail: clientEmail.toLowerCase(),
+                    clientPhone: clientPhone,
+                    companyName: resolvedCompanyName,
+                    contract: contract.toUpperCase(),
+                    clientInternalId: clientInternalId.toUpperCase(),
+                    vehiclePlateNumber: plateNumber.toUpperCase(),
+                    vehicleManufacturerName: manufacturer.toUpperCase(),
+                    vehicleModelName: model.toUpperCase(),
+                    
+                    serviceTypeId: p.serviceTypeId,
+                    serviceTypeName: sType?.name || p.serviceTypeName,
+                    prestacionIdentifier: p.prestacionIdentifier.toUpperCase(),
+                    status: p.status,
+                    driverId: p.driverId || null,
+                    driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim().toUpperCase() : 'POR ASIGNAR',
                     scheduledStartTime: startISO,
                     origin: p.origin.toUpperCase(),
                     destination: p.destination.toUpperCase(),
-                    status: p.status
+                    totalPrice: Number(p.totalPrice) || 0,
+                    valorColaborador: Number(p.valorColaborador) || 0,
+                    notes: p.notes.toUpperCase(),
+                    updatedAt: serverTimestamp()
                 };
 
-                batch.update(sRef, individualUpdate);
+                if (p.isNew) {
+                    const newRef = doc(collection(firestore, 'services'));
+                    batch.set(newRef, {
+                        ...payload,
+                        id: newRef.id,
+                        expedienteId: expediente.id,
+                        clientId: clientId,
+                        vehicleId: vehicleId,
+                        createdAt: serverTimestamp()
+                    });
+                    batch.set(doc(collection(firestore, 'services', newRef.id, 'logs')), {
+                        serviceId: newRef.id,
+                        userId: user.uid,
+                        userName: user.displayName || user.email,
+                        timestamp: serverTimestamp(),
+                        eventType: 'CREACION',
+                        description: 'Prestación añadida vía edición avanzada de expediente.'
+                    });
+                } else {
+                    batch.update(doc(firestore, 'services', p.id), payload);
+                }
             });
 
             await batch.commit();
-            toast({ title: "Expediente Actualizado", description: "Todos los servicios del grupo han sido sincronizados." });
+            toast({ title: "Sincronización Exitosa", description: "El expediente ha sido actualizado íntegramente." });
             setIsOpen(false);
         } catch (error: any) {
-            console.error("Error al actualizar expediente:", error);
-            toast({ variant: 'destructive', title: "Error", description: error.message });
+            toast({ variant: 'destructive', title: "Error de Sincronización", description: error.message });
         } finally {
             setIsSaving(false);
         }
     };
 
-    if (!expediente) return null;
+    const driverOptions = useMemo(() => drivers.filter(d => d.isActive).map(d => ({ value: d.id, label: `${d.name} ${d.lastName1 || ''}`.trim() })), [drivers]);
+    const companyOptions = companies.map(c => ({ value: c.id, label: c.name }));
+    const serviceTypeOptions = serviceTypes.map(st => ({ value: st.id, label: st.name }));
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden shadow-2xl border-primary/10">
-                <DialogHeader className="p-6 pb-4 bg-slate-900 text-white shrink-0">
-                    <div className="flex justify-between items-start">
-                        <div>
-                            <DialogTitle className="text-xl font-black flex items-center gap-2 uppercase tracking-tighter">
-                                <FileText className="h-6 w-6 text-primary-foreground" />
-                                Gestión Avanzada de Expediente
+            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden shadow-2xl">
+                <DialogHeader className="p-6 bg-[#0f172a] text-white shrink-0">
+                    <div className="flex justify-between items-center">
+                        <div className="space-y-1">
+                            <DialogTitle className="text-2xl font-black uppercase tracking-tighter flex items-center gap-2">
+                                <Shield className="h-6 w-6 text-primary-foreground" />
+                                Gestión de Expediente V3
                             </DialogTitle>
-                            <DialogDescription className="text-slate-400 font-mono text-xs mt-1">
-                                SISTEMA GÉNESIS • ID: {expediente.id}
-                            </DialogDescription>
+                            <DialogDescription className="text-slate-400 font-mono text-xs">SISTEMA GÉNESIS • ID: {expediente?.id}</DialogDescription>
                         </div>
                     </div>
                 </DialogHeader>
 
-                <div className="flex-1 overflow-y-auto">
-                    <div className="p-8 space-y-8 pb-12">
-                        {/* SECCIÓN 1: DATOS CORPORATIVOS */}
+                <div className="flex-1 overflow-y-auto bg-slate-50/50">
+                    <div className="p-8 space-y-10 pb-20">
+                        
+                        {/* SECCIÓN 1: DATOS DEL SERVICIO */}
                         <div className="space-y-4">
                             <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
-                                <Building2 className="h-3 w-3" />
-                                Información de Contrato y Cliente
-                            </h3>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Empresa / Contrato</Label>
-                                    <Input value={companyName} onChange={e => setCompanyName(e.target.value)} placeholder="PARTICULAR" className="bg-muted/5 font-bold border-slate-200" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">ID Cliente (Interno)</Label>
-                                    <Input value={clientInternalId} onChange={e => setClientInternalId(e.target.value)} placeholder="N/A" className="font-mono bg-muted/5 border-slate-200" />
-                                </div>
-                            </div>
-                            <div className="space-y-2">
-                                <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Nombre Completo del Cliente</Label>
-                                <Input value={clientName} onChange={e => setClientName(e.target.value)} placeholder="NOMBRE COMPLETO" className="font-black text-slate-800 border-slate-300" />
-                            </div>
-                        </div>
-
-                        <Separator className="bg-slate-100" />
-
-                        {/* SECCIÓN 2: VEHÍCULO */}
-                        <div className="space-y-4">
-                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
-                                <Car className="h-3 w-3" />
-                                Identificación del Vehículo
+                                <Building2 className="h-3.5 w-3.5" /> Datos del Servicio
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Patente</Label>
-                                    <Input value={plateNumber} onChange={e => setPlateNumber(e.target.value)} className="font-mono uppercase font-black bg-slate-50 border-slate-300 text-lg h-11" placeholder="AAAA00" />
+                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Empresa / Contrato</Label>
+                                    <Combobox options={companyOptions} value={companyId} onChange={setCompanyId} placeholder="Seleccionar..." />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Marca</Label>
-                                    <Input value={manufacturer} onChange={e => setManufacturer(e.target.value)} placeholder="MARCA" className="border-slate-200" />
+                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Contrato Específico</Label>
+                                    <Input value={contract} onChange={e => setContract(e.target.value)} />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Modelo</Label>
-                                    <Input value={model} onChange={e => setModel(e.target.value)} placeholder="MODELO" className="border-slate-200" />
+                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">ID Interno Cliente</Label>
+                                    <Input value={clientInternalId} onChange={e => setClientInternalId(e.target.value)} className="font-mono" />
                                 </div>
                             </div>
                         </div>
 
-                        <Separator className="bg-slate-100" />
+                        <Separator />
 
-                        {/* SECCIÓN 3: ESTADO GLOBAL */}
-                        <div className="bg-primary/5 p-6 rounded-2xl border border-primary/10">
-                            <div className="space-y-2 w-full md:w-1/2">
-                                <Label className="text-[10px] uppercase font-black text-primary ml-1 tracking-widest">Estado Global del Expediente</Label>
-                                <Select value={status} onValueChange={(v: any) => setStatus(v)}>
-                                    <SelectTrigger className="font-black h-11 bg-white border-primary/20 shadow-sm">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {Object.keys(statusColors).map(s => (
-                                            <SelectItem key={s} value={s} className="font-bold">{s}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                        {/* SECCIÓN 2: CLIENTE */}
+                        <div className="space-y-4">
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
+                                <User className="h-3.5 w-3.5" /> Ficha del Cliente
+                            </h3>
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">RUT</Label><Input value={clientRut} onChange={e => setClientRut(e.target.value)} /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Nombres</Label><Input value={clientName} onChange={e => setClientName(e.target.value)} /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Paterno</Label><Input value={clientLastName1} onChange={e => setClientLastName1(e.target.value)} /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Materno</Label><Input value={clientLastName2} onChange={e => setClientLastName2(e.target.value)} /></div>
+                                <div className="md:col-span-2 space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Email</Label><Input value={clientEmail} onChange={e => setClientEmail(e.target.value)} /></div>
+                                <div className="md:col-span-2 space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Teléfono</Label><Input value={clientPhone} onChange={e => setClientPhone(e.target.value)} /></div>
                             </div>
                         </div>
 
-                        {/* SECCIÓN 4: DETALLE DE PRESTACIONES (FORMATO LÍNEA) */}
+                        <Separator />
+
+                        {/* SECCIÓN 3: VEHÍCULO */}
+                        <div className="space-y-4">
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
+                                <Car className="h-3.5 w-3.5" /> Datos del Vehículo
+                            </h3>
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Patente</Label><Input value={plateNumber} onChange={e => setPlateNumber(e.target.value)} className="font-mono font-black" /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Color</Label><Input value={color} onChange={e => setColor(e.target.value)} /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Marca</Label><Input value={manufacturer} onChange={e => setManufacturer(e.target.value)} /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Modelo</Label><Input value={model} onChange={e => setModel(e.target.value)} /></div>
+                            </div>
+                        </div>
+
+                        <Separator />
+
+                        {/* SECCIÓN 4: PRESTACIONES DINÁMICAS */}
                         <div className="space-y-6">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
-                                    <Wrench className="h-3 w-3" />
-                                    Desglose de Prestaciones
+                                    <Wrench className="h-3.5 w-3.5" /> Desglose de Prestaciones
                                 </h3>
-                                <Badge variant="secondary" className="font-bold">{prestaciones.length} Servicios</Badge>
+                                <Button type="button" onClick={handleAddPrestacion} size="sm" className="bg-primary hover:bg-primary/90 font-bold">
+                                    <PlusCircle className="mr-2 h-4 w-4" /> Agregar Prestación
+                                </Button>
                             </div>
 
-                            <div className="space-y-4">
+                            <div className="space-y-6">
                                 {prestaciones.map((p, idx) => (
-                                    <div key={p.id} className="p-6 border-2 border-slate-100 rounded-2xl bg-white hover:border-primary/20 transition-all duration-300 shadow-sm relative group">
-                                        <div className="absolute -top-3 left-4 bg-primary text-white px-3 py-1 rounded-full text-[9px] font-black tracking-tighter uppercase">
-                                            Línea #{idx + 1}
-                                        </div>
-                                        
-                                        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 mt-2">
-                                            <div className="md:col-span-4 space-y-2">
-                                                <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Nombre Prestación</Label>
-                                                <Input 
-                                                    value={p.serviceTypeName} 
-                                                    onChange={e => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].serviceTypeName = e.target.value;
-                                                        setPrestaciones(next);
-                                                    }}
-                                                    className="font-bold text-xs"
-                                                />
+                                    <Card key={p.id} className="relative border-2 border-slate-200 overflow-hidden shadow-md">
+                                        <div className="absolute top-0 left-0 h-1 w-full bg-primary/20" />
+                                        <CardHeader className="py-3 bg-muted/30 flex flex-row items-center justify-between space-y-0">
+                                            <div className="flex items-center gap-4">
+                                                <Badge variant="outline" className="font-mono text-[10px]">LINEA #{idx + 1}</Badge>
+                                                <span className="text-xs font-bold text-slate-500 uppercase">{p.id.startsWith('temp-') ? 'NUEVO REGISTRO' : `ID: ${p.id}`}</span>
                                             </div>
-                                            <div className="md:col-span-3 space-y-2">
-                                                <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Fecha</Label>
-                                                <Input 
-                                                    type="date"
-                                                    value={p.scheduledDate}
-                                                    onChange={e => {
+                                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => handleRemovePrestacion(idx)}>
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        </CardHeader>
+                                        <CardContent className="p-6 space-y-6">
+                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+                                                <div className="md:col-span-4 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Tipo de Prestación</Label>
+                                                    <Combobox options={serviceTypeOptions} value={p.serviceTypeId} onChange={val => {
+                                                        const next = [...prestaciones];
+                                                        next[idx].serviceTypeId = val;
+                                                        setPrestaciones(next);
+                                                    }} />
+                                                </div>
+                                                <div className="md:col-span-3 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">ID Prestación Cliente</Label>
+                                                    <Input value={p.prestacionIdentifier} onChange={e => {
+                                                        const next = [...prestaciones];
+                                                        next[idx].prestacionIdentifier = e.target.value;
+                                                        setPrestaciones(next);
+                                                    }} className="h-9 font-bold" />
+                                                </div>
+                                                <div className="md:col-span-2 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Fecha</Label>
+                                                    <Input type="date" value={p.scheduledDate} onChange={e => {
                                                         const next = [...prestaciones];
                                                         next[idx].scheduledDate = e.target.value;
                                                         setPrestaciones(next);
-                                                    }}
-                                                    className="h-9 text-xs"
-                                                />
-                                            </div>
-                                            <div className="md:col-span-2 space-y-2">
-                                                <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Hora</Label>
-                                                <Input 
-                                                    type="time"
-                                                    value={p.scheduledTime}
-                                                    onChange={e => {
+                                                    }} className="h-9" />
+                                                </div>
+                                                <div className="md:col-span-1 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Hora</Label>
+                                                    <Input type="time" value={p.scheduledTime} onChange={e => {
                                                         const next = [...prestaciones];
                                                         next[idx].scheduledTime = e.target.value;
                                                         setPrestaciones(next);
-                                                    }}
-                                                    className="h-9 text-xs"
-                                                />
-                                            </div>
-                                            <div className="md:col-span-3 space-y-2">
-                                                <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Estado Línea</Label>
-                                                <Select 
-                                                    value={p.status} 
-                                                    onValueChange={(v: any) => {
+                                                    }} className="h-9" />
+                                                </div>
+                                                <div className="md:col-span-2 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Estado</Label>
+                                                    <Select value={p.status} onValueChange={v => {
                                                         const next = [...prestaciones];
                                                         next[idx].status = v;
                                                         setPrestaciones(next);
-                                                    }}
-                                                >
-                                                    <SelectTrigger className="h-9 text-[10px] font-bold">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {serviceStatuses.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
+                                                    }}>
+                                                        <SelectTrigger className="h-9 font-bold text-xs"><SelectValue /></SelectTrigger>
+                                                        <SelectContent>{serviceStatuses.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent>
+                                                    </Select>
+                                                </div>
 
-                                            <div className="md:col-span-6 space-y-2">
-                                                <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1 flex items-center gap-1">
-                                                    <MapPin className="h-2 w-2" /> Origen
-                                                </Label>
-                                                <PlacesAutocomplete 
-                                                    value={p.origin}
-                                                    onChange={val => {
+                                                <div className="md:col-span-6 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground flex items-center gap-1"><MapPin className="h-2.5 w-2.5" /> Dirección Origen</Label>
+                                                    <PlacesAutocomplete value={p.origin} onChange={val => {
                                                         const next = [...prestaciones];
                                                         next[idx].origin = val;
                                                         setPrestaciones(next);
-                                                    }}
-                                                    className="h-9 text-xs"
-                                                />
-                                            </div>
-                                            <div className="md:col-span-6 space-y-2">
-                                                <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1 flex items-center gap-1">
-                                                    <Flag className="h-2 w-2" /> Destino
-                                                </Label>
-                                                <PlacesAutocomplete 
-                                                    value={p.destination}
-                                                    onChange={val => {
+                                                    }} className="h-9 text-xs" />
+                                                </div>
+                                                <div className="md:col-span-6 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground flex items-center gap-1"><Flag className="h-2.5 w-2.5" /> Dirección Destino</Label>
+                                                    <PlacesAutocomplete value={p.destination} onChange={val => {
                                                         const next = [...prestaciones];
                                                         next[idx].destination = val;
                                                         setPrestaciones(next);
-                                                    }}
-                                                    className="h-9 text-xs"
-                                                />
+                                                    }} className="h-9 text-xs" />
+                                                </div>
+
+                                                <div className="md:col-span-4 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Asignar Conductor</Label>
+                                                    <Combobox options={driverOptions} value={p.driverId} onChange={val => {
+                                                        const next = [...prestaciones];
+                                                        next[idx].driverId = val;
+                                                        setPrestaciones(next);
+                                                    }} placeholder="-- Por Asignar --" />
+                                                </div>
+                                                <div className="md:col-span-2 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Valor Cliente (Neto)</Label>
+                                                    <div className="relative">
+                                                        <DollarSign className="absolute left-2 top-2.5 h-3 w-3 text-muted-foreground" />
+                                                        <Input type="number" value={p.totalPrice} onChange={e => {
+                                                            const next = [...prestaciones];
+                                                            next[idx].totalPrice = e.target.value;
+                                                            setPrestaciones(next);
+                                                        }} className="pl-6 h-9 font-mono text-xs" />
+                                                    </div>
+                                                </div>
+                                                <div className="md:col-span-2 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Valor Colaborador</Label>
+                                                    <div className="relative">
+                                                        <DollarSign className="absolute left-2 top-2.5 h-3 w-3 text-muted-foreground" />
+                                                        <Input type="number" value={p.valorColaborador} onChange={e => {
+                                                            const next = [...prestaciones];
+                                                            next[idx].valorColaborador = e.target.value;
+                                                            setPrestaciones(next);
+                                                        }} className="pl-6 h-9 font-mono text-xs" />
+                                                    </div>
+                                                </div>
+                                                <div className="md:col-span-4 space-y-1.5">
+                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Obs. Prestación</Label>
+                                                    <Textarea value={p.notes} onChange={e => {
+                                                        const next = [...prestaciones];
+                                                        next[idx].notes = e.target.value;
+                                                        setPrestaciones(next);
+                                                    }} rows={1} className="min-h-0 h-9 py-2 text-xs" />
+                                                </div>
                                             </div>
-                                        </div>
-                                    </div>
+                                        </CardContent>
+                                    </Card>
                                 ))}
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <DialogFooter className="p-6 bg-slate-50 border-t flex items-center justify-between shrink-0">
-                    <div className="text-[10px] text-muted-foreground italic max-w-[300px] hidden md:block leading-tight">
-                        La actualización sincronizará todos los cambios en los documentos del grupo de forma atómica.
+                <DialogFooter className="p-6 bg-slate-900 border-t flex items-center justify-between shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.1)]">
+                    <div className="text-[10px] text-slate-400 italic max-w-[400px] leading-tight hidden md:block">
+                        La sincronización actualizará el perfil del cliente, los datos del vehículo y todos los servicios vinculados de forma atómica.
                     </div>
-                    <div className="flex gap-3">
-                        <DialogClose asChild>
-                            <Button variant="outline" className="font-bold">Cancelar</Button>
-                        </DialogClose>
-                        <Button onClick={handleSave} disabled={isSaving} className="font-black px-8">
+                    <div className="flex gap-4">
+                        <DialogClose asChild><Button variant="ghost" className="text-white hover:bg-white/10 font-bold">Cancelar</Button></DialogClose>
+                        <Button onClick={handleSave} disabled={isSaving} className="bg-primary text-white font-black px-10 hover:bg-primary/90 h-11">
                             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                             Sincronizar Expediente
                         </Button>
@@ -465,6 +605,8 @@ export default function ServicesPage() {
     const vehiclesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicles') : null, [firestore, isAdmin]);
     const modelsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleModels') : null, [firestore, isAdmin]);
     const manufacturersQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicleManufacturers') : null, [firestore, isAdmin]);
+    const serviceTypesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'serviceTypes') : null, [firestore, isAdmin]);
+    const companiesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'companies') : null, [firestore, isAdmin]);
 
     const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     const { data: clients } = useCollection<Client>(clientsQuery);
@@ -472,6 +614,8 @@ export default function ServicesPage() {
     const { data: vehicles } = useCollection<any>(vehiclesQuery);
     const { data: models } = useCollection<any>(modelsQuery);
     const { data: manufacturers } = useCollection<VehicleManufacturer>(manufacturersQuery);
+    const { data: serviceTypes } = useCollection<ServiceType>(serviceTypesQuery);
+    const { data: companies } = useCollection<Company>(companiesQuery);
 
     const isLoading = isLoadingRole || isLoadingServices;
 
@@ -549,9 +693,9 @@ export default function ServicesPage() {
                                 <div className="flex flex-col gap-1">
                                     <span className="font-mono text-[11px] font-black text-primary uppercase">{e.mainService.clientInternalId || e.id.substring(0, 8)}</span>
                                     <div className="flex flex-col gap-0.5">
-                                        {e.services.map((s, idx) => (
+                                        {e.services.map((s) => (
                                             <div key={s.id} className="flex items-center gap-1.5 text-[9px] text-muted-foreground uppercase font-semibold">
-                                                <div className="w-1 h-1 rounded-full bg-slate-300" />
+                                                <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />
                                                 {s.serviceTypeName}
                                             </div>
                                         ))}
@@ -618,12 +762,34 @@ export default function ServicesPage() {
 
              <AnularServicioDialog isOpen={isAnularDialogOpen} setIsOpen={setIsAnularDialogOpen} serviceIds={expedienteToAnular ? expedienteToAnular.services.map(s => s.id) : []} onSuccess={() => { setExpedienteToAnular(null); }} />
              
-             {/* MODAL DE EDICIÓN AVANZADA V2 */}
+             {/* MODAL DE EDICIÓN AVANZADA V3 */}
              <EditExpedienteDialog 
                 isOpen={isEditAdvancedOpen} 
                 setIsOpen={setIsEditAdvancedOpen} 
                 expediente={expedienteToEdit} 
+                drivers={drivers || []}
+                serviceTypes={serviceTypes || []}
+                companies={companies || []}
              />
         </div>
     );
+}
+
+function Shield(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+    </svg>
+  )
 }
