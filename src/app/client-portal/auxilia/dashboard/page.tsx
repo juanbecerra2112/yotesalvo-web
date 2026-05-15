@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -51,6 +49,7 @@ const statusColors: Record<ServiceStatus, string> = {
     'ANULADO': 'bg-red-100 text-red-800 border-red-200',
     'FALLIDO': 'bg-red-100 text-red-800 border-red-200',
     'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200',
+    'PENDIENTE REVISION TAXI': 'bg-gray-100 text-gray-800 border-gray-200',
     'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200',
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
@@ -61,6 +60,7 @@ const expedienteStatusColors: Record<ExpedienteStatus, string> = {
     'INGRESADO': 'bg-gray-200 text-gray-700 border-gray-300',
 };
 
+const MAP_LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places', 'geometry'];
 
 const searchFields = [
     { value: 'clientInternalId', label: 'N° expediente' },
@@ -112,7 +112,7 @@ export default function AuxiliaDashboardPage() {
     const { isLoaded, loadError } = useJsApiLoader({
         id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-        libraries: ['places'],
+        libraries: MAP_LIBRARIES,
     });
 
     const servicesQuery = useMemoFirebase(() => {

@@ -26,7 +26,7 @@ const center = {
   lng: -70.64827
 };
 
-const LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places'];
+const LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places', 'geometry'];
 
 export default function CollaboratorMap() {
     const firestore = useFirestore();
