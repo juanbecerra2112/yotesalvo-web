@@ -21,8 +21,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ImageUpload } from "@/components/ui/image-upload";
-import { extractServiceFromImage } from "@/ai/flows/extract-service-from-image-flow";
 import { extractServiceFromText } from "@/ai/flows/extract-service-from-text-flow";
 import { Checkbox } from "@/components/ui/checkbox"
 import { resizeImage } from "@/lib/image-utils";
@@ -74,7 +72,6 @@ const defaultPrestacion = {
 
 const MAP_LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualization")[] = ['places', 'geometry'];
 
-// Helper to get coordinates for fallback logic
 async function getCoordinates(address: string): Promise<{ lat: number; lng: number } | null> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) return null;
@@ -225,16 +222,14 @@ export default function NewServicePage() {
     const [isClient, setIsClient] = useState(false);
     
     // AI Mode State
-    const [aiImageFile, setAiImageFile] = useState<File | null>(null);
-    const [aiImagePreview, setAiImagePreview] = useState<string | null>(null);
+    const [aiText, setAiText] = useState('');
     const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const [pendingEmailText, setPendingEmailText] = useState<string | null>(null);
 
     // Dialog State
     const [isCreateManufacturerOpen, setIsCreateManufacturerOpen] = useState(false);
     const [isCreateModelOpen, setIsCreateModelOpen] = useState(false);
     
-    // Suggestion State (Array of Top 2)
+    // Suggestion State
     const [prtSuggestions, setPrtSuggestions] = useState<Record<number, PrtSuggestion[]>>({});
     const [isSuggesting, setIsSuggesting] = useState<Record<number, boolean>>({});
     
@@ -332,9 +327,6 @@ export default function NewServicePage() {
         }
     };
 
-    /**
-     * Sincronización de fecha y hora para lavados vinculados
-     */
     const syncLinkedWash = (index: number, key: 'scheduledDate' | 'scheduledTime', value: any) => {
         const master = getValues(`prestaciones.${index}`);
         if (!master.addWash || !master.internalLinkId) return;
@@ -347,9 +339,6 @@ export default function NewServicePage() {
         }
     };
     
-    /**
-     * Misión 1: Sugerencia de PRT con Fallback Matemático
-     */
     const handleSuggestPrtByRoute = useCallback(async (index: number) => {
         if (!window.google || !isLoaded) return;
 
@@ -429,12 +418,39 @@ export default function NewServicePage() {
         }
 
         if (handoffState.emailText) {
-            setPendingEmailText(handoffState.emailText);
+            setAiText(handoffState.emailText);
             handoffState.emailText = null;
-            setMode('manual');
+            setMode('ai');
             toast({ title: "Contenido de Correo Detectado", description: "Inicia el análisis de IA para extraer los datos automáticamente." });
         }
     }, [firestore, toast]);
+
+    const handlePlateBlur = async () => {
+        const plateRaw = getValues('vehiclePlate');
+        if (!firestore || !plateRaw) return;
+        
+        const formattedPlate = plateRaw.trim().toUpperCase();
+        const vehicleDocRef = doc(firestore, 'vehicles', formattedPlate);
+        
+        try {
+            const vehicleSnap = await getDoc(vehicleDocRef);
+            if (vehicleSnap.exists()) {
+                const vehicleData = vehicleSnap.data();
+                if (vehicleData.color) setValue('vehicleColor', vehicleData.color.toUpperCase());
+                const modelId = vehicleData.modelId;
+                if (modelId && models) {
+                    const model = models.find(m => m.id === modelId);
+                    if (model) {
+                        setValue('vehicleManufacturerId', model.manufacturerId || '');
+                        setTimeout(() => setValue('vehicleModelId', modelId), 100);
+                    }
+                }
+                toast({ title: "Vehículo Encontrado", description: "Datos autocompletados." });
+            }
+        } catch (error) {
+            console.error("Error autocompletando vehículo:", error);
+        }
+    };
 
     const populateFormWithAI = useCallback((data: any) => {
         reset(); 
@@ -487,8 +503,8 @@ export default function NewServicePage() {
     }, [reset, setValue, companies, serviceTypes, replace]);
 
     const handleAnalyzeWithAI = async () => {
-        if (!aiImageFile && !pendingEmailText) {
-            toast({ variant: 'destructive', title: "Error", description: "Por favor, selecciona una imagen o carga un correo para analizar." });
+        if (!aiText.trim()) {
+            toast({ variant: 'destructive', title: "Error", description: "Por favor, pegue el texto del requerimiento para analizar." });
             return;
         }
         
@@ -497,68 +513,20 @@ export default function NewServicePage() {
             const aiInput = {
                 serviceTypes: serviceTypes?.map(st => ({ id: st.id, name: st.name || '' })) || [],
                 companies: companies?.map(c => ({ id: c.id, name: c.name || '' })) || [],
+                emailText: aiText
             };
 
-            let result;
-            if (pendingEmailText) {
-                result = await extractServiceFromText({ ...aiInput, emailText: pendingEmailText });
-                setPendingEmailText(null);
-            } else if (aiImageFile) {
-                const resizedFile = await resizeImage(aiImageFile);
-                const reader = new FileReader();
-                const photoDataUri = await new Promise<string>((res) => {
-                    reader.onload = () => res(reader.result as string);
-                    reader.readAsDataURL(resizedFile);
-                });
-                result = await extractServiceFromImage({ ...aiInput, photoDataUri });
-            }
+            const result = await extractServiceFromText(aiInput);
 
             if (result) {
                 populateFormWithAI(result);
                 toast({ title: "Análisis Completo", description: "Formulario rellenado exitosamente." });
+                setMode('manual');
             }
         } catch (error: any) {
             toast({ variant: "destructive", title: "Error de IA", description: error.message });
         } finally {
             setIsAnalyzing(false);
-        }
-    };
-
-    /**
-     * Misión: Autocompletado Mágico de Vehículos
-     */
-    const handlePlateBlur = async () => {
-        const plateRaw = getValues('vehiclePlate');
-        if (!firestore || !plateRaw) return;
-        
-        const formattedPlate = plateRaw.trim().toUpperCase();
-        const vehicleDocRef = doc(firestore, 'vehicles', formattedPlate);
-        
-        try {
-            const vehicleSnap = await getDoc(vehicleDocRef);
-            if (vehicleSnap.exists()) {
-                const vehicleData = vehicleSnap.data();
-                
-                // Autocompletar Color
-                if (vehicleData.color) {
-                    setValue('vehicleColor', vehicleData.color.toUpperCase());
-                }
-                
-                // Autocompletar Marca y Modelo
-                const modelId = vehicleData.modelId;
-                if (modelId && models) {
-                    const model = models.find(m => m.id === modelId);
-                    if (model) {
-                        setValue('vehicleManufacturerId', model.manufacturerId || '');
-                        // Pequeño delay para permitir que el select de marca actualice la lista de modelos
-                        setTimeout(() => setValue('vehicleModelId', modelId), 100);
-                    }
-                }
-                
-                toast({ title: "Vehículo Encontrado", description: "Datos autocompletados desde el catálogo maestro." });
-            }
-        } catch (error) {
-            console.error("Error autocompletando vehículo:", error);
         }
     };
 
@@ -592,7 +560,6 @@ export default function NewServicePage() {
                 batch.set(newClientRef, { id: clientId, name: clientFullName, rut: data.clientRut.toUpperCase(), email: data.clientEmail.toLowerCase(), phone: fullPhoneNumber, company: companyName });
             }
     
-            // Lógica de Vehículo usando Patente como ID
             let vehicleId = (data.vehiclePlate || '').trim().toUpperCase();
             if (vehicleId) {
                 const vRef = doc(firestore, 'vehicles', vehicleId);
@@ -672,32 +639,26 @@ export default function NewServicePage() {
                 </TabsList>
                 <TabsContent value="ai" className="py-6">
                     <Card>
-                        <CardHeader><CardTitle>Análisis con IA</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>Análisis de Requerimiento con IA</CardTitle></CardHeader>
                         <CardContent className="space-y-4">
-                            {pendingEmailText ? (
-                                <Alert className="bg-blue-50 border-blue-200">
-                                    <Mail className="h-4 w-4 text-blue-600" />
-                                    <AlertTitle>Correo Pendiente</AlertTitle>
-                                    <AlertDescription>Hay un texto de correo listo para analizar. Esto es más preciso que usar una imagen.</AlertDescription>
-                                </Alert>
-                            ) : (
-                                <ImageUpload onFileChange={setAiImageFile} preview={aiImagePreview} setPreview={setAiImagePreview} setFile={setAiImageFile} />
-                            )}
-                            <Button type="button" className="w-full" onClick={handleAnalyzeWithAI} disabled={isAnalyzing || (!aiImageFile && !pendingEmailText)}>
-                                {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                                {isAnalyzing ? 'Analizando...' : 'Iniciar Análisis de IA'}
+                            <div className="space-y-2">
+                                <Label htmlFor="ai-text-input">Contenido del Correo / Requerimiento</Label>
+                                <Textarea 
+                                    id="ai-text-input"
+                                    placeholder="Pegue aquí el texto completo del correo o requerimiento..." 
+                                    className="min-h-[300px] font-mono text-sm leading-relaxed uppercase"
+                                    value={aiText}
+                                    onChange={(e) => setAiText(e.target.value)}
+                                />
+                                <p className="text-[10px] text-muted-foreground italic">La IA extraerá automáticamente datos del cliente, vehículo y prestaciones solicitadas.</p>
+                            </div>
+                            <Button type="button" className="w-full h-12 text-base font-bold" onClick={handleAnalyzeWithAI} disabled={isAnalyzing || !aiText.trim()}>
+                                {isAnalyzing ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Analizando Contenido...</> : <><Sparkles className="mr-2 h-4 w-4" /> Autocompletar con IA</>}
                             </Button>
                         </CardContent>
                     </Card>
                 </TabsContent>
                 <TabsContent value="manual" className="space-y-6 py-6">
-                    {pendingEmailText && (
-                        <Alert variant="destructive" className="bg-orange-50 border-orange-200">
-                            <AlertTriangle className="h-4 w-4 text-orange-600" />
-                            <AlertTitle>Correo sin analizar</AlertTitle>
-                            <AlertDescription>Tienes un correo pendiente en la pestaña "Crear con IA". Úsalo para ahorrar tiempo.</AlertDescription>
-                        </Alert>
-                    )}
                     <Card>
                         <CardHeader><CardTitle>Datos del Servicio</CardTitle></CardHeader>
                         <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
