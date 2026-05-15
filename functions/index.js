@@ -355,7 +355,19 @@ exports.rescueServiceForm = functions
 
         const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
         const reportPath = `reports/${serviceId}/RESCUE_V6_${Date.now()}.pdf`;
-        await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
+        
+        // --- INICIO DE ESTABILIZACIÓN DE STORAGE ---
+        await bucket.file(reportPath).save(pdfBuffer, {
+          metadata: { 
+            contentType: "application/pdf",
+            cacheControl: "public, max-age=31536000"
+          },
+          resumable: false, // Desactivar resumable para buffers en memoria evita socket hang up
+          validation: "md5"
+        });
+        await bucket.file(reportPath).makePublic();
+        // --- FIN DE ESTABILIZACIÓN DE STORAGE ---
+
         const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
 
         console.log(`[RESCUE-PDF] Generado: ${fileUrl}. Iniciando despacho automatizado V6...`);
@@ -620,7 +632,18 @@ exports.taxiServiceForm = functions
 
         const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
         const reportPath = `reports/${serviceId}/TAXI_SERVICE_${Date.now()}.pdf`;
-        await bucket.file(reportPath).save(pdfBuffer, { metadata: { contentType: "application/pdf" }, public: true });
+        
+        // --- ESTABILIZACIÓN DE STORAGE TAXI ---
+        await bucket.file(reportPath).save(pdfBuffer, {
+          metadata: { 
+            contentType: "application/pdf",
+            cacheControl: "public, max-age=31536000"
+          },
+          resumable: false,
+          validation: "md5"
+        });
+        await bucket.file(reportPath).makePublic();
+        
         const fileUrl = `https://storage.googleapis.com/${bucket.name}/${reportPath}`;
 
         console.log(`[TAXI-PDF] Generado: ${fileUrl}. Iniciando despacho automatizado...`);
