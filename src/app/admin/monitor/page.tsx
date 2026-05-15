@@ -158,6 +158,7 @@ type RawService = Omit<
   totalPrice?: number;
   valorColaborador?: number;
   notes?: string;
+  pdfUrl?: string; // Explicitly add pdfUrl to RawService type
 };
 
 type FullVehicle = Vehicle & {
@@ -1819,6 +1820,21 @@ export default function MonitorPage() {
                                     <TableCell>
                                     <div className="flex gap-1">
                                         <Button variant="ghost" size="icon" className="h-7 w-7 bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" title="Editar Prestación" onClick={() => { setSelectedService(service); setIsEditDialogOpen(true); }}><FileText className="h-4 w-4" /></Button>
+                                        
+                                        {(service.pdfUrl || service.reportUrl) && (
+                                            <Button
+                                                asChild
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-7 w-7 bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800"
+                                                title="Ver Formulario Generado"
+                                            >
+                                                <a href={service.pdfUrl || service.reportUrl} target="_blank" rel="noopener noreferrer">
+                                                    <FileText className="h-4 w-4" />
+                                                </a>
+                                            </Button>
+                                        )}
+
                                         <Button asChild variant="ghost" size="icon" className="h-7 w-7 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 hover:text-indigo-800" title="Ver Bitácora"><Link href={`/admin/services/${service.id}#log`}><History className="h-4 w-4" /></Link></Button>
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.emailNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por Email al CLIENTE" onClick={() => handleSendAssignmentEmail(service)}><Mail className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className={cn("h-7 w-7", service.whatsAppNotified ? "bg-green-100 text-green-700 hover:bg-green-200 hover:text-green-800" : "bg-blue-100 text-blue-700 hover:bg-blue-200 hover:text-blue-800")} title="Notificar Asignación por WhatsApp al CLIENTE" onClick={() => handleSendAssignmentWhatsApp(service)}><MessageSquare className="h-4 w-4" /></Button>
