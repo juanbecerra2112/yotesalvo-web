@@ -35,7 +35,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar, UserCheck, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar, UserCheck, ChevronLeft, ChevronRight, Shield } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -261,7 +261,7 @@ function EditExpedienteDialog({
                 company: resolvedCompanyName
             });
 
-            // 2. Update/Verify Vehicle (using plate as key if needed, or by ID)
+            // 2. Update/Verify Vehicle
             const vehicleId = expediente.mainService.vehicleId;
             if (vehicleId) {
                 batch.update(doc(firestore, 'vehicles', vehicleId), {
@@ -359,7 +359,16 @@ function EditExpedienteDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden shadow-2xl">
+            <DialogContent 
+                className="max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden shadow-2xl"
+                onPointerDownOutside={(e) => {
+                    const target = e.target as HTMLElement;
+                    // FIX: Si el clic es sobre las sugerencias de Google Maps, NO cerrar el modal
+                    if (target.closest('.pac-container')) {
+                        e.preventDefault();
+                    }
+                }}
+            >
                 <DialogHeader className="p-6 bg-[#0f172a] text-white shrink-0">
                     <div className="flex justify-between items-center">
                         <div className="space-y-1">
@@ -622,7 +631,6 @@ export default function ServicesPage() {
             limit(PAGE_SIZE)
         );
 
-        // Si no estamos en la página 1, usamos el cursor guardado
         const currentCursor = cursors[page - 1];
         if (page > 1 && currentCursor) {
             q = query(
@@ -637,7 +645,6 @@ export default function ServicesPage() {
             const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as RawService));
             setServices(data);
             
-            // Guardamos el último documento de esta página para la siguiente
             const lastDoc = snapshot.docs[snapshot.docs.length - 1];
             if (lastDoc) {
                 setCursors(prev => {
@@ -668,7 +675,6 @@ export default function ServicesPage() {
         }
     };
 
-    // Colecciones de soporte para el modal
     const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
     const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
     const vehiclesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicles') : null, [firestore, isAdmin]);
@@ -828,7 +834,6 @@ export default function ServicesPage() {
                 <TabsContent value="anulados"><Card><CardContent className="p-0">{renderTable(expedientesData.annulled, true)}</CardContent></Card></TabsContent>
             </Tabs>
 
-            {/* CONTROLES DE PAGINACIÓN */}
             <div className="flex items-center justify-center gap-4 py-6">
                 <Button 
                     variant="outline" 
@@ -855,7 +860,6 @@ export default function ServicesPage() {
 
              <AnularServicioDialog isOpen={isAnularDialogOpen} setIsOpen={setIsAnularDialogOpen} serviceIds={expedienteToAnular ? expedienteToAnular.services.map(s => s.id) : []} onSuccess={() => { setExpedienteToAnular(null); }} />
              
-             {/* MODAL DE EDICIÓN AVANZADA V3 */}
              <EditExpedienteDialog 
                 isOpen={isEditAdvancedOpen} 
                 setIsOpen={setIsEditAdvancedOpen} 
@@ -886,4 +890,3 @@ function Shield(props: any) {
     </svg>
   )
 }
-    
