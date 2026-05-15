@@ -1,10 +1,28 @@
 
 'use client';
 
-import React, { useMemo, useState, useRef, useEffect } from 'react';
+import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc, updateDoc, serverTimestamp, writeBatch, where, getDoc, addDoc } from 'firebase/firestore';
+import { 
+    collection, 
+    query, 
+    orderBy, 
+    doc, 
+    updateDoc, 
+    serverTimestamp, 
+    writeBatch, 
+    where, 
+    getDoc, 
+    addDoc, 
+    limit, 
+    startAfter, 
+    endBefore, 
+    limitToLast, 
+    onSnapshot as fsOnSnapshot,
+    QueryDocumentSnapshot,
+    DocumentData
+} from 'firebase/firestore';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useJsApiLoader } from '@react-google-maps/api';
@@ -17,7 +35,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar, UserCheck } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar, UserCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -108,20 +126,6 @@ const serviceStatuses: ServiceStatus[] = [
   'POR ASIGNAR', 'ASIGNADO', 'EN CURSO', 'FINALIZADO', 'FALLIDO',
   'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'PENDIENTE REVISION TAXI', 'SOLICITADO', 'SOLICITADU'
 ];
-
-const statusColors: Record<ServiceStatus, string> = {
-    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
-    'CERRADO': 'bg-green-100 text-green-800 border-green-200',
-    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200',
-    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200',
-    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    'ANULADO': 'bg-red-100 text-red-800 border-red-200',
-    'FALLIDO': 'bg-red-100 text-red-800 border-red-200',
-    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200',
-    'PENDIENTE REVISION TAXI': 'bg-gray-100 text-gray-800 border-gray-200',
-    'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200',
-    'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
-};
 
 /**
  * MODAL DE EDICIÓN AVANZADA V3 (ARRAY DINÁMICO)
@@ -581,6 +585,7 @@ export default function ServicesPage() {
     const router = useRouter();
     const firestore = useFirestore();
     const { user } = useUser();
+    const { toast } = useToast();
     const [searchTerm, setSearchTerm] = useState('');
     const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
     const [expedienteToAnular, setExpedienteToAnular] = useState<Expediente | null>(null);
@@ -588,6 +593,13 @@ export default function ServicesPage() {
     // Estado para edición avanzada
     const [isEditAdvancedOpen, setIsEditAdvancedOpen] = useState(false);
     const [expedienteToEdit, setExpedienteToEdit] = useState<Expediente | null>(null);
+
+    // --- ESTADOS DE PAGINACIÓN ---
+    const [services, setServices] = useState<RawService[]>([]);
+    const [isLoadingServices, setIsLoadingServices] = useState(true);
+    const [page, setPage] = useState(1);
+    const [cursors, setCursors] = useState<(QueryDocumentSnapshot<DocumentData> | null)[]>([null]);
+    const PAGE_SIZE = 100;
 
     const { isLoaded } = useJsApiLoader({
         id: 'google-maps-script',
@@ -599,7 +611,64 @@ export default function ServicesPage() {
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
     const isAdmin = !!adminRole;
 
-    const servicesQuery = useMemoFirebase(() => (firestore && isAdmin) ? query(collection(firestore, 'services'), orderBy('createdAt', 'desc')) : null, [firestore, isAdmin]);
+    // --- EFECTO DE CARGA PAGINADA REAL-TIME ---
+    useEffect(() => {
+        if (!firestore || !isAdmin) return;
+
+        setIsLoadingServices(true);
+        let q = query(
+            collection(firestore, 'services'),
+            orderBy('createdAt', 'desc'),
+            limit(PAGE_SIZE)
+        );
+
+        // Si no estamos en la página 1, usamos el cursor guardado
+        const currentCursor = cursors[page - 1];
+        if (page > 1 && currentCursor) {
+            q = query(
+                collection(firestore, 'services'),
+                orderBy('createdAt', 'desc'),
+                startAfter(currentCursor),
+                limit(PAGE_SIZE)
+            );
+        }
+
+        const unsubscribe = fsOnSnapshot(q, (snapshot) => {
+            const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as RawService));
+            setServices(data);
+            
+            // Guardamos el último documento de esta página para la siguiente
+            const lastDoc = snapshot.docs[snapshot.docs.length - 1];
+            if (lastDoc) {
+                setCursors(prev => {
+                    const next = [...prev];
+                    next[page] = lastDoc;
+                    return next;
+                });
+            }
+            
+            setIsLoadingServices(false);
+        }, (error) => {
+            console.error("Error fetching services:", error);
+            setIsLoadingServices(false);
+        });
+
+        return () => unsubscribe();
+    }, [firestore, isAdmin, page]);
+
+    const handleNextPage = () => {
+        if (services.length === PAGE_SIZE) {
+            setPage(prev => prev + 1);
+        }
+    };
+
+    const handlePrevPage = () => {
+        if (page > 1) {
+            setPage(prev => prev - 1);
+        }
+    };
+
+    // Colecciones de soporte para el modal
     const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
     const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
     const vehiclesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'vehicles') : null, [firestore, isAdmin]);
@@ -608,7 +677,6 @@ export default function ServicesPage() {
     const serviceTypesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'serviceTypes') : null, [firestore, isAdmin]);
     const companiesQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'companies') : null, [firestore, isAdmin]);
 
-    const { data: services, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
     const { data: clients } = useCollection<Client>(clientsQuery);
     const { data: drivers } = useCollection<Driver>(driversQuery);
     const { data: vehicles } = useCollection<any>(vehiclesQuery);
@@ -760,6 +828,31 @@ export default function ServicesPage() {
                 <TabsContent value="anulados"><Card><CardContent className="p-0">{renderTable(expedientesData.annulled, true)}</CardContent></Card></TabsContent>
             </Tabs>
 
+            {/* CONTROLES DE PAGINACIÓN */}
+            <div className="flex items-center justify-center gap-4 py-6">
+                <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handlePrevPage} 
+                    disabled={page === 1 || isLoadingServices}
+                    className="font-bold"
+                >
+                    <ChevronLeft className="mr-2 h-4 w-4" /> Anterior
+                </Button>
+                <div className="flex items-center gap-2">
+                    <Badge variant="secondary" className="px-3 py-1 font-bold">Página {page}</Badge>
+                </div>
+                <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleNextPage} 
+                    disabled={services.length < PAGE_SIZE || isLoadingServices}
+                    className="font-bold"
+                >
+                    Siguiente <ChevronRight className="ml-2 h-4 w-4" />
+                </Button>
+            </div>
+
              <AnularServicioDialog isOpen={isAnularDialogOpen} setIsOpen={setIsAnularDialogOpen} serviceIds={expedienteToAnular ? expedienteToAnular.services.map(s => s.id) : []} onSuccess={() => { setExpedienteToAnular(null); }} />
              
              {/* MODAL DE EDICIÓN AVANZADA V3 */}
@@ -793,3 +886,4 @@ function Shield(props: any) {
     </svg>
   )
 }
+    
