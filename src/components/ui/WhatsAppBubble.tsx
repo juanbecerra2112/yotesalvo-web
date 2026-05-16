@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { getDatabase, ref, onValue, push, query, limitToLast } from 'firebase/database';
 import { useFirebaseApp } from '@/firebase';
 import { QRCodeSVG } from 'qrcode.react';
-import { X, Loader2, Send, MessageCircle, User, Plus, ArrowLeft } from 'lucide-react';
+import { X, Loader2, Send, MessageCircle, User, Plus, ArrowLeft, GripHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,98 @@ export default function WhatsAppBubble() {
     const [newPhone, setNewPhone] = useState('');
     
     const messagesEndRef = useRef<HTMLDivElement>(null);
+
+    // --- LÓGICA DE ARRASTRE (DRAGGABLE) ---
+    const [position, setPosition] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+    const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+    const [hasMoved, setHasMoved] = useState(false);
+    const bubbleRef = useRef<HTMLDivElement>(null);
+
+    // Inicializar posición en la esquina inferior derecha
+    useEffect(() => {
+        const updateInitialPos = () => {
+            setPosition({
+                x: window.innerWidth - 80,
+                y: window.innerHeight - 80
+            });
+        };
+        updateInitialPos();
+        window.addEventListener('resize', updateInitialPos);
+        return () => window.removeEventListener('resize', updateInitialPos);
+    }, []);
+
+    const handleMouseDown = (e: React.MouseEvent | React.TouchEvent) => {
+        const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
+        const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
+        
+        setIsDragging(true);
+        setHasMoved(false);
+        setDragStart({
+            x: clientX - position.x,
+            y: clientY - position.y
+        });
+        
+        // Evitar scroll en móviles mientras se arrastra
+        if ('touches' in e) {
+            // e.preventDefault(); // Puede causar problemas en algunos navegadores
+        }
+    };
+
+    const handleMouseMove = useCallback((e: MouseEvent | TouchEvent) => {
+        if (!isDragging) return;
+
+        const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
+        const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
+
+        let newX = clientX - dragStart.x;
+        let newY = clientY - dragStart.y;
+
+        // Límites de la pantalla (Bounds)
+        const margin = 20;
+        newX = Math.max(margin, Math.min(newX, window.innerWidth - 80));
+        newY = Math.max(margin, Math.min(newY, window.innerHeight - 80));
+
+        // Detectar si realmente se ha movido para distinguir del clic
+        if (Math.abs(newX - position.x) > 5 || Math.abs(newY - position.y) > 5) {
+            setHasMoved(true);
+        }
+
+        setPosition({ x: newX, y: newY });
+    }, [isDragging, dragStart, position]);
+
+    const handleMouseUp = () => {
+        setIsDragging(false);
+    };
+
+    useEffect(() => {
+        if (isDragging) {
+            window.addEventListener('mousemove', handleMouseMove);
+            window.addEventListener('mouseup', handleMouseUp);
+            window.addEventListener('touchmove', handleMouseMove);
+            window.addEventListener('touchend', handleMouseUp);
+        } else {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+            window.removeEventListener('touchmove', handleMouseMove);
+            window.removeEventListener('touchend', handleMouseUp);
+        }
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+            window.removeEventListener('touchmove', handleMouseMove);
+            window.removeEventListener('touchend', handleMouseUp);
+        };
+    }, [isDragging, handleMouseMove]);
+
+    const handleBubbleClick = (e: React.MouseEvent) => {
+        // Solo abrir si no fue un arrastre
+        if (!hasMoved) {
+            setShowModal(!showModal);
+        }
+    };
+
+    // --- FIN LÓGICA DE ARRASTRE ---
 
     useEffect(() => {
         if (!firebaseApp) return;
@@ -117,11 +209,18 @@ export default function WhatsAppBubble() {
     };
 
     return (
-        <div className="fixed bottom-6 right-6 z-[999] flex flex-col items-end gap-4">
+        <div 
+            ref={bubbleRef}
+            className="fixed z-[999] flex flex-col items-end gap-4 select-none touch-none"
+            style={{
+                left: `${position.x}px`,
+                top: `${position.y}px`,
+            }}
+        >
             {showModal && (
                 <Card className={cn(
-                    "shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300 border-primary/20 overflow-hidden",
-                    isConnected ? "w-[600px] h-[450px] flex flex-col" : "w-72"
+                    "shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300 border-primary/20 overflow-hidden absolute bottom-20 right-0",
+                    isConnected ? "w-[600px] h-[450px] flex flex-col" : "w-[400px]"
                 )}>
                     <CardHeader className="p-3 flex flex-row items-center justify-between border-b bg-slate-900 text-white m-0 shrink-0">
                         <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -133,7 +232,7 @@ export default function WhatsAppBubble() {
                         </Button>
                     </CardHeader>
                     
-                    <CardContent className="p-0 flex-1 flex overflow-hidden">
+                    <CardContent className="p-0 flex-1 flex overflow-hidden bg-white">
                         {isConnected ? (
                             <div className="flex w-full h-full">
                                 <div className="w-1/3 border-r bg-slate-50 flex flex-col">
@@ -273,37 +372,46 @@ export default function WhatsAppBubble() {
                                 </div>
                             </div>
                         ) : status === 'QR_READY' && qrString ? (
-                            <div className="flex-1 p-6 flex flex-col items-center justify-center animate-in fade-in">
-                                <div className="bg-white p-3 border-2 border-primary/10 rounded-xl shadow-inner mb-4">
-                                    <QRCodeSVG value={qrString} size={180} level="H" includeMargin />
+                            <div className="flex-1 p-8 flex flex-col items-center justify-center animate-in fade-in">
+                                <div className="bg-white p-4 border-4 border-primary/5 rounded-2xl shadow-xl mb-6">
+                                    <QRCodeSVG value={qrString} size={320} level="H" includeMargin={false} />
                                 </div>
-                                <p className="text-[10px] font-bold text-slate-700 tracking-widest uppercase">Escanea con WhatsApp</p>
-                                <p className="text-[9px] text-slate-400 mt-2 text-center">Configuración {'>'} Dispositivos vinculados</p>
+                                <p className="text-xs font-black text-slate-700 tracking-[0.2em] uppercase">Escanea con tu WhatsApp</p>
+                                <p className="text-[10px] text-slate-400 mt-2 text-center font-medium">Ve a Configuración {'>'} Dispositivos vinculados en tu teléfono</p>
                             </div>
                         ) : (
                             <div className="flex-1 flex flex-col items-center justify-center p-8">
                                 <Loader2 className="h-8 w-8 animate-spin mb-3 text-primary/40" />
-                                <p className="text-xs font-medium text-slate-500">Sincronizando con el servidor...</p>
+                                <p className="text-xs font-medium text-slate-500">Sincronizando motor con el servidor...</p>
                             </div>
                         )}
                     </CardContent>
                 </Card>
             )}
 
-            <div className="relative">
+            <div 
+                className="relative group"
+                onMouseDown={handleMouseDown}
+                onTouchStart={handleMouseDown}
+            >
                 <button
-                    onClick={() => setShowModal(!showModal)}
+                    onClick={handleBubbleClick}
                     className={cn(
-                        "h-16 w-16 rounded-full shadow-2xl flex items-center justify-center transition-all hover:scale-105 active:scale-95 group",
+                        "h-16 w-16 rounded-full shadow-2xl flex items-center justify-center transition-all active:scale-95",
+                        isDragging ? "cursor-grabbing scale-110" : "cursor-grab hover:scale-105",
                         isConnected ? "bg-[#25D366] text-white" : "bg-slate-800 text-white"
                     )}
                 >
-                    <MessageCircle className="h-7 w-7" fill="currentColor" />
+                    <MessageCircle className="h-8 w-8" fill="currentColor" />
                     <div className={cn(
                         "absolute top-0 right-0 h-4 w-4 rounded-full border-2 border-white",
                         isConnected ? "bg-green-400" : status === 'QR_READY' ? "bg-yellow-400 animate-pulse" : "bg-slate-400"
                     )} />
                 </button>
+                {/* Indicador de arrastre visual al pasar el mouse */}
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/50 text-white text-[8px] px-2 py-0.5 rounded-full pointer-events-none uppercase font-bold tracking-tighter">
+                    Mover
+                </div>
             </div>
         </div>
     );
