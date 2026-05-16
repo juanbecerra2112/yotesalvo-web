@@ -150,8 +150,7 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
   }
 });
 
-/**
- * SISTEMA DE RESCATE DE EMERGENCIA (SRE) - VERSIÓN V6 DESPACHO AUTOMATIZADO
+/* SISTEMA DE RESCATE DE EMERGENCIA (SRE) - VERSIÓN V6 DESPACHO AUTOMATIZADO
  * Generación de PDF y envío multicanal al cliente.
  */
 exports.rescueServiceForm = functions
@@ -181,15 +180,17 @@ exports.rescueServiceForm = functions
 
         let actualStartTimeStr = "-";
         let actualEndTimeStr = "-";
+        
+        // --- AJUSTE DE HORA CHILE EN LOGS ---
         logsSnap.forEach(logDoc => {
           const l = logDoc.data();
           if ((l.eventType === "START_SERVICE" || l.eventType === "STATUS_CHANGE") && l.timestamp) {
             const d = l.timestamp.toDate();
-            actualStartTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            actualStartTimeStr = d.toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false });
           }
           if ((l.eventType === "FINISH_SERVICE" || l.eventType === "FINALIZACION") && l.timestamp) {
             const d = l.timestamp.toDate();
-            actualEndTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            actualEndTimeStr = d.toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false });
           }
         });
 
@@ -258,10 +259,15 @@ exports.rescueServiceForm = functions
 
         drawSectionHeader("INFORMACIÓN GENERAL");
         const schedDate = dataAfter.scheduledStartTime ? new Date(dataAfter.scheduledStartTime) : new Date();
+        
+        // --- AJUSTE DE HORA CHILE EN AGENDAMIENTO ---
+        const fechaChile = schedDate.toLocaleDateString('es-CL', { timeZone: 'America/Santiago' });
+        const horaChile = schedDate.toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false });
+
         doc.setFont("helvetica", "bold"); doc.text("Fecha:", col1, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(schedDate.toLocaleDateString('es-CL'), col1 + 12, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(fechaChile, col1 + 12, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Hora Pactada:", col2, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(`${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}`, col2 + 22, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(horaChile, col2 + 22, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Contrato:", col3, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.contract || "-", col3 + 16, yPos);
         yPos += 7;
@@ -465,7 +471,7 @@ exports.rescueServiceForm = functions
   });
 
 /**
- * MOTOR DE SERVICIO TAXI - VERSIÓN V1 CLOUD TAXI ENGINE
+/* MOTOR DE SERVICIO TAXI - VERSIÓN V1 CLOUD TAXI ENGINE
  * Generación de comprobante simplificado y despacho para Taxis.
  */
 exports.taxiServiceForm = functions
@@ -492,15 +498,17 @@ exports.taxiServiceForm = functions
 
         let actualStartTimeStr = "-";
         let actualEndTimeStr = "-";
+        
+        // --- AJUSTE DE HORA CHILE EN LOGS ---
         logsSnap.forEach(logDoc => {
           const l = logDoc.data();
           if ((l.eventType === "START_SERVICE" || l.eventType === "STATUS_CHANGE") && l.timestamp) {
             const d = l.timestamp.toDate();
-            actualStartTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            actualStartTimeStr = d.toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false });
           }
           if ((l.eventType === "FINISH_SERVICE" || l.eventType === "FINALIZACION") && l.timestamp) {
             const d = l.timestamp.toDate();
-            actualEndTimeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            actualEndTimeStr = d.toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false });
           }
         });
 
@@ -540,10 +548,15 @@ exports.taxiServiceForm = functions
 
         drawSectionHeader("INFORMACIÓN GENERAL");
         const schedDate = dataAfter.scheduledStartTime ? new Date(dataAfter.scheduledStartTime) : new Date();
+        
+        // --- AJUSTE DE HORA CHILE EN AGENDAMIENTO ---
+        const fechaChile = schedDate.toLocaleDateString('es-CL', { timeZone: 'America/Santiago' });
+        const horaChile = schedDate.toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false });
+
         doc.setFont("helvetica", "bold"); doc.text("Fecha:", col1, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(schedDate.toLocaleDateString('es-CL'), col1 + 12, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(fechaChile, col1 + 12, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Hora Pactada:", col2, yPos);
-        doc.setFont("helvetica", "normal"); doc.text(`${String(schedDate.getHours()).padStart(2, '0')}:${String(schedDate.getMinutes()).padStart(2, '0')}`, col2 + 22, yPos);
+        doc.setFont("helvetica", "normal"); doc.text(horaChile, col2 + 22, yPos);
         doc.setFont("helvetica", "bold"); doc.text("Contrato:", col3, yPos);
         doc.setFont("helvetica", "normal"); doc.text(dataAfter.contract || "-", col3 + 16, yPos);
         yPos += 7;

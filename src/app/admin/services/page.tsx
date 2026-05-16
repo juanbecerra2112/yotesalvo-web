@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
@@ -12,12 +13,9 @@ import {
     serverTimestamp, 
     writeBatch, 
     where, 
-    getDoc, 
-    addDoc, 
+    getDocs, 
     limit, 
     startAfter, 
-    endBefore, 
-    limitToLast, 
     onSnapshot as fsOnSnapshot,
     QueryDocumentSnapshot,
     DocumentData
@@ -34,7 +32,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar, UserCheck, ChevronLeft, ChevronRight, Shield } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Clock, User, MapPin, Flag, History, FileText, Car, Wrench, Phone, Mail, DollarSign, RefreshCw, Building2, Save, Loader2, Calendar, UserCheck, ChevronLeft, ChevronRight, Shield, Search, X } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -126,9 +124,6 @@ const serviceStatuses: ServiceStatus[] = [
   'ANULADO', 'CERRADO', 'PENDIENTE REVISION', 'PENDIENTE REVISION TAXI', 'SOLICITADO', 'SOLICITADU'
 ];
 
-/**
- * MODAL DE EDICIÓN AVANZADA V3 (ARRAY DINÁMICO)
- */
 function EditExpedienteDialog({ 
     isOpen, 
     setIsOpen, 
@@ -149,7 +144,6 @@ function EditExpedienteDialog({
     const { toast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
     
-    // Header States
     const [clientName, setClientName] = useState('');
     const [clientLastName1, setClientLastName1] = useState('');
     const [clientLastName2, setClientLastName2] = useState('');
@@ -160,21 +154,16 @@ function EditExpedienteDialog({
     const [companyName, setCompanyName] = useState('');
     const [contract, setContract] = useState('');
     const [clientInternalId, setClientInternalId] = useState('');
-    
     const [plateNumber, setPlateNumber] = useState('');
     const [manufacturer, setManufacturer] = useState('');
     const [model, setModel] = useState('');
     const [color, setColor] = useState('');
-    
-    // Prestaciones State (Dynamic Array)
     const [prestaciones, setPrestaciones] = useState<any[]>([]);
 
     useEffect(() => {
         if (expediente && isOpen) {
             const main = expediente.mainService;
             const client = main.client;
-            
-            // Header
             setClientName(client?.name?.split(' ')[0] || '');
             setClientLastName1(client?.name?.split(' ')[1] || '');
             setClientLastName2(client?.name?.split(' ').slice(2).join(' ') || '');
@@ -188,11 +177,8 @@ function EditExpedienteDialog({
             setManufacturer(main.vehicleManufacturerName || '');
             setModel(main.vehicleModelName || '');
             setColor(main.vehicle?.color || '');
-
             const foundCompany = companies?.find(c => (c.name || '').toUpperCase() === (main.companyName || '').toUpperCase());
             if (foundCompany) setCompanyId(foundCompany.id);
-
-            // Detailed Mapping of lines
             setPrestaciones(expediente.services.map(s => {
                 const date = s.scheduledStartTime ? parseISO(s.scheduledStartTime) : new Date();
                 return {
@@ -243,48 +229,21 @@ function EditExpedienteDialog({
     const handleSave = async () => {
         if (!firestore || !expediente || !user) return;
         setIsSaving(true);
-        
         try {
             const batch = writeBatch(firestore);
             const clientId = expediente.mainService.clientId;
             const clientFullName = [clientName, clientLastName1, clientLastName2].filter(Boolean).join(' ').toUpperCase();
             const currentCompany = companies.find(c => c.id === companyId);
             const resolvedCompanyName = currentCompany?.name?.toUpperCase() || companyName.toUpperCase() || 'PARTICULAR';
-
-            // 1. Update Client Record
-            batch.update(doc(firestore, 'clients', clientId), {
-                name: clientFullName,
-                rut: clientRut.toUpperCase(),
-                email: clientEmail.toLowerCase(),
-                phone: clientPhone,
-                company: resolvedCompanyName
-            });
-
-            // 2. Update/Verify Vehicle
+            batch.update(doc(firestore, 'clients', clientId), { name: clientFullName, rut: clientRut.toUpperCase(), email: clientEmail.toLowerCase(), phone: clientPhone, company: resolvedCompanyName });
             const vehicleId = expediente.mainService.vehicleId;
-            if (vehicleId) {
-                batch.update(doc(firestore, 'vehicles', vehicleId), {
-                    color: color.toUpperCase(),
-                    plateNumber: plateNumber.toUpperCase()
-                });
-            }
-
-            // 3. Process Services (Prestaciones)
+            if (vehicleId) batch.update(doc(firestore, 'vehicles', vehicleId), { color: color.toUpperCase(), plateNumber: plateNumber.toUpperCase() });
             const initialIds = expediente.services.map(s => s.id);
             const keptIds = prestaciones.map(p => p.id).filter(id => !id.startsWith('temp-'));
-            
-            // Delete removed services
-            initialIds.forEach(id => {
-                if (!keptIds.includes(id)) {
-                    batch.delete(doc(firestore, 'services', id));
-                }
-            });
-
-            // Add or Update services
+            initialIds.forEach(id => { if (!keptIds.includes(id)) batch.delete(doc(firestore, 'services', id)); });
             prestaciones.forEach(p => {
                 const sType = serviceTypes.find(st => st.id === p.serviceTypeId);
                 const driver = drivers.find(d => d.id === p.driverId);
-                
                 let startISO = new Date().toISOString();
                 if (p.scheduledDate && p.scheduledTime) {
                     try {
@@ -292,56 +251,13 @@ function EditExpedienteDialog({
                         if (!isNaN(date.getTime())) startISO = date.toISOString();
                     } catch (e) {}
                 }
-
-                const payload: any = {
-                    clientName: clientFullName,
-                    clientEmail: clientEmail.toLowerCase(),
-                    clientPhone: clientPhone,
-                    companyName: resolvedCompanyName,
-                    contract: contract.toUpperCase(),
-                    clientInternalId: clientInternalId.toUpperCase(),
-                    vehiclePlateNumber: plateNumber.toUpperCase(),
-                    vehicleManufacturerName: manufacturer.toUpperCase(),
-                    vehicleModelName: model.toUpperCase(),
-                    
-                    serviceTypeId: p.serviceTypeId,
-                    serviceTypeName: sType?.name || p.serviceTypeName,
-                    prestacionIdentifier: p.prestacionIdentifier.toUpperCase(),
-                    status: p.status,
-                    driverId: p.driverId || null,
-                    driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim().toUpperCase() : 'POR ASIGNAR',
-                    scheduledStartTime: startISO,
-                    origin: p.origin.toUpperCase(),
-                    destination: p.destination.toUpperCase(),
-                    totalPrice: Number(p.totalPrice) || 0,
-                    valorColaborador: Number(p.valorColaborador) || 0,
-                    notes: p.notes.toUpperCase(),
-                    updatedAt: serverTimestamp()
-                };
-
+                const payload: any = { clientName: clientFullName, clientEmail: clientEmail.toLowerCase(), clientPhone: clientPhone, companyName: resolvedCompanyName, contract: contract.toUpperCase(), clientInternalId: clientInternalId.toUpperCase(), vehiclePlateNumber: plateNumber.toUpperCase(), vehicleManufacturerName: manufacturer.toUpperCase(), vehicleModelName: model.toUpperCase(), serviceTypeId: p.serviceTypeId, serviceTypeName: sType?.name || p.serviceTypeName, prestacionIdentifier: p.prestacionIdentifier.toUpperCase(), status: p.status, driverId: p.driverId || null, driverName: driver ? `${driver.name} ${driver.lastName1 || ''}`.trim().toUpperCase() : 'POR ASIGNAR', scheduledStartTime: startISO, origin: p.origin.toUpperCase(), destination: p.destination.toUpperCase(), totalPrice: Number(p.totalPrice) || 0, valorColaborador: Number(p.valorColaborador) || 0, notes: p.notes.toUpperCase(), updatedAt: serverTimestamp() };
                 if (p.isNew) {
                     const newRef = doc(collection(firestore, 'services'));
-                    batch.set(newRef, {
-                        ...payload,
-                        id: newRef.id,
-                        expedienteId: expediente.id,
-                        clientId: clientId,
-                        vehicleId: vehicleId,
-                        createdAt: serverTimestamp()
-                    });
-                    batch.set(doc(collection(firestore, 'services', newRef.id, 'logs')), {
-                        serviceId: newRef.id,
-                        userId: user.uid,
-                        userName: user.displayName || user.email,
-                        timestamp: serverTimestamp(),
-                        eventType: 'CREACION',
-                        description: 'Prestación añadida vía edición avanzada de expediente.'
-                    });
-                } else {
-                    batch.update(doc(firestore, 'services', p.id), payload);
-                }
+                    batch.set(newRef, { ...payload, id: newRef.id, expedienteId: expediente.id, clientId: clientId, vehicleId: vehicleId, createdAt: serverTimestamp() });
+                    batch.set(doc(collection(firestore, 'services', newRef.id, 'logs')), { serviceId: newRef.id, userId: user.uid, userName: user.displayName || user.email, timestamp: serverTimestamp(), eventType: 'CREACION', description: 'Prestación añadida vía edición avanzada de expediente.' });
+                } else batch.update(doc(firestore, 'services', p.id), payload);
             });
-
             await batch.commit();
             toast({ title: "Sincronización Exitosa", description: "El expediente ha sido actualizado íntegramente." });
             setIsOpen(false);
@@ -358,59 +274,28 @@ function EditExpedienteDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent 
-                className="max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden shadow-2xl"
-                onPointerDownOutside={(e) => {
-                    const target = e.target as HTMLElement;
-                    // FIX: Si el clic es sobre las sugerencias de Google Maps, NO cerrar el modal
-                    if (target.closest('.pac-container')) {
-                        e.preventDefault();
-                    }
-                }}
-            >
+            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden shadow-2xl" onPointerDownOutside={(e) => { const target = e.target as HTMLElement; if (target.closest('.pac-container')) e.preventDefault(); }}>
                 <DialogHeader className="p-6 bg-[#0f172a] text-white shrink-0">
                     <div className="flex justify-between items-center">
                         <div className="space-y-1">
-                            <DialogTitle className="text-2xl font-black uppercase tracking-tighter flex items-center gap-2">
-                                <Shield className="h-6 w-6 text-primary-foreground" />
-                                Gestión de Expediente V3
-                            </DialogTitle>
+                            <DialogTitle className="text-2xl font-black uppercase tracking-tighter flex items-center gap-2"><Shield className="h-6 w-6 text-primary-foreground" />Gestión de Expediente V3</DialogTitle>
                             <DialogDescription className="text-slate-400 font-mono text-xs">SISTEMA GÉNESIS • ID: {expediente?.id}</DialogDescription>
                         </div>
                     </div>
                 </DialogHeader>
-
                 <div className="flex-1 overflow-y-auto bg-slate-50/50">
                     <div className="p-8 space-y-10 pb-20">
-                        
-                        {/* SECCIÓN 1: DATOS DEL SERVICIO */}
                         <div className="space-y-4">
-                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
-                                <Building2 className="h-3.5 w-3.5" /> Datos del Servicio
-                            </h3>
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2"><Building2 className="h-3.5 w-3.5" /> Datos del Servicio</h3>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Empresa / Contrato</Label>
-                                    <Combobox options={companyOptions} value={companyId} onChange={setCompanyId} placeholder="Seleccionar..." />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Contrato Específico</Label>
-                                    <Input value={contract} onChange={e => setContract(e.target.value)} />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">ID Interno Cliente</Label>
-                                    <Input value={clientInternalId} onChange={e => setClientInternalId(e.target.value)} className="font-mono" />
-                                </div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Empresa / Contrato</Label><Combobox options={companyOptions} value={companyId} onChange={setCompanyId} placeholder="Seleccionar..." /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Contrato Específico</Label><Input value={contract} onChange={e => setContract(e.target.value)} /></div>
+                                <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">ID Interno Cliente</Label><Input value={clientInternalId} onChange={e => setClientInternalId(e.target.value)} className="font-mono" /></div>
                             </div>
                         </div>
-
                         <Separator />
-
-                        {/* SECCIÓN 2: CLIENTE */}
                         <div className="space-y-4">
-                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
-                                <User className="h-3.5 w-3.5" /> Ficha del Cliente
-                            </h3>
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2"><User className="h-3.5 w-3.5" /> Ficha del Cliente</h3>
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                                 <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">RUT</Label><Input value={clientRut} onChange={e => setClientRut(e.target.value)} /></div>
                                 <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Nombres</Label><Input value={clientName} onChange={e => setClientName(e.target.value)} /></div>
@@ -420,14 +305,9 @@ function EditExpedienteDialog({
                                 <div className="md:col-span-2 space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Teléfono</Label><Input value={clientPhone} onChange={e => setClientPhone(e.target.value)} /></div>
                             </div>
                         </div>
-
                         <Separator />
-
-                        {/* SECCIÓN 3: VEHÍCULO */}
                         <div className="space-y-4">
-                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
-                                <Car className="h-3.5 w-3.5" /> Datos del Vehículo
-                            </h3>
+                            <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2"><Car className="h-3.5 w-3.5" /> Datos del Vehículo</h3>
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                                 <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Patente</Label><Input value={plateNumber} onChange={e => setPlateNumber(e.target.value)} className="font-mono font-black" /></div>
                                 <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Color</Label><Input value={color} onChange={e => setColor(e.target.value)} /></div>
@@ -435,20 +315,12 @@ function EditExpedienteDialog({
                                 <div className="space-y-2"><Label className="text-[9px] uppercase font-bold text-muted-foreground ml-1">Modelo</Label><Input value={model} onChange={e => setModel(e.target.value)} /></div>
                             </div>
                         </div>
-
                         <Separator />
-
-                        {/* SECCIÓN 4: PRESTACIONES DINÁMICAS */}
                         <div className="space-y-6">
                             <div className="flex items-center justify-between">
-                                <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
-                                    <Wrench className="h-3.5 w-3.5" /> Desglose de Prestaciones
-                                </h3>
-                                <Button type="button" onClick={handleAddPrestacion} size="sm" className="bg-primary hover:bg-primary/90 font-bold">
-                                    <PlusCircle className="mr-2 h-4 w-4" /> Agregar Prestación
-                                </Button>
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2"><Wrench className="h-3.5 w-3.5" /> Desglose de Prestaciones</h3>
+                                <Button type="button" onClick={handleAddPrestacion} size="sm" className="bg-primary hover:bg-primary/90 font-bold"><PlusCircle className="mr-2 h-4 w-4" /> Agregar Prestación</Button>
                             </div>
-
                             <div className="space-y-6">
                                 {prestaciones.map((p, idx) => (
                                     <Card key={p.id} className="relative border-2 border-slate-200 overflow-hidden shadow-md">
@@ -458,111 +330,21 @@ function EditExpedienteDialog({
                                                 <Badge variant="outline" className="font-mono text-[10px]">LINEA #{idx + 1}</Badge>
                                                 <span className="text-xs font-bold text-slate-500 uppercase">{p.id.startsWith('temp-') ? 'NUEVO REGISTRO' : `ID: ${p.id}`}</span>
                                             </div>
-                                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => handleRemovePrestacion(idx)}>
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
+                                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => handleRemovePrestacion(idx)}><Trash2 className="h-4 w-4" /></Button>
                                         </CardHeader>
                                         <CardContent className="p-6 space-y-6">
                                             <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-                                                <div className="md:col-span-4 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Tipo de Prestación</Label>
-                                                    <Combobox options={serviceTypeOptions} value={p.serviceTypeId} onChange={val => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].serviceTypeId = val;
-                                                        setPrestaciones(next);
-                                                    }} />
-                                                </div>
-                                                <div className="md:col-span-3 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">ID Prestación Cliente</Label>
-                                                    <Input value={p.prestacionIdentifier} onChange={e => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].prestacionIdentifier = e.target.value;
-                                                        setPrestaciones(next);
-                                                    }} className="h-9 font-bold" />
-                                                </div>
-                                                <div className="md:col-span-2 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Fecha</Label>
-                                                    <Input type="date" value={p.scheduledDate} onChange={e => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].scheduledDate = e.target.value;
-                                                        setPrestaciones(next);
-                                                    }} className="h-9" />
-                                                </div>
-                                                <div className="md:col-span-1 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Hora</Label>
-                                                    <Input type="time" value={p.scheduledTime} onChange={e => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].scheduledTime = e.target.value;
-                                                        setPrestaciones(next);
-                                                    }} className="h-9" />
-                                                </div>
-                                                <div className="md:col-span-2 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Estado</Label>
-                                                    <Select value={p.status} onValueChange={v => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].status = v;
-                                                        setPrestaciones(next);
-                                                    }}>
-                                                        <SelectTrigger className="h-9 font-bold text-xs"><SelectValue /></SelectTrigger>
-                                                        <SelectContent>{serviceStatuses.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent>
-                                                    </Select>
-                                                </div>
-
-                                                <div className="md:col-span-6 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground flex items-center gap-1"><MapPin className="h-2.5 w-2.5" /> Dirección Origen</Label>
-                                                    <PlacesAutocomplete value={p.origin} onChange={val => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].origin = val;
-                                                        setPrestaciones(next);
-                                                    }} className="h-9 text-xs" />
-                                                </div>
-                                                <div className="md:col-span-6 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground flex items-center gap-1"><Flag className="h-2.5 w-2.5" /> Dirección Destino</Label>
-                                                    <PlacesAutocomplete value={p.destination} onChange={val => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].destination = val;
-                                                        setPrestaciones(next);
-                                                    }} className="h-9 text-xs" />
-                                                </div>
-
-                                                <div className="md:col-span-4 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Asignar Conductor</Label>
-                                                    <Combobox options={driverOptions} value={p.driverId} onChange={val => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].driverId = val;
-                                                        setPrestaciones(next);
-                                                    }} placeholder="-- Por Asignar --" />
-                                                </div>
-                                                <div className="md:col-span-2 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Valor Cliente (Neto)</Label>
-                                                    <div className="relative">
-                                                        <DollarSign className="absolute left-2 top-2.5 h-3 w-3 text-muted-foreground" />
-                                                        <Input type="number" value={p.totalPrice} onChange={e => {
-                                                            const next = [...prestaciones];
-                                                            next[idx].totalPrice = e.target.value;
-                                                            setPrestaciones(next);
-                                                        }} className="pl-6 h-9 font-mono text-xs" />
-                                                    </div>
-                                                </div>
-                                                <div className="md:col-span-2 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Valor Colaborador</Label>
-                                                    <div className="relative">
-                                                        <DollarSign className="absolute left-2 top-2.5 h-3 w-3 text-muted-foreground" />
-                                                        <Input type="number" value={p.valorColaborador} onChange={e => {
-                                                            const next = [...prestaciones];
-                                                            next[idx].valorColaborador = e.target.value;
-                                                            setPrestaciones(next);
-                                                        }} className="pl-6 h-9 font-mono text-xs" />
-                                                    </div>
-                                                </div>
-                                                <div className="md:col-span-4 space-y-1.5">
-                                                    <Label className="text-[9px] uppercase font-bold text-muted-foreground">Obs. Prestación</Label>
-                                                    <Textarea value={p.notes} onChange={e => {
-                                                        const next = [...prestaciones];
-                                                        next[idx].notes = e.target.value;
-                                                        setPrestaciones(next);
-                                                    }} rows={1} className="min-h-0 h-9 py-2 text-xs" />
-                                                </div>
+                                                <div className="md:col-span-4 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Tipo de Prestación</Label><Combobox options={serviceTypeOptions} value={p.serviceTypeId} onChange={val => { const next = [...prestaciones]; next[idx].serviceTypeId = val; setPrestaciones(next); }} /></div>
+                                                <div className="md:col-span-3 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">ID Prestación Cliente</Label><Input value={p.prestacionIdentifier} onChange={e => { const next = [...prestaciones]; next[idx].prestacionIdentifier = e.target.value; setPrestaciones(next); }} className="h-9 font-bold" /></div>
+                                                <div className="md:col-span-2 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Fecha</Label><Input type="date" value={p.scheduledDate} onChange={e => { const next = [...prestaciones]; next[idx].scheduledDate = e.target.value; setPrestaciones(next); }} className="h-9" /></div>
+                                                <div className="md:col-span-1 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Hora</Label><Input type="time" value={p.scheduledTime} onChange={e => { const next = [...prestaciones]; next[idx].scheduledTime = e.target.value; setPrestaciones(next); }} className="h-9" /></div>
+                                                <div className="md:col-span-2 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Estado</Label><Select value={p.status} onValueChange={v => { const next = [...prestaciones]; next[idx].status = v; setPrestaciones(next); }}><SelectTrigger className="h-9 font-bold text-xs"><SelectValue /></SelectTrigger><SelectContent>{serviceStatuses.map(s => <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>)}</SelectContent></Select></div>
+                                                <div className="md:col-span-6 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground flex items-center gap-1"><MapPin className="h-2.5 w-2.5" /> Dirección Origen</Label><PlacesAutocomplete value={p.origin} onChange={val => { const next = [...prestaciones]; next[idx].origin = val; setPrestaciones(next); }} className="h-9 text-xs" /></div>
+                                                <div className="md:col-span-6 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground flex items-center gap-1"><Flag className="h-2.5 w-2.5" /> Dirección Destino</Label><PlacesAutocomplete value={p.destination} onChange={val => { const next = [...prestaciones]; next[idx].destination = val; setPrestaciones(next); }} className="h-9 text-xs" /></div>
+                                                <div className="md:col-span-4 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Asignar Conductor</Label><Combobox options={driverOptions} value={p.driverId} onChange={val => { const next = [...prestaciones]; next[idx].driverId = val; setPrestaciones(next); }} placeholder="-- Por Asignar --" /></div>
+                                                <div className="md:col-span-2 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Valor Cliente (Neto)</Label><div className="relative"><DollarSign className="absolute left-2 top-2.5 h-3 w-3 text-muted-foreground" /><Input type="number" value={p.totalPrice} onChange={e => { const next = [...prestaciones]; next[idx].totalPrice = e.target.value; setPrestaciones(next); }} className="pl-6 h-9 font-mono text-xs" /></div></div>
+                                                <div className="md:col-span-2 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Valor Colaborador</Label><div className="relative"><DollarSign className="absolute left-2 top-2.5 h-3 w-3 text-muted-foreground" /><Input type="number" value={p.valorColaborador} onChange={e => { const next = [...prestaciones]; next[idx].valorColaborador = e.target.value; setPrestaciones(next); }} className="pl-6 h-9 font-mono text-xs" /></div></div>
+                                                <div className="md:col-span-4 space-y-1.5"><Label className="text-[9px] uppercase font-bold text-muted-foreground">Obs. Prestación</Label><Textarea value={p.notes} onChange={e => { const next = [...prestaciones]; next[idx].notes = e.target.value; setPrestaciones(next); }} rows={1} className="min-h-0 h-9 py-2 text-xs" /></div>
                                             </div>
                                         </CardContent>
                                     </Card>
@@ -571,18 +353,9 @@ function EditExpedienteDialog({
                         </div>
                     </div>
                 </div>
-
                 <DialogFooter className="p-6 bg-slate-900 border-t flex items-center justify-between shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.1)]">
-                    <div className="text-[10px] text-slate-400 italic max-w-[400px] leading-tight hidden md:block">
-                        La sincronización actualizará el perfil del cliente, los datos del vehículo y todos los servicios vinculados de forma atómica.
-                    </div>
-                    <div className="flex gap-4">
-                        <DialogClose asChild><Button variant="ghost" className="text-white hover:bg-white/10 font-bold">Cancelar</Button></DialogClose>
-                        <Button onClick={handleSave} disabled={isSaving} className="bg-primary text-white font-black px-10 hover:bg-primary/90 h-11">
-                            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Sincronizar Expediente
-                        </Button>
-                    </div>
+                    <div className="text-[10px] text-slate-400 italic max-w-[400px] leading-tight hidden md:block">La sincronización actualizará el perfil del cliente, los datos del vehículo y todos los servicios vinculados de forma atómica.</div>
+                    <div className="flex gap-4"><DialogClose asChild><Button variant="ghost" className="text-white hover:bg-white/10 font-bold">Cancelar</Button></DialogClose><Button onClick={handleSave} disabled={isSaving} className="bg-primary text-white font-black px-10 hover:bg-primary/90 h-11">{isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Sincronizar Expediente</Button></div>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -594,85 +367,93 @@ export default function ServicesPage() {
     const firestore = useFirestore();
     const { user } = useUser();
     const { toast } = useToast();
-    const [searchTerm, setSearchTerm] = useState('');
-    const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
-    const [expedienteToAnular, setExpedienteToAnular] = useState<Expediente | null>(null);
     
-    // Estado para edición avanzada
-    const [isEditAdvancedOpen, setIsEditAdvancedOpen] = useState(false);
-    const [expedienteToEdit, setExpedienteToEdit] = useState<Expediente | null>(null);
-
-    // --- ESTADOS DE PAGINACIÓN ---
+    // --- ESTADOS DE BÚSQUEDA Y PAGINACIÓN ---
+    const [searchTerm, setSearchTerm] = useState('');
+    const [isSearching, setIsSearching] = useState(false);
     const [services, setServices] = useState<RawService[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
     const [page, setPage] = useState(1);
     const [cursors, setCursors] = useState<(QueryDocumentSnapshot<DocumentData> | null)[]>([null]);
     const PAGE_SIZE = 100;
 
-    const { isLoaded } = useJsApiLoader({
-        id: 'google-maps-script',
-        googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-        libraries: MAP_LIBRARIES,
-    });
+    const [isAnularDialogOpen, setIsAnularDialogOpen] = useState(false);
+    const [expedienteToAnular, setExpedienteToAnular] = useState<Expediente | null>(null);
+    const [isEditAdvancedOpen, setIsEditAdvancedOpen] = useState(false);
+    const [expedienteToEdit, setExpedienteToEdit] = useState<Expediente | null>(null);
+
+    const { isLoaded } = useJsApiLoader({ id: 'google-maps-script', googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "", libraries: MAP_LIBRARIES });
 
     const adminRoleRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'roles_admin', user.uid) : null, [firestore, user]);
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
     const isAdmin = !!adminRole;
 
-    // --- EFECTO DE CARGA PAGINADA REAL-TIME ---
+    // --- EFECTO DE NAVEGACIÓN PAGINADA (SOLO SI NO ESTÁ BUSCANDO) ---
     useEffect(() => {
-        if (!firestore || !isAdmin) return;
+        if (!firestore || !isAdmin || isSearching) return;
 
         setIsLoadingServices(true);
-        let q = query(
-            collection(firestore, 'services'),
-            orderBy('createdAt', 'desc'),
-            limit(PAGE_SIZE)
-        );
+        let q = query(collection(firestore, 'services'), orderBy('createdAt', 'desc'), limit(PAGE_SIZE));
 
         const currentCursor = cursors[page - 1];
         if (page > 1 && currentCursor) {
-            q = query(
-                collection(firestore, 'services'),
-                orderBy('createdAt', 'desc'),
-                startAfter(currentCursor),
-                limit(PAGE_SIZE)
-            );
+            q = query(collection(firestore, 'services'), orderBy('createdAt', 'desc'), startAfter(currentCursor), limit(PAGE_SIZE));
         }
 
         const unsubscribe = fsOnSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as RawService));
             setServices(data);
-            
             const lastDoc = snapshot.docs[snapshot.docs.length - 1];
-            if (lastDoc) {
-                setCursors(prev => {
-                    const next = [...prev];
-                    next[page] = lastDoc;
-                    return next;
-                });
-            }
-            
+            if (lastDoc) setCursors(prev => { const next = [...prev]; next[page] = lastDoc; return next; });
             setIsLoadingServices(false);
-        }, (error) => {
-            console.error("Error fetching services:", error);
-            setIsLoadingServices(false);
-        });
+        }, (error) => { console.error(error); setIsLoadingServices(false); });
 
         return () => unsubscribe();
-    }, [firestore, isAdmin, page]);
+    }, [firestore, isAdmin, page, isSearching]);
 
-    const handleNextPage = () => {
-        if (services.length === PAGE_SIZE) {
-            setPage(prev => prev + 1);
+    // --- MOTOR DE BÚSQUEDA SERVER-SIDE MULTICAMPO ---
+    const performSearch = async () => {
+        const term = searchTerm.trim().toUpperCase();
+        if (!term) {
+            setIsSearching(false);
+            setPage(1);
+            setCursors([null]);
+            return;
+        }
+
+        setIsLoadingServices(true);
+        setIsSearching(true);
+        
+        try {
+            const servicesRef = collection(firestore!, 'services');
+            const searchQueries = [
+                query(servicesRef, where('vehiclePlateNumber', '>=', term), where('vehiclePlateNumber', '<=', term + '\uf8ff'), limit(50)),
+                query(servicesRef, where('clientName', '>=', term), where('clientName', '<=', term + '\uf8ff'), limit(50)),
+                query(servicesRef, where('clientRut', '>=', term), where('clientRut', '<=', term + '\uf8ff'), limit(50)),
+                query(servicesRef, where('clientInternalId', '>=', term), where('clientInternalId', '<=', term + '\uf8ff'), limit(50)),
+                query(servicesRef, where('prestacionIdentifier', '>=', term), where('prestacionIdentifier', '<=', term + '\uf8ff'), limit(50)),
+                query(servicesRef, where('clientPhone', '>=', term), where('clientPhone', '<=', term + '\uf8ff'), limit(50)),
+            ];
+
+            const snapshots = await Promise.all(searchQueries.map(q => getDocs(q)));
+            
+            const resultsMap = new Map<string, RawService>();
+            snapshots.forEach(snap => {
+                snap.docs.forEach(doc => {
+                    resultsMap.set(doc.id, { id: doc.id, ...doc.data() } as RawService);
+                });
+            });
+
+            setServices(Array.from(resultsMap.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: "Error en Búsqueda", description: error.message });
+        } finally {
+            setIsLoadingServices(false);
         }
     };
 
-    const handlePrevPage = () => {
-        if (page > 1) {
-            setPage(prev => prev - 1);
-        }
-    };
+    const handleNextPage = () => { if (services.length === PAGE_SIZE && !isSearching) setPage(prev => prev + 1); };
+    const handlePrevPage = () => { if (page > 1 && !isSearching) setPage(prev => prev - 1); };
 
     const clientsQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'clients') : null, [firestore, isAdmin]);
     const driversQuery = useMemoFirebase(() => (firestore && isAdmin) ? collection(firestore, 'drivers') : null, [firestore, isAdmin]);
@@ -690,25 +471,19 @@ export default function ServicesPage() {
     const { data: serviceTypes } = useCollection<ServiceType>(serviceTypesQuery);
     const { data: companies } = useCollection<Company>(companiesQuery);
 
-    const isLoading = isLoadingRole || isLoadingServices;
-
     const expedientesData = useMemo(() => {
         if (!services || !clients || !vehicles || !models || !manufacturers) return { active: [], annulled: [] };
-
         const clientMap = new Map(clients.map(c => [c.id, c]));
         const driverMap = new Map(drivers?.map(d => [d.id, d]) || []);
         const vehicleMap = new Map(vehicles.map((v: any) => [v.id, v]));
         const modelMap = new Map(models.map((m: any) => [m.id, m]));
         const manufacturerMap = new Map(manufacturers.map(m => [m.id, m]));
-
         const grouped = new Map<string, FullService[]>();
-
         services.forEach(s => {
             const client = clientMap.get(s.clientId);
             const vehicle = vehicleMap.get(s.vehicleId);
             const model = vehicle ? modelMap.get(vehicle.modelId) : undefined;
             const manufacturer = model ? manufacturerMap.get(model.manufacturerId) : undefined;
-
             if (client && vehicle && model && manufacturer) {
                 const fs = { ...s, client, driver: driverMap.get(s.driverId), vehicle: { ...vehicle, model: { ...model, manufacturer } } } as FullService;
                 const eId = fs.expedienteId || fs.id;
@@ -716,28 +491,15 @@ export default function ServicesPage() {
                 grouped.get(eId)!.push(fs);
             }
         });
-
         const all = Array.from(grouped.entries()).map(([id, list]) => {
             const main = list[0];
             const annulled = list.some(s => s.status === 'ANULADO');
             const finished = list.every(s => ['FINALIZADO', 'CERRADO', 'ANULADO', 'FALLIDO'].includes(s.status));
             const inProgress = list.some(s => ['EN CURSO', 'ASIGNADO'].includes(s.status));
-            
-            return {
-                id, mainService: main, services: list, prestacionesCount: list.length,
-                latestDate: format(new Date(main.createdAt || Date.now()), "dd-MM-yyyy HH:mm"),
-                expedienteStatus: finished ? 'FINALIZADO' : inProgress ? 'EN EJECUCION' : 'PENDIENTE REALIZAR',
-                isAnnulled: annulled
-            } as Expediente;
+            return { id, mainService: main, services: list, prestacionesCount: list.length, latestDate: format(new Date(main.createdAt || Date.now()), "dd-MM-yyyy HH:mm"), expedienteStatus: finished ? 'FINALIZADO' : inProgress ? 'EN EJECUCION' : 'PENDIENTE REALIZAR', isAnnulled: annulled } as Expediente;
         });
-
-        const filtered = !searchTerm.trim() ? all : all.filter(e => {
-            const searchStr = [e.id, e.mainService.client.name, e.mainService.vehicle.plateNumber, e.mainService.companyName, e.mainService.clientInternalId].join(' ').toLowerCase();
-            return searchStr.includes(searchTerm.toLowerCase());
-        });
-
-        return { active: filtered.filter(e => !e.isAnnulled), annulled: filtered.filter(e => e.isAnnulled) };
-    }, [services, clients, drivers, vehicles, models, manufacturers, searchTerm]);
+        return { active: all.filter(e => !e.isAnnulled), annulled: all.filter(e => e.isAnnulled) };
+    }, [services, clients, drivers, vehicles, models, manufacturers]);
 
     const renderTable = (list: Expediente[], isAnnulled: boolean) => (
         <Table>
@@ -752,64 +514,17 @@ export default function ServicesPage() {
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {isLoading ? Array.from({ length: 5 }).map((_, i) => (<TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell></TableRow>))
+                {isLoadingRole || isLoadingServices ? Array.from({ length: 5 }).map((_, i) => (<TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell></TableRow>))
                 : list.map((e) => {
-                    const vehicleInfo = [
-                        e.mainService.vehicle.plateNumber,
-                        e.mainService.vehicleManufacturerName || e.mainService.vehicle.model.manufacturer.name,
-                        e.mainService.vehicleModelName || e.mainService.vehicle.model.name
-                    ].filter(Boolean).join(' - ').toUpperCase();
-
+                    const vehicleInfo = [e.mainService.vehicle.plateNumber, e.mainService.vehicleManufacturerName || e.mainService.vehicle.model.manufacturer.name, e.mainService.vehicleModelName || e.mainService.vehicle.model.name].filter(Boolean).join(' - ').toUpperCase();
                     return (
                         <TableRow key={e.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/admin/services/${e.mainService.id}`)}>
-                            <TableCell className="py-3">
-                                <div className="flex flex-col gap-1">
-                                    <span className="font-mono text-[11px] font-black text-primary uppercase">{e.mainService.clientInternalId || e.id.substring(0, 8)}</span>
-                                    <div className="flex flex-col gap-0.5">
-                                        {e.services.map((s) => (
-                                            <div key={s.id} className="flex items-center gap-1.5 text-[9px] text-muted-foreground uppercase font-semibold">
-                                                <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />
-                                                {s.serviceTypeName}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </TableCell>
-                            <TableCell>
-                                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase">
-                                    <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                                    {e.mainService.companyName || 'PARTICULAR'}
-                                </div>
-                            </TableCell>
-                            <TableCell>
-                                <div className="flex items-center gap-2 text-xs font-bold uppercase">
-                                    <User className="h-3.5 w-3.5 text-slate-400" />
-                                    {e.mainService.client.name}
-                                </div>
-                            </TableCell>
-                            <TableCell>
-                                <div className="flex items-center gap-2 text-xs font-bold font-mono text-slate-600 uppercase">
-                                    <Car className="h-3.5 w-3.5 text-slate-400" />
-                                    {vehicleInfo}
-                                </div>
-                            </TableCell>
-                            <TableCell>
-                                <Badge className={cn('text-[9px] h-5 py-0 px-2 font-bold uppercase', isAnnulled ? 'bg-red-50 text-red-700' : expedienteStatusColors[e.expedienteStatus])}>
-                                    {isAnnulled ? 'ANULADO' : e.expedienteStatus}
-                                </Badge>
-                            </TableCell>
-                            <TableCell className="text-right" onClick={c => c.stopPropagation()}>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onSelect={() => { setExpedienteToEdit(e); setIsEditAdvancedOpen(true); }}>
-                                            Editar Expediente
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => router.push(`/admin/services/${e.mainService.id}`)}>Ver Bitácora / Detalle</DropdownMenuItem>
-                                        {!isAnnulled && <DropdownMenuItem className="text-destructive" onSelect={() => { setExpedienteToAnular(e); setIsAnularDialogOpen(true); }}>Anular</DropdownMenuItem>}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </TableCell>
+                            <TableCell className="py-3"><div className="flex flex-col gap-1"><span className="font-mono text-[11px] font-black text-primary uppercase">{e.mainService.clientInternalId || e.id.substring(0, 8)}</span><div className="flex flex-col gap-0.5">{e.services.map((s) => (<div key={s.id} className="flex items-center gap-1.5 text-[9px] text-muted-foreground uppercase font-semibold"><div className="w-1.5 h-1.5 rounded-full bg-slate-300" />{s.serviceTypeName}</div>))}</div></div></TableCell>
+                            <TableCell><div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase"><Building2 className="h-3.5 w-3.5 text-slate-400" />{e.mainService.companyName || 'PARTICULAR'}</div></TableCell>
+                            <TableCell><div className="flex items-center gap-2 text-xs font-bold uppercase"><User className="h-3.5 w-3.5 text-slate-400" />{e.mainService.client.name}</div></TableCell>
+                            <TableCell><div className="flex items-center gap-2 text-xs font-bold font-mono text-slate-600 uppercase"><Car className="h-3.5 w-3.5 text-slate-400" />{vehicleInfo}</div></TableCell>
+                            <TableCell><Badge className={cn('text-[9px] h-5 py-0 px-2 font-bold uppercase', isAnnulled ? 'bg-red-50 text-red-700' : expedienteStatusColors[e.expedienteStatus])}>{isAnnulled ? 'ANULADO' : e.expedienteStatus}</Badge></TableCell>
+                            <TableCell className="text-right" onClick={c => c.stopPropagation()}><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => { setExpedienteToEdit(e); setIsEditAdvancedOpen(true); }}>Editar Expediente</DropdownMenuItem><DropdownMenuItem onSelect={() => router.push(`/admin/services/${e.mainService.id}`)}>Ver Bitácora / Detalle</DropdownMenuItem>{!isAnnulled && <DropdownMenuItem className="text-destructive" onSelect={() => { setExpedienteToAnular(e); setIsAnularDialogOpen(true); }}>Anular</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu></TableCell>
                         </TableRow>
                     );
                 })}
@@ -821,8 +536,24 @@ export default function ServicesPage() {
         <div className="flex flex-col gap-6">
             <header className="flex items-center justify-between">
                 <div><h1 className="text-3xl font-bold tracking-tight">Expedientes</h1></div>
-                <div className="flex gap-2">
-                    <Input placeholder="Buscar por ID, Cliente, Patente o Empresa..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-80" />
+                <div className="flex gap-2 items-center">
+                    <div className="relative group">
+                        <Input 
+                            placeholder="Patente, Teléfono, RUT, ID..." 
+                            value={searchTerm} 
+                            onChange={(e) => setSearchTerm(e.target.value)} 
+                            onKeyDown={(e) => e.key === 'Enter' && performSearch()}
+                            className="w-80 pr-10 focus-visible:ring-primary h-10 font-bold uppercase placeholder:normal-case"
+                        />
+                        {searchTerm ? (
+                            <button onClick={() => { setSearchTerm(''); performSearch(); }} className="absolute right-10 top-2.5 text-muted-foreground hover:text-destructive">
+                                <X className="h-4 w-4" />
+                            </button>
+                        ) : null}
+                        <Button variant="ghost" size="icon" onClick={performSearch} className="absolute right-0 top-0 h-10 w-10 text-primary">
+                            {isLoadingServices && isSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                        </Button>
+                    </div>
                     <Button asChild><Link href="/admin/services/new"><PlusCircle className="mr-2 h-4 w-4" /> Nuevo</Link></Button>
                 </div>
             </header>
@@ -833,29 +564,13 @@ export default function ServicesPage() {
                 <TabsContent value="anulados"><Card><CardContent className="p-0">{renderTable(expedientesData.annulled, true)}</CardContent></Card></TabsContent>
             </Tabs>
 
-            <div className="flex items-center justify-center gap-4 py-6">
-                <Button 
-                    variant="outline" 
-                    size="sm" 
-                    onClick={handlePrevPage} 
-                    disabled={page === 1 || isLoadingServices}
-                    className="font-bold"
-                >
-                    <ChevronLeft className="mr-2 h-4 w-4" /> Anterior
-                </Button>
-                <div className="flex items-center gap-2">
-                    <Badge variant="secondary" className="px-3 py-1 font-bold">Página {page}</Badge>
+            {!isSearching && (
+                <div className="flex items-center justify-center gap-4 py-6">
+                    <Button variant="outline" size="sm" onClick={handlePrevPage} disabled={page === 1 || isLoadingServices} className="font-bold"><ChevronLeft className="mr-2 h-4 w-4" /> Anterior</Button>
+                    <div className="flex items-center gap-2"><Badge variant="secondary" className="px-3 py-1 font-bold">Página {page}</Badge></div>
+                    <Button variant="outline" size="sm" onClick={handleNextPage} disabled={services.length < PAGE_SIZE || isLoadingServices} className="font-bold">Siguiente <ChevronRight className="ml-2 h-4 w-4" /></Button>
                 </div>
-                <Button 
-                    variant="outline" 
-                    size="sm" 
-                    onClick={handleNextPage} 
-                    disabled={services.length < PAGE_SIZE || isLoadingServices}
-                    className="font-bold"
-                >
-                    Siguiente <ChevronRight className="ml-2 h-4 w-4" />
-                </Button>
-            </div>
+            )}
 
              <AnularServicioDialog isOpen={isAnularDialogOpen} setIsOpen={setIsAnularDialogOpen} serviceIds={expedienteToAnular ? expedienteToAnular.services.map(s => s.id) : []} onSuccess={() => { setExpedienteToAnular(null); }} />
              
