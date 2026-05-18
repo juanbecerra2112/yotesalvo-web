@@ -1,7 +1,7 @@
 /**
- * @fileOverview Motor WhatsApp CRM - VERSIÓN BAILEYS PRO MULTI-ECOSISTEMA
+ * @fileOverview Motor WhatsApp CRM - VERSIÓN BAILEYS PRO MULTI-ECOSISTEMA (FINAL)
  * Reúne: Conexión estable, guardado bidireccional, check azul, estado "Escribiendo",
- * marcas de tiempo legibles y soporte completo para responder mensajes (citados).
+ * marcas de tiempo legibles, soporte de hilos (respuestas) y ENVÍO MULTIMEDIA NATIVO.
  */
 
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
@@ -135,7 +135,6 @@ async function connectToWhatsApp() {
                 else if (msgType === 'audioMessage') bodyText = '[Audio]';
                 else if (msgType === 'documentMessage') bodyText = '[Documento]';
                 
-                // Procesar comandos de eliminación de mensajes (Revoke)
                 if (msgType === 'protocolMessage' && msg.message.protocolMessage.type === 0) {
                     const targetId = msg.message.protocolMessage.key.id;
                     const snapshot = await messagesRef.orderByChild('messageId').equalTo(targetId).once('value');
@@ -150,28 +149,24 @@ async function connectToWhatsApp() {
                     continue; 
                 }
 
-                // Enviar confirmación automática de lectura (Doble Check Azul)
                 if (!isFromMe) {
                     await sock.readMessages([msg.key]);
                 }
 
-                // 🗓️ EXTRAER Y FORMATEAR FECHA / HORA DE RECEPCIÓN
                 const msgTimestamp = msg.messageTimestamp ? parseInt(msg.messageTimestamp) : Math.floor(Date.now() / 1000);
                 const localDateTime = new Date(msgTimestamp * 1000).toLocaleString('es-CL', { timeZone: 'America/Santiago' });
 
-                // 💬 DETECTAR SI ES UNA RESPUESTA A OTRO MENSAJE (QUOTED)
                 const contextInfo = msg.message[msgType]?.contextInfo;
                 let quotedMessageId = null;
                 let quotedBody = null;
 
                 if (contextInfo && contextInfo.quotedMessage) {
-                    quotedMessageId = contextInfo.stanzaId; // Atrapamos el ID del mensaje original
+                    quotedMessageId = contextInfo.stanzaId; 
                     quotedBody = contextInfo.quotedMessage.conversation || 
                                  contextInfo.quotedMessage.extendedTextMessage?.text || 
                                  '[Multimedia/Otro Ojo]';
                 }
 
-                // Guardar registro estructurado en Firebase
                 await messagesRef.push({
                     messageId: msg.key.id,
                     from: isFromMe ? 'YO' : cleanId,
@@ -181,12 +176,12 @@ async function connectToWhatsApp() {
                     body: bodyText,
                     fromMe: isFromMe,
                     timestamp: msgTimestamp,
-                    dateTime: localDateTime, // Campo de fecha humana legible
+                    dateTime: localDateTime,
                     type: msgType,
                     hasMedia: ['imageMessage', 'videoMessage', 'audioMessage', 'documentMessage'].includes(msgType),
                     ack: isFromMe ? 1 : 0,
-                    quotedMessageId: quotedMessageId, // ID del mensaje que se respondió (null si no es respuesta)
-                    quotedBody: quotedBody         // Contenido textual del mensaje que se respondió
+                    quotedMessageId: quotedMessageId,
+                    quotedBody: quotedBody         
                 });
                 
                 console.log(`[MENSAJE LLEGADO] ${localDateTime} - ${contactName} (${cleanId}): ${bodyText}`);
@@ -197,7 +192,6 @@ async function connectToWhatsApp() {
         }
     });
 
-    // --- ECOSISTEMA DE CONFIRMACIONES (ACK) ---
     sock.ev.on('messages.update', async (updates) => {
         for (const update of updates) {
             if (update.update.status) {
@@ -219,11 +213,11 @@ async function connectToWhatsApp() {
 
 connectToWhatsApp();
 
-// --- VIGILANTE DE ENVÍOS (CON SOPORTE DE RESPUESTA ACTIVA Y REGISTRO TIMESTAMPS) ---
+// --- VIGILANTE DE ENVÍOS (CON SOPORTE NATIVO PARA IMÁGENES Y DOCUMENTOS) ---
 outboxRef.on('child_added', async (snapshot) => {
     const data = snapshot.val();
     
-    if (!data || !data.phone || !data.message || data.isProcessing || !sock) return;
+    if (!data || !data.phone || data.isProcessing || !sock) return;
 
     try {
         await snapshot.ref.update({ isProcessing: true });
@@ -240,51 +234,87 @@ outboxRef.on('child_added', async (snapshot) => {
             chatId = chatId.replace('@c.us', '@s.whatsapp.net'); 
         }
 
-        // 🛠️ CONFIGURACIÓN DE OPCIONES DE RESPUESTA (CITAR MENSAJE DESDE EL CRM)
+        // 🛠️ 1. CONFIGURACIÓN DE RESPUESTA (CITAR)
         const sendOptions = {};
         if (data.quotedMessageId) {
             sendOptions.quoted = {
                 key: {
-                    id: data.quotedMessageId, // ID del mensaje del cliente que queremos responder
+                    id: data.quotedMessageId, 
                     remoteJid: chatId,
                     fromMe: data.quotedFromMe !== undefined ? data.quotedFromMe : false
                 },
                 message: {
-                    conversation: data.quotedText || "[Mensaje original]" // Contenido que aparecerá flotando arriba
+                    conversation: data.quotedText || "[Mensaje original]"
                 }
             };
         }
 
-        // 1. Envía el mensaje con las opciones estructuradas
-        const sentMsg = await sock.sendMessage(chatId, { text: data.message }, sendOptions);
-        console.log(`[ENVIADO EXITO] a ${chatId}`);
+        // 📷 2. ENRUTADOR INTELIGENTE DE MULTIMEDIA VS TEXTO
+        let messagePayload = {};
+        let finalBodyText = data.message || "";
+        let finalType = 'conversation';
+        let finalHasMedia = false;
+
+        if (data.imageUrl) {
+            // Es una imagen
+            messagePayload = { 
+                image: { url: data.imageUrl }, 
+                caption: data.message || "" // Texto debajo de la foto
+            };
+            finalBodyText = '[Imagen] ' + (data.message || "");
+            finalType = 'imageMessage';
+            finalHasMedia = true;
+
+        } else if (data.documentUrl) {
+            // Es un documento (PDF, Excel, etc)
+            messagePayload = { 
+                document: { url: data.documentUrl }, 
+                mimetype: data.mimetype || "application/pdf", 
+                fileName: data.fileName || "documento",
+                caption: data.message || ""
+            };
+            finalBodyText = '[Documento] ' + (data.fileName || "adjunto");
+            finalType = 'documentMessage';
+            finalHasMedia = true;
+
+        } else if (data.message) {
+            // Es solo texto normal
+            messagePayload = { text: data.message };
+        } else {
+            // Prevención de envíos vacíos
+            await snapshot.ref.remove();
+            return;
+        }
+
+        // 3. ENVIAR A WHATSAPP
+        const sentMsg = await sock.sendMessage(chatId, messagePayload, sendOptions);
+        console.log(`[ENVIADO EXITO] a ${chatId} (Media: ${finalHasMedia})`);
         
-        // 🗓️ FORMATEAR FECHA Y HORA EXACTA DE SALIDA
+        // 🗓️ 4. FORMATEAR FECHA Y GUARDAR HISTORIAL EN CRM
         const now = new Date();
         const outputTimestamp = Math.floor(now.getTime() / 1000);
         const outputDateTime = now.toLocaleString('es-CL', { timeZone: 'America/Santiago' });
-
         const cleanId = chatId.split('@')[0];
 
-        // 2. Registramos el mensaje saliente en tu historial de Firebase
         await messagesRef.push({
             messageId: sentMsg.key.id,
             from: 'YO',
             to: cleanId,
             chatId: cleanId,
             contactName: 'YO',
-            body: data.message,
+            body: finalBodyText,
             fromMe: true,
             timestamp: outputTimestamp,
-            dateTime: outputDateTime, // Sella la hora exacta de salida en el CRM
-            type: 'conversation',
-            hasMedia: false,
-            ack: 1, // Tick gris de enviado
-            quotedMessageId: data.quotedMessageId || null, // Guardamos la referencia histórica de la respuesta
-            quotedBody: data.quotedText || null
+            dateTime: outputDateTime, 
+            type: finalType,
+            hasMedia: finalHasMedia,
+            ack: 1, 
+            quotedMessageId: data.quotedMessageId || null, 
+            quotedBody: data.quotedText || null,
+            mediaUrl: data.imageUrl || data.documentUrl || null // Guardamos la URL para que el CRM pueda mostrarla
         });
 
-        // 3. Destrabar cola eliminando de outbox
+        // 5. Destrabar cola
         await snapshot.ref.remove(); 
     } catch (error) {
         console.error(`[ERROR ENVIANDO] a ${data?.phone}:`, error);

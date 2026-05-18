@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useFirebaseApp } from '@/firebase';
-import { getDatabase, ref, onValue, push, set, query, limitToLast } from 'firebase/database';
+import { useFirebaseApp, useStorage } from '@/firebase';
+import { getDatabase, ref as dbRef, onValue, push, set, query, limitToLast } from 'firebase/database';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,12 +42,16 @@ import {
   Bold,
   Italic,
   Strikethrough,
-  Smile
+  Smile,
+  Paperclip,
+  FileIcon,
+  ImageIcon
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 
@@ -60,6 +65,8 @@ interface Message {
   messageId?: string;
   quotedMessageId?: string;
   quotedBody?: string;
+  mediaUrl?: string;
+  type?: string;
 }
 
 interface Contact {
@@ -71,6 +78,7 @@ interface Contact {
 
 export default function WhatsAppCRMPage() {
   const firebaseApp = useFirebaseApp();
+  const storage = useStorage();
   const db = useMemo(() => getDatabase(firebaseApp), [firebaseApp]);
 
   const [messages, setMessages] = useState<Message[]>([]);
@@ -87,11 +95,17 @@ export default function WhatsAppCRMPage() {
   const [replyingTo, setReplyingTo] = useState<{ messageId: string, body: string } | null>(null);
   const [isSending, setIsSending] = useState(false);
 
+  // --- ESTADOS PARA ADJUNTOS ---
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const msgsQuery = query(ref(db, 'whatsapp/messages'), limitToLast(200));
+    const msgsQuery = query(dbRef(db, 'whatsapp/messages'), limitToLast(200));
     return onValue(msgsQuery, (snapshot) => {
       const data = snapshot.val();
       if (data) {
@@ -105,7 +119,7 @@ export default function WhatsAppCRMPage() {
   }, [db]);
 
   useEffect(() => {
-    return onValue(ref(db, 'whatsapp/contacts'), (snapshot) => {
+    return onValue(dbRef(db, 'whatsapp/contacts'), (snapshot) => {
       setContacts(snapshot.val() || {});
     });
   }, [db]);
@@ -119,6 +133,8 @@ export default function WhatsAppCRMPage() {
         email: existing?.email || ''
       });
       setReplyingTo(null);
+      setAttachedFile(null);
+      setFilePreview(null);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   }, [selectedChatId, contacts]);
@@ -175,7 +191,6 @@ export default function WhatsAppCRMPage() {
     const newText = before + symbol + selectedText + symbol + after;
     setOutboundText(newText);
 
-    // Reposicionar el cursor
     setTimeout(() => {
       input.focus();
       if (selectedText.length > 0) {
@@ -204,15 +219,49 @@ export default function WhatsAppCRMPage() {
     }, 0);
   };
 
+  // --- LÓGICA DE ARCHIVOS ADJUNTOS ---
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setAttachedFile(file);
+      if (file.type.startsWith('image/')) {
+        setFilePreview(URL.createObjectURL(file));
+      } else {
+        setFilePreview(null);
+      }
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData.items;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') !== -1) {
+        const blob = items[i].getAsFile();
+        if (blob) {
+          const file = new File([blob], `pasted_image_${Date.now()}.png`, { type: blob.type });
+          setAttachedFile(file);
+          setFilePreview(URL.createObjectURL(file));
+        }
+      }
+    }
+  };
+
+  const handleRemoveAttachment = () => {
+    setAttachedFile(null);
+    setFilePreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   const handleSendMessage = async () => {
-    if (!selectedChatId || !outboundText.trim() || isSending) return;
+    if (!selectedChatId || isSending || isUploading) return;
+    if (!outboundText.trim() && !attachedFile) return;
     
     setIsSending(true); 
     const textToSend = outboundText; 
     setOutboundText(''); 
     
     try {
-      const payload: any = {
+      let payload: any = {
         phone: selectedChatId,
         message: textToSend
       };
@@ -222,10 +271,34 @@ export default function WhatsAppCRMPage() {
         payload.quotedText = replyingTo.body;
       }
 
-      await push(ref(db, 'whatsapp/outbox'), payload);
+      // --- SUBIDA A STORAGE SI HAY ADJUNTO ---
+      if (attachedFile) {
+        setIsUploading(true);
+        const fileName = `${Date.now()}_${attachedFile.name}`;
+        const fileRef = storageRef(storage, `whatsapp_media/${fileName}`);
+        
+        await uploadBytes(fileRef, attachedFile);
+        const downloadUrl = await getDownloadURL(fileRef);
+        
+        if (attachedFile.type.startsWith('image/')) {
+          payload.imageUrl = downloadUrl;
+        } else {
+          payload.documentUrl = downloadUrl;
+          payload.fileName = attachedFile.name;
+          payload.mimetype = attachedFile.type;
+        }
+        setIsUploading(false);
+      }
+
+      await push(dbRef(db, 'whatsapp/outbox'), payload);
+      
       setReplyingTo(null);
+      setAttachedFile(null);
+      setFilePreview(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (error) {
        console.error("Error al enviar mensaje:", error);
+       setIsUploading(false);
     } finally {
       setTimeout(() => setIsSending(false), 500); 
     }
@@ -234,7 +307,7 @@ export default function WhatsAppCRMPage() {
   const handleStartNewChat = () => {
     if (!newChatPhone.trim() || !newChatMessage.trim()) return;
     const cleanPhone = newChatPhone.replace(/\D/g, '');
-    push(ref(db, 'whatsapp/outbox'), {
+    push(dbRef(db, 'whatsapp/outbox'), {
       phone: cleanPhone,
       message: newChatMessage
     });
@@ -248,7 +321,7 @@ export default function WhatsAppCRMPage() {
     if (!selectedChatId) return;
     setIsSaving(true);
     try {
-      await set(ref(db, `whatsapp/contacts/${selectedChatId}`), {
+      await set(dbRef(db, `whatsapp/contacts/${selectedChatId}`), {
         ...contactForm,
         name: (contactForm.name || '').toUpperCase(),
         updatedAt: Date.now()
@@ -408,6 +481,22 @@ export default function WhatsAppCRMPage() {
                         </div>
                     )}
 
+                    {/* RENDERIZADO DE MEDIA */}
+                    {msg.mediaUrl && (
+                      <div className="mb-2 rounded overflow-hidden">
+                        {msg.type === 'imageMessage' ? (
+                          <a href={msg.mediaUrl} target="_blank" rel="noreferrer">
+                            <img src={msg.mediaUrl} alt="Adjunto" className="max-w-full h-auto rounded cursor-pointer hover:opacity-90 transition-opacity" />
+                          </a>
+                        ) : (
+                          <a href={msg.mediaUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 p-2 bg-black/5 rounded border hover:bg-black/10 transition-colors">
+                            <FileIcon className="h-8 w-8 text-primary" />
+                            <span className="text-[10px] font-bold uppercase truncate">Ver Documento</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+
                     <p className="whitespace-pre-wrap">{msg.body}</p>
                     
                     <span className="mt-1 self-end text-[10px] text-slate-500 flex items-center gap-1 opacity-80">
@@ -428,6 +517,7 @@ export default function WhatsAppCRMPage() {
             </ScrollArea>
 
             <div className="bg-white p-4 border-t space-y-3">
+              {/* VISTA PREVIA DE RESPUESTA */}
               {replyingTo && (
                   <div className="bg-slate-50 border-l-4 border-primary p-2 rounded-r-md flex justify-between items-start animate-in slide-in-from-bottom-2">
                       <div className="flex-1 min-w-0">
@@ -443,7 +533,31 @@ export default function WhatsAppCRMPage() {
                   </div>
               )}
 
-              {/* BARRA DE HERRAMIENTAS DE FORMATO */}
+              {/* VISTA PREVIA DE ADJUNTO */}
+              {attachedFile && (
+                <div className="bg-slate-50 border-l-4 border-blue-500 p-3 rounded-r-md flex justify-between items-center animate-in zoom-in-95 duration-200">
+                  <div className="flex items-center gap-3 overflow-hidden">
+                    {filePreview ? (
+                      <div className="relative h-12 w-12 rounded border overflow-hidden shrink-0">
+                        <img src={filePreview} alt="Preview" className="h-full w-full object-cover" />
+                      </div>
+                    ) : (
+                      <div className="h-12 w-12 rounded border bg-white flex items-center justify-center shrink-0">
+                        <FileIcon className="h-6 w-6 text-blue-500" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold text-blue-500 uppercase mb-0.5">Archivo para enviar:</p>
+                      <p className="text-xs text-slate-600 truncate font-medium">{attachedFile.name}</p>
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-destructive" onClick={handleRemoveAttachment}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+
+              {/* BARRA DE HERRAMIENTAS */}
               <div className="flex items-center gap-1 px-1">
                 <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('*')} title="Negrita">
                   <Bold className="h-4 w-4 text-slate-600" />
@@ -465,6 +579,11 @@ export default function WhatsAppCRMPage() {
                     <EmojiPicker onEmojiClick={onEmojiClick} />
                   </PopoverContent>
                 </Popover>
+                <Separator orientation="vertical" className="h-4 mx-1" />
+                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => fileInputRef.current?.click()} title="Adjuntar Archivo">
+                  <Paperclip className="h-4 w-4 text-slate-600" />
+                </Button>
+                <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
               </div>
 
               <div className="flex gap-2">
@@ -480,10 +599,11 @@ export default function WhatsAppCRMPage() {
                       handleSendMessage();
                     }
                   }}
-                  disabled={isSending}
+                  onPaste={handlePaste}
+                  disabled={isSending || isUploading}
                 />
-                <Button size="icon" className="h-11 w-11 shrink-0" onClick={handleSendMessage} disabled={!outboundText.trim() || isSending}>
-                  {isSending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
+                <Button size="icon" className="h-11 w-11 shrink-0" onClick={handleSendMessage} disabled={(!outboundText.trim() && !attachedFile) || isSending || isUploading}>
+                  {isSending || isUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
                 </Button>
               </div>
             </div>
