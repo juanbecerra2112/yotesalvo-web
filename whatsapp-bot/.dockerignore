@@ -1,0 +1,7 @@
+node_modules
+npm-debug.log
+.env
+.wwebjs_auth
+baileys_auth_info
+Dockerfile
+.dockerignore

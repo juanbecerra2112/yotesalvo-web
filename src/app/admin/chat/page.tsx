@@ -30,7 +30,9 @@ import {
   Loader2,
   Clock,
   Plus,
-  X
+  X,
+  Reply,
+  CornerUpLeft
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -43,7 +45,9 @@ interface Message {
   fromMe: boolean;
   timestamp: number;
   ack?: number;
-  messageId?: string; // <-- Fundamental para el filtro anti-duplicados
+  messageId?: string;
+  quotedMessageId?: string;
+  quotedBody?: string;
 }
 
 interface Contact {
@@ -68,6 +72,9 @@ export default function WhatsAppCRMPage() {
   const [newChatPhone, setNewChatPhone] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
   
+  // --- ESTADO PARA RESPUESTAS (CITAS) ---
+  const [replyingTo, setReplyingTo] = useState<{ messageId: string, body: string } | null>(null);
+
   // --- ESTADO PARA EL SEGURO DEL GATILLO ---
   const [isSending, setIsSending] = useState(false);
 
@@ -101,6 +108,7 @@ export default function WhatsAppCRMPage() {
         phone: existing?.phone || '',
         email: existing?.email || ''
       });
+      setReplyingTo(null); // Limpiar respuesta al cambiar de chat
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   }, [selectedChatId, contacts]);
@@ -164,31 +172,31 @@ export default function WhatsAppCRMPage() {
     return uniqueMessages.sort((a, b) => a.timestamp - b.timestamp);
   }, [messages, selectedChatId]);
 
-  // --- NUEVA FUNCIÓN CON SEGURO ---
+  // --- FUNCIÓN CON SEGURO Y SOPORTE DE CITAS ---
   const handleSendMessage = async () => {
-    // Si ya estamos enviando, o el texto está vacío, o no hay chat seleccionado, no hacemos nada.
     if (!selectedChatId || !outboundText.trim() || isSending) return;
     
-    // 1. Ponemos el candado para evitar clics dobles
     setIsSending(true); 
-    
-    // 2. Guardamos el texto en una variable temporal
     const textToSend = outboundText; 
-    
-    // 3. Limpiamos la caja de texto al instante para que el usuario sienta que se envió rápido
     setOutboundText(''); 
     
     try {
-      // 4. Enviamos a Firebase
-      await push(ref(db, 'whatsapp/outbox'), {
+      const payload: any = {
         phone: selectedChatId,
         message: textToSend
-      });
+      };
+
+      // Inyectar datos de respuesta si existen
+      if (replyingTo) {
+        payload.quotedMessageId = replyingTo.messageId;
+        payload.quotedText = replyingTo.body;
+      }
+
+      await push(ref(db, 'whatsapp/outbox'), payload);
+      setReplyingTo(null); // Limpiar estado de respuesta tras el envío
     } catch (error) {
        console.error("Error al enviar mensaje:", error);
     } finally {
-      // 5. Quitamos el candado después de 500 milisegundos (medio segundo).
-      // Este es tiempo más que suficiente para ignorar el "doble enter" o el "clic fantasma".
       setTimeout(() => setIsSending(false), 500); 
     }
   };
@@ -349,12 +357,34 @@ export default function WhatsAppCRMPage() {
                   <div
                     key={msg.id}
                     className={cn(
-                      "flex flex-col max-w-[75%] rounded-lg px-3 py-2 text-sm shadow-sm",
+                      "group flex flex-col max-w-[75%] rounded-lg px-3 py-2 text-sm shadow-sm relative",
                       msg.fromMe 
                         ? "ml-auto bg-[#d9fdd3] text-slate-800 rounded-tr-none" 
                         : "mr-auto bg-white text-slate-800 rounded-tl-none"
                     )}
                   >
+                    {/* Botón Responder (Solo visible al hover en mensajes entrantes) */}
+                    {!msg.fromMe && (
+                      <button 
+                        onClick={() => setReplyingTo({ messageId: msg.messageId || msg.id, body: msg.body })}
+                        className="absolute -right-8 top-1/2 -translate-y-1/2 p-1.5 bg-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-primary z-20"
+                        title="Responder"
+                      >
+                        <CornerUpLeft className="h-4 w-4" />
+                      </button>
+                    )}
+
+                    {/* Visualización de Cita si existe */}
+                    {msg.quotedBody && (
+                        <div className={cn(
+                            "mb-1.5 p-2 rounded border-l-4 bg-black/5 text-[11px] line-clamp-2 italic",
+                            msg.fromMe ? "border-green-500" : "border-primary"
+                        )}>
+                            <p className="font-bold uppercase text-[9px] mb-0.5 opacity-60">Citado:</p>
+                            {msg.quotedBody}
+                        </div>
+                    )}
+
                     <p className="whitespace-pre-wrap">{msg.body}</p>
                     
                     <span className="mt-1 self-end text-[10px] text-slate-500 flex items-center gap-1 opacity-80">
@@ -374,16 +404,32 @@ export default function WhatsAppCRMPage() {
               </div>
             </ScrollArea>
 
-            {/* Input de Envío */}
-            <div className="bg-white p-4 border-t">
+            {/* Input de Envío con Vista Previa de Respuesta */}
+            <div className="bg-white p-4 border-t space-y-3">
+              {/* VISTA PREVIA DE RESPUESTA */}
+              {replyingTo && (
+                  <div className="bg-slate-50 border-l-4 border-primary p-2 rounded-r-md flex justify-between items-start animate-in slide-in-from-bottom-2">
+                      <div className="flex-1 min-w-0">
+                          <p className="text-[10px] font-bold text-primary uppercase mb-0.5">Respondiendo a:</p>
+                          <p className="text-xs text-slate-600 truncate italic">{replyingTo.body}</p>
+                      </div>
+                      <button 
+                        onClick={() => setReplyingTo(null)}
+                        className="text-slate-400 hover:text-destructive p-0.5"
+                      >
+                          <X className="h-4 w-4" />
+                      </button>
+                  </div>
+              )}
+
               <div className="flex gap-2">
                 <Input 
-                  placeholder="Escribe un mensaje..." 
+                  placeholder={replyingTo ? "Escribe tu respuesta..." : "Escribe un mensaje..."}
                   className="flex-1"
                   value={outboundText}
                   onChange={(e) => setOutboundText(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                  disabled={isSending} // <-- Deshabilitamos mientras se envía
+                  disabled={isSending}
                 />
                 <Button size="icon" onClick={handleSendMessage} disabled={!outboundText.trim() || isSending}>
                   {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
