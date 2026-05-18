@@ -18,6 +18,11 @@ import {
   DialogTrigger,
   DialogFooter
 } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { 
   Search, 
   Send, 
@@ -32,11 +37,18 @@ import {
   Plus,
   X,
   Reply,
-  CornerUpLeft
+  CornerUpLeft,
+  Bold,
+  Italic,
+  Strikethrough,
+  Smile
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import dynamic from 'next/dynamic';
+
+const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 
 interface Message {
   id: string;
@@ -72,13 +84,11 @@ export default function WhatsAppCRMPage() {
   const [newChatPhone, setNewChatPhone] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
   
-  // --- ESTADO PARA RESPUESTAS (CITAS) ---
   const [replyingTo, setReplyingTo] = useState<{ messageId: string, body: string } | null>(null);
-
-  // --- ESTADO PARA EL SEGURO DEL GATILLO ---
   const [isSending, setIsSending] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const msgsQuery = query(ref(db, 'whatsapp/messages'), limitToLast(200));
@@ -108,28 +118,10 @@ export default function WhatsAppCRMPage() {
         phone: existing?.phone || '',
         email: existing?.email || ''
       });
-      setReplyingTo(null); // Limpiar respuesta al cambiar de chat
+      setReplyingTo(null);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   }, [selectedChatId, contacts]);
-
-  useEffect(() => {
-    const phoneToSearch = contactForm.phone?.trim() || '';
-    if (phoneToSearch.length >= 8) {
-      const existingContact = Object.entries(contacts).find(([id, c]) => 
-        id !== selectedChatId && c.phone === phoneToSearch
-      );
-
-      if (existingContact) {
-        const [_, data] = existingContact;
-        setContactForm(prev => ({
-          ...prev,
-          name: prev.name === '' ? data.name : prev.name,
-          email: prev.email === '' ? data.email : prev.email
-        }));
-      }
-    }
-  }, [contactForm.phone, contacts, selectedChatId]);
 
   const chatList = useMemo(() => {
     const groups: Record<string, any> = {};
@@ -154,10 +146,8 @@ export default function WhatsAppCRMPage() {
       });
   }, [messages, contacts, searchTerm]);
 
-  // --- FILTRO INTELIGENTE ANTI-DUPLICADOS ---
   const activeChatMessages = useMemo(() => {
     const filtered = messages.filter(m => m.chatId === selectedChatId);
-    
     const uniqueMessages: Message[] = [];
     const seenIds = new Set();
 
@@ -172,7 +162,48 @@ export default function WhatsAppCRMPage() {
     return uniqueMessages.sort((a, b) => a.timestamp - b.timestamp);
   }, [messages, selectedChatId]);
 
-  // --- FUNCIÓN CON SEGURO Y SOPORTE DE CITAS ---
+  const applyFormat = (symbol: string) => {
+    const input = inputRef.current;
+    if (!input) return;
+
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const selectedText = outboundText.substring(start, end);
+    const before = outboundText.substring(0, start);
+    const after = outboundText.substring(end);
+
+    const newText = before + symbol + selectedText + symbol + after;
+    setOutboundText(newText);
+
+    // Reposicionar el cursor
+    setTimeout(() => {
+      input.focus();
+      if (selectedText.length > 0) {
+        input.setSelectionRange(start + symbol.length, end + symbol.length);
+      } else {
+        input.setSelectionRange(start + symbol.length, start + symbol.length);
+      }
+    }, 0);
+  };
+
+  const onEmojiClick = (emojiData: any) => {
+    const input = inputRef.current;
+    if (!input) return;
+
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const before = outboundText.substring(0, start);
+    const after = outboundText.substring(end);
+
+    const newText = before + emojiData.emoji + after;
+    setOutboundText(newText);
+
+    setTimeout(() => {
+      input.focus();
+      input.setSelectionRange(start + emojiData.emoji.length, start + emojiData.emoji.length);
+    }, 0);
+  };
+
   const handleSendMessage = async () => {
     if (!selectedChatId || !outboundText.trim() || isSending) return;
     
@@ -186,14 +217,13 @@ export default function WhatsAppCRMPage() {
         message: textToSend
       };
 
-      // Inyectar datos de respuesta si existen
       if (replyingTo) {
         payload.quotedMessageId = replyingTo.messageId;
         payload.quotedText = replyingTo.body;
       }
 
       await push(ref(db, 'whatsapp/outbox'), payload);
-      setReplyingTo(null); // Limpiar estado de respuesta tras el envío
+      setReplyingTo(null);
     } catch (error) {
        console.error("Error al enviar mensaje:", error);
     } finally {
@@ -203,14 +233,11 @@ export default function WhatsAppCRMPage() {
 
   const handleStartNewChat = () => {
     if (!newChatPhone.trim() || !newChatMessage.trim()) return;
-
     const cleanPhone = newChatPhone.replace(/\D/g, '');
-    
     push(ref(db, 'whatsapp/outbox'), {
       phone: cleanPhone,
       message: newChatMessage
     });
-
     setSelectedChatId(cleanPhone + '@c.us');
     setIsNewChatOpen(false);
     setNewChatPhone('');
@@ -327,7 +354,6 @@ export default function WhatsAppCRMPage() {
       <div className="flex flex-1 flex-col bg-[#efeae2] relative">
         {selectedChatId ? (
           <>
-            {/* Header del Chat */}
             <div className="flex items-center justify-between bg-white/80 p-4 backdrop-blur-sm border-b z-10">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-full bg-slate-200 flex items-center justify-center">
@@ -350,7 +376,6 @@ export default function WhatsAppCRMPage() {
               </div>
             </div>
 
-            {/* Area de Mensajes */}
             <ScrollArea className="flex-1 p-4">
               <div className="space-y-3">
                 {activeChatMessages.map((msg) => (
@@ -363,7 +388,6 @@ export default function WhatsAppCRMPage() {
                         : "mr-auto bg-white text-slate-800 rounded-tl-none"
                     )}
                   >
-                    {/* Botón Responder (Solo visible al hover en mensajes entrantes) */}
                     {!msg.fromMe && (
                       <button 
                         onClick={() => setReplyingTo({ messageId: msg.messageId || msg.id, body: msg.body })}
@@ -374,7 +398,6 @@ export default function WhatsAppCRMPage() {
                       </button>
                     )}
 
-                    {/* Visualización de Cita si existe */}
                     {msg.quotedBody && (
                         <div className={cn(
                             "mb-1.5 p-2 rounded border-l-4 bg-black/5 text-[11px] line-clamp-2 italic",
@@ -404,9 +427,7 @@ export default function WhatsAppCRMPage() {
               </div>
             </ScrollArea>
 
-            {/* Input de Envío con Vista Previa de Respuesta */}
             <div className="bg-white p-4 border-t space-y-3">
-              {/* VISTA PREVIA DE RESPUESTA */}
               {replyingTo && (
                   <div className="bg-slate-50 border-l-4 border-primary p-2 rounded-r-md flex justify-between items-start animate-in slide-in-from-bottom-2">
                       <div className="flex-1 min-w-0">
@@ -422,17 +443,47 @@ export default function WhatsAppCRMPage() {
                   </div>
               )}
 
+              {/* BARRA DE HERRAMIENTAS DE FORMATO */}
+              <div className="flex items-center gap-1 px-1">
+                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('*')} title="Negrita">
+                  <Bold className="h-4 w-4 text-slate-600" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('_')} title="Cursiva">
+                  <Italic className="h-4 w-4 text-slate-600" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('~')} title="Tachado">
+                  <Strikethrough className="h-4 w-4 text-slate-600" />
+                </Button>
+                <Separator orientation="vertical" className="h-4 mx-1" />
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" title="Emojis">
+                      <Smile className="h-4 w-4 text-slate-600" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0 border-0" side="top" align="start">
+                    <EmojiPicker onEmojiClick={onEmojiClick} />
+                  </PopoverContent>
+                </Popover>
+              </div>
+
               <div className="flex gap-2">
-                <Input 
+                <textarea
+                  ref={inputRef}
                   placeholder={replyingTo ? "Escribe tu respuesta..." : "Escribe un mensaje..."}
-                  className="flex-1"
+                  className="flex-1 min-h-[44px] max-h-[150px] p-3 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 bg-white resize-none text-sm uppercase placeholder:normal-case"
                   value={outboundText}
                   onChange={(e) => setOutboundText(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
                   disabled={isSending}
                 />
-                <Button size="icon" onClick={handleSendMessage} disabled={!outboundText.trim() || isSending}>
-                  {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                <Button size="icon" className="h-11 w-11 shrink-0" onClick={handleSendMessage} disabled={!outboundText.trim() || isSending}>
+                  {isSending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
                 </Button>
               </div>
             </div>
