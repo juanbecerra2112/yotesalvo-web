@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useFirebaseApp, useStorage } from '@/firebase';
-import { getDatabase, ref as dbRef, onValue, push, set, query, limitToLast } from 'firebase/database';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import { useFirebaseApp, useStorage, useUser } from '@/firebase';
+import { getDatabase, ref as dbRef, onValue, push, set, query, limitToLast, get, update } from 'firebase/database';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -55,6 +55,7 @@ import { es } from 'date-fns/locale';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useToast } from '@/hooks/use-toast';
+import { useSearchParams } from 'next/navigation';
 
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 
@@ -79,11 +80,13 @@ interface Contact {
   isTyping?: boolean;
 }
 
-export default function WhatsAppCRMPage() {
+function ChatPageContent() {
   const { toast } = useToast();
   const firebaseApp = useFirebaseApp();
   const storage = useStorage();
+  const { user } = useUser();
   const db = useMemo(() => getDatabase(firebaseApp), [firebaseApp]);
+  const searchParams = useSearchParams();
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [contacts, setContacts] = useState<Record<string, Contact>>({});
@@ -112,6 +115,55 @@ export default function WhatsAppCRMPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // --- EFECTO DE REDIRECCIÓN INTELIGENTE DESDE MONITOR ---
+  useEffect(() => {
+    const telefono = searchParams.get('telefono');
+    const nombre = searchParams.get('nombre');
+
+    if (telefono && nombre && db) {
+      const cleanPhone = telefono.replace(/\D/g, '');
+      const chatId = `${cleanPhone}@c.us`;
+
+      const setupAutoChat = async () => {
+        try {
+          // 1. Verificar/Crear Cliente Maestro en Realtime Database
+          const clientRef = dbRef(db, `clientes/${cleanPhone}`);
+          const clientSnap = await get(clientRef);
+          if (!clientSnap.exists()) {
+            await set(clientRef, {
+              nombre: nombre.toUpperCase(),
+              telefono: cleanPhone,
+              fechaCreacion: Date.now(),
+              origen: 'monitor'
+            });
+          }
+
+          // 2. Asegurar que esté en los contactos de WhatsApp para el CRM
+          const contactRef = dbRef(db, `whatsapp/contacts/${chatId}`);
+          await update(contactRef, {
+              name: nombre.toUpperCase(),
+              phone: cleanPhone,
+              updatedAt: Date.now()
+          });
+
+          // 3. Seleccionar el chat automáticamente
+          setSelectedChatId(chatId);
+          setIsNewChatMode(false);
+
+          // 4. Limpiar los parámetros de la URL para evitar re-procesamiento
+          const newUrl = window.location.pathname;
+          window.history.replaceState({}, '', newUrl);
+          
+          toast({ title: 'Chat Abierto', description: `Iniciando conversación con ${nombre.toUpperCase()}` });
+        } catch (err) {
+          console.error("Error en setupAutoChat:", err);
+        }
+      };
+
+      setupAutoChat();
+    }
+  }, [searchParams, db, toast]);
 
   useEffect(() => {
     const msgsQuery = query(dbRef(db, 'whatsapp/messages'), limitToLast(200));
@@ -147,6 +199,8 @@ export default function WhatsAppCRMPage() {
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
     }
   }, [selectedChatId, contacts]);
+
+  const [isNewChatMode, setIsNewChatMode] = useState(false);
 
   const chatList = useMemo(() => {
     const groups: Record<string, any> = {};
@@ -776,6 +830,14 @@ export default function WhatsAppCRMPage() {
       </div>
 
     </div>
+  );
+}
+
+export default function WhatsAppCRMPage() {
+  return (
+    <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-white"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>}>
+        <ChatPageContent />
+    </Suspense>
   );
 }
 
