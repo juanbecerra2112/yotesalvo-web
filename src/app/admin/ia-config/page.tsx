@@ -12,6 +12,8 @@ import { Slider } from '@/components/ui/slider';
 import { useToast } from '@/hooks/use-toast';
 import { Brain, Save, Loader2, Info, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from '@/components/ui/badge';
 
 export default function IAConfigPage() {
     const { toast } = useToast();
@@ -31,7 +33,7 @@ export default function IAConfigPage() {
         if (!db) return;
 
         const configRef = ref(db, 'configuracion_ia');
-        const unsubscribe = onSnapshot(configRef, (snapshot) => {
+        const unsubscribe = onValue(configRef, (snapshot) => {
             const data = snapshot.val();
             if (data) {
                 setEstadoGlobal(data.estado_global ?? false);
@@ -40,10 +42,6 @@ export default function IAConfigPage() {
             }
             setIsLoading(false);
         });
-
-        function onSnapshot(reference: any, callback: (s: any) => void) {
-            return onValue(reference, callback);
-        }
 
         return () => unsubscribe();
     }, [db]);
