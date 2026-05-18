@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useFirebaseApp, useStorage } from '@/firebase';
 import { getDatabase, ref as dbRef, onValue, push, set, query, limitToLast } from 'firebase/database';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,7 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  DialogFooter
+  DialogFooter,
+  DialogDescription
 } from "@/components/ui/dialog";
 import {
   Popover,
@@ -45,13 +46,15 @@ import {
   Smile,
   Paperclip,
   FileIcon,
-  ImageIcon
+  ImageIcon,
+  UserPlus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
+import { useToast } from '@/hooks/use-toast';
 
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 
@@ -77,6 +80,7 @@ interface Contact {
 }
 
 export default function WhatsAppCRMPage() {
+  const { toast } = useToast();
   const firebaseApp = useFirebaseApp();
   const storage = useStorage();
   const db = useMemo(() => getDatabase(firebaseApp), [firebaseApp]);
@@ -88,14 +92,19 @@ export default function WhatsAppCRMPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [isSavingContact, setIsSaving] = useState(false);
   const [contactForm, setContactForm] = useState<Contact>({ name: '', phone: '', email: '' });
+  
+  // --- ESTADOS DE MODALES ---
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [newChatPhone, setNewChatPhone] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
   
+  const [isNewClientOpen, setIsNewClientOpen] = useState(false);
+  const [newClientForm, setNewClientForm] = useState({ name: '', phone: '' });
+  const [isSavingNewClient, setIsSavingNewClient] = useState(false);
+
   const [replyingTo, setReplyingTo] = useState<{ messageId: string, body: string } | null>(null);
   const [isSending, setIsSending] = useState(false);
 
-  // --- ESTADOS PARA ADJUNTOS ---
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -219,7 +228,6 @@ export default function WhatsAppCRMPage() {
     }, 0);
   };
 
-  // --- LÓGICA DE ARCHIVOS ADJUNTOS ---
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -271,7 +279,6 @@ export default function WhatsAppCRMPage() {
         payload.quotedText = replyingTo.body;
       }
 
-      // --- SUBIDA A STORAGE SI HAY ADJUNTO ---
       if (attachedFile) {
         setIsUploading(true);
         const fileName = `${Date.now()}_${attachedFile.name}`;
@@ -293,9 +300,7 @@ export default function WhatsAppCRMPage() {
       await push(dbRef(db, 'whatsapp/outbox'), payload);
       
       setReplyingTo(null);
-      setAttachedFile(null);
-      setFilePreview(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      handleRemoveAttachment();
     } catch (error) {
        console.error("Error al enviar mensaje:", error);
        setIsUploading(false);
@@ -317,6 +322,32 @@ export default function WhatsAppCRMPage() {
     setNewChatMessage('');
   };
 
+  // --- LÓGICA DE CREACIÓN DE CLIENTE MAESTRO ---
+  const handleCreateNewClient = async () => {
+    if (!newClientForm.name || !newClientForm.phone) return;
+    setIsSavingNewClient(true);
+    
+    const cleanPhone = newClientForm.phone.replace(/\D/g, '');
+    
+    try {
+      await set(dbRef(db, `clientes/${cleanPhone}`), {
+        nombre: newClientForm.name.toUpperCase(),
+        telefono: cleanPhone,
+        fechaCreacion: Date.now(),
+        creadoPor: 'ADMIN_PANEL'
+      });
+      
+      toast({ title: 'Cliente Registrado', description: `Se ha creado la ficha para ${newClientForm.name}.` });
+      setIsNewClientOpen(false);
+      setNewClientForm({ name: '', phone: '' });
+    } catch (err) {
+      console.error(err);
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar la ficha del cliente.' });
+    } finally {
+      setIsSavingNewClient(false);
+    }
+  };
+
   const handleSaveContact = async () => {
     if (!selectedChatId) return;
     setIsSaving(true);
@@ -327,6 +358,7 @@ export default function WhatsAppCRMPage() {
         updatedAt: Date.now()
       });
       setIsSaving(false);
+      toast({ title: 'Contacto Actualizado' });
     } catch (err) {
       console.error(err);
       setIsSaving(false);
@@ -339,44 +371,89 @@ export default function WhatsAppCRMPage() {
       {/* COLUMNA 1: BANDEJA CENTRAL */}
       <div className="flex w-1/4 flex-col border-r bg-slate-50">
         <div className="p-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold text-slate-800">Bandeja</h2>
+          <div className="flex flex-col gap-2">
+            <h2 className="text-xl font-bold text-slate-800">WhatsApp CRM</h2>
             
-            <Dialog open={isNewChatOpen} onOpenChange={setIsNewChatOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm" className="h-8 gap-1">
-                  <Plus className="h-4 w-4" />
-                  Nuevo Chat
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Iniciar Nueva Conversación</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-4 py-4">
-                  <div className="space-y-2">
-                    <Label>Número de Teléfono (con código de país)</Label>
-                    <Input 
-                      placeholder="Ej: 56912345678" 
-                      value={newChatPhone}
-                      onChange={(e) => setNewChatPhone(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Mensaje Inicial</Label>
-                    <Input 
-                      placeholder="Hola, te escribo de YoTeSalvo..." 
-                      value={newChatMessage}
-                      onChange={(e) => setNewChatMessage(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setIsNewChatOpen(false)}>Cancelar</Button>
-                  <Button onClick={handleStartNewChat} disabled={!newChatPhone || !newChatMessage}>Enviar Mensaje</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <div className="flex gap-2">
+                <Dialog open={isNewChatOpen} onOpenChange={setIsNewChatOpen}>
+                <DialogTrigger asChild>
+                    <Button size="sm" className="h-8 gap-1 flex-1">
+                    <Plus className="h-4 w-4" />
+                    Nuevo Chat
+                    </Button>
+                </DialogTrigger>
+                <DialogContent>
+                    <DialogHeader>
+                    <DialogTitle>Iniciar Nueva Conversación</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                    <div className="space-y-2">
+                        <Label>Número de Teléfono (con código de país)</Label>
+                        <Input 
+                        placeholder="Ej: 56912345678" 
+                        value={newChatPhone}
+                        onChange={(e) => setNewChatPhone(e.target.value)}
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label>Mensaje Inicial</Label>
+                        <Input 
+                        placeholder="Hola, te escribo de YoTeSalvo..." 
+                        value={newChatMessage}
+                        onChange={(e) => setNewChatMessage(e.target.value)}
+                        />
+                    </div>
+                    </div>
+                    <DialogFooter>
+                    <Button variant="outline" onClick={() => setIsNewChatOpen(false)}>Cancelar</Button>
+                    <Button onClick={handleStartNewChat} disabled={!newChatPhone || !newChatMessage}>Enviar Mensaje</Button>
+                    </DialogFooter>
+                </DialogContent>
+                </Dialog>
+
+                <Dialog open={isNewClientOpen} onOpenChange={setIsNewClientOpen}>
+                    <DialogTrigger asChild>
+                        <Button size="sm" variant="outline" className="h-8 gap-1 flex-1 border-primary/30 text-primary">
+                            <UserPlus className="h-4 w-4" />
+                            Nuevo Cliente
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Crear Ficha Maestra de Cliente</DialogTitle>
+                            <DialogDescription>Registra los datos básicos para que el sistema identifique al cliente en futuros chats.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                            <div className="space-y-2">
+                                <Label>Nombre Completo</Label>
+                                <Input 
+                                    placeholder="JUAN PEREZ" 
+                                    className="uppercase"
+                                    value={newClientForm.name}
+                                    onChange={(e) => setNewClientForm({...newClientForm, name: e.target.value})}
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Teléfono de contacto (Ej: 912345678)</Label>
+                                <div className="flex items-center gap-2">
+                                    <Badge variant="secondary" className="h-10 px-3">+56</Badge>
+                                    <Input 
+                                        placeholder="912345678" 
+                                        value={newClientForm.phone}
+                                        onChange={(e) => setNewClientForm({...newClientForm, phone: e.target.value})}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setIsNewClientOpen(false)}>Cancelar</Button>
+                            <Button onClick={handleCreateNewClient} disabled={isSavingNewClient || !newClientForm.name || !newClientForm.phone}>
+                                {isSavingNewClient ? <Loader2 className="animate-spin h-4 w-4" /> : 'Guardar Cliente'}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            </div>
           </div>
 
           <div className="relative">
@@ -391,13 +468,14 @@ export default function WhatsAppCRMPage() {
         </div>
         <Separator />
         <ScrollArea className="flex-1">
-          {chatList.map((chat: any) => {
-            const contact = contacts[chat.chatId];
-            const isSelected = selectedChatId === chat.chatId;
+          {chatList.map((chatId: any) => {
+            const contact = contacts[chatId];
+            const isSelected = selectedChatId === chatId;
+            const lastMsg = chatGroups[chatId][chatGroups[chatId].length - 1];
             return (
               <div
-                key={chat.chatId}
-                onClick={() => setSelectedChatId(chat.chatId)}
+                key={chatId}
+                onClick={() => setSelectedChatId(chatId)}
                 className={cn(
                   "cursor-pointer p-4 transition-colors hover:bg-slate-100",
                   isSelected && "bg-white border-l-4 border-l-primary shadow-sm"
@@ -405,16 +483,16 @@ export default function WhatsAppCRMPage() {
               >
                 <div className="flex justify-between items-start mb-1">
                   <span className={cn("truncate font-bold text-sm", isSelected ? "text-primary" : "text-slate-700")}>
-                    {contact?.name || chat.chatId.split('@')[0]}
+                    {contact?.name || cleanPhoneNumber(chatId)}
                   </span>
                   <span className="text-[10px] text-slate-400 whitespace-nowrap ml-2">
-                    {format(chat.timestamp * 1000, 'HH:mm')}
+                    {format(lastMsg.timestamp * 1000, 'HH:mm')}
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
-                  {chat.fromMe && <CheckCheck className="h-3 w-3 text-blue-500" />}
-                  <p className="truncate text-xs text-slate-500">
-                    {chat.lastBody}
+                  {lastMsg.fromMe && <CheckCheck className="h-3 w-3 text-blue-500" />}
+                  <p className="truncate text-xs text-slate-500 italic">
+                    {lastMsg.body}
                   </p>
                 </div>
               </div>
@@ -434,14 +512,14 @@ export default function WhatsAppCRMPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-800 uppercase">
-                    {contacts[selectedChatId]?.name || selectedChatId.split('@')[0]}
+                    {contacts[selectedChatId]?.name || cleanPhoneNumber(selectedChatId)}
                   </h3>
                   {contacts[selectedChatId]?.isTyping ? (
                     <p className="text-[11px] text-green-500 italic animate-pulse font-medium">
                       escribiendo...
                     </p>
                   ) : (
-                    <p className="text-[10px] text-slate-500 uppercase font-mono">
+                    <p className="text-[10px] text-slate-500 uppercase font-mono tracking-tighter">
                       {selectedChatId}
                     </p>
                   )}
@@ -481,17 +559,19 @@ export default function WhatsAppCRMPage() {
                         </div>
                     )}
 
-                    {/* RENDERIZADO DE MEDIA */}
                     {msg.mediaUrl && (
-                      <div className="mb-2 rounded overflow-hidden">
+                      <div className="mb-2 rounded overflow-hidden border bg-black/5">
                         {msg.type === 'imageMessage' ? (
                           <a href={msg.mediaUrl} target="_blank" rel="noreferrer">
-                            <img src={msg.mediaUrl} alt="Adjunto" className="max-w-full h-auto rounded cursor-pointer hover:opacity-90 transition-opacity" />
+                            <img src={msg.mediaUrl} alt="WhatsApp Media" className="max-w-full h-auto rounded cursor-pointer hover:opacity-90 transition-opacity" />
                           </a>
                         ) : (
-                          <a href={msg.mediaUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 p-2 bg-black/5 rounded border hover:bg-black/10 transition-colors">
+                          <a href={msg.mediaUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 p-3 hover:bg-black/10 transition-colors">
                             <FileIcon className="h-8 w-8 text-primary" />
-                            <span className="text-[10px] font-bold uppercase truncate">Ver Documento</span>
+                            <div className="flex flex-col overflow-hidden">
+                                <span className="text-[10px] font-bold uppercase truncate">Documento Adjunto</span>
+                                <span className="text-[9px] opacity-60 truncate">Clic para ver archivo</span>
+                            </div>
                           </a>
                         )}
                       </div>
@@ -506,7 +586,7 @@ export default function WhatsAppCRMPage() {
                           {(!msg.ack || msg.ack === 0) && <Clock className="h-3.5 w-3.5 text-slate-400" />}
                           {msg.ack === 1 && <Check className="h-3.5 w-3.5 text-slate-400" />}
                           {msg.ack === 2 && <CheckCheck className="h-3.5 w-3.5 text-slate-400" />}
-                          {msg.ack === 3 && <CheckCheck className="h-3.5 w-3.5 text-blue-500" />}
+                          {msg.ack >= 3 && <CheckCheck className="h-3.5 w-3.5 text-blue-500" />}
                         </span>
                       )}
                     </span>
@@ -516,7 +596,7 @@ export default function WhatsAppCRMPage() {
               </div>
             </ScrollArea>
 
-            <div className="bg-white p-4 border-t space-y-3">
+            <div className="bg-white p-4 border-t space-y-3 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
               {/* VISTA PREVIA DE RESPUESTA */}
               {replyingTo && (
                   <div className="bg-slate-50 border-l-4 border-primary p-2 rounded-r-md flex justify-between items-start animate-in slide-in-from-bottom-2">
@@ -699,3 +779,16 @@ export default function WhatsAppCRMPage() {
     </div>
   );
 }
+
+function cleanPhoneNumber(id: string) {
+  if (!id) return '---';
+  return id.split('@')[0];
+}
+
+const chatGroups = (msgs: Message[]) => msgs.reduce((acc, msg) => {
+    const contactId = msg.chatId;
+    if (!contactId) return acc;
+    if (!acc[contactId]) acc[contactId] = [];
+    acc[contactId].push(msg);
+    return acc;
+}, {} as Record<string, Message[]>);
