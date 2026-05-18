@@ -468,14 +468,13 @@ export default function WhatsAppCRMPage() {
         </div>
         <Separator />
         <ScrollArea className="flex-1">
-          {chatList.map((chatId: any) => {
-            const contact = contacts[chatId];
-            const isSelected = selectedChatId === chatId;
-            const lastMsg = chatGroups[chatId][chatGroups[chatId].length - 1];
+          {chatList.map((chat: any) => {
+            const contact = contacts[chat.chatId];
+            const isSelected = selectedChatId === chat.chatId;
             return (
               <div
-                key={chatId}
-                onClick={() => setSelectedChatId(chatId)}
+                key={chat.chatId}
+                onClick={() => setSelectedChatId(chat.chatId)}
                 className={cn(
                   "cursor-pointer p-4 transition-colors hover:bg-slate-100",
                   isSelected && "bg-white border-l-4 border-l-primary shadow-sm"
@@ -483,16 +482,16 @@ export default function WhatsAppCRMPage() {
               >
                 <div className="flex justify-between items-start mb-1">
                   <span className={cn("truncate font-bold text-sm", isSelected ? "text-primary" : "text-slate-700")}>
-                    {contact?.name || cleanPhoneNumber(chatId)}
+                    {contact?.name || cleanPhoneNumber(chat.chatId)}
                   </span>
                   <span className="text-[10px] text-slate-400 whitespace-nowrap ml-2">
-                    {format(lastMsg.timestamp * 1000, 'HH:mm')}
+                    {format(chat.timestamp * 1000, 'HH:mm')}
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
-                  {lastMsg.fromMe && <CheckCheck className="h-3 w-3 text-blue-500" />}
+                  {chat.fromMe && <CheckCheck className="h-3 w-3 text-blue-500" />}
                   <p className="truncate text-xs text-slate-500 italic">
-                    {lastMsg.body}
+                    {chat.lastBody}
                   </p>
                 </div>
               </div>
@@ -784,11 +783,3 @@ function cleanPhoneNumber(id: string) {
   if (!id) return '---';
   return id.split('@')[0];
 }
-
-const chatGroups = (msgs: Message[]) => msgs.reduce((acc, msg) => {
-    const contactId = msg.chatId;
-    if (!contactId) return acc;
-    if (!acc[contactId]) acc[contactId] = [];
-    acc[contactId].push(msg);
-    return acc;
-}, {} as Record<string, Message[]>);
