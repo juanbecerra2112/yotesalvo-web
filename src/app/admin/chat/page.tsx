@@ -123,7 +123,8 @@ function ChatPageContent() {
 
     if (telefono && nombre && db) {
       const cleanPhone = telefono.replace(/\D/g, '');
-      const chatId = `${cleanPhone}@c.us`;
+      // El ID del chat debe ser solo el número para evitar puntos en las rutas de Firebase
+      const chatId = cleanPhone; 
 
       const setupAutoChat = async () => {
         try {
@@ -140,6 +141,7 @@ function ChatPageContent() {
           }
 
           // 2. Asegurar que esté en los contactos de WhatsApp para el CRM
+          // El ID ya no contiene "@c.us", por lo que no fallará por contener puntos
           const contactRef = dbRef(db, `whatsapp/contacts/${chatId}`);
           await update(contactRef, {
               name: nombre.toUpperCase(),
@@ -370,8 +372,9 @@ function ChatPageContent() {
       phone: cleanPhone,
       message: newChatMessage
     });
-    setSelectedChatId(cleanPhone + '@c.us');
-    setIsNewChatOpen(false);
+    // Usar solo el número para evitar errores de ruta en Firebase
+    setSelectedChatId(cleanPhone);
+    setIsNewChatMode(false);
     setNewChatPhone('');
     setNewChatMessage('');
   };

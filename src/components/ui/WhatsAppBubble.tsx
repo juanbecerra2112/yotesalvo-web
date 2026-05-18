@@ -145,7 +145,8 @@ export default function WhatsAppBubble() {
     })();
 
     const handleSendMessage = () => {
-        const targetId = isNewChatMode ? (newPhone.includes('@') ? newPhone : `${newPhone}@c.us`) : selectedChatId;
+        // El ID debe ser solo el número para evitar errores de ruta en Firebase por puntos (@c.us)
+        const targetId = isNewChatMode ? (newPhone.includes('@') ? newPhone.split('@')[0] : newPhone.replace(/\D/g, '')) : selectedChatId;
         if (!targetId || !outMsg.trim() || !firebaseApp) return;
         const db = getDatabase(firebaseApp);
         
