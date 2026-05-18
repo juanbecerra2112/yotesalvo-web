@@ -56,6 +56,7 @@ import {
   CreditCard,
   Upload,
   ChevronRight,
+  Brain,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -105,6 +106,7 @@ const menuGroups = [
             { href: '/admin/chat', icon: MessageSquare, label: 'WhatsApp CRM' },
             { href: '/client-portal/auxilia/dashboard', icon: Shield, label: 'Portal Auxilia' },
             { href: '/admin/correo-auxilia', icon: Mail, label: 'Correo Auxilia' },
+            { href: '/admin/ia-config', icon: Brain, label: 'Ejecutivo Virtual IA' },
         ]
     },
     {
