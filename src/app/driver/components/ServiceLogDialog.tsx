@@ -113,25 +113,36 @@ const LogContent = ({ serviceIds }: { serviceIds: string[] }) => {
                 {logs?.length === 0 && <p className="text-sm text-center text-muted-foreground my-8">No hay entradas en la bitácora.</p>}
                 
                 {logs?.map(log => {
-                    // CAZADOR DE FOTOS Y PDFs ACTUALIZADO CON "attachments"
-                    const rawFiles = (log as any).attachments || log.attachedFiles || (log as any).photos || (log as any).images || (log as any).evidencia || [];
+                    // --- MOTOR DE EXTRACCIÓN UNIVERSAL (SOLUCIÓN AL ERROR DE RENDERIZADO) ---
+                    // Buscamos en todas las llaves posibles de archivos y las fusionamos en una sola lista.
+                    // Esto evita que un arreglo vacío en 'attachments' bloquee los datos en 'photos' o 'attachedFiles'.
+                    const sourceKeys = ['attachments', 'attachedFiles', 'photos', 'images', 'evidencia'];
+                    const rawFiles: any[] = [];
                     
-                    const processedFiles = (Array.isArray(rawFiles) ? rawFiles : []).map(item => {
+                    sourceKeys.forEach(key => {
+                        const val = (log as any)[key];
+                        if (val) {
+                            if (Array.isArray(val)) {
+                                if (val.length > 0) rawFiles.push(...val);
+                            } else {
+                                rawFiles.push(val);
+                            }
+                        }
+                    });
+                    
+                    const processedFiles = rawFiles.map(item => {
                         let url = '';
                         let name = 'Documento';
                         let isImage = false;
 
-                        // Si es un texto plano
                         if (typeof item === 'string') {
                             url = item;
                             isImage = !!url.match(/\.(jpeg|jpg|gif|png|webp)/i) || (url.includes('firebasestorage') && !url.includes('.pdf') && !url.includes('%2Fpdf'));
                         } 
-                        // Si es un objeto (como el de tu imagen)
                         else if (item && typeof item === 'object') {
                             url = item.url || item.downloadURL || item.fileUrl || item.src;
                             if (item.name) name = item.name;
                             
-                            // Evaluación inteligente: Si es PDF explícito, no es imagen
                             const isPdf = item.type === 'application/pdf' || url.toLowerCase().includes('.pdf') || url.toLowerCase().includes('%2fpdf');
                             if (item.type?.startsWith('image/')) {
                                 isImage = true;
@@ -143,7 +154,6 @@ const LogContent = ({ serviceIds }: { serviceIds: string[] }) => {
                         return url ? { url, name, isImage } : null;
                     }).filter(Boolean) as { url: string, name: string, isImage: boolean }[];
 
-                    // CAZADOR DE FORMULARIOS (En caso de que envíen un JSON nativo en el futuro)
                     const formData = (log as any).formData || (log as any).data || (log as any).formulario || (log as any).checklist;
 
                     return (
@@ -165,7 +175,6 @@ const LogContent = ({ serviceIds }: { serviceIds: string[] }) => {
                                     <p className="text-sm whitespace-pre-wrap break-words text-foreground mt-1">{log.description}</p>
                                 )}
                                 
-                                {/* RENDERIZADO DE FORMULARIO JSON (Si existe) */}
                                 {formData && typeof formData === 'object' && !Array.isArray(formData) && (
                                     <div className="mt-3 bg-background border rounded-md p-3 text-xs shadow-sm">
                                         <p className="font-semibold text-muted-foreground mb-2 border-b pb-1">Datos Registrados:</p>
@@ -183,7 +192,6 @@ const LogContent = ({ serviceIds }: { serviceIds: string[] }) => {
                                     </div>
                                 )}
 
-                                {/* BOTÓN GPS */}
                                 {((log as any).location || (log as any).latitude || (log as any).lat) && (
                                     <div className="mt-2">
                                         <a
@@ -198,7 +206,6 @@ const LogContent = ({ serviceIds }: { serviceIds: string[] }) => {
                                     </div>
                                 )}
 
-                                {/* RENDERIZADO DE ARCHIVOS (FOTOS O PDFs) */}
                                 {processedFiles.length > 0 && (
                                     <div className="flex flex-wrap gap-2 mt-3">
                                         {processedFiles.map((file, i) => {
