@@ -76,6 +76,9 @@ interface Message {
   quotedBody?: string;
   mediaUrl?: string;
   type?: string;
+  sentBy?: string;
+  from?: string;
+  contactName?: string;
 }
 
 interface Contact {
@@ -127,6 +130,31 @@ function ChatPageContent() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // --- PARTE 1: INICIALIZACIÓN GLOBAL DE ALERTAS ---
+  const alertAudio = useRef<HTMLAudioElement | null>(null);
+  const isInitialHistoryLoaded = useRef(false);
+  const lastProcessedMsgId = useRef<string | null>(null);
+
+  useEffect(() => {
+    // A) Instanciar Audio
+    alertAudio.current = new Audio('https://cdn.pixabay.com/download/audio/2021/08/04/audio_0625c1539c.mp3');
+
+    // B) Solicitar permiso de Notificaciones
+    if (typeof window !== 'undefined' && "Notification" in window) {
+      if (Notification.permission !== "granted" && Notification.permission !== "denied") {
+        Notification.requestPermission();
+      }
+    }
+
+    // C) EventListener focus para limpiar el título
+    const handleWindowFocus = () => {
+      document.title = 'WhatsApp CRM - YoTeSalvo';
+    };
+    window.addEventListener('focus', handleWindowFocus);
+    
+    return () => window.removeEventListener('focus', handleWindowFocus);
+  }, []);
 
   // Auto-scroll logic
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
@@ -223,6 +251,42 @@ function ChatPageContent() {
           id,
           ...val
         }));
+
+        // --- PARTE 2: LÓGICA DE ALERTA DE MENSAJES ---
+        const keys = Object.keys(data);
+        const latestId = keys[keys.length - 1];
+        const latestMsg = data[latestId];
+
+        if (!isInitialHistoryLoaded.current) {
+          // Marcar como cargado inicialmente y guardar el último ID conocido
+          lastProcessedMsgId.current = latestId;
+          isInitialHistoryLoaded.current = true;
+        } else if (latestId !== lastProcessedMsgId.current) {
+          // Es un mensaje genuinamente nuevo
+          lastProcessedMsgId.current = latestId;
+
+          // 1. Validar origen (No Yo, No Sistema, No IA)
+          if (!latestMsg.fromMe && latestMsg.from !== 'YO' && latestMsg.sentBy !== 'EJECUTIVO_IA') {
+            // 2. Intentar reproducir audio
+            alertAudio.current?.play().catch(() => {
+              // El navegador bloqueó el autoplay, ignorar silenciosamente
+            });
+
+            // 3. Si la pestaña está oculta, disparar notificaciones visuales
+            if (document.hidden) {
+              document.title = '🔔 ¡Nuevo Mensaje!';
+              
+              if (Notification.permission === "granted") {
+                new Notification(latestMsg.contactName || latestMsg.from || 'Nuevo Mensaje en Chat', {
+                  body: latestMsg.body,
+                  icon: '/logotipo-header.png'
+                });
+              }
+            }
+          }
+        }
+        // --- FIN LÓGICA DE ALERTA ---
+
         setMessages(list);
       }
     });
