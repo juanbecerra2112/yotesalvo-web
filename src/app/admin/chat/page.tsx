@@ -56,7 +56,9 @@ import {
   UserPlus,
   Zap,
   ShieldCheck,
-  Headset
+  Headset,
+  Star,
+  Shield
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -130,9 +132,11 @@ function ChatPageContent() {
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
-  // --- NUEVOS ESTADOS IA CONTROL ---
+  // --- ESTADOS IA CONTROL ---
   const [isHumanMode, setIsHumanMode] = useState(false);
   const [isVipLoading, setIsVipLoading] = useState(false);
+  const [isGuardianActive, setIsGuardianActive] = useState(true);
+  const [isCurrentClientVip, setIsCurrentClientVip] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -283,19 +287,49 @@ function ChatPageContent() {
     });
   }, [db]);
 
-  // --- LÓGICA DE SINCRONIZACIÓN MODO HUMANO ---
+  // --- LÓGICA DE SINCRONIZACIÓN MODO HUMANO Y VIP ---
   useEffect(() => {
     if (!selectedChatId || !db) return;
 
     const cleanPhone = selectedChatId.replace(/\D/g, '');
     const humanModeRef = dbRef(db, `clientes/${cleanPhone}/requiere_humano`);
+    const vipRef = dbRef(db, `enlaces_lid/${selectedChatId}`);
 
-    const unsubscribe = onValue(humanModeRef, (snapshot) => {
+    const unsubHuman = onValue(humanModeRef, (snapshot) => {
         setIsHumanMode(!!snapshot.val());
     });
 
-    return () => off(humanModeRef, 'value', unsubscribe);
+    const unsubVip = onValue(vipRef, (snapshot) => {
+        setIsCurrentClientVip(snapshot.exists());
+    });
+
+    return () => {
+        off(humanModeRef, 'value', unsubHuman);
+        off(vipRef, 'value', unsubVip);
+    };
   }, [selectedChatId, db]);
+
+  // --- LÓGICA GUARDIÁN GLOBAL ---
+  useEffect(() => {
+      if (!db) return;
+      const guardianRef = dbRef(db, 'configuracion_ia/estado_guardian');
+      return onValue(guardianRef, (snapshot) => {
+          setIsGuardianActive(snapshot.exists() ? !!snapshot.val() : true);
+      });
+  }, [db]);
+
+  const handleToggleGuardian = async (checked: boolean) => {
+      if (!db) return;
+      try {
+          await set(dbRef(db, 'configuracion_ia/estado_guardian'), checked);
+          toast({ 
+              title: checked ? 'Guardián Global Activado' : 'Guardián Global Desactivado',
+              description: checked ? 'El bot identificará contactos nuevos.' : 'El bot ignorará contactos desconocidos.'
+          });
+      } catch (err) {
+          console.error(err);
+      }
+  };
 
   useEffect(() => {
     if (selectedChatId) {
@@ -494,15 +528,14 @@ function ChatPageContent() {
   const registrarClienteVIP = async () => {
     if (!selectedChatId || !db) return;
     setIsVipLoading(true);
-    const chatId = selectedChatId; // Ej: 56912345678
-    const numeroPuro = chatId.split('@')[0].replace(/\D/g, '');
+    const cleanPhone = selectedChatId.replace(/\D/g, '');
 
     try {
         await update(dbRef(db), {
-            [`enlaces_lid/${chatId}`]: numeroPuro,
-            [`clientes/${numeroPuro}/telefono`]: numeroPuro,
-            [`clientes/${numeroPuro}/origen`]: 'creado_desde_panel',
-            [`clientes/${numeroPuro}/actualizadoEn`]: Date.now()
+            [`enlaces_lid/${selectedChatId}`]: cleanPhone,
+            [`clientes/${cleanPhone}/telefono`]: cleanPhone,
+            [`clientes/${cleanPhone}/origen`]: 'creado_desde_panel',
+            [`clientes/${cleanPhone}/actualizadoEn`]: Date.now()
         });
         toast({ title: 'Pase VIP Creado', description: 'El Guardián ha sido desactivado para este contacto.' });
     } catch (err: any) {
@@ -515,10 +548,10 @@ function ChatPageContent() {
   // --- LÓGICA SWITCH MODO HUMANO ---
   const handleToggleHumanMode = async (checked: boolean) => {
     if (!selectedChatId || !db) return;
-    const numeroPuro = selectedChatId.split('@')[0].replace(/\D/g, '');
+    const cleanPhone = selectedChatId.replace(/\D/g, '');
     
     try {
-        await update(dbRef(db, `clientes/${numeroPuro}`), {
+        await update(dbRef(db, `clientes/${cleanPhone}`), {
             requiere_humano: checked
         });
         toast({ 
@@ -587,7 +620,18 @@ function ChatPageContent() {
       <div className="flex w-1/4 flex-col border-r bg-slate-50 min-w-[280px]">
         <div className="p-4 space-y-4 shrink-0">
           <div className="flex flex-col gap-2">
-            <h2 className="text-xl font-bold text-slate-800">WhatsApp CRM</h2>
+            <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold text-slate-800">WhatsApp CRM</h2>
+                <div className="flex items-center gap-2 bg-slate-200/50 p-1 px-3 rounded-full border border-slate-300">
+                    <Label htmlFor="guardian-global" className="text-[9px] font-black uppercase text-slate-500 cursor-pointer">Guardián</Label>
+                    <Switch 
+                        id="guardian-global" 
+                        checked={isGuardianActive} 
+                        onCheckedChange={handleToggleGuardian}
+                        className="scale-75 data-[state=checked]:bg-primary"
+                    />
+                </div>
+            </div>
             <div className="flex gap-2">
                 <Dialog open={isNewChatOpen} onOpenChange={setIsNewChatOpen}>
                 <DialogTrigger asChild>
@@ -643,7 +687,17 @@ function ChatPageContent() {
             <div className="flex items-center justify-between bg-white/80 p-4 backdrop-blur-sm border-b z-10 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-full bg-slate-200 flex items-center justify-center"><User className="h-6 w-6 text-slate-500" /></div>
-                <div><h3 className="font-bold text-slate-800 uppercase">{contacts[selectedChatId]?.name || selectedChatId}</h3>{contacts[selectedChatId]?.isTyping && <p className="text-[11px] text-green-500 italic animate-pulse font-medium">escribiendo...</p>}</div>
+                <div>
+                    <div className="flex items-center gap-2">
+                        <h3 className="font-bold text-slate-800 uppercase">{contacts[selectedChatId]?.name || selectedChatId}</h3>
+                        {isCurrentClientVip && (
+                            <Badge variant="secondary" className="bg-emerald-100 text-emerald-700 border-emerald-200 gap-1 text-[9px] font-black h-5 py-0 px-2 uppercase tracking-tighter">
+                                <Star className="h-2.5 w-2.5 fill-current" /> Enlazado
+                            </Badge>
+                        )}
+                    </div>
+                    {contacts[selectedChatId]?.isTyping && <p className="text-[11px] text-green-500 italic animate-pulse font-medium">escribiendo...</p>}
+                </div>
               </div>
               
               {/* --- PANEL DE CONTROL IA --- */}
@@ -651,13 +705,16 @@ function ChatPageContent() {
                 <div className="flex items-center gap-2 border-r pr-4 border-slate-300">
                     <Button 
                         size="sm" 
-                        variant="ghost" 
-                        className="h-7 text-[10px] font-black uppercase text-primary hover:bg-white gap-1.5"
-                        onClick={registrarClienteVIP}
+                        variant={isCurrentClientVip ? "outline" : "ghost"} 
+                        className={cn(
+                            "h-7 text-[10px] font-black uppercase gap-1.5", 
+                            isCurrentClientVip ? "bg-emerald-50 text-emerald-600 border-emerald-200 cursor-default hover:bg-emerald-50" : "text-primary hover:bg-white"
+                        )}
+                        onClick={isCurrentClientVip ? undefined : registrarClienteVIP}
                         disabled={isVipLoading}
                     >
-                        {isVipLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                        Crear Pase VIP
+                        {isVipLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : isCurrentClientVip ? <Shield className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                        {isCurrentClientVip ? 'Pase VIP Activo' : 'Crear Pase VIP'}
                     </Button>
                 </div>
                 <div className="flex items-center gap-3">

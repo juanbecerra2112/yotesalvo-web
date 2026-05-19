@@ -46,6 +46,16 @@ messagesRef.on('child_added', async (snapshot) => {
     if (!chatId) return;
 
     try {
+        // ====================================================================
+        // 🛑 NUEVO: VALIDACIÓN DE APAGADO GENERAL DEL GUARDIÁN
+        // ====================================================================
+        const configSnap = await db.ref('configuracion_ia/estado_guardian').once('value');
+        // Si el estado es explícitamente "false" (apagado manual), el guardián aborta la misión
+        if (configSnap.val() === false) {
+            console.log(`[GUARDIÁN-SILENCIADO] Chat ${chatId} ignorado. Guardián en modo manual.`);
+            return; 
+        }
+
         // 2. Verificar si el chat ya tiene un enlace de identidad
         const enlaceSnap = await enlacesRef.child(chatId).once('value');
         if (enlaceSnap.exists()) {
