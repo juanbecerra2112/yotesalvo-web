@@ -808,7 +808,7 @@ function ChatPageContent() {
                 <textarea
                   ref={inputRef}
                   placeholder={replyingTo ? "Respuesta..." : "Mensaje..."}
-                  className="flex-1 min-h-[44px] max-h-[150px] p-3 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 bg-white resize-none text-sm uppercase placeholder:normal-case"
+                  className="flex-1 min-h-[44px] max-h-[150px] p-3 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 bg-white resize-none text-sm normal-case placeholder:normal-case"
                   value={outboundText}
                   onChange={(e) => setOutboundText(e.target.value)}
                   onKeyDown={(e) => {
