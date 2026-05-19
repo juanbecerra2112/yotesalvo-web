@@ -1,6 +1,7 @@
 /**
  * @fileOverview Guardián de Identidad WhatsApp - Módulo de Onboarding Automático.
  * Escucha mensajes entrantes y resuelve la identidad (LID -> Teléfono).
+ * Crea la ficha base del cliente habilitando a la IA para responder.
  */
 
 const admin = require('firebase-admin');
@@ -18,12 +19,24 @@ const outboxRef = db.ref('whatsapp/outbox');
 const enlacesRef = db.ref('enlaces_lid');
 const clientesRef = db.ref('clientes');
 
-console.log('--- [SISTEMA] Guardián de Identidad Activado y Escuchando ---');
+console.log('--- [SISTEMA] Guardián de Identidad Activado ---');
+
+// ============================================================================
+// 🛡️ ESCUDO DE ARRANQUE EN MEMORIA
+// Evita procesar el historial antiguo y hacer spam a clientes previos
+// ============================================================================
+let guardianListo = false;
+messagesRef.once('value', () => {
+    guardianListo = true;
+    console.log('[SISTEMA] Historial viejo ignorado con éxito. Guardián listo y escuchando...');
+});
 
 /**
  * Escucha nuevos mensajes para procesar onboarding si el remitente no está identificado.
  */
 messagesRef.on('child_added', async (snapshot) => {
+    if (!guardianListo) return; // 🛑 SI EL ESCUDO ESTÁ ACTIVO, IGNORAR MENSAJE VIEJO
+
     const msg = snapshot.val();
     
     // 1. Ignorar si es un mensaje enviado por nosotros
@@ -56,9 +69,10 @@ messagesRef.on('child_added', async (snapshot) => {
             // A. Crear Enlace LID -> Teléfono
             await enlacesRef.child(chatId).set(rawNumber);
 
-            // B. Crear/Actualizar Ficha Maestra en 'clientes'
+            // B. Crear/Actualizar Ficha Maestra en 'clientes' con estructura base para la IA
             await clientesRef.child(rawNumber).update({
                 telefono: rawNumber,
+                requiere_humano: false, // 🟢 Permiso inmediato para que Salva atienda
                 origen: 'bot_onboarding',
                 actualizadoEn: Date.now()
             });
@@ -69,7 +83,7 @@ messagesRef.on('child_added', async (snapshot) => {
                 message: "✅ ¡Perfecto! Tu número ha sido registrado y asociado a tu cuenta. ¿En qué te podemos ayudar hoy?"
             });
 
-            console.log(`[GUARDIÁN] Resolución Exitosa: ${chatId} vinculado a ${rawNumber}`);
+            console.log(`[GUARDIÁN] Resolución Exitosa: ${chatId} vinculado a ${rawNumber}. Ficha base creada.`);
 
         } else {
             // EL USUARIO ENVIÓ TEXTO QUE NO ES UN NÚMERO (Primer contacto)

@@ -24,12 +24,24 @@ const configRef = db.ref('configuracion_ia');
 const enlacesRef = db.ref('enlaces_lid');
 const clientesRef = db.ref('clientes');
 
-console.log('--- [SISTEMA IA] Ejecutivo Virtual "Salva" Iniciado y Escuchando ---');
+console.log('--- [SISTEMA IA] Ejecutivo Virtual "Salva" Iniciado ---');
+
+// ============================================================================
+// 🛡️ ESCUDO DE ARRANQUE EN MEMORIA
+// Evita la avalancha de respuestas al historial antiguo sin borrar la base de datos
+// ============================================================================
+let iaLista = false;
+messagesRef.once('value', () => {
+    iaLista = true;
+    console.log('[SISTEMA IA] Historial viejo ignorado con éxito. Salva está listo y escuchando...');
+});
 
 /**
  * Escucha nuevos mensajes entrantes para procesar mediante IA.
  */
 messagesRef.on('child_added', async (snapshot) => {
+    if (!iaLista) return; // 🛑 SI EL ESCUDO ESTÁ ACTIVO, IGNORAR MENSAJE VIEJO
+
     const msg = snapshot.val();
 
     // 2. FILTROS BÁSICOS DE SEGURIDAD
@@ -46,7 +58,7 @@ messagesRef.on('child_added', async (snapshot) => {
         // 3. VALIDACIÓN DE IDENTIDAD (Onboarding check)
         const enlaceSnap = await enlacesRef.child(chatId).once('value');
         if (!enlaceSnap.exists()) {
-            // Si no está identificado, el Guardián se encarga. La IA espera.
+            console.log(`[IA-SILENCIO] Chat ${chatId} no está enlazado. Esperando al Guardián.`);
             return;
         }
         const phone = enlaceSnap.val();
@@ -83,8 +95,9 @@ ${config.prompt_reglas || 'Sé profesional, breve y resolutivo.'}
         // 7. PROCESAMIENTO CON GEMINI 1.5 FLASH
         console.log(`[IA-THINK] Generando respuesta inteligente para ${phone}...`);
         
+        // CORRECCIÓN: Se cambió "gemini-1.5-flash" a "gemini-1.5-flash-latest" para evitar el Error 404
         const model = genAI.getGenerativeModel({ 
-            model: "gemini-1.5-flash",
+            model: "gemini-2.5-flash",
             systemInstruction: systemInstruction,
             generationConfig: {
                 temperature: config.temperatura ?? 0.5,

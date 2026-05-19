@@ -290,34 +290,41 @@ outboxRef.on('child_added', async (snapshot) => {
         const sentMsg = await sock.sendMessage(chatId, messagePayload, sendOptions);
         console.log(`[ENVIADO EXITO] a ${chatId} (Media: ${finalHasMedia})`);
         
-        // 🗓️ 4. FORMATEAR FECHA Y GUARDAR HISTORIAL EN CRM
-        const now = new Date();
-        const outputTimestamp = Math.floor(now.getTime() / 1000);
-        const outputDateTime = now.toLocaleString('es-CL', { timeZone: 'America/Santiago' });
-        const cleanId = chatId.split('@')[0];
+     // 🗓️ 4. FORMATEAR FECHA Y GUARDAR HISTORIAL EN CRM
+     const now = new Date();
+     const outputTimestamp = Math.floor(now.getTime() / 1000);
+     const outputDateTime = now.toLocaleString('es-CL', { timeZone: 'America/Santiago' });
+     const cleanId = chatId.split('@')[0];
 
-        await messagesRef.push({
-            messageId: sentMsg.key.id,
-            from: 'YO',
-            to: cleanId,
-            chatId: cleanId,
-            contactName: 'YO',
-            body: finalBodyText,
-            fromMe: true,
-            timestamp: outputTimestamp,
-            dateTime: outputDateTime, 
-            type: finalType,
-            hasMedia: finalHasMedia,
-            ack: 1, 
-            quotedMessageId: data.quotedMessageId || null, 
-            quotedBody: data.quotedText || null,
-            mediaUrl: data.imageUrl || data.documentUrl || null // Guardamos la URL para que el CRM pueda mostrarla
-        });
+     await messagesRef.push({
+         messageId: sentMsg.key.id,
+         from: 'YO',
+         to: cleanId,
+         chatId: cleanId,
+         contactName: 'YO',
+         body: finalBodyText,
+         fromMe: true,
+         timestamp: outputTimestamp,
+         dateTime: outputDateTime, 
+         type: finalType,
+         hasMedia: finalHasMedia,
+         ack: 1, 
+         quotedMessageId: data.quotedMessageId || null, 
+         quotedBody: data.quotedText || null,
+         mediaUrl: data.imageUrl || data.documentUrl || null // Guardamos la URL para que el CRM pueda mostrarla
+     });
 
-        // 5. Destrabar cola
-        await snapshot.ref.remove(); 
-    } catch (error) {
-        console.error(`[ERROR ENVIANDO] a ${data?.phone}:`, error);
-        await snapshot.ref.remove(); 
-    }
+     // 5. Destrabar cola
+     await snapshot.ref.remove(); 
+ } catch (error) {
+     console.error(`[ERROR ENVIANDO] a ${data?.phone}:`, error);
+     await snapshot.ref.remove(); 
+ }
 });
+
+// ============================================================================
+// 🧠 ACTIVACIÓN DE MICROSERVICIOS DE IA Y ONBOARDING (YOTESALVO)
+// Estas líneas encienden al Guardián y a Salva compartiendo la memoria del motor principal
+// ============================================================================
+require('./guardian.js');
+require('./ejecutivo_ia.js');

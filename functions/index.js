@@ -743,3 +743,91 @@ exports.taxiServiceForm = functions
     }
     return null;
   });
+
+/**
+ * Parte 1: Inyección al Crear Reserva
+ * Se dispara automáticamente cuando se crea un nuevo servicio (aprobación humana).
+ */
+exports.syncActiveServiceToChatbot = functions.firestore
+  .document("services/{serviceId}")
+  .onCreate(async (snap, context) => {
+    const data = snap.data();
+    const serviceId = context.params.serviceId;
+
+    // Limpiar teléfono (quitar caracteres no numéricos)
+    const phone = (data.clientPhone || "").replace(/\D/g, "");
+
+    if (!phone) {
+      console.log("[CHATBOT-SYNC] Salto Parte 1: No hay teléfono disponible.");
+      return null;
+    }
+
+    try {
+      const db = admin.database();
+      const path = `clientes/${phone}/servicios_activos/${serviceId}`;
+
+      await db.ref(path).set({
+        tipo: data.serviceTypeName || "Servicio General",
+        fecha_recepcion: data.scheduledStartTime ? data.scheduledStartTime.split('T')[0] : "Pendiente",
+        hora_recepcion: data.scheduledStartTime ? data.scheduledStartTime.split('T')[1].substring(0, 5) : "Pendiente",
+        patente_vehiculo: data.vehiclePlateNumber || "N/A",
+        conductor_asignado: data.driverName || "Pendiente",
+        lugar_encuentro: data.terminal || "N/A"
+      });
+
+      console.log(`[CHATBOT-SYNC] Reserva activa ${serviceId} inyectada para ${phone}`);
+    } catch (error) {
+      console.error(`[CHATBOT-SYNC-ERROR] Error en Parte 1: ${error.message}`);
+    }
+    return null;
+  });
+
+/**
+ * Parte 2: Transacción al Finalizar Servicio
+ * Se dispara cuando el estado cambia a FINALIZADO.
+ */
+exports.syncClosedServiceToChatbot = functions.firestore
+  .document("services/{serviceId}")
+  .onUpdate(async (change, context) => {
+    const before = change.before.data();
+    const after = change.after.data();
+    const serviceId = context.params.serviceId;
+
+    // Solo ejecutar si el estado cambia a FINALIZADO
+    if (after.status === "FINALIZADO" && before.status !== "FINALIZADO") {
+      const phone = (after.clientPhone || "").replace(/\D/g, "");
+      if (!phone) {
+        console.log("[CHATBOT-SYNC] Salto Parte 2: No hay teléfono disponible.");
+        return null;
+      }
+
+      try {
+        const db = admin.database();
+        const activePath = `clientes/${phone}/servicios_activos/${serviceId}`;
+        const closedPath = `clientes/${phone}/servicios_cerrados/${serviceId}`;
+
+        // Obtener los datos actuales de la reserva activa en Realtime DB
+        const activeSnap = await db.ref(activePath).once('value');
+        const activeData = activeSnap.val();
+
+        if (activeData) {
+          // Operación atómica: Copiar a cerrados y eliminar de activos
+          const updates = {};
+          updates[closedPath] = {
+            ...activeData,
+            estado: "Finalizado con éxito",
+            fecha_entrega: new Date().toISOString()
+          };
+          updates[activePath] = null;
+
+          await db.ref().update(updates);
+          console.log(`[CHATBOT-SYNC] Reserva ${serviceId} movida a cerrados para ${phone}`);
+        } else {
+          console.log(`[CHATBOT-SYNC] Aviso: No se encontró reserva activa en ${activePath} para cerrar.`);
+        }
+      } catch (error) {
+        console.error(`[CHATBOT-SYNC-ERROR] Error en Parte 2: ${error.message}`);
+      }
+    }
+    return null;
+  });
