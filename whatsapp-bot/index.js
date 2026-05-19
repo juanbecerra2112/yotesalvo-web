@@ -234,6 +234,26 @@ outboxRef.on('child_added', async (snapshot) => {
             chatId = chatId.replace('@c.us', '@s.whatsapp.net'); 
         }
 
+        // ====================================================================
+        // 🚀 AUTO-REGISTRO SILENCIOSO (EVITA PREGUNTAS DEL GUARDIÁN)
+        // ====================================================================
+        const cleanNumber = chatId.split('@')[0];
+        const enlaceSnap = await db.ref(`enlaces_lid/${chatId}`).once('value');
+
+        if (!enlaceSnap.exists()) {
+            // 1. Vinculamos el número para que el Guardián lo reconozca al instante
+            await db.ref(`enlaces_lid/${chatId}`).set(cleanNumber);
+            
+            // 2. Creamos la base del cliente (Dejamos Salva disponible para responder)
+            await db.ref(`clientes/${cleanNumber}`).update({
+                telefono: cleanNumber,
+                origen: 'contacto_manual',
+                actualizadoEn: Date.now()
+            });
+            console.log(`[SISTEMA] Registro en enlaces_lid completado para: ${cleanNumber}. Guardián desactivado, Salva disponible.`);
+        }
+        // ====================================================================
+
         // 🛠️ 1. CONFIGURACIÓN DE RESPUESTA (CITAR)
         const sendOptions = {};
         if (data.quotedMessageId) {
@@ -294,13 +314,13 @@ outboxRef.on('child_added', async (snapshot) => {
      const now = new Date();
      const outputTimestamp = Math.floor(now.getTime() / 1000);
      const outputDateTime = now.toLocaleString('es-CL', { timeZone: 'America/Santiago' });
-     const cleanId = chatId.split('@')[0];
+     const cleanIdLog = chatId.split('@')[0];
 
      await messagesRef.push({
          messageId: sentMsg.key.id,
          from: 'YO',
-         to: cleanId,
-         chatId: cleanId,
+         to: cleanIdLog,
+         chatId: cleanIdLog,
          contactName: 'YO',
          body: finalBodyText,
          fromMe: true,

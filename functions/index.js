@@ -759,7 +759,7 @@ exports.taxiServiceForm = functions
 
 /**
  * Parte 1: Inyección al Crear Reserva
- * Se dispara automáticamente cuando se crea un nuevo servicio (aprobación humana en Firestore).
+ * Se dispara automáticamente cuando se crea un nuevo servicio.
  */
 exports.syncActiveServiceToChatbot = functions.firestore
   .document("services/{serviceId}")
@@ -767,24 +767,17 @@ exports.syncActiveServiceToChatbot = functions.firestore
     const data = snap.data();
     const serviceId = context.params.serviceId;
 
-    if (!data) {
-      console.log("[CHATBOT-SYNC] Salto Parte 1: Documento vacío.");
-      return null;
-    }
+    if (!data) return null;
 
     // Limpiar teléfono (quitar caracteres no numéricos)
     const phone = (data.clientPhone || "").replace(/\D/g, "");
-
-    if (!phone) {
-      console.log("[CHATBOT-SYNC] Salto Parte 1: No hay teléfono disponible.");
-      return null;
-    }
+    if (!phone) return null;
 
     try {
       const db = admin.database();
       const path = `clientes/${phone}/servicios_activos/${serviceId}`;
 
-      // Manejo seguro por si la fecha no viene en formato ISO estricto con 'T'
+      // Manejo seguro de la fecha ISO
       let fecha = "Pendiente";
       let hora = "Pendiente";
       if (data.scheduledStartTime && data.scheduledStartTime.includes('T')) {
@@ -795,16 +788,31 @@ exports.syncActiveServiceToChatbot = functions.firestore
           fecha = data.scheduledStartTime;
       }
 
+      // 1. Guardamos la ficha completa y atómica del servicio
       await db.ref(path).set({
+        estado: data.status || "Por definir",
+        id_prestacion: data.prestacionIdentifier || serviceId,
         tipo: data.serviceTypeName || "Servicio General",
         fecha_recepcion: fecha,
         hora_recepcion: hora,
-        patente_vehiculo: data.vehiclePlateNumber || "N/A",
-        conductor_asignado: data.driverName || "Pendiente",
-        lugar_encuentro: data.terminal || "N/A"
+        patente_vehiculo: data.vehiclePlateNumber || "Pendiente",
+        marca_vehiculo: data.vehicleManufacturerName || "N/A",
+        modelo_vehiculo: data.vehicleModelName || "N/A",
+        conductor_asignado: data.driverName || "Por asignar",
+        lugar_origen: data.origin || "N/A",
+        lugar_destino: data.destination || "N/A",
+        contrato: data.contract || "N/A"
       });
 
-      console.log(`[CHATBOT-SYNC] Reserva activa ${serviceId} inyectada para ${phone}`);
+      // 2. 💡 TRUCO PRO: Actualizamos el nombre principal del cliente 
+      // para que la regla de "Saluda siempre por el nombre" funcione perfecto.
+      if (data.clientName) {
+          await db.ref(`clientes/${phone}`).update({
+              nombre: data.clientName
+          });
+      }
+
+      console.log(`[CHATBOT-SYNC] Reserva activa ${serviceId} inyectada con ficha completa para ${phone}`);
     } catch (error) {
       console.error(`[CHATBOT-SYNC-ERROR] Error en Parte 1: ${error.message}`);
     }
@@ -812,53 +820,74 @@ exports.syncActiveServiceToChatbot = functions.firestore
   });
 
 /**
- * Parte 2: Transacción al Finalizar Servicio
- * Se dispara cuando el estado cambia a FINALIZADO en Firestore.
+ * Parte 2: Actualización en Vivo y Cierre de Servicio
+ * Se dispara CADA VEZ que el documento se actualiza en Firestore.
  */
 exports.syncClosedServiceToChatbot = functions.firestore
   .document("services/{serviceId}")
   .onUpdate(async (change, context) => {
-    const before = change.before.data();
     const after = change.after.data();
     const serviceId = context.params.serviceId;
 
-    if (!after || !before) return null;
+    if (!after) return null;
 
-    // Solo ejecutar si el estado cambia a FINALIZADO
-    if (after.status === "FINALIZADO" && before.status !== "FINALIZADO") {
-      const phone = (after.clientPhone || "").replace(/\D/g, "");
-      if (!phone) {
-        console.log("[CHATBOT-SYNC] Salto Parte 2: No hay teléfono disponible.");
-        return null;
+    const phone = (after.clientPhone || "").replace(/\D/g, "");
+    if (!phone) return null;
+
+    try {
+      const db = admin.database();
+      const activePath = `clientes/${phone}/servicios_activos/${serviceId}`;
+      const closedPath = `clientes/${phone}/servicios_cerrados/${serviceId}`;
+
+      let fecha = "Pendiente";
+      let hora = "Pendiente";
+      if (after.scheduledStartTime && after.scheduledStartTime.includes('T')) {
+          const parts = after.scheduledStartTime.split('T');
+          fecha = parts[0];
+          hora = parts[1].substring(0, 5);
+      } else if (after.scheduledStartTime) {
+          fecha = after.scheduledStartTime;
       }
 
-      try {
-        const db = admin.database();
-        const activePath = `clientes/${phone}/servicios_activos/${serviceId}`;
-        const closedPath = `clientes/${phone}/servicios_cerrados/${serviceId}`;
+      // Armamos el paquete de datos siempre actualizados (útil si se asigna conductor a mitad de camino)
+      const datosActualizados = {
+        estado: after.status || "Por definir",
+        id_prestacion: after.prestacionIdentifier || serviceId,
+        tipo: after.serviceTypeName || "Servicio General",
+        fecha_recepcion: fecha,
+        hora_recepcion: hora,
+        patente_vehiculo: after.vehiclePlateNumber || "Pendiente",
+        marca_vehiculo: after.vehicleManufacturerName || "N/A",
+        modelo_vehiculo: after.vehicleModelName || "N/A",
+        conductor_asignado: after.driverName || "Por asignar",
+        lugar_origen: after.origin || "N/A",
+        lugar_destino: after.destination || "N/A",
+        contrato: after.contract || "N/A"
+      };
 
-        // Obtener los datos actuales de la reserva activa en Realtime DB
-        const activeSnap = await db.ref(activePath).once('value');
-        const activeData = activeSnap.val();
+      if (after.status === "FINALIZADO") {
+        // Operación atómica: Copiar a cerrados, eliminar de activos y reactivar a Salva
+        const updates = {};
+        updates[closedPath] = {
+          ...datosActualizados,
+          estado: "Finalizado con éxito",
+          fecha_entrega: new Date().toISOString()
+        };
+        updates[activePath] = null; 
+        
+        // 💡 TRUCO PRO 2: Liberamos a Salva si es que tú habías tomado el control manual (requiere_humano: false)
+        updates[`clientes/${phone}/requiere_humano`] = false;
 
-        if (activeData) {
-          // Operación atómica: Copiar a cerrados y eliminar de activos en la Realtime DB
-          const updates = {};
-          updates[closedPath] = {
-            ...activeData,
-            estado: "Finalizado con éxito",
-            fecha_entrega: new Date().toISOString()
-          };
-          updates[activePath] = null;
-
-          await db.ref().update(updates);
-          console.log(`[CHATBOT-SYNC] Reserva ${serviceId} movida a cerrados para ${phone}`);
-        } else {
-          console.log(`[CHATBOT-SYNC] Aviso: No se encontró reserva activa en ${activePath} para cerrar.`);
-        }
-      } catch (error) {
-        console.error(`[CHATBOT-SYNC-ERROR] Error en Parte 2: ${error.message}`);
+        await db.ref().update(updates);
+        console.log(`[CHATBOT-SYNC] Reserva ${serviceId} FINALIZADA, movida a cerrados y Salva reactivado para ${phone}`);
+      } else {
+        // Si NO está finalizado, mantenemos la ficha de la IA sincronizada con los cambios recientes de Firestore
+        await db.ref(activePath).update(datosActualizados);
+        console.log(`[CHATBOT-SYNC] Reserva ${serviceId} ACTUALIZADA en tiempo real para ${phone}`);
       }
+
+    } catch (error) {
+      console.error(`[CHATBOT-SYNC-ERROR] Error en Parte 2: ${error.message}`);
     }
     return null;
   });
