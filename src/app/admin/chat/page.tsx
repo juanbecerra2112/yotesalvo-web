@@ -25,6 +25,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { 
   Search, 
   Send, 
@@ -47,7 +54,8 @@ import {
   Paperclip,
   FileIcon,
   ImageIcon,
-  UserPlus
+  UserPlus,
+  Zap
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -80,6 +88,12 @@ interface Contact {
   isTyping?: boolean;
 }
 
+interface QuickResponse {
+  id: string;
+  titulo: string;
+  mensaje: string;
+}
+
 function ChatPageContent() {
   const { toast } = useToast();
   const firebaseApp = useFirebaseApp();
@@ -96,6 +110,9 @@ function ChatPageContent() {
   const [isSavingContact, setIsSaving] = useState(false);
   const [contactForm, setContactForm] = useState<Contact>({ name: '', phone: '', email: '' });
   
+  // --- RESPUESTAS RÁPIDAS ---
+  const [quickResponses, setQuickResponses] = useState<QuickResponse[]>([]);
+
   // --- ESTADOS DE MODALES ---
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [newChatPhone, setNewChatPhone] = useState('');
@@ -116,6 +133,50 @@ function ChatPageContent() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // --- INICIALIZACIÓN DE RESPUESTAS RÁPIDAS ---
+  useEffect(() => {
+    if (!db) return;
+
+    const qrRef = dbRef(db, 'respuestas_rapidas');
+    
+    // 1. Inicializar si no existen
+    get(qrRef).then((snapshot) => {
+      if (!snapshot.exists()) {
+        const initialTemplates = {
+          conf_aero: {
+            titulo: "Confirmación Aeropuerto",
+            mensaje: "Buenos dias {{nombre_cliente}} como esta? soy Juan Ignacio Becerra de yotesalvo.cl, le escribo por un servicios de Conductor Aeropuerto que tenemos para usted el {{fecha_servicio}} a las {{hora_servicio}}"
+          },
+          conf_retorno: {
+            titulo: "Confirmación Retorno",
+            mensaje: "Buenos dias {{nombre_cliente}} Como esta? Le escribo para confirmar su retorno el {{fecha_servicio}} a las {{hora_servicio}}"
+          },
+          inst_entrega: {
+            titulo: "Instrucción de entrega",
+            mensaje: "Nuestro conductor estara desde las 01:50 horas (así el la espera a usted) en el nivel 1 del estacionamiento expreso 2, así mientras usted baja su equipaje el realizará el chequeo de recepción de su vehículo."
+          },
+          sol_vuelo: {
+            titulo: "Solicitud número de vuelo",
+            mensaje: "Genial, favor me comparte su número de vuelo para hacerle seguimiento, la idea es que nos comuniquemos apenas aterrice y vamos coordinando la entrega en funcion de la demora de sus trámites de ingreso"
+          }
+        };
+        set(qrRef, initialTemplates);
+      }
+    });
+
+    // 2. Escuchar cambios
+    return onValue(qrRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        const list = Object.entries(data).map(([id, val]: [string, any]) => ({
+          id,
+          ...val
+        }));
+        setQuickResponses(list);
+      }
+    });
+  }, [db]);
+
   // --- EFECTO DE REDIRECCIÓN INTELIGENTE DESDE MONITOR ---
   useEffect(() => {
     const telefono = searchParams.get('telefono');
@@ -123,12 +184,10 @@ function ChatPageContent() {
 
     if (telefono && nombre && db) {
       const cleanPhone = telefono.replace(/\D/g, '');
-      // El ID del chat debe ser solo el número para evitar puntos en las rutas de Firebase
       const chatId = cleanPhone; 
 
       const setupAutoChat = async () => {
         try {
-          // 1. Verificar/Crear Cliente Maestro en Realtime Database
           const clientRef = dbRef(db, `clientes/${cleanPhone}`);
           const clientSnap = await get(clientRef);
           if (!clientSnap.exists()) {
@@ -140,8 +199,6 @@ function ChatPageContent() {
             });
           }
 
-          // 2. Asegurar que esté en los contactos de WhatsApp para el CRM
-          // El ID ya no contiene "@c.us", por lo que no fallará por contener puntos
           const contactRef = dbRef(db, `whatsapp/contacts/${chatId}`);
           await update(contactRef, {
               name: nombre.toUpperCase(),
@@ -149,11 +206,9 @@ function ChatPageContent() {
               updatedAt: Date.now()
           });
 
-          // 3. Seleccionar el chat automáticamente
           setSelectedChatId(chatId);
           setIsNewChatMode(false);
 
-          // 4. Limpiar los parámetros de la URL para evitar re-procesamiento
           const newUrl = window.location.pathname;
           window.history.replaceState({}, '', newUrl);
           
@@ -242,6 +297,50 @@ function ChatPageContent() {
 
     return uniqueMessages.sort((a, b) => a.timestamp - b.timestamp);
   }, [messages, selectedChatId]);
+
+  // --- LÓGICA DE INSERCIÓN DE RESPUESTA RÁPIDA ---
+  const handleQuickResponseSelect = async (templateId: string) => {
+    if (!selectedChatId || !db) return;
+    
+    const template = quickResponses.find(q => q.id === templateId);
+    if (!template) return;
+
+    let finalMessage = template.mensaje;
+
+    try {
+      // Obtener datos reales del cliente
+      const activeServicesRef = dbRef(db, `clientes/${selectedChatId}/servicios_activos`);
+      const snapshot = await get(activeServicesRef);
+      
+      let nombre = contacts[selectedChatId]?.name || cleanPhoneNumber(selectedChatId);
+      let fecha = "---";
+      let hora = "---";
+
+      if (snapshot.exists()) {
+        const services = snapshot.val();
+        // Tomamos el primer servicio activo encontrado
+        const firstServiceId = Object.keys(services)[0];
+        const serviceData = services[firstServiceId];
+        fecha = serviceData.fecha_recepcion || "---";
+        hora = serviceData.hora_recepcion || "---";
+      }
+
+      // Reemplazo de variables
+      finalMessage = finalMessage.replace(/{{nombre_cliente}}/gi, nombre);
+      finalMessage = finalMessage.replace(/{{fecha_servicio}}/gi, fecha);
+      finalMessage = finalMessage.replace(/{{hora_servicio}}/gi, hora);
+
+      // Inyectar en el input
+      setOutboundText(finalMessage);
+      
+      // Enfocar el input
+      setTimeout(() => inputRef.current?.focus(), 50);
+
+    } catch (error) {
+      console.error("Error al inyectar plantilla:", error);
+      setOutboundText(finalMessage); // Al menos inyectar la plantilla sin traducir
+    }
+  };
 
   const applyFormat = (symbol: string) => {
     const input = inputRef.current;
@@ -372,14 +471,12 @@ function ChatPageContent() {
       phone: cleanPhone,
       message: newChatMessage
     });
-    // Usar solo el número para evitar errores de ruta en Firebase
     setSelectedChatId(cleanPhone);
     setIsNewChatMode(false);
     setNewChatPhone('');
     setNewChatMessage('');
   };
 
-  // --- LÓGICA DE CREACIÓN DE CLIENTE MAESTRO ---
   const handleCreateNewClient = async () => {
     if (!newClientForm.name || !newClientForm.phone) return;
     setIsSavingNewClient(true);
@@ -693,33 +790,52 @@ function ChatPageContent() {
                 </div>
               )}
 
-              {/* BARRA DE HERRAMIENTAS */}
-              <div className="flex items-center gap-1 px-1">
-                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('*')} title="Negrita">
-                  <Bold className="h-4 w-4 text-slate-600" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('_')} title="Cursiva">
-                  <Italic className="h-4 w-4 text-slate-600" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('~')} title="Tachado">
-                  <Strikethrough className="h-4 w-4 text-slate-600" />
-                </Button>
-                <Separator orientation="vertical" className="h-4 mx-1" />
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" title="Emojis">
-                      <Smile className="h-4 w-4 text-slate-600" />
+              {/* BARRA DE HERRAMIENTAS Y RESPUESTAS RÁPIDAS */}
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('*')} title="Negrita">
+                        <Bold className="h-4 w-4 text-slate-600" />
                     </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0 border-0" side="top" align="start">
-                    <EmojiPicker onEmojiClick={onEmojiClick} />
-                  </PopoverContent>
-                </Popover>
-                <Separator orientation="vertical" className="h-4 mx-1" />
-                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => fileInputRef.current?.click()} title="Adjuntar Archivo">
-                  <Paperclip className="h-4 w-4 text-slate-600" />
-                </Button>
-                <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
+                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('_')} title="Cursiva">
+                        <Italic className="h-4 w-4 text-slate-600" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('~')} title="Tachado">
+                        <Strikethrough className="h-4 w-4 text-slate-600" />
+                    </Button>
+                    <Separator orientation="vertical" className="h-4 mx-1" />
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" title="Emojis">
+                            <Smile className="h-4 w-4 text-slate-600" />
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0 border-0" side="top" align="start">
+                            <EmojiPicker onEmojiClick={onEmojiClick} />
+                        </PopoverContent>
+                    </Popover>
+                    <Separator orientation="vertical" className="h-4 mx-1" />
+                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => fileInputRef.current?.click()} title="Adjuntar Archivo">
+                        <Paperclip className="h-4 w-4 text-slate-600" />
+                    </Button>
+                    <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
+                </div>
+
+                {/* SELECTOR DE RESPUESTAS RÁPIDAS */}
+                <div className="flex items-center gap-2">
+                    <Zap className="h-3.5 w-3.5 text-amber-500 animate-pulse" />
+                    <Select onValueChange={handleQuickResponseSelect}>
+                        <SelectTrigger className="h-8 w-48 text-[10px] uppercase font-bold bg-amber-50 border-amber-200 text-amber-700">
+                            <SelectValue placeholder="Respuestas Rápidas" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {quickResponses.map((qr) => (
+                                <SelectItem key={qr.id} value={qr.id} className="text-xs uppercase font-medium">
+                                    {qr.titulo}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
               </div>
 
               <div className="flex gap-2">

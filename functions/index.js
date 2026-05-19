@@ -1,9 +1,13 @@
+/**
+ * @fileOverview Módulos en la Nube YoTeSalvo.cl - Producción Unificado
+ * Incluye Motores PDF V6, Taxi V1, Gestión de Conductores y Sincronización del Chatbot "Salva".
+ */
+
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const axios = require("axios");
-const nodemailer = require("nodemailer");
-const twilio = require("twilio");
 
+// Inicialización única y segura del SDK administrativo
 if (!admin.apps.length) {
   admin.initializeApp();
 }
@@ -22,7 +26,7 @@ async function getImageBuffer(url) {
 }
 
 /**
- * Cloud Function que se dispara al actualizar un servicio.
+ * Cloud Function que se dispara al actualizar un servicio (Asignación de Conductor).
  */
 exports.notifyDriverOnAssignment = functions.firestore
   .document("services/{serviceId}")
@@ -41,7 +45,7 @@ exports.notifyDriverOnAssignment = functions.firestore
         if (fcmToken) {
           const message = {
             notification: {
-              title: " Nuevo Servicio Asignado",
+              title: "Nuevo Servicio Asignado",
               body: "Se te ha asignado un nuevo servicio. Toca para ver los detalles.",
             },
             token: fcmToken,
@@ -150,7 +154,8 @@ exports.migrateHistoricalVehicles = functions.https.onCall(async (data, context)
   }
 });
 
-/* SISTEMA DE RESCATE DE EMERGENCIA (SRE) - VERSIÓN V6 DESPACHO AUTOMATIZADO
+/**
+* SISTEMA DE RESCATE DE EMERGENCIA (SRE) - VERSIÓN V6 DESPACHO AUTOMATIZADO
  * Generación de PDF y envío multicanal al cliente.
  */
 exports.rescueServiceForm = functions
@@ -744,15 +749,28 @@ exports.taxiServiceForm = functions
     return null;
   });
 
+
+/**
+ * ============================================================================
+ * 🧠 MÓDULOS DE SINCRONIZACIÓN AUTOMÁTICA PARA CHATBOT "SALVA"
+ * Sincroniza en tiempo real Firestore -> Realtime Database para la IA
+ * ============================================================================
+ */
+
 /**
  * Parte 1: Inyección al Crear Reserva
- * Se dispara automáticamente cuando se crea un nuevo servicio (aprobación humana).
+ * Se dispara automáticamente cuando se crea un nuevo servicio (aprobación humana en Firestore).
  */
 exports.syncActiveServiceToChatbot = functions.firestore
   .document("services/{serviceId}")
   .onCreate(async (snap, context) => {
     const data = snap.data();
     const serviceId = context.params.serviceId;
+
+    if (!data) {
+      console.log("[CHATBOT-SYNC] Salto Parte 1: Documento vacío.");
+      return null;
+    }
 
     // Limpiar teléfono (quitar caracteres no numéricos)
     const phone = (data.clientPhone || "").replace(/\D/g, "");
@@ -766,10 +784,21 @@ exports.syncActiveServiceToChatbot = functions.firestore
       const db = admin.database();
       const path = `clientes/${phone}/servicios_activos/${serviceId}`;
 
+      // Manejo seguro por si la fecha no viene en formato ISO estricto con 'T'
+      let fecha = "Pendiente";
+      let hora = "Pendiente";
+      if (data.scheduledStartTime && data.scheduledStartTime.includes('T')) {
+          const parts = data.scheduledStartTime.split('T');
+          fecha = parts[0];
+          hora = parts[1].substring(0, 5);
+      } else if (data.scheduledStartTime) {
+          fecha = data.scheduledStartTime;
+      }
+
       await db.ref(path).set({
         tipo: data.serviceTypeName || "Servicio General",
-        fecha_recepcion: data.scheduledStartTime ? data.scheduledStartTime.split('T')[0] : "Pendiente",
-        hora_recepcion: data.scheduledStartTime ? data.scheduledStartTime.split('T')[1].substring(0, 5) : "Pendiente",
+        fecha_recepcion: fecha,
+        hora_recepcion: hora,
         patente_vehiculo: data.vehiclePlateNumber || "N/A",
         conductor_asignado: data.driverName || "Pendiente",
         lugar_encuentro: data.terminal || "N/A"
@@ -784,7 +813,7 @@ exports.syncActiveServiceToChatbot = functions.firestore
 
 /**
  * Parte 2: Transacción al Finalizar Servicio
- * Se dispara cuando el estado cambia a FINALIZADO.
+ * Se dispara cuando el estado cambia a FINALIZADO en Firestore.
  */
 exports.syncClosedServiceToChatbot = functions.firestore
   .document("services/{serviceId}")
@@ -792,6 +821,8 @@ exports.syncClosedServiceToChatbot = functions.firestore
     const before = change.before.data();
     const after = change.after.data();
     const serviceId = context.params.serviceId;
+
+    if (!after || !before) return null;
 
     // Solo ejecutar si el estado cambia a FINALIZADO
     if (after.status === "FINALIZADO" && before.status !== "FINALIZADO") {
@@ -811,7 +842,7 @@ exports.syncClosedServiceToChatbot = functions.firestore
         const activeData = activeSnap.val();
 
         if (activeData) {
-          // Operación atómica: Copiar a cerrados y eliminar de activos
+          // Operación atómica: Copiar a cerrados y eliminar de activos en la Realtime DB
           const updates = {};
           updates[closedPath] = {
             ...activeData,

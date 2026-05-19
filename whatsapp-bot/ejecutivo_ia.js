@@ -1,7 +1,7 @@
 /**
- * @fileOverview Ejecutivo Virtual IA - "Salva"
+ * @fileOverview Ejecutivo Virtual IA - "Salva" (Versión Atómica Basada en Datos)
  * Microservicio independiente encargado de la lógica cognitiva del chatbot.
- * Escucha mensajes, consulta a Gemini 1.5 Flash y gestiona la cola de salida.
+ * Escucha mensajes, extrae la ficha del cliente, consulta a Gemini 2.5 Flash con datos reales y gestiona outbox.
  */
 
 const admin = require('firebase-admin');
@@ -15,7 +15,6 @@ if (!admin.apps.length) {
 }
 
 const db = admin.database();
-// El API Key debe estar configurado en las variables de entorno del servidor
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 const messagesRef = db.ref('whatsapp/messages');
@@ -24,30 +23,28 @@ const configRef = db.ref('configuracion_ia');
 const enlacesRef = db.ref('enlaces_lid');
 const clientesRef = db.ref('clientes');
 
-console.log('--- [SISTEMA IA] Ejecutivo Virtual "Salva" Iniciado ---');
+console.log('--- [SISTEMA IA] Ejecutivo Virtual "Salva" Iniciado (Modo Atómico) ---');
 
 // ============================================================================
 // 🛡️ ESCUDO DE ARRANQUE EN MEMORIA
-// Evita la avalancha de respuestas al historial antiguo sin borrar la base de datos
 // ============================================================================
 let iaLista = false;
 messagesRef.once('value', () => {
     iaLista = true;
-    console.log('[SISTEMA IA] Historial viejo ignorado con éxito. Salva está listo y escuchando...');
+    console.log('[SISTEMA IA] Historial viejo ignorado. Salva Atómico está listo y escuchando...');
 });
 
 /**
  * Escucha nuevos mensajes entrantes para procesar mediante IA.
  */
 messagesRef.on('child_added', async (snapshot) => {
-    if (!iaLista) return; // 🛑 SI EL ESCUDO ESTÁ ACTIVO, IGNORAR MENSAJE VIEJO
+    if (!iaLista) return; 
 
     const msg = snapshot.val();
 
     // 2. FILTROS BÁSICOS DE SEGURIDAD
-    if (!msg || msg.fromMe) return; // No responder a mensajes propios
+    if (!msg || msg.fromMe) return; 
 
-    // Solo procesar mensajes de texto
     const textTypes = ['conversation', 'extendedTextMessage'];
     if (!textTypes.includes(msg.type)) return;
 
@@ -55,24 +52,18 @@ messagesRef.on('child_added', async (snapshot) => {
     if (!chatId) return;
 
     try {
-        // 3. VALIDACIÓN DE IDENTIDAD (Onboarding check)
+        // 3. VALIDACIÓN DE IDENTIDAD
         const enlaceSnap = await enlacesRef.child(chatId).once('value');
-        if (!enlaceSnap.exists()) {
-            console.log(`[IA-SILENCIO] Chat ${chatId} no está enlazado. Esperando al Guardián.`);
-            return;
-        }
+        if (!enlaceSnap.exists()) return;
+        
         const phone = enlaceSnap.val();
 
-        // 4. VALIDACIÓN DE CONFIGURACIÓN GLOBAL
+        // 4. VALIDACIÓN GLOBAL
         const configSnap = await configRef.once('value');
         const config = configSnap.val() || {};
-        
-        if (config.estado_global !== true) {
-            console.log('[IA-STATUS] La IA se encuentra desactivada globalmente.');
-            return;
-        }
+        if (config.estado_global !== true) return;
 
-        // 5. VALIDACIÓN DE INTERVENCIÓN HUMANA (Handoff)
+        // 5. EXTRACCIÓN DE LA FICHA TÉCNICA (El corazón del sistema)
         const clienteSnap = await clientesRef.child(phone).once('value');
         const cliente = clienteSnap.val() || {};
         
@@ -81,53 +72,73 @@ messagesRef.on('child_added', async (snapshot) => {
             return;
         }
 
-        // 6. CONSTRUCCIÓN DEL CONTEXTO (Enterprise Prompting)
+        // ============================================================================
+        // 🧠 FASE ATÓMICA: FILTRADO Y PREPARACIÓN DE DATOS PARA LA IA
+        // ============================================================================
+        let datosParaIA = {
+            nombre: cliente.nombre || "Cliente",
+            telefono: phone,
+            servicios_activos: cliente.servicios_activos || "No registra servicios activos en este momento.",
+            servicios_cerrados_recientes: "No registra historial de servicios antiguos."
+        };
+
+        // Filtro: Solo pasar los últimos 3 servicios cerrados para no saturar
+        if (cliente.servicios_cerrados && typeof cliente.servicios_cerrados === 'object') {
+            const keysCerrados = Object.keys(cliente.servicios_cerrados);
+            const ultimosKeys = keysCerrados.slice(-3);
+            let cerradosFiltrados = {};
+            ultimosKeys.forEach(key => {
+                cerradosFiltrados[key] = cliente.servicios_cerrados[key];
+            });
+            datosParaIA.servicios_cerrados_recientes = cerradosFiltrados;
+        }
+
+        const datosClienteTexto = JSON.stringify(datosParaIA, null, 2);
+
+        // 6. CONSTRUCCIÓN DEL CONTEXTO (Enterprise Prompting con Inyección de Datos)
         const systemInstruction = `
-${config.prompt_identidad || 'Eres Salva, un ejecutivo experto de YoTeSalvo.cl.'}
+${config.prompt_identidad || 'Eres Salva, el ejecutivo virtual de YoTeSalvo.cl.'}
 
-BASE DE CONOCIMIENTO OPERATIVA:
-${config.prompt_conocimiento || 'Información de servicios de traslado y custodia.'}
+BASE DE CONOCIMIENTO Y REGLAS CORPORATIVAS:
+${config.prompt_conocimiento || 'Responde dudas usando los datos del cliente.'}
 
-REGLAS DE ORO Y LÍMITES:
-${config.prompt_reglas || 'Sé profesional, breve y resolutivo.'}
+⚠️ FICHA TÉCNICA DEL CLIENTE EN TIEMPO REAL (OBLIGATORIO LEER):
+${datosClienteTexto}
+
+REGLAS DE ORO:
+${config.prompt_reglas || 'Sé profesional. NUNCA inventes nombres, patentes o servicios que no estén en la ficha técnica.'}
         `.trim();
 
-        // 7. PROCESAMIENTO CON GEMINI 1.5 FLASH
-        console.log(`[IA-THINK] Generando respuesta inteligente para ${phone}...`);
+        // 7. PROCESAMIENTO CON GEMINI 2.5 FLASH
+        console.log(`[IA-THINK] Analizando datos reales para ${phone}...`);
         
-        // CORRECCIÓN: Se cambió "gemini-1.5-flash" a "gemini-1.5-flash-latest" para evitar el Error 404
         const model = genAI.getGenerativeModel({ 
             model: "gemini-2.5-flash",
             systemInstruction: systemInstruction,
             generationConfig: {
-                temperature: config.temperatura ?? 0.5,
+                temperature: config.temperatura ?? 0.2, // Temperatura baja = Cero alucinaciones
                 topP: 0.95,
                 maxOutputTokens: 1024,
             }
         });
 
-        // Enviar el cuerpo del mensaje actual
         const userMessage = msg.body;
-        
         const result = await model.generateContent(userMessage);
         const response = await result.response;
         const aiResponseText = response.text();
 
         if (aiResponseText && aiResponseText.trim()) {
-            // 8. DEPOSITAR EN COLA DE SALIDA PARA EL MOTOR BAILEYS
+            // 8. DEPOSITAR EN COLA DE SALIDA
             await outboxRef.push({
                 phone: chatId,
                 message: aiResponseText.trim(),
                 sentBy: 'EJECUTIVO_IA',
                 timestamp: Date.now()
             });
-            
-            console.log(`[IA-SUCCESS] Respuesta enviada a ${phone}`);
+            console.log(`[IA-SUCCESS] Respuesta enviada a ${phone} con datos reales.`);
         }
 
     } catch (error) {
-        console.error("--- [ERROR CRÍTICO IA] ---");
-        console.error("Mensaje:", error.message);
-        // El microservicio sigue vivo para el siguiente mensaje
+        console.error("--- [ERROR CRÍTICO IA] ---", error.message);
     }
 });
