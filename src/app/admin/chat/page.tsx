@@ -45,7 +45,6 @@ import {
   Clock,
   Plus,
   X,
-  Reply,
   CornerUpLeft,
   Bold,
   Italic,
@@ -53,7 +52,6 @@ import {
   Smile,
   Paperclip,
   FileIcon,
-  ImageIcon,
   UserPlus,
   Zap
 } from 'lucide-react';
@@ -61,7 +59,6 @@ import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import { useToast } from '@/hooks/use-toast';
 import { useSearchParams } from 'next/navigation';
 
@@ -107,13 +104,11 @@ function ChatPageContent() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [outboundText, setOutboundText] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [isSavingContact, setIsSaving] = useState(false);
+  const [isSavingContact, setIsSavingContact] = useState(false);
   const [contactForm, setContactForm] = useState<Contact>({ name: '', phone: '', email: '' });
   
-  // --- RESPUESTAS RÁPIDAS ---
   const [quickResponses, setQuickResponses] = useState<QuickResponse[]>([]);
 
-  // --- ESTADOS DE MODALES ---
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [newChatPhone, setNewChatPhone] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
@@ -133,13 +128,15 @@ function ChatPageContent() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // --- INICIALIZACIÓN DE RESPUESTAS RÁPIDAS ---
-  useEffect(() => {
-    if (!db) return;
+  // Auto-scroll logic
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior });
+    }
+  };
 
+  useEffect(() => {
     const qrRef = dbRef(db, 'respuestas_rapidas');
-    
-    // 1. Inicializar si no existen
     get(qrRef).then((snapshot) => {
       if (!snapshot.exists()) {
         const initialTemplates = {
@@ -164,7 +161,6 @@ function ChatPageContent() {
       }
     });
 
-    // 2. Escuchar cambios
     return onValue(qrRef, (snapshot) => {
       const data = snapshot.val();
       if (data) {
@@ -177,7 +173,6 @@ function ChatPageContent() {
     });
   }, [db]);
 
-  // --- EFECTO DE REDIRECCIÓN INTELIGENTE DESDE MONITOR ---
   useEffect(() => {
     const telefono = searchParams.get('telefono');
     const nombre = searchParams.get('nombre');
@@ -207,11 +202,8 @@ function ChatPageContent() {
           });
 
           setSelectedChatId(chatId);
-          setIsNewChatMode(false);
-
           const newUrl = window.location.pathname;
           window.history.replaceState({}, '', newUrl);
-          
           toast({ title: 'Chat Abierto', description: `Iniciando conversación con ${nombre.toUpperCase()}` });
         } catch (err) {
           console.error("Error en setupAutoChat:", err);
@@ -253,11 +245,9 @@ function ChatPageContent() {
       setReplyingTo(null);
       setAttachedFile(null);
       setFilePreview(null);
-      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+      setTimeout(() => scrollToBottom('instant'), 100);
     }
   }, [selectedChatId, contacts]);
-
-  const [isNewChatMode, setIsNewChatMode] = useState(false);
 
   const chatList = useMemo(() => {
     const groups: Record<string, any> = {};
@@ -298,7 +288,13 @@ function ChatPageContent() {
     return uniqueMessages.sort((a, b) => a.timestamp - b.timestamp);
   }, [messages, selectedChatId]);
 
-  // --- LÓGICA DE INSERCIÓN DE RESPUESTA RÁPIDA ---
+  // Trigger scroll on new messages
+  useEffect(() => {
+    if (selectedChatId && activeChatMessages.length > 0) {
+      scrollToBottom();
+    }
+  }, [activeChatMessages.length, selectedChatId]);
+
   const handleQuickResponseSelect = async (templateId: string) => {
     if (!selectedChatId || !db) return;
     
@@ -308,37 +304,31 @@ function ChatPageContent() {
     let finalMessage = template.mensaje;
 
     try {
-      // Obtener datos reales del cliente
       const activeServicesRef = dbRef(db, `clientes/${selectedChatId}/servicios_activos`);
       const snapshot = await get(activeServicesRef);
       
-      let nombre = contacts[selectedChatId]?.name || cleanPhoneNumber(selectedChatId);
+      let nombre = contacts[selectedChatId]?.name || selectedChatId;
       let fecha = "---";
       let hora = "---";
 
       if (snapshot.exists()) {
         const services = snapshot.val();
-        // Tomamos el primer servicio activo encontrado
         const firstServiceId = Object.keys(services)[0];
         const serviceData = services[firstServiceId];
         fecha = serviceData.fecha_recepcion || "---";
         hora = serviceData.hora_recepcion || "---";
       }
 
-      // Reemplazo de variables
       finalMessage = finalMessage.replace(/{{nombre_cliente}}/gi, nombre);
       finalMessage = finalMessage.replace(/{{fecha_servicio}}/gi, fecha);
       finalMessage = finalMessage.replace(/{{hora_servicio}}/gi, hora);
 
-      // Inyectar en el input
       setOutboundText(finalMessage);
-      
-      // Enfocar el input
       setTimeout(() => inputRef.current?.focus(), 50);
 
     } catch (error) {
       console.error("Error al inyectar plantilla:", error);
-      setOutboundText(finalMessage); // Al menos inyectar la plantilla sin traducir
+      setOutboundText(finalMessage);
     }
   };
 
@@ -472,7 +462,7 @@ function ChatPageContent() {
       message: newChatMessage
     });
     setSelectedChatId(cleanPhone);
-    setIsNewChatMode(false);
+    setIsNewChatOpen(false);
     setNewChatPhone('');
     setNewChatMessage('');
   };
@@ -504,27 +494,27 @@ function ChatPageContent() {
 
   const handleSaveContact = async () => {
     if (!selectedChatId) return;
-    setIsSaving(true);
+    setIsSavingContact(true);
     try {
       await set(dbRef(db, `whatsapp/contacts/${selectedChatId}`), {
         ...contactForm,
         name: (contactForm.name || '').toUpperCase(),
         updatedAt: Date.now()
       });
-      setIsSaving(false);
+      setIsSavingContact(false);
       toast({ title: 'Contacto Actualizado' });
     } catch (err) {
       console.error(err);
-      setIsSaving(false);
+      setIsSavingContact(false);
     }
   };
 
   return (
-    <div className="flex h-full w-full flex-1 overflow-hidden rounded-xl border bg-white shadow-lg">
+    <div className="flex h-[calc(100vh-100px)] w-full overflow-hidden rounded-xl border bg-white shadow-lg">
       
-      {/* COLUMNA 1: BANDEJA CENTRAL */}
-      <div className="flex w-1/4 flex-col border-r bg-slate-50">
-        <div className="p-4 space-y-4">
+      {/* COLUMNA 1: BANDEJA DE CHATS */}
+      <div className="flex w-1/4 flex-col border-r bg-slate-50 min-w-[280px]">
+        <div className="p-4 space-y-4 shrink-0">
           <div className="flex flex-col gap-2">
             <h2 className="text-xl font-bold text-slate-800">WhatsApp CRM</h2>
             
@@ -542,7 +532,7 @@ function ChatPageContent() {
                     </DialogHeader>
                     <div className="space-y-4 py-4">
                     <div className="space-y-2">
-                        <Label>Número de Teléfono (con código de país)</Label>
+                        <Label>Número de Teléfono</Label>
                         <Input 
                         placeholder="Ej: 56912345678" 
                         value={newChatPhone}
@@ -560,7 +550,7 @@ function ChatPageContent() {
                     </div>
                     <DialogFooter>
                     <Button variant="outline" onClick={() => setIsNewChatOpen(false)}>Cancelar</Button>
-                    <Button onClick={handleStartNewChat} disabled={!newChatPhone || !newChatMessage}>Enviar Mensaje</Button>
+                    <Button onClick={handleStartNewChat} disabled={!newChatPhone || !newChatMessage}>Enviar</Button>
                     </DialogFooter>
                 </DialogContent>
                 </Dialog>
@@ -569,13 +559,12 @@ function ChatPageContent() {
                     <DialogTrigger asChild>
                         <Button size="sm" variant="outline" className="h-8 gap-1 flex-1 border-primary/30 text-primary">
                             <UserPlus className="h-4 w-4" />
-                            Nuevo Cliente
+                            Cliente
                         </Button>
                     </DialogTrigger>
                     <DialogContent>
                         <DialogHeader>
-                            <DialogTitle>Crear Ficha Maestra de Cliente</DialogTitle>
-                            <DialogDescription>Registra los datos básicos para que el sistema identifique al cliente en futuros chats.</DialogDescription>
+                            <DialogTitle>Ficha Maestra de Cliente</DialogTitle>
                         </DialogHeader>
                         <div className="space-y-4 py-4">
                             <div className="space-y-2">
@@ -588,7 +577,7 @@ function ChatPageContent() {
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label>Teléfono de contacto (Ej: 912345678)</Label>
+                                <Label>Teléfono</Label>
                                 <div className="flex items-center gap-2">
                                     <Badge variant="secondary" className="h-10 px-3">+56</Badge>
                                     <Input 
@@ -602,7 +591,7 @@ function ChatPageContent() {
                         <DialogFooter>
                             <Button variant="outline" onClick={() => setIsNewClientOpen(false)}>Cancelar</Button>
                             <Button onClick={handleCreateNewClient} disabled={isSavingNewClient || !newClientForm.name || !newClientForm.phone}>
-                                {isSavingNewClient ? <Loader2 className="animate-spin h-4 w-4" /> : 'Guardar Cliente'}
+                                {isSavingNewClient ? <Loader2 className="animate-spin h-4 w-4" /> : 'Guardar'}
                             </Button>
                         </DialogFooter>
                     </DialogContent>
@@ -613,7 +602,7 @@ function ChatPageContent() {
           <div className="relative">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input 
-              placeholder="Buscar chat o cliente..." 
+              placeholder="Buscar chat..." 
               className="pl-9 bg-white"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -622,58 +611,56 @@ function ChatPageContent() {
         </div>
         <Separator />
         <ScrollArea className="flex-1">
-          {chatList.map((chat: any) => {
-            const contact = contacts[chat.chatId];
-            const isSelected = selectedChatId === chat.chatId;
-            return (
-              <div
-                key={chat.chatId}
-                onClick={() => setSelectedChatId(chat.chatId)}
-                className={cn(
-                  "cursor-pointer p-4 transition-colors hover:bg-slate-100",
-                  isSelected && "bg-white border-l-4 border-l-primary shadow-sm"
-                )}
-              >
-                <div className="flex justify-between items-start mb-1">
-                  <span className={cn("truncate font-bold text-sm", isSelected ? "text-primary" : "text-slate-700")}>
-                    {contact?.name || cleanPhoneNumber(chat.chatId)}
-                  </span>
-                  <span className="text-[10px] text-slate-400 whitespace-nowrap ml-2">
-                    {format(chat.timestamp * 1000, 'HH:mm')}
-                  </span>
+          <div className="flex flex-col">
+            {chatList.map((chat: any) => {
+              const contact = contacts[chat.chatId];
+              const isSelected = selectedChatId === chat.chatId;
+              return (
+                <div
+                  key={chat.chatId}
+                  onClick={() => setSelectedChatId(chat.chatId)}
+                  className={cn(
+                    "cursor-pointer p-4 transition-colors hover:bg-slate-100 border-b",
+                    isSelected && "bg-white border-l-4 border-l-primary shadow-sm"
+                  )}
+                >
+                  <div className="flex justify-between items-start mb-1">
+                    <span className={cn("truncate font-bold text-sm", isSelected ? "text-primary" : "text-slate-700")}>
+                      {contact?.name || chat.chatId}
+                    </span>
+                    <span className="text-[10px] text-slate-400 whitespace-nowrap ml-2">
+                      {format(chat.timestamp * 1000, 'HH:mm')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {chat.fromMe && <CheckCheck className="h-3 w-3 text-blue-500" />}
+                    <p className="truncate text-xs text-slate-500 italic">
+                      {chat.lastBody}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  {chat.fromMe && <CheckCheck className="h-3 w-3 text-blue-500" />}
-                  <p className="truncate text-xs text-slate-500 italic">
-                    {chat.lastBody}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </ScrollArea>
       </div>
 
       {/* COLUMNA 2: CHAT ACTIVO */}
-      <div className="flex flex-1 flex-col bg-[#efeae2] relative">
+      <div className="flex flex-1 flex-col bg-[#efeae2] relative min-w-0">
         {selectedChatId ? (
           <>
-            <div className="flex items-center justify-between bg-white/80 p-4 backdrop-blur-sm border-b z-10">
+            <div className="flex items-center justify-between bg-white/80 p-4 backdrop-blur-sm border-b z-10 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-full bg-slate-200 flex items-center justify-center">
                   <User className="h-6 w-6 text-slate-500" />
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-800 uppercase">
-                    {contacts[selectedChatId]?.name || cleanPhoneNumber(selectedChatId)}
+                    {contacts[selectedChatId]?.name || selectedChatId}
                   </h3>
-                  {contacts[selectedChatId]?.isTyping ? (
+                  {contacts[selectedChatId]?.isTyping && (
                     <p className="text-[11px] text-green-500 italic animate-pulse font-medium">
                       escribiendo...
-                    </p>
-                  ) : (
-                    <p className="text-[10px] text-slate-500 uppercase font-mono tracking-tighter">
-                      {selectedChatId}
                     </p>
                   )}
                 </div>
@@ -681,7 +668,7 @@ function ChatPageContent() {
             </div>
 
             <ScrollArea className="flex-1 p-4">
-              <div className="space-y-3">
+              <div className="flex flex-col gap-3 min-h-full">
                 {activeChatMessages.map((msg) => (
                   <div
                     key={msg.id}
@@ -707,7 +694,7 @@ function ChatPageContent() {
                             "mb-1.5 p-2 rounded border-l-4 bg-black/5 text-[11px] line-clamp-2 italic",
                             msg.fromMe ? "border-green-500" : "border-primary"
                         )}>
-                            <p className="font-bold uppercase text-[9px] mb-0.5 opacity-60">Citado:</p>
+                            <p className="font-bold uppercase text-[9px] mb-0.5 opacity-60">En respuesta a:</p>
                             {msg.quotedBody}
                         </div>
                     )}
@@ -722,8 +709,8 @@ function ChatPageContent() {
                           <a href={msg.mediaUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 p-3 hover:bg-black/10 transition-colors">
                             <FileIcon className="h-8 w-8 text-primary" />
                             <div className="flex flex-col overflow-hidden">
-                                <span className="text-[10px] font-bold uppercase truncate">Documento Adjunto</span>
-                                <span className="text-[9px] opacity-60 truncate">Clic para ver archivo</span>
+                                <span className="text-[10px] font-bold uppercase truncate">Documento</span>
+                                <span className="text-[9px] opacity-60 truncate">Ver archivo</span>
                             </div>
                           </a>
                         )}
@@ -745,28 +732,21 @@ function ChatPageContent() {
                     </span>
                   </div>
                 ))}
-                <div ref={messagesEndRef} />
+                <div ref={messagesEndRef} className="h-4 shrink-0" />
               </div>
             </ScrollArea>
 
-            <div className="bg-white p-4 border-t space-y-3 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
-              {/* VISTA PREVIA DE RESPUESTA */}
+            <div className="bg-white p-4 border-t space-y-3 shadow-lg shrink-0">
               {replyingTo && (
                   <div className="bg-slate-50 border-l-4 border-primary p-2 rounded-r-md flex justify-between items-start animate-in slide-in-from-bottom-2">
                       <div className="flex-1 min-w-0">
                           <p className="text-[10px] font-bold text-primary uppercase mb-0.5">Respondiendo a:</p>
                           <p className="text-xs text-slate-600 truncate italic">{replyingTo.body}</p>
                       </div>
-                      <button 
-                        onClick={() => setReplyingTo(null)}
-                        className="text-slate-400 hover:text-destructive p-0.5"
-                      >
-                          <X className="h-4 w-4" />
-                      </button>
+                      <button onClick={() => setReplyingTo(null)} className="text-slate-400 hover:text-destructive p-0.5"><X className="h-4 w-4" /></button>
                   </div>
               )}
 
-              {/* VISTA PREVIA DE ADJUNTO */}
               {attachedFile && (
                 <div className="bg-slate-50 border-l-4 border-blue-500 p-3 rounded-r-md flex justify-between items-center animate-in zoom-in-95 duration-200">
                   <div className="flex items-center gap-3 overflow-hidden">
@@ -780,47 +760,33 @@ function ChatPageContent() {
                       </div>
                     )}
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold text-blue-500 uppercase mb-0.5">Archivo para enviar:</p>
+                      <p className="text-[10px] font-bold text-blue-500 uppercase mb-0.5">Adjunto:</p>
                       <p className="text-xs text-slate-600 truncate font-medium">{attachedFile.name}</p>
                     </div>
                   </div>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-destructive" onClick={handleRemoveAttachment}>
-                    <X className="h-4 w-4" />
-                  </Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-destructive" onClick={handleRemoveAttachment}><X className="h-4 w-4" /></Button>
                 </div>
               )}
 
-              {/* BARRA DE HERRAMIENTAS Y RESPUESTAS RÁPIDAS */}
               <div className="flex items-center justify-between px-1">
                 <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('*')} title="Negrita">
-                        <Bold className="h-4 w-4 text-slate-600" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('_')} title="Cursiva">
-                        <Italic className="h-4 w-4 text-slate-600" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => applyFormat('~')} title="Tachado">
-                        <Strikethrough className="h-4 w-4 text-slate-600" />
-                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => applyFormat('*')} title="Negrita"><Bold className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => applyFormat('_')} title="Cursiva"><Italic className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => applyFormat('~')} title="Tachado"><Strikethrough className="h-4 w-4" /></Button>
                     <Separator orientation="vertical" className="h-4 mx-1" />
                     <Popover>
                         <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" title="Emojis">
-                            <Smile className="h-4 w-4 text-slate-600" />
-                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" title="Emojis"><Smile className="h-4 w-4" /></Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0 border-0" side="top" align="start">
                             <EmojiPicker onEmojiClick={onEmojiClick} />
                         </PopoverContent>
                     </Popover>
                     <Separator orientation="vertical" className="h-4 mx-1" />
-                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100" onClick={() => fileInputRef.current?.click()} title="Adjuntar Archivo">
-                        <Paperclip className="h-4 w-4 text-slate-600" />
-                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => fileInputRef.current?.click()} title="Adjuntar"><Paperclip className="h-4 w-4" /></Button>
                     <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
                 </div>
 
-                {/* SELECTOR DE RESPUESTAS RÁPIDAS */}
                 <div className="flex items-center gap-2">
                     <Zap className="h-3.5 w-3.5 text-amber-500 animate-pulse" />
                     <Select onValueChange={handleQuickResponseSelect}>
@@ -841,7 +807,7 @@ function ChatPageContent() {
               <div className="flex gap-2">
                 <textarea
                   ref={inputRef}
-                  placeholder={replyingTo ? "Escribe tu respuesta..." : "Escribe un mensaje..."}
+                  placeholder={replyingTo ? "Respuesta..." : "Mensaje..."}
                   className="flex-1 min-h-[44px] max-h-[150px] p-3 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 bg-white resize-none text-sm uppercase placeholder:normal-case"
                   value={outboundText}
                   onChange={(e) => setOutboundText(e.target.value)}
@@ -863,20 +829,20 @@ function ChatPageContent() {
         ) : (
           <div className="flex h-full flex-col items-center justify-center text-slate-400">
             <MessageSquare className="mb-4 h-16 w-16 opacity-20" />
-            <p>Selecciona una conversación para comenzar</p>
+            <p>Selecciona una conversación</p>
           </div>
         )}
       </div>
 
       {/* COLUMNA 3: FICHA DEL CLIENTE */}
       <div className={cn(
-        "w-1/4 flex flex-col border-l bg-slate-50 transition-all",
+        "w-1/4 flex flex-col border-l bg-slate-50 transition-all min-w-[280px]",
         !selectedChatId && "hidden"
       )}>
-        <div className="p-4 border-b bg-white">
+        <div className="p-4 border-b bg-white shrink-0">
           <h2 className="text-lg font-bold flex items-center gap-2 text-slate-800">
             <User className="h-5 w-5 text-primary" />
-            Ficha del Cliente
+            Ficha Cliente
           </h2>
         </div>
         
@@ -884,42 +850,32 @@ function ChatPageContent() {
           <div className="space-y-6">
             <div className="space-y-2">
               <Label className="text-xs uppercase text-slate-500 font-bold">Nombre Completo</Label>
-              <div className="relative">
-                <User className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <Input 
-                  placeholder="JUAN PEREZ"
-                  className="pl-9 bg-white uppercase"
-                  value={contactForm.name || ''}
-                  onChange={(e) => setContactForm({...contactForm, name: e.target.value})}
-                />
-              </div>
+              <Input 
+                placeholder="JUAN PEREZ"
+                className="bg-white uppercase"
+                value={contactForm.name || ''}
+                onChange={(e) => setContactForm({...contactForm, name: e.target.value})}
+              />
             </div>
 
             <div className="space-y-2">
               <Label className="text-xs uppercase text-slate-500 font-bold">Teléfono Real</Label>
-              <div className="relative">
-                <Phone className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <Input 
-                  placeholder="+569..."
-                  className="pl-9 bg-white"
-                  value={contactForm.phone || ''}
-                  onChange={(e) => setContactForm({...contactForm, phone: e.target.value})}
-                />
-              </div>
-              <p className="text-[10px] text-muted-foreground italic">Se buscará automáticamente si este teléfono ya tiene datos asociados.</p>
+              <Input 
+                placeholder="+569..."
+                className="bg-white"
+                value={contactForm.phone || ''}
+                onChange={(e) => setContactForm({...contactForm, phone: e.target.value})}
+              />
             </div>
 
             <div className="space-y-2">
               <Label className="text-xs uppercase text-slate-500 font-bold">Correo Electrónico</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <Input 
-                  placeholder="cliente@ejemplo.com"
-                  className="pl-9 bg-white lowercase"
-                  value={contactForm.email || ''}
-                  onChange={(e) => setContactForm({...contactForm, email: e.target.value})}
-                />
-              </div>
+              <Input 
+                placeholder="cliente@ejemplo.com"
+                className="bg-white lowercase"
+                value={contactForm.email || ''}
+                onChange={(e) => setContactForm({...contactForm, email: e.target.value})}
+              />
             </div>
 
             <Separator />
@@ -927,7 +883,7 @@ function ChatPageContent() {
             <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
               <h4 className="text-xs font-bold text-blue-700 flex items-center gap-1 mb-2">
                 <Clock className="h-3 w-3" />
-                ID DE CONEXIÓN
+                ID CHAT
               </h4>
               <p className="text-[10px] text-blue-600 font-mono break-all">
                 {selectedChatId}
@@ -936,14 +892,14 @@ function ChatPageContent() {
           </div>
         </ScrollArea>
 
-        <div className="p-4 bg-white border-t mt-auto">
+        <div className="p-4 bg-white border-t mt-auto shrink-0">
           <Button 
             className="w-full h-12 text-base font-bold shadow-md"
             onClick={handleSaveContact}
             disabled={isSavingContact}
           >
-            {isSavingContact ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Guardar Ficha
+            {isSavingContact && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Guardar Cambios
           </Button>
         </div>
       </div>
@@ -958,9 +914,4 @@ export default function WhatsAppCRMPage() {
         <ChatPageContent />
     </Suspense>
   );
-}
-
-function cleanPhoneNumber(id: string) {
-  if (!id) return '---';
-  return id.split('@')[0];
 }
