@@ -67,11 +67,11 @@ const statusColors: Record<ServiceStatus, string> = {
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
 
+// LISTA DE EMPRESAS REALES (ESTRICTO)
 const CORPORATE_COMPANIES = [
     "AUXILIA CLUB ASISTENCIA S.A.",
-    "YOTESALVO.CL",
-    "ACE SEGUROS S.A.",
-    "PARTICULAR"
+    "BESALCO MAQUINARIAS",
+    "YOTESALVO.CL"
 ];
 
 
@@ -590,7 +590,7 @@ export default function PreInvoicesPage() {
                                                     onValueChange={(val) => handleCompanyChange(service.id, val)}
                                                     disabled={!!service.isInvoiceGenerated}
                                                 >
-                                                    <SelectTrigger className="h-8 w-[180px] text-[10px] font-bold uppercase border-muted/50">
+                                                    <SelectTrigger className="h-8 w-[200px] text-[10px] font-bold uppercase border-muted/50">
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
