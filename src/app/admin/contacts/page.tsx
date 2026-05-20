@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFirebaseApp } from '@/firebase';
-import { getDatabase, ref, onValue, update } from 'firebase/database';
+import { getDatabase, ref, onValue, update, query, orderByChild, equalTo } from 'firebase/database';
 import { 
   Card, 
   CardContent, 
@@ -30,6 +30,16 @@ import {
   DialogFooter,
   DialogClose
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { 
   Search, 
   User, 
@@ -39,11 +49,17 @@ import {
   Mail, 
   Hash,
   Save,
-  Users
+  Users,
+  Trash2,
+  MessageSquare,
+  Clock,
+  ChevronLeft
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
 
 interface Contact {
   id: string; // El LID o JID limpio
@@ -51,6 +67,13 @@ interface Contact {
   phone: string;
   email: string;
   updatedAt?: number;
+}
+
+interface ChatMessage {
+  id: string;
+  body: string;
+  fromMe: boolean;
+  timestamp: number;
 }
 
 export default function ContactDirectoryPage() {
@@ -63,9 +86,16 @@ export default function ContactDirectoryPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   
-  const [selectedContact, setSelectedService] = useState<Contact | null>(null);
+  // Modales
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isChatHistoryOpen, setIsChatHistoryOpen] = useState(false);
+  
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [isLoadingChat, setIsLoadingChat] = useState(false);
 
   // --- FORMULARIO DE EDICIÓN ---
   const [editForm, setEditForm] = useState({
@@ -74,7 +104,7 @@ export default function ContactDirectoryPage() {
     email: ''
   });
 
-  // --- LÓGICA DE LECTURA REAL-TIME ---
+  // --- LÓGICA DE LECTURA REAL-TIME CONTACTOS ---
   useEffect(() => {
     if (!db) return;
 
@@ -89,7 +119,6 @@ export default function ContactDirectoryPage() {
           email: val.email || '',
           updatedAt: val.updatedAt
         }));
-        // Ordenar por actualización más reciente
         setContacts(list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
       } else {
         setContacts([]);
@@ -111,7 +140,7 @@ export default function ContactDirectoryPage() {
 
   // --- MANEJO DE EDICIÓN ---
   const handleEditClick = (contact: Contact) => {
-    setSelectedService(contact);
+    setSelectedContact(contact);
     setEditForm({
       name: contact.name,
       phone: contact.phone,
@@ -129,43 +158,84 @@ export default function ContactDirectoryPage() {
 
     try {
       const updates: Record<string, any> = {};
-
-      // A) whatsapp/contacts/${lid}
       updates[`whatsapp/contacts/${lid}`] = {
         name: editForm.name.toUpperCase(),
         phone: editForm.phone,
-        email: editForm.email.toLowerCase(),
+        email: (editForm.email || '').toLowerCase(),
         updatedAt: Date.now()
       };
-
-      // B) enlaces_lid/${lid}
       updates[`enlaces_lid/${lid}`] = cleanPhone;
 
-      // C) clientes/${cleanPhone}
       if (cleanPhone) {
         updates[`clientes/${cleanPhone}/telefono`] = cleanPhone;
         updates[`clientes/${cleanPhone}/nombre`] = editForm.name.toUpperCase();
-        updates[`clientes/${cleanPhone}/email`] = editForm.email.toLowerCase();
+        updates[`clientes/${cleanPhone}/email`] = (editForm.email || '').toLowerCase();
       }
 
       await update(ref(db), updates);
-
-      toast({
-        title: "Contacto Actualizado",
-        description: `Se han sincronizado los datos de ${editForm.name}.`,
-      });
-      
+      toast({ title: "Contacto Actualizado", description: `Se han sincronizado los datos de ${editForm.name}.` });
       setIsEditDialogOpen(false);
     } catch (error: any) {
       console.error("Error al guardar contacto:", error);
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "No se pudo actualizar el directorio.",
-      });
+      toast({ variant: "destructive", title: "Error", description: "No se pudo actualizar el directorio." });
     } finally {
       setIsSaving(false);
     }
+  };
+
+  // --- MANEJO DE ELIMINACIÓN ---
+  const confirmDelete = (contact: Contact) => {
+    setSelectedContact(contact);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleDelete = async () => {
+    if (!selectedContact || !db) return;
+    setIsDeleting(true);
+    const lid = selectedContact.id;
+
+    try {
+      const updates: Record<string, any> = {};
+      updates[`whatsapp/contacts/${lid}`] = null;
+      updates[`enlaces_lid/${lid}`] = null;
+
+      await update(ref(db), updates);
+      toast({ title: "Contacto Eliminado", description: "El registro de identidad ha sido borrado del CRM." });
+      setIsDeleteDialogOpen(false);
+    } catch (error: any) {
+      toast({ variant: "destructive", title: "Error", description: "No se pudo eliminar el contacto." });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // --- VISOR DE CHAT ---
+  const handleViewChat = (lid: string, name: string) => {
+    if (!db) return;
+    setIsLoadingChat(true);
+    setChatMessages([]);
+    setSelectedContact({ id: lid, name, phone: '', email: '' });
+    setIsChatHistoryOpen(true);
+
+    const messagesQuery = query(
+      ref(db, 'whatsapp/messages'), 
+      orderByChild('chatId'), 
+      equalTo(lid)
+    );
+
+    onValue(messagesQuery, (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        const msgs = Object.entries(data).map(([key, val]: [string, any]) => ({
+          id: key,
+          body: val.body || '',
+          fromMe: val.fromMe || false,
+          timestamp: val.timestamp || 0
+        })).sort((a, b) => a.timestamp - b.timestamp);
+        setChatMessages(msgs);
+      }
+      setIsLoadingChat(false);
+    }, { onlyOnce: true });
   };
 
   return (
@@ -175,20 +245,20 @@ export default function ContactDirectoryPage() {
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <Users className="text-primary" /> Directorio de Contactos
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             Gestión de identidades vinculadas a WhatsApp y Fichas Maestras de Clientes.
           </p>
         </div>
       </header>
 
-      <Card className="border-primary/10 shadow-sm">
-        <CardHeader className="pb-3">
+      <Card className="border-primary/10 shadow-sm overflow-hidden">
+        <CardHeader className="pb-3 border-b bg-muted/20">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <CardTitle className="text-lg">Base de Datos de Identidad</CardTitle>
-            <div className="relative w-full sm:w-72">
+            <div className="relative w-full sm:w-80">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input 
-                placeholder="Buscar por nombre o teléfono..." 
+                placeholder="Buscar por nombre, teléfono o LID..." 
                 className="pl-9 h-10 bg-white"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -196,10 +266,10 @@ export default function ContactDirectoryPage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
-          <div className="rounded-md border bg-white overflow-hidden">
+        <CardContent className="p-0">
+          <div className="rounded-none border-0 bg-white overflow-hidden">
             <Table>
-              <TableHeader className="bg-muted/30">
+              <TableHeader className="bg-slate-50">
                 <TableRow>
                   <TableHead className="font-bold">Nombre del Cliente</TableHead>
                   <TableHead className="font-bold">Teléfono Real</TableHead>
@@ -227,18 +297,36 @@ export default function ContactDirectoryPage() {
                         </div>
                       </TableCell>
                       <TableCell className="font-mono text-xs">{contact.phone || '---'}</TableCell>
-                      <TableCell className="lowercase text-slate-600">{contact.email || '---'}</TableCell>
-                      <TableCell className="font-mono text-[10px] text-muted-foreground">{contact.id}</TableCell>
-                      <TableCell className="text-right">
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          className="h-8 gap-1.5 font-bold border-primary/20 text-primary hover:bg-primary/5"
-                          onClick={() => handleEditClick(contact)}
+                      <TableCell className="lowercase text-slate-600 text-xs">{contact.email || '---'}</TableCell>
+                      <TableCell>
+                        <button 
+                          onClick={() => handleViewChat(contact.id, contact.name)}
+                          className="text-[10px] font-mono text-blue-600 hover:text-blue-800 hover:underline bg-blue-50 px-2 py-0.5 rounded border border-blue-100 flex items-center gap-1.5 transition-colors"
                         >
-                          <Edit2 className="h-3.5 w-3.5" />
-                          Editar
-                        </Button>
+                          <MessageSquare className="h-2.5 w-2.5" />
+                          {contact.id}
+                        </button>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                            <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="h-8 gap-1.5 font-bold border-primary/20 text-primary hover:bg-primary/5"
+                                onClick={() => handleEditClick(contact)}
+                            >
+                                <Edit2 className="h-3.5 w-3.5" />
+                                <span className="hidden sm:inline">Editar</span>
+                            </Button>
+                            <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="h-8 gap-1.5 font-bold border-destructive/20 text-destructive hover:bg-destructive/5 hover:text-destructive"
+                                onClick={() => confirmDelete(contact)}
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))
@@ -261,16 +349,16 @@ export default function ContactDirectoryPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Edit2 className="h-5 w-5 text-primary" />
-              Editar Identidad del Contacto
+              Editar Identidad
             </DialogTitle>
             <DialogDescription>
-              La actualización sincronizará los datos en el CRM, el Guardián y la Ficha Maestra.
+              Sincroniza los datos en el CRM, el Guardián y la Ficha Maestra.
             </DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-6 py-4">
             <div className="space-y-2">
-              <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">ID de Chat (LID - No Editable)</Label>
+              <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">ID de Chat (LID - Bloqueado)</Label>
               <div className="relative">
                 <Hash className="absolute left-3 top-3 h-4 w-4 text-muted-foreground opacity-50" />
                 <Input value={selectedContact?.id || ''} readOnly className="bg-muted font-mono text-xs pl-9" />
@@ -301,7 +389,6 @@ export default function ContactDirectoryPage() {
                   onChange={(e) => setEditForm({...editForm, phone: e.target.value})}
                 />
               </div>
-              <p className="text-[10px] text-muted-foreground italic">Formato recomendado: 569XXXXXXXX</p>
             </div>
 
             <div className="space-y-2">
@@ -334,6 +421,94 @@ export default function ContactDirectoryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* --- ALERTA DE ELIMINACIÓN --- */}
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-destructive flex items-center gap-2">
+              <Trash2 className="h-5 w-5" />
+              ¿Eliminar Identidad?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+                Esta acción eliminará el rastro de <strong>{selectedContact?.name}</strong> en el CRM y el Guardián. Los mensajes en la base de datos no se borrarán, pero el usuario volverá a verse como desconocido.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+                className="bg-destructive hover:bg-destructive/90"
+                onClick={handleDelete}
+                disabled={isDeleting}
+            >
+                {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Eliminar Registro'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* --- MODAL VISOR DE CHAT --- */}
+      <Dialog open={isChatHistoryOpen} onOpenChange={setIsChatHistoryOpen}>
+        <DialogContent className="max-w-2xl h-[80vh] flex flex-col p-0 overflow-hidden">
+            <DialogHeader className="p-6 bg-slate-900 text-white shrink-0">
+                <div className="flex justify-between items-center">
+                    <div className="space-y-1">
+                        <DialogTitle className="text-xl font-bold uppercase tracking-tight flex items-center gap-2">
+                            <MessageSquare className="h-5 w-5 text-primary-foreground" />
+                            Historial de Conversación
+                        </DialogTitle>
+                        <DialogDescription className="text-slate-400 font-mono text-[10px]">
+                            LID: {selectedContact?.id}
+                        </DialogDescription>
+                    </div>
+                </div>
+            </DialogHeader>
+            
+            <ScrollArea className="flex-1 bg-slate-50 p-6">
+                <div className="flex flex-col gap-4">
+                    {isLoadingChat ? (
+                        <div className="flex flex-col items-center justify-center py-20 gap-3">
+                            <Loader2 className="h-8 w-8 animate-spin text-primary/40" />
+                            <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Recuperando Mensajes...</p>
+                        </div>
+                    ) : chatMessages.length > 0 ? (
+                        chatMessages.map((msg) => (
+                            <div 
+                                key={msg.id} 
+                                className={cn(
+                                    "flex flex-col max-w-[85%] rounded-xl px-4 py-2 text-sm shadow-sm relative animate-in fade-in zoom-in-95 duration-300",
+                                    msg.fromMe 
+                                        ? "ml-auto bg-[#d9fdd3] text-slate-800 rounded-tr-none border border-green-200" 
+                                        : "mr-auto bg-white text-slate-800 rounded-tl-none border border-slate-200"
+                                )}
+                            >
+                                <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
+                                <span className="mt-1 text-[10px] text-slate-500 self-end flex items-center gap-1 opacity-70">
+                                    <Clock className="h-2.5 w-2.5" />
+                                    {format(msg.timestamp * 1000, 'HH:mm')}
+                                </span>
+                            </div>
+                        ))
+                    ) : (
+                        <div className="flex flex-col items-center justify-center py-20 text-slate-400 italic">
+                            <MessageSquare className="h-10 w-10 mb-2 opacity-20" />
+                            <p className="text-xs">No se encontraron mensajes para este chat</p>
+                        </div>
+                    )}
+                </div>
+            </ScrollArea>
+            
+            <DialogFooter className="p-4 border-t bg-white shrink-0">
+                <div className="w-full flex justify-between items-center">
+                    <p className="text-[10px] text-muted-foreground uppercase font-bold">Total: {chatMessages.length} mensajes</p>
+                    <DialogClose asChild>
+                        <Button variant="ghost" className="font-bold">Cerrar Visor</Button>
+                    </DialogClose>
+                </div>
+            </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 }
