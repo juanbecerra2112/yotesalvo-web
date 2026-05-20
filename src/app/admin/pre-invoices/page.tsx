@@ -18,13 +18,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, ChevronDown, Pencil, Check, X, Building2, MapPin } from 'lucide-react';
+import { Download, FileText, Loader2, ChevronDown, Pencil, Check, X, Building2, MapPin, Flag } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 // Raw types from firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
@@ -208,9 +209,20 @@ export default function PreInvoicesPage() {
             .sort((a, b) => {
                 const idA = a.prestacionIdentifier || '';
                 const idB = b.prestacionIdentifier || '';
-                const [prefA, numA] = idA.split('-').map(v => parseInt(v, 10) || 0);
-                const [prefB, numB] = idB.split('-').map(v => parseInt(v, 10) || 0);
-                if (prefA !== prefB) return prefA - prefB;
+                
+                const partsA = idA.split('-');
+                const partsB = idB.split('-');
+
+                const prefA = parseInt(partsA[0], 10) || 0;
+                const prefB = parseInt(partsB[0], 10) || 0;
+
+                if (prefA !== prefB) {
+                    return prefA - prefB;
+                }
+
+                const numA = parseInt(partsA[1], 10) || 0;
+                const numB = parseInt(partsB[1], 10) || 0;
+
                 return numA - numB;
             });
 
@@ -581,12 +593,42 @@ export default function PreInvoicesPage() {
                                             <TableCell className="whitespace-nowrap">
                                                 <div className="font-medium">{service.serviceType.name}</div>
                                                 {(service.origin || service.destination) && (
-                                                    <div className="flex items-center gap-1 text-[10px] text-slate-400 leading-tight mt-1 font-normal max-w-[200px] truncate">
-                                                        <MapPin className="h-3 w-3 flex-shrink-0" />
-                                                        <span className="truncate">{service.origin || 'N/A'}</span>
-                                                        <span className="opacity-50">→</span>
-                                                        <span className="truncate">{service.destination || 'N/A'}</span>
-                                                    </div>
+                                                    <Popover>
+                                                        <PopoverTrigger asChild>
+                                                            <div className="text-[10px] text-blue-500 hover:underline cursor-pointer flex items-center gap-1 mt-1 font-normal">
+                                                                <MapPin className="h-3 w-3 flex-shrink-0" />
+                                                                <span>Ver Ruta</span>
+                                                            </div>
+                                                        </PopoverTrigger>
+                                                        <PopoverContent className="w-80 p-4 shadow-xl border-primary/10">
+                                                            <div className="space-y-4">
+                                                                <h4 className="font-black text-[10px] border-b pb-2 uppercase tracking-[0.2em] text-primary flex items-center gap-2">
+                                                                    <Building2 className="h-3.5 w-3.5" />
+                                                                    Detalle de Ruta
+                                                                </h4>
+                                                                <div className="space-y-4">
+                                                                    <div className="flex items-start gap-3">
+                                                                        <div className="bg-green-100 p-1.5 rounded-full shrink-0">
+                                                                            <MapPin className="h-3.5 w-3.5 text-green-700" />
+                                                                        </div>
+                                                                        <div className="flex flex-col gap-0.5">
+                                                                            <span className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Dirección de Origen</span>
+                                                                            <p className="text-xs font-semibold leading-snug break-words uppercase">{service.origin || 'N/A'}</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="flex items-start gap-3">
+                                                                        <div className="bg-red-100 p-1.5 rounded-full shrink-0">
+                                                                            <Flag className="h-3.5 w-3.5 text-red-700" />
+                                                                        </div>
+                                                                        <div className="flex flex-col gap-0.5">
+                                                                            <span className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Dirección de Destino</span>
+                                                                            <p className="text-xs font-semibold leading-snug break-words uppercase">{service.destination || 'N/A'}</p>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </PopoverContent>
+                                                    </Popover>
                                                 )}
                                             </TableCell>
                                             <TableCell>
