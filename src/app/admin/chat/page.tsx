@@ -58,7 +58,8 @@ import {
   ShieldCheck,
   Headset,
   Star,
-  Shield
+  Shield,
+  Save
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -331,6 +332,7 @@ function ChatPageContent() {
       }
   };
 
+  // --- SINCRONIZACIÓN DE FICHA DE CLIENTE (DERECHA) ---
   useEffect(() => {
     if (selectedChatId) {
       const existing = contacts[selectedChatId];
@@ -343,6 +345,8 @@ function ChatPageContent() {
       setAttachedFile(null);
       setFilePreview(null);
       setTimeout(() => scrollToBottom('instant'), 100);
+    } else {
+      setContactForm({ name: '', phone: '', email: '' });
     }
   }, [selectedChatId, contacts]);
 
@@ -563,19 +567,13 @@ function ChatPageContent() {
     }
   };
 
-  /**
-   * Maneja la creación de un nuevo chat y el envío del primer mensaje.
-   * Realiza normalización de JID y pre-vinculación de identidad.
-   */
   const handleStartNewChat = async () => {
     if (!newChatPhone.trim() || !newChatMessage.trim() || !db) return;
     
-    // Normalización estricta del número
     const cleanPhone = newChatPhone.replace(/\D/g, '');
     const jid = cleanPhone.includes('@') ? cleanPhone : `${cleanPhone}@s.whatsapp.net`;
 
     try {
-      // 💡 CORRECCIÓN: Usamos cleanPhone como llave en Firebase para evitar el error del punto (.)
       await update(dbRef(db), {
         [`enlaces_lid/${cleanPhone}`]: cleanPhone, 
         [`clientes/${cleanPhone}`]: {
@@ -586,15 +584,13 @@ function ChatPageContent() {
         }
       });
 
-      // Envío del primer mensaje a la cola outbox
       await push(dbRef(db, 'whatsapp/outbox'), {
-        phone: jid, // Baileys SÍ necesita el JID real con puntos para enviar
+        phone: jid, 
         message: newChatMessage,
         timestamp: Date.now()
       });
 
-      // Actualizar UI
-      setSelectedChatId(cleanPhone); // Seleccionamos el número limpio para que la pantalla lo reconozca
+      setSelectedChatId(cleanPhone); 
       setIsNewChatOpen(false);
       setNewChatPhone('');
       setNewChatMessage('');
@@ -635,19 +631,46 @@ function ChatPageContent() {
     }
   };
 
+  // --- GUARDADO ATÓMICO UNIFICADO (DERECHA) ---
   const handleSaveContact = async () => {
-    if (!selectedChatId) return;
+    if (!selectedChatId || !db) return;
     setIsSavingContact(true);
+    
+    const cleanPhone = contactForm.phone.replace(/\D/g, '');
+    const nameUpper = (contactForm.name || '').toUpperCase();
+    const emailLower = (contactForm.email || '').toLowerCase();
+
     try {
-      await set(dbRef(db, `whatsapp/contacts/${selectedChatId}`), {
-        ...contactForm,
-        name: (contactForm.name || '').toUpperCase(),
+      const updates: Record<string, any> = {};
+      
+      // A) whatsapp/contacts/${selectedChatId}
+      updates[`whatsapp/contacts/${selectedChatId}`] = {
+        name: nameUpper,
+        phone: contactForm.phone,
+        email: emailLower,
         updatedAt: Date.now()
+      };
+
+      // B) enlaces_lid/${selectedChatId}
+      updates[`enlaces_lid/${selectedChatId}`] = cleanPhone;
+
+      // C) clientes/${cleanPhone}
+      if (cleanPhone) {
+        updates[`clientes/${cleanPhone}/telefono`] = cleanPhone;
+        updates[`clientes/${cleanPhone}/nombre`] = nameUpper;
+        updates[`clientes/${cleanPhone}/email`] = emailLower;
+      }
+
+      await update(dbRef(db), updates);
+      
+      toast({ 
+        title: 'Ficha Sincronizada', 
+        description: 'La identidad se ha actualizado en el CRM, el Guardián y la Ficha Maestra.' 
       });
       setIsSavingContact(false);
-      toast({ title: 'Contacto Actualizado' });
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      console.error("Error al guardar ficha:", err);
+      toast({ variant: 'destructive', title: 'Error al Guardar', description: err.message });
       setIsSavingContact(false);
     }
   };
@@ -803,18 +826,65 @@ function ChatPageContent() {
         )}
       </div>
 
+      {/* --- PANEL DERECHO: FICHA CLIENTE (Sincronizada con Directorio) --- */}
       <div className={cn("w-1/4 flex flex-col border-l bg-slate-50 transition-all min-w-[280px]", !selectedChatId && "hidden")}>
-        <div className="p-4 border-b bg-white shrink-0"><h2 className="text-lg font-bold flex items-center gap-2 text-slate-800"><User className="h-5 w-5 text-primary" />Ficha Cliente</h2></div>
+        <div className="p-4 border-b bg-white shrink-0">
+          <h2 className="text-lg font-bold flex items-center gap-2 text-slate-800">
+            <User className="h-5 w-5 text-primary" />
+            Ficha Cliente
+          </h2>
+        </div>
         <ScrollArea className="flex-1 p-6">
           <div className="space-y-6">
-            <div className="space-y-2"><Label className="text-xs uppercase text-slate-500 font-bold">Nombre Completo</Label><Input placeholder="JUAN PEREZ" className="bg-white uppercase" value={contactForm.name || ''} onChange={(e) => setContactForm({...contactForm, name: e.target.value})} /></div>
-            <div className="space-y-2"><Label className="text-xs uppercase text-slate-500 font-bold">Teléfono Real</Label><Input placeholder="+569..." className="bg-white" value={contactForm.phone || ''} onChange={(e) => setContactForm({...contactForm, phone: e.target.value})} /></div>
-            <div className="space-y-2"><Label className="text-xs uppercase text-slate-500 font-bold">Correo Electrónico</Label><Input placeholder="cliente@ejemplo.com" className="bg-white lowercase" value={contactForm.email || ''} onChange={(e) => setContactForm({...contactForm, email: e.target.value})} /></div>
+            <div className="space-y-2">
+              <Label className="text-[10px] uppercase text-slate-500 font-bold ml-1">Nombre Completo</Label>
+              <Input 
+                placeholder="JUAN PEREZ" 
+                className="bg-white font-bold uppercase" 
+                value={contactForm.name || ''} 
+                onChange={(e) => setContactForm({...contactForm, name: e.target.value.toUpperCase()})} 
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-[10px] uppercase text-slate-500 font-bold ml-1">Teléfono Real</Label>
+              <Input 
+                placeholder="Ej: 56912345678" 
+                className="bg-white font-mono" 
+                value={contactForm.phone || ''} 
+                onChange={(e) => setContactForm({...contactForm, phone: e.target.value})} 
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-[10px] uppercase text-slate-500 font-bold ml-1">Correo Electrónico</Label>
+              <Input 
+                placeholder="cliente@ejemplo.com" 
+                className="bg-white lowercase" 
+                value={contactForm.email || ''} 
+                onChange={(e) => setContactForm({...contactForm, email: e.target.value.toLowerCase()})} 
+              />
+            </div>
             <Separator />
-            <div className="p-4 bg-blue-50 rounded-lg border border-blue-100"><h4 className="text-xs font-bold text-blue-700 flex items-center gap-1 mb-2"><Clock className="h-3 w-3" />ID CHAT</h4><p className="text-[10px] text-blue-600 font-mono break-all">{selectedChatId}</p></div>
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
+              <h4 className="text-[10px] font-black text-blue-700 flex items-center gap-1 mb-2 uppercase tracking-widest">
+                <Clock className="h-3 w-3" />
+                ID de Chat (LID)
+              </h4>
+              <p className="text-[10px] text-blue-600 font-mono break-all leading-tight">
+                {selectedChatId}
+              </p>
+            </div>
           </div>
         </ScrollArea>
-        <div className="p-4 bg-white border-t mt-auto shrink-0"><Button className="w-full h-12 text-base font-bold shadow-md" onClick={handleSaveContact} disabled={isSavingContact}>{isSavingContact && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar Cambios</Button></div>
+        <div className="p-4 bg-white border-t mt-auto shrink-0">
+          <Button 
+            className="w-full h-12 text-base font-bold shadow-md gap-2" 
+            onClick={handleSaveContact} 
+            disabled={isSavingContact || !contactForm.name || !contactForm.phone}
+          >
+            {isSavingContact ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Sincronizar Ficha
+          </Button>
+        </div>
       </div>
     </div>
   );
