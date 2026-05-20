@@ -18,12 +18,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, ChevronDown, Pencil, Check, X } from 'lucide-react';
+import { Download, FileText, Loader2, ChevronDown, Pencil, Check, X, Building2 } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 // Raw types from firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
@@ -65,6 +66,13 @@ const statusColors: Record<ServiceStatus, string> = {
     'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200',
     'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
+
+const CORPORATE_COMPANIES = [
+    "AUXILIA CLUB ASISTENCIA S.A.",
+    "YOTESALVO.CL",
+    "ACE SEGUROS S.A.",
+    "PARTICULAR"
+];
 
 
 export default function PreInvoicesPage() {
@@ -133,7 +141,7 @@ export default function PreInvoicesPage() {
     const clientMap = useMemo(() => new Map(clients?.map(c => [c.id, c])), [clients]);
     const serviceTypeMap = useMemo(() => new Map(serviceTypes?.map(st => [st.id, st])), [serviceTypes]);
     const companyMap = useMemo(() => new Map(companies?.map(c => [c.id, c])), [companies]);
-    const companyNameToIdMap = useMemo(() => new Map(companies?.filter(c => c.name).map(c => [c.name.toUpperCase(), c.id])), [companies]);
+    const companyNameToIdMap = useMemo(() => new Map(companies?.filter(c => c.name).map(c => [(c.name || '').toUpperCase(), c.id])), [companies]);
 
     const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
     const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])),[manufacturers]);
@@ -182,7 +190,7 @@ export default function PreInvoicesPage() {
 
                 // Company filter
                 if (selectedCompanies.length > 0) {
-                    const serviceCompanyName = s.companyName?.toUpperCase() || s.client.company?.toUpperCase();
+                    const serviceCompanyName = (s.companyName || s.client.company || '').toUpperCase();
                     if (!serviceCompanyName) return false;
                     const serviceCompanyId = companyNameToIdMap.get(serviceCompanyName);
                     if (!serviceCompanyId || !selectedCompanies.includes(serviceCompanyId)) return false;
@@ -248,6 +256,7 @@ export default function PreInvoicesPage() {
     const handleExport = () => {
         const dataToExport = filteredServices.map(s => ({
             'Fecha': format(new Date(s.scheduledStartTime), 'dd-MM-yyyy'),
+            'Empresa': (s.companyName || s.client.company || 'PARTICULAR').toUpperCase(),
             'Expediente': s.expedienteId || s.id,
             'Servicio': s.serviceType.name,
             'Cliente': s.client.name,
@@ -356,6 +365,18 @@ export default function PreInvoicesPage() {
             toast({ variant: 'destructive', title: "Error", description: error.message });
         } finally {
             setIsSavingInline(false);
+        }
+    };
+
+    const handleCompanyChange = async (serviceId: string, newCompanyName: string) => {
+        if (!firestore) return;
+        try {
+            const serviceRef = doc(firestore, 'services', serviceId);
+            await updateDoc(serviceRef, { companyName: newCompanyName.toUpperCase() });
+            toast({ title: "Empresa actualizada", description: `Asignado correctamente a ${newCompanyName}` });
+        } catch (error: any) {
+            console.error("Error updating company inline:", error);
+            toast({ variant: 'destructive', title: "Error", description: error.message });
         }
     };
 
@@ -497,6 +518,7 @@ export default function PreInvoicesPage() {
                                 <TableHead>Nº Expediente</TableHead>
                                 <TableHead>Servicio</TableHead>
                                 <TableHead>Estado</TableHead>
+                                <TableHead>Empresa</TableHead>
                                 <TableHead>Cliente</TableHead>
                                 <TableHead>Marca</TableHead>
                                 <TableHead>Matricula</TableHead>
@@ -510,7 +532,7 @@ export default function PreInvoicesPage() {
                         <TableBody>
                             {isLoading ? (
                                 Array.from({length: 5}).map((_, i) => (
-                                    <TableRow key={i}><TableCell colSpan={14}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
+                                    <TableRow key={i}><TableCell colSpan={15}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
                                 ))
                             ) : filteredServices.length > 0 ? (
                                 filteredServices.map(service => {
@@ -518,6 +540,7 @@ export default function PreInvoicesPage() {
                                     const prefix = parts[0] || 'SRV';
                                     const number = parts.length > 1 ? parts.slice(1).join('-') : (service.clientInternalId || service.id.substring(0, 7));
                                     const isEditing = editingRowId === service.id;
+                                    const currentCompanyName = (service.companyName || service.client.company || 'PARTICULAR').toUpperCase();
 
                                     return (
                                         <TableRow key={service.id} 
@@ -561,7 +584,25 @@ export default function PreInvoicesPage() {
                                                     {service.status}
                                                 </Badge>
                                             </TableCell>
-                                            <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
+                                            <TableCell>
+                                                <Select 
+                                                    defaultValue={currentCompanyName} 
+                                                    onValueChange={(val) => handleCompanyChange(service.id, val)}
+                                                    disabled={!!service.isInvoiceGenerated}
+                                                >
+                                                    <SelectTrigger className="h-8 w-[180px] text-[10px] font-bold uppercase border-muted/50">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {CORPORATE_COMPANIES.map(company => (
+                                                            <SelectItem key={company} value={company} className="text-[10px] uppercase font-bold">
+                                                                {company}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap font-medium text-[11px] uppercase">{service.client.name}</TableCell>
                                             <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
                                             <TableCell className="font-mono">{service.vehicle.plateNumber}</TableCell>
                                             <TableCell>{service.vehicle.model.name}</TableCell>
@@ -598,7 +639,7 @@ export default function PreInvoicesPage() {
                                 })
                             ) : (
                                 <TableRow>
-                                    <TableCell colSpan={14} className="text-center text-muted-foreground py-10">
+                                    <TableCell colSpan={15} className="text-center text-muted-foreground py-10">
                                         No se encontraron servicios con los filtros seleccionados.
                                     </TableCell>
                                 </TableRow>
