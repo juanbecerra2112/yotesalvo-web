@@ -435,7 +435,8 @@ export default function PreInvoicesPage() {
                                     />
                                 </TableHead>
                                 <TableHead>Fecha</TableHead>
-                                <TableHead>Expediente</TableHead>
+                                <TableHead>Prefijo</TableHead>
+                                <TableHead>Nº Expediente</TableHead>
                                 <TableHead>Servicio</TableHead>
                                 <TableHead>Cliente</TableHead>
                                 <TableHead>Marca</TableHead>
@@ -450,45 +451,52 @@ export default function PreInvoicesPage() {
                         <TableBody>
                             {isLoading ? (
                                 Array.from({length: 5}).map((_, i) => (
-                                    <TableRow key={i}><TableCell colSpan={12}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
+                                    <TableRow key={i}><TableCell colSpan={13}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
                                 ))
                             ) : filteredServices.length > 0 ? (
-                                filteredServices.map(service => (
-                                    <TableRow key={service.id} 
-                                        data-state={selectedServices.includes(service.id) ? 'selected' : undefined}
-                                        className={cn(service.isInvoiceGenerated && "bg-muted/50 text-muted-foreground")}
-                                    >
-                                        <TableCell>
-                                            <Checkbox 
-                                                checked={selectedServices.includes(service.id)}
-                                                onCheckedChange={(checked) => {
-                                                    setSelectedServices(
-                                                        checked 
-                                                            ? [...selectedServices, service.id] 
-                                                            : selectedServices.filter((id) => id !== service.id)
-                                                    )
-                                                }}
-                                                disabled={!!service.isInvoiceGenerated}
-                                            />
-                                        </TableCell>
-                                        <TableCell>{format(new Date(service.scheduledStartTime), 'dd-MM-yyyy')}</TableCell>
-                                        <TableCell>{service.expedienteId || service.id}</TableCell>
-                                        <TableCell>{service.serviceType.name}</TableCell>
-                                        <TableCell>{service.client.name}</TableCell>
-                                        <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
-                                        <TableCell>{service.vehicle.plateNumber}</TableCell>
-                                        <TableCell>{service.vehicle.model.name}</TableCell>
-                                        <TableCell>{service.actualStartTime?.toDate ? format(service.actualStartTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
-                                        <TableCell>{service.actualEndTime?.toDate ? format(service.actualEndTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
-                                        <TableCell>{service.kmsRecorridos ?? 'N/A'}</TableCell>
-                                        <TableCell className="text-right font-mono">
-                                            {(service.totalPrice || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
-                                        </TableCell>
-                                    </TableRow>
-                                ))
+                                filteredServices.map(service => {
+                                    const parts = (service.prestacionIdentifier || '').split('-');
+                                    const prefix = parts[0] || '---';
+                                    const number = parts.length > 1 ? parts.slice(1).join('-') : (service.clientInternalId || service.id.substring(0, 7));
+
+                                    return (
+                                        <TableRow key={service.id} 
+                                            data-state={selectedServices.includes(service.id) ? 'selected' : undefined}
+                                            className={cn(service.isInvoiceGenerated && "bg-muted/50 text-muted-foreground")}
+                                        >
+                                            <TableCell>
+                                                <Checkbox 
+                                                    checked={selectedServices.includes(service.id)}
+                                                    onCheckedChange={(checked) => {
+                                                        setSelectedServices(
+                                                            checked 
+                                                                ? [...selectedServices, service.id] 
+                                                                : selectedServices.filter((id) => id !== service.id)
+                                                        )
+                                                    }}
+                                                    disabled={!!service.isInvoiceGenerated}
+                                                />
+                                            </TableCell>
+                                            <TableCell>{format(new Date(service.scheduledStartTime), 'dd-MM-yyyy')}</TableCell>
+                                            <TableCell className="font-bold text-primary">{prefix}</TableCell>
+                                            <TableCell className="font-mono text-xs">{number}</TableCell>
+                                            <TableCell>{service.serviceType.name}</TableCell>
+                                            <TableCell>{service.client.name}</TableCell>
+                                            <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
+                                            <TableCell>{service.vehicle.plateNumber}</TableCell>
+                                            <TableCell>{service.vehicle.model.name}</TableCell>
+                                            <TableCell>{service.actualStartTime?.toDate ? format(service.actualStartTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
+                                            <TableCell>{service.actualEndTime?.toDate ? format(service.actualEndTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
+                                            <TableCell>{service.kmsRecorridos ?? 'N/A'}</TableCell>
+                                            <TableCell className="text-right font-mono">
+                                                {(service.totalPrice || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })
                             ) : (
                                 <TableRow>
-                                    <TableCell colSpan={12} className="text-center text-muted-foreground py-10">
+                                    <TableCell colSpan={13} className="text-center text-muted-foreground py-10">
                                         No se encontraron servicios con los filtros seleccionados.
                                     </TableCell>
                                 </TableRow>
