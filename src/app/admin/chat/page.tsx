@@ -575,9 +575,9 @@ function ChatPageContent() {
     const jid = cleanPhone.includes('@') ? cleanPhone : `${cleanPhone}@s.whatsapp.net`;
 
     try {
-      // Pre-vinculación de seguridad (atómica)
+      // 💡 CORRECCIÓN: Usamos cleanPhone como llave en Firebase para evitar el error del punto (.)
       await update(dbRef(db), {
-        [`enlaces_lid/${jid}`]: cleanPhone,
+        [`enlaces_lid/${cleanPhone}`]: cleanPhone, 
         [`clientes/${cleanPhone}`]: {
           telefono: cleanPhone,
           requiere_humano: true,
@@ -588,13 +588,13 @@ function ChatPageContent() {
 
       // Envío del primer mensaje a la cola outbox
       await push(dbRef(db, 'whatsapp/outbox'), {
-        phone: jid,
+        phone: jid, // Baileys SÍ necesita el JID real con puntos para enviar
         message: newChatMessage,
         timestamp: Date.now()
       });
 
       // Actualizar UI
-      setSelectedChatId(cleanPhone);
+      setSelectedChatId(cleanPhone); // Seleccionamos el número limpio para que la pantalla lo reconozca
       setIsNewChatOpen(false);
       setNewChatPhone('');
       setNewChatMessage('');
@@ -612,7 +612,7 @@ function ChatPageContent() {
       });
     }
   };
-
+  
   const handleCreateNewClient = async () => {
     if (!newClientForm.name || !newClientForm.phone) return;
     setIsSavingNewClient(true);
