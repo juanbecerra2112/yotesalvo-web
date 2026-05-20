@@ -23,11 +23,6 @@ import {
   DialogDescription
 } from "@/components/ui/dialog";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -98,6 +93,15 @@ interface QuickResponse {
   titulo: string;
   mensaje: string;
 }
+
+/**
+ * Función auxiliar para limpiar JIDs de WhatsApp o identificadores de chat.
+ * Extrae solo el número antes del @.
+ */
+const cleanPhoneNumber = (id: string) => {
+  if (!id) return 'Desconocido';
+  return id.split('@')[0]; 
+};
 
 function ChatPageContent() {
   const { toast } = useToast();
@@ -502,7 +506,7 @@ function ChatPageContent() {
         if (cleanPhone) {
             updates[`clientes/${cleanPhone}/telefono`] = cleanPhone;
             updates[`clientes/${cleanPhone}/nombre`] = contactForm.name.toUpperCase();
-            updates[`clientes/${cleanPhone}/email`] = contactForm.email.toLowerCase();
+            updates[`clientes/${cleanPhone}/email`] = (contactForm.email || '').toLowerCase();
         }
 
         await update(dbRef(db), updates);
