@@ -47,19 +47,16 @@ import {
   Plus,
   X,
   CornerUpLeft,
-  Bold,
-  Italic,
-  Strikethrough,
   Smile,
   Paperclip,
   FileIcon,
-  UserPlus,
   Zap,
   ShieldCheck,
   Headset,
   Star,
   Shield,
-  Save
+  Save,
+  ArrowLeft
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -121,10 +118,6 @@ function ChatPageContent() {
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [newChatPhone, setNewChatPhone] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
-  
-  const [isNewClientOpen, setIsNewClientOpen] = useState(false);
-  const [newClientForm, setNewClientForm] = useState({ name: '', phone: '' });
-  const [isSavingNewClient, setIsSavingNewClient] = useState(false);
 
   const [replyingTo, setReplyingTo] = useState<{ messageId: string, body: string } | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -135,13 +128,11 @@ function ChatPageContent() {
 
   // --- ESTADOS IA CONTROL ---
   const [isHumanMode, setIsHumanMode] = useState(false);
-  const [isVipLoading, setIsVipLoading] = useState(false);
   const [isGuardianActive, setIsGuardianActive] = useState(true);
   const [isCurrentClientVip, setIsCurrentClientVip] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const alertAudio = useRef<HTMLAudioElement | null>(null);
   const isInitialHistoryLoaded = useRef(false);
@@ -288,7 +279,6 @@ function ChatPageContent() {
     });
   }, [db]);
 
-  // --- LÓGICA DE SINCRONIZACIÓN MODO HUMANO Y VIP ---
   useEffect(() => {
     if (!selectedChatId || !db) return;
 
@@ -310,7 +300,6 @@ function ChatPageContent() {
     };
   }, [selectedChatId, db]);
 
-  // --- LÓGICA GUARDIÁN GLOBAL ---
   useEffect(() => {
       if (!db) return;
       const guardianRef = dbRef(db, 'configuracion_ia/estado_guardian');
@@ -319,20 +308,6 @@ function ChatPageContent() {
       });
   }, [db]);
 
-  const handleToggleGuardian = async (checked: boolean) => {
-      if (!db) return;
-      try {
-          await set(dbRef(db, 'configuracion_ia/estado_guardian'), checked);
-          toast({ 
-              title: checked ? 'Guardián Global Activado' : 'Guardián Global Desactivado',
-              description: checked ? 'El bot identificará contactos nuevos.' : 'El bot ignorará contactos desconocidos.'
-          });
-      } catch (err) {
-          console.error(err);
-      }
-  };
-
-  // --- SINCRONIZACIÓN DE FICHA DE CLIENTE (DERECHA) ---
   useEffect(() => {
     if (selectedChatId) {
       const existing = contacts[selectedChatId];
@@ -349,6 +324,19 @@ function ChatPageContent() {
       setContactForm({ name: '', phone: '', email: '' });
     }
   }, [selectedChatId, contacts]);
+
+  const handleToggleGuardian = async (checked: boolean) => {
+    if (!db) return;
+    try {
+        await set(dbRef(db, 'configuracion_ia/estado_guardian'), checked);
+        toast({ 
+            title: checked ? 'Guardián Global Activado' : 'Guardián Global Desactivado',
+            description: checked ? 'El bot identificará contactos nuevos.' : 'El bot ignorará contactos desconocidos.'
+        });
+    } catch (err) {
+        console.error(err);
+    }
+  };
 
   const chatList = useMemo(() => {
     const groups: Record<string, any> = {};
@@ -401,499 +389,570 @@ function ChatPageContent() {
     if (!template) return;
     let finalMessage = template.mensaje;
     try {
-      const activeServicesRef = dbRef(db, `clientes/${selectedChatId}/servicios_activos`);
+      const cleanPhone = selectedChatId.replace(/\D/g, '');
+      const activeServicesRef = dbRef(db, `clientes/${cleanPhone}/servicios_activos`);
       const snapshot = await get(activeServicesRef);
+      
       let nombre = contacts[selectedChatId]?.name || selectedChatId;
       let fecha = "---";
       let hora = "---";
+
       if (snapshot.exists()) {
         const services = snapshot.val();
-        const firstServiceId = Object.keys(services)[0];
-        const serviceData = services[firstServiceId];
-        fecha = serviceData.fecha_recepcion || "---";
-        hora = serviceData.hora_recepcion || "---";
+        const firstId = Object.keys(services)[0];
+        const s = services[firstId];
+        fecha = s.fecha_recepcion || "---";
+        hora = s.hora_recepcion || "---";
       }
-      finalMessage = finalMessage.replace(/{{nombre_cliente}}/gi, nombre);
-      finalMessage = finalMessage.replace(/{{fecha_servicio}}/gi, fecha);
-      finalMessage = finalMessage.replace(/{{hora_servicio}}/gi, hora);
+
+      finalMessage = finalMessage.replace(/{{nombre_cliente}}/g, nombre);
+      finalMessage = finalMessage.replace(/{{fecha_servicio}}/g, fecha);
+      finalMessage = finalMessage.replace(/{{hora_servicio}}/g, hora);
+
       setOutboundText(finalMessage);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } catch (error) {
-      console.error("Error al inyectar plantilla:", error);
-      setOutboundText(finalMessage);
+    } catch (err) {
+      console.error(err);
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron recuperar datos del servicio.' });
     }
   };
 
-  const applyFormat = (symbol: string) => {
-    const input = inputRef.current;
-    if (!input) return;
-    const start = input.selectionStart;
-    const end = input.selectionEnd;
-    const selectedText = outboundText.substring(start, end);
-    const before = outboundText.substring(0, start);
-    const after = outboundText.substring(end);
-    const newText = before + symbol + selectedText + symbol + after;
-    setOutboundText(newText);
-    setTimeout(() => {
-      input.focus();
-      if (selectedText.length > 0) {
-        input.setSelectionRange(start + symbol.length, end + symbol.length);
-      } else {
-        input.setSelectionRange(start + symbol.length, start + symbol.length);
-      }
-    }, 0);
-  };
+  const handleSendMessage = () => {
+    if (!selectedChatId || !db || (!outboundText.trim() && !attachedFile)) return;
+    setIsSending(true);
 
-  const onEmojiClick = (emojiData: any) => {
-    const input = inputRef.current;
-    if (!input) return;
-    const start = input.selectionStart;
-    const end = input.selectionEnd;
-    const before = outboundText.substring(0, start);
-    const after = outboundText.substring(end);
-    const newText = before + emojiData.emoji + after;
-    setOutboundText(newText);
-    setTimeout(() => {
-      input.focus();
-      input.setSelectionRange(start + emojiData.emoji.length, start + emojiData.emoji.length);
-    }, 0);
-  };
+    const payload: any = {
+      phone: selectedChatId,
+      message: outboundText,
+      timestamp: Date.now()
+    };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setAttachedFile(file);
-      if (file.type.startsWith('image/')) {
-        setFilePreview(URL.createObjectURL(file));
-      } else {
+    if (replyingTo) {
+      payload.quotedMessageId = replyingTo.messageId;
+      payload.quotedText = replyingTo.body;
+    }
+
+    push(dbRef(db, 'whatsapp/outbox'), payload).then(() => {
+        setOutboundText('');
+        setReplyingTo(null);
+        setAttachedFile(null);
         setFilePreview(null);
-      }
-    }
+        setIsSending(false);
+    }).catch(err => {
+        console.error(err);
+        setIsSending(false);
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudo enviar el mensaje.' });
+    });
   };
 
-  const handlePaste = (e: React.ClipboardEvent) => {
-    const items = e.clipboardData.items;
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.indexOf('image') !== -1) {
-        const blob = items[i].getAsFile();
-        if (blob) {
-          const file = new File([blob], `pasted_image_${Date.now()}.png`, { type: blob.type });
-          setAttachedFile(file);
-          setFilePreview(URL.createObjectURL(file));
-        }
+  const handleStartNewChat = async () => {
+      const cleanPhone = newChatPhone.replace(/\D/g, '');
+      if (!cleanPhone || !newChatMessage.trim() || !db) return;
+
+      const jid = cleanPhone.includes('@') ? cleanPhone : `${cleanPhone}@s.whatsapp.net`;
+      
+      try {
+          const updates: Record<string, any> = {};
+          updates[`enlaces_lid/${jid}`] = cleanPhone;
+          updates[`clientes/${cleanPhone}`] = {
+              telefono: cleanPhone,
+              requiere_humano: true,
+              origen: 'iniciado_desde_panel'
+          };
+          updates[`whatsapp/contacts/${jid}`] = {
+              name: 'NUEVO CONTACTO',
+              phone: cleanPhone,
+              updatedAt: Date.now()
+          };
+          
+          await update(dbRef(db), updates);
+
+          await push(dbRef(db, 'whatsapp/outbox'), {
+              phone: jid,
+              message: newChatMessage,
+              timestamp: Date.now()
+          });
+
+          setSelectedChatId(jid);
+          setIsNewChatOpen(false);
+          setNewChatPhone('');
+          setNewChatMessage('');
+          toast({ title: 'Chat Iniciado', description: 'Mensaje enviado y cliente vinculado.' });
+      } catch (err: any) {
+          toast({ variant: 'destructive', title: 'Error', description: err.message });
       }
-    }
   };
 
-  const handleRemoveAttachment = () => {
-    setAttachedFile(null);
-    setFilePreview(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const handleSendMessage = async () => {
-    if (!selectedChatId || isSending || isUploading) return;
-    if (!outboundText.trim() && !attachedFile) return;
-    setIsSending(true); 
-    const textToSend = outboundText; 
-    setOutboundText(''); 
-    try {
-      let payload: any = { phone: selectedChatId, message: textToSend };
-      if (replyingTo) {
-        payload.quotedMessageId = replyingTo.messageId;
-        payload.quotedText = replyingTo.body;
-      }
-      if (attachedFile) {
-        setIsUploading(true);
-        const fileName = `${Date.now()}_${attachedFile.name}`;
-        const fileRef = storageRef(storage, `whatsapp_media/${fileName}`);
-        await uploadBytes(fileRef, attachedFile);
-        const downloadUrl = await getDownloadURL(fileRef);
-        if (attachedFile.type.startsWith('image/')) payload.imageUrl = downloadUrl;
-        else {
-          payload.documentUrl = downloadUrl;
-          payload.fileName = attachedFile.name;
-          payload.mimetype = attachedFile.type;
-        }
-        setIsUploading(false);
-      }
-      await push(dbRef(db, 'whatsapp/outbox'), payload);
-      setReplyingTo(null);
-      handleRemoveAttachment();
-    } catch (error) {
-       console.error("Error al enviar mensaje:", error);
-       setIsUploading(false);
-    } finally {
-      setTimeout(() => setIsSending(false), 500); 
-    }
-  };
-
-  // --- LÓGICA PASE VIP ---
-  const registrarClienteVIP = async () => {
+  const handleSaveContact = async () => {
     if (!selectedChatId || !db) return;
-    setIsVipLoading(true);
-    const cleanPhone = selectedChatId.replace(/\D/g, '');
+    setIsSavingContact(true);
+
+    const cleanPhone = contactForm.phone.replace(/\D/g, '');
 
     try {
-        await update(dbRef(db), {
-            [`enlaces_lid/${selectedChatId}`]: cleanPhone,
-            [`clientes/${cleanPhone}/telefono`]: cleanPhone,
-            [`clientes/${cleanPhone}/origen`]: 'creado_desde_panel',
-            [`clientes/${cleanPhone}/actualizadoEn`]: Date.now()
-        });
-        toast({ title: 'Pase VIP Creado', description: 'El Guardián ha sido desactivado para este contacto.' });
+        const updates: Record<string, any> = {};
+        updates[`whatsapp/contacts/${selectedChatId}`] = {
+            ...contactForm,
+            name: contactForm.name.toUpperCase(),
+            updatedAt: Date.now()
+        };
+        updates[`enlaces_lid/${selectedChatId}`] = cleanPhone;
+
+        if (cleanPhone) {
+            updates[`clientes/${cleanPhone}/telefono`] = cleanPhone;
+            updates[`clientes/${cleanPhone}/nombre`] = contactForm.name.toUpperCase();
+            updates[`clientes/${cleanPhone}/email`] = contactForm.email.toLowerCase();
+        }
+
+        await update(dbRef(db), updates);
+        toast({ title: 'Datos Guardados', description: 'Sincronización completa con CRM e IA.' });
     } catch (err: any) {
         toast({ variant: 'destructive', title: 'Error', description: err.message });
     } finally {
-        setIsVipLoading(false);
+        setIsSavingContact(false);
     }
   };
 
-  // --- LÓGICA SWITCH MODO HUMANO ---
-  const handleToggleHumanMode = async (checked: boolean) => {
+  const handleCreateVip = async () => {
     if (!selectedChatId || !db) return;
     const cleanPhone = selectedChatId.replace(/\D/g, '');
     
     try {
-        await update(dbRef(db, `clientes/${cleanPhone}`), {
-            requiere_humano: checked
-        });
+        const updates: Record<string, any> = {};
+        updates[`enlaces_lid/${selectedChatId}`] = cleanPhone;
+        updates[`clientes/${cleanPhone}`] = {
+            telefono: cleanPhone,
+            origen: 'creado_desde_panel',
+            actualizadoEn: Date.now()
+        };
+        await update(dbRef(db), updates);
+        toast({ title: 'Pase VIP Creado', description: 'El Guardián ha sido desactivado para este contacto.' });
+    } catch (err: any) {
+        toast({ variant: 'destructive', title: 'Error', description: err.message });
+    }
+  };
+
+  const handleToggleHumanMode = async (checked: boolean) => {
+    if (!selectedChatId || !db) return;
+    const cleanPhone = selectedChatId.replace(/\D/g, '');
+    try {
+        await set(dbRef(db, `clientes/${cleanPhone}/requiere_humano`), checked);
         toast({ 
-            title: checked ? 'Modo Humano Activo' : 'IA Salva Activada', 
-            description: checked ? 'El bot no responderá a este cliente.' : 'Salva retomará la conversación automáticamente.' 
+            title: checked ? 'Modo Humano Activado' : 'Modo IA Activado',
+            description: checked ? 'Salva ha sido silenciado para este chat.' : 'Salva volverá a responder automáticamente.'
         });
     } catch (err: any) {
         console.error(err);
     }
   };
 
-  const handleStartNewChat = async () => {
-    if (!newChatPhone.trim() || !newChatMessage.trim() || !db) return;
-    
-    const cleanPhone = newChatPhone.replace(/\D/g, '');
-    const jid = cleanPhone.includes('@') ? cleanPhone : `${cleanPhone}@s.whatsapp.net`;
-
-    try {
-      await update(dbRef(db), {
-        [`enlaces_lid/${cleanPhone}`]: cleanPhone, 
-        [`clientes/${cleanPhone}`]: {
-          telefono: cleanPhone,
-          requiere_humano: true,
-          origen: 'iniciado_desde_panel',
-          actualizadoEn: Date.now()
-        }
-      });
-
-      await push(dbRef(db, 'whatsapp/outbox'), {
-        phone: jid, 
-        message: newChatMessage,
-        timestamp: Date.now()
-      });
-
-      setSelectedChatId(cleanPhone); 
-      setIsNewChatOpen(false);
-      setNewChatPhone('');
-      setNewChatMessage('');
-      
-      toast({ 
-        title: 'Chat Iniciado', 
-        description: 'El mensaje ha sido enviado y el cliente ha sido vinculado automáticamente.' 
-      });
-    } catch (err: any) {
-      console.error("Error al iniciar nuevo chat:", err);
-      toast({ 
-        variant: 'destructive', 
-        title: 'Error al iniciar chat', 
-        description: err.message 
-      });
-    }
-  };
-  
-  const handleCreateNewClient = async () => {
-    if (!newClientForm.name || !newClientForm.phone) return;
-    setIsSavingNewClient(true);
-    const cleanPhone = newClientForm.phone.replace(/\D/g, '');
-    try {
-      await set(dbRef(db, `clientes/${cleanPhone}`), {
-        nombre: newClientForm.name.toUpperCase(),
-        telefono: cleanPhone,
-        fechaCreacion: Date.now(),
-        creadoPor: 'ADMIN_PANEL'
-      });
-      toast({ title: 'Cliente Registrado', description: `Se ha creado la ficha para ${newClientForm.name}.` });
-      setIsNewClientOpen(false);
-      setNewClientForm({ name: '', phone: '' });
-    } catch (err) {
-      console.error(err);
-      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar la ficha del cliente.' });
-    } finally {
-      setIsSavingNewClient(false);
-    }
-  };
-
-  // --- GUARDADO ATÓMICO UNIFICADO (DERECHA) ---
-  const handleSaveContact = async () => {
-    if (!selectedChatId || !db) return;
-    setIsSavingContact(true);
-    
-    const cleanPhone = contactForm.phone.replace(/\D/g, '');
-    const nameUpper = (contactForm.name || '').toUpperCase();
-    const emailLower = (contactForm.email || '').toLowerCase();
-
-    try {
-      const updates: Record<string, any> = {};
-      
-      // A) whatsapp/contacts/${selectedChatId}
-      updates[`whatsapp/contacts/${selectedChatId}`] = {
-        name: nameUpper,
-        phone: contactForm.phone,
-        email: emailLower,
-        updatedAt: Date.now()
-      };
-
-      // B) enlaces_lid/${selectedChatId}
-      updates[`enlaces_lid/${selectedChatId}`] = cleanPhone;
-
-      // C) clientes/${cleanPhone}
-      if (cleanPhone) {
-        updates[`clientes/${cleanPhone}/telefono`] = cleanPhone;
-        updates[`clientes/${cleanPhone}/nombre`] = nameUpper;
-        updates[`clientes/${cleanPhone}/email`] = emailLower;
-      }
-
-      await update(dbRef(db), updates);
-      
-      toast({ 
-        title: 'Ficha Sincronizada', 
-        description: 'La identidad se ha actualizado en el CRM, el Guardián y la Ficha Maestra.' 
-      });
-      setIsSavingContact(false);
-    } catch (err: any) {
-      console.error("Error al guardar ficha:", err);
-      toast({ variant: 'destructive', title: 'Error al Guardar', description: err.message });
-      setIsSavingContact(false);
-    }
-  };
-
   return (
-    <div className="flex h-[calc(100vh-100px)] w-full overflow-hidden rounded-xl border bg-white shadow-lg">
-      <div className="flex w-1/4 flex-col border-r bg-slate-50 min-w-[280px]">
-        <div className="p-4 space-y-4 shrink-0">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-slate-800">WhatsApp CRM</h2>
-                <div className="flex items-center gap-2 bg-slate-200/50 p-1 px-3 rounded-full border border-slate-300">
-                    <Label htmlFor="guardian-global" className="text-[9px] font-black uppercase text-slate-500 cursor-pointer">Guardián</Label>
-                    <Switch 
-                        id="guardian-global" 
-                        checked={isGuardianActive} 
-                        onCheckedChange={handleToggleGuardian}
-                        className="scale-75 data-[state=checked]:bg-primary"
-                    />
-                </div>
-            </div>
-            <div className="flex gap-2">
-                <Dialog open={isNewChatOpen} onOpenChange={setIsNewChatOpen}>
+    <div className="flex h-[calc(100vh-8rem)] w-full overflow-hidden border rounded-xl bg-background shadow-xl">
+      {/* SIDEBAR: LISTA DE CHATS */}
+      <div className="w-1/4 border-r flex flex-col bg-muted/10">
+        <div className="p-4 border-b space-y-4 bg-background">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold flex items-center gap-2">
+                <MessageSquare className="h-5 w-5 text-primary" />
+                Conversaciones
+            </h2>
+            <Dialog open={isNewChatOpen} onOpenChange={setIsNewChatOpen}>
                 <DialogTrigger asChild>
-                    <Button size="sm" className="h-8 gap-1 flex-1">
-                    <Plus className="h-4 w-4" />
-                    Nuevo Chat
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-primary">
+                        <Plus className="h-5 w-5" />
                     </Button>
                 </DialogTrigger>
                 <DialogContent>
-                    <DialogHeader><DialogTitle>Iniciar Nueva Conversación</DialogTitle></DialogHeader>
+                    <DialogHeader>
+                        <DialogTitle>Iniciar Nueva Conversación</DialogTitle>
+                        <DialogDescription>El cliente será vinculado automáticamente a la gestión manual.</DialogDescription>
+                    </DialogHeader>
                     <div className="space-y-4 py-4">
-                    <div className="space-y-2"><Label>Número de Teléfono</Label><Input placeholder="Ej: 56912345678" value={newChatPhone} onChange={(e) => setNewChatPhone(e.target.value)} /></div>
-                    <div className="space-y-2"><Label>Mensaje Inicial</Label><Input placeholder="Hola, te escribo de YoTeSalvo..." value={newChatMessage} onChange={(e) => setNewChatMessage(e.target.value)} /></div>
-                    </div>
-                    <DialogFooter><Button variant="outline" onClick={() => setIsNewChatOpen(false)}>Cancelar</Button><Button onClick={handleStartNewChat} disabled={!newChatPhone || !newChatMessage}>Enviar</Button></DialogFooter>
-                </DialogContent>
-                </Dialog>
-                <Dialog open={isNewClientOpen} onOpenChange={setIsNewClientOpen}>
-                    <DialogTrigger asChild><Button size="sm" variant="outline" className="h-8 gap-1 flex-1 border-primary/30 text-primary"><UserPlus className="h-4 w-4" />Cliente</Button></DialogTrigger>
-                    <DialogContent>
-                        <DialogHeader><DialogTitle>Ficha Maestra de Cliente</DialogTitle></DialogHeader>
-                        <div className="space-y-4 py-4">
-                            <div className="space-y-2"><Label>Nombre Completo</Label><Input placeholder="JUAN PEREZ" className="uppercase" value={newClientForm.name} onChange={(e) => setNewClientForm({...newClientForm, name: e.target.value})} /></div>
-                            <div className="space-y-2"><Label>Teléfono</Label><div className="flex items-center gap-2"><Badge variant="secondary" className="h-10 px-3">+56</Badge><Input placeholder="912345678" value={newClientForm.phone} onChange={(e) => setNewClientForm({...newClientForm, phone: e.target.value})} /></div></div>
+                        <div className="space-y-2">
+                            <Label>Teléfono de Destino</Label>
+                            <Input placeholder="56912345678" value={newChatPhone} onChange={e => setNewChatPhone(e.target.value)} />
                         </div>
-                        <DialogFooter><Button variant="outline" onClick={() => setIsNewClientOpen(false)}>Cancelar</Button><Button onClick={handleCreateNewClient} disabled={isSavingNewClient || !newClientForm.name || !newClientForm.phone}>{isSavingNewClient ? <Loader2 className="animate-spin h-4 w-4" /> : 'Guardar'}</Button></DialogFooter>
-                    </DialogContent>
-                </Dialog>
-            </div>
+                        <div className="space-y-2">
+                            <Label>Mensaje Inicial</Label>
+                            <Input placeholder="Hola..." value={newChatMessage} onChange={e => setNewChatMessage(e.target.value)} />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button onClick={handleStartNewChat} disabled={!newChatPhone || !newChatMessage.trim()}>Iniciar Chat</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
           </div>
-          <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input placeholder="Buscar chat..." className="pl-9 bg-white" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+
+          <div className="flex flex-col gap-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input 
+                    placeholder="Buscar contacto..." 
+                    className="pl-9 h-9"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
+              <div className="flex items-center justify-between px-1">
+                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Auto-Guardián</span>
+                  <Switch checked={isGuardianActive} onCheckedChange={handleToggleGuardian} className="scale-75" />
+              </div>
+          </div>
         </div>
-        <Separator />
+
         <ScrollArea className="flex-1">
-          <div className="flex flex-col">
-            {chatList.map((chat: any) => {
-              const contact = contacts[chat.chatId];
-              const isSelected = selectedChatId === chat.chatId;
-              return (
-                <div key={chat.chatId} onClick={() => setSelectedChatId(chat.chatId)} className={cn("cursor-pointer p-4 transition-colors hover:bg-slate-100 border-b", isSelected && "bg-white border-l-4 border-l-primary shadow-sm")}>
-                  <div className="flex justify-between items-start mb-1"><span className={cn("truncate font-bold text-sm", isSelected ? "text-primary" : "text-slate-700")}>{contact?.name || chat.chatId}</span><span className="text-[10px] text-slate-400 whitespace-nowrap ml-2">{format(chat.timestamp * 1000, 'HH:mm')}</span></div>
-                  <div className="flex items-center gap-1">{chat.fromMe && <CheckCheck className="h-3 w-3 text-blue-500" />}<p className="truncate text-xs text-slate-500 italic">{chat.lastBody}</p></div>
-                </div>
-              );
-            })}
+          <div className="divide-y">
+            {chatList.length === 0 ? (
+              <div className="p-8 text-center text-muted-foreground text-sm italic">
+                No hay actividad reciente
+              </div>
+            ) : (
+              chatList.map((chat: any) => {
+                const contact = contacts[chat.chatId];
+                const isActive = selectedChatId === chat.chatId;
+                return (
+                  <button
+                    key={chat.chatId}
+                    onClick={() => setSelectedChatId(chat.chatId)}
+                    className={cn(
+                      "w-full text-left p-4 hover:bg-muted/50 transition-all border-l-4",
+                      isActive ? "bg-background border-l-primary" : "border-l-transparent"
+                    )}
+                  >
+                    <div className="flex justify-between items-start mb-1">
+                      <p className="font-bold text-sm truncate uppercase flex-1 mr-2">
+                        {contact?.name || cleanPhoneNumber(chat.chatId)}
+                      </p>
+                      <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                        {format(chat.timestamp * 1000, 'HH:mm')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground line-clamp-1">
+                      {chat.fromMe && <span className="text-primary font-bold mr-1">Tú:</span>}
+                      {chat.lastBody}
+                    </p>
+                  </button>
+                );
+              })
+            )}
           </div>
         </ScrollArea>
       </div>
 
-      <div className="flex flex-1 flex-col bg-[#efeae2] relative min-w-0">
+      {/* ÁREA PRINCIPAL: CHAT ACTIVO */}
+      <div className="flex-1 flex flex-col bg-[#efeae2]">
         {selectedChatId ? (
           <>
-            <div className="flex items-center justify-between bg-white/80 p-4 backdrop-blur-sm border-b z-10 shrink-0">
+            {/* HEADER CHAT */}
+            <div className="p-4 border-b bg-background flex items-center justify-between shadow-sm z-10 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-slate-200 flex items-center justify-center"><User className="h-6 w-6 text-slate-500" /></div>
+                <Avatar className="h-10 w-10 border">
+                    <AvatarFallback>{(contacts[selectedChatId]?.name || '?').substring(0,2).toUpperCase()}</AvatarFallback>
+                </Avatar>
                 <div>
-                    <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-slate-800 uppercase">{contacts[selectedChatId]?.name || selectedChatId}</h3>
-                        {isCurrentClientVip && (
-                            <Badge variant="secondary" className="bg-emerald-100 text-emerald-700 border-emerald-200 gap-1 text-[9px] font-black h-5 py-0 px-2 uppercase tracking-tighter">
-                                <Star className="h-2.5 w-2.5 fill-current" /> Enlazado
-                            </Badge>
-                        )}
-                    </div>
-                    {contacts[selectedChatId]?.isTyping && <p className="text-[11px] text-green-500 italic animate-pulse font-medium">escribiendo...</p>}
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-bold text-sm uppercase">{contacts[selectedChatId]?.name || cleanPhoneNumber(selectedChatId)}</h3>
+                    {isCurrentClientVip && <Badge className="h-5 bg-green-100 text-green-700 border-green-200 text-[10px] font-black uppercase">🌟 Enlazado</Badge>}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground font-mono">{selectedChatId}</p>
                 </div>
               </div>
-              
-              {/* --- PANEL DE CONTROL IA --- */}
-              <div className="flex items-center gap-4 bg-slate-100 p-1.5 px-4 rounded-full border shadow-sm">
-                <div className="flex items-center gap-2 border-r pr-4 border-slate-300">
-                    <Button 
-                        size="sm" 
-                        variant={isCurrentClientVip ? "outline" : "ghost"} 
-                        className={cn(
-                            "h-7 text-[10px] font-black uppercase gap-1.5", 
-                            isCurrentClientVip ? "bg-emerald-50 text-emerald-600 border-emerald-200 cursor-default hover:bg-emerald-50" : "text-primary hover:bg-white"
-                        )}
-                        onClick={isCurrentClientVip ? undefined : registrarClienteVIP}
-                        disabled={isVipLoading}
-                    >
-                        {isVipLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : isCurrentClientVip ? <Shield className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                        {isCurrentClientVip ? 'Pase VIP Activo' : 'Crear Pase VIP'}
-                    </Button>
-                </div>
-                <div className="flex items-center gap-3">
-                    <div className="flex flex-col items-end">
-                        <Label htmlFor="human-mode" className="text-[9px] font-black uppercase text-slate-500 leading-none">Modo Humano</Label>
-                        <span className="text-[8px] text-muted-foreground uppercase tracking-tighter">Silenciar IA</span>
-                    </div>
-                    <Switch 
-                        id="human-mode"
-                        checked={isHumanMode}
-                        onCheckedChange={handleToggleHumanMode}
-                        className="data-[state=checked]:bg-destructive"
-                    />
-                    <Headset className={cn("h-4 w-4 transition-colors", isHumanMode ? "text-destructive" : "text-slate-300")} />
-                </div>
+
+              <div className="flex items-center gap-4">
+                  {!isCurrentClientVip && (
+                      <Button size="sm" onClick={handleCreateVip} variant="outline" className="h-8 gap-2 border-primary/20 text-primary">
+                          <Shield className="h-3.5 w-3.5" />
+                          Crear Pase VIP
+                      </Button>
+                  )}
+                  <div className="flex items-center gap-2 bg-muted/40 px-3 py-1.5 rounded-full border">
+                      <Label className="text-[10px] font-bold uppercase text-slate-500">Modo Humano</Label>
+                      <Switch checked={isHumanMode} onCheckedChange={handleToggleHumanMode} className="scale-75 data-[state=checked]:bg-green-500" />
+                  </div>
               </div>
             </div>
 
-            <ScrollArea className="flex-1 p-4">
-              <div className="flex flex-col gap-3 min-h-full">
+            {/* MENSAJES */}
+            <ScrollArea className="flex-1 p-6 bg-slate-50/20">
+              <div className="flex flex-col gap-3">
                 {activeChatMessages.map((msg) => (
-                  <div key={msg.id} className={cn("group flex flex-col max-w-[75%] rounded-lg px-3 py-2 text-sm shadow-sm relative", msg.fromMe ? "ml-auto bg-[#d9fdd3] text-slate-800 rounded-tr-none" : "mr-auto bg-white text-slate-800 rounded-tl-none")}>
-                    {!msg.fromMe && (<button onClick={() => setReplyingTo({ messageId: msg.messageId || msg.id, body: msg.body })} className="absolute -right-8 top-1/2 -translate-y-1/2 p-1.5 bg-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-primary z-20" title="Responder"><CornerUpLeft className="h-4 w-4" /></button>)}
-                    {msg.quotedBody && (<div className={cn("mb-1.5 p-2 rounded border-l-4 bg-black/5 text-[11px] line-clamp-2 italic", msg.fromMe ? "border-green-500" : "border-primary")}><p className="font-bold uppercase text-[9px] mb-0.5 opacity-60">En respuesta a:</p>{msg.quotedBody}</div>)}
-                    {msg.mediaUrl && (<div className="mb-2 rounded overflow-hidden border bg-black/5">{msg.type === 'imageMessage' ? (<a href={msg.mediaUrl} target="_blank" rel="noreferrer"><img src={msg.mediaUrl} alt="WhatsApp Media" className="max-w-full h-auto rounded cursor-pointer hover:opacity-90 transition-opacity" /></a>) : (<a href={msg.mediaUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 p-3 hover:bg-black/10 transition-colors"><FileIcon className="h-8 w-8 text-primary" /><div className="flex flex-col overflow-hidden"><span className="text-[10px] font-bold uppercase truncate">Documento</span><span className="text-[9px] opacity-60 truncate">Ver archivo</span></div></a>)}</div>)}
-                    <p className="whitespace-pre-wrap">{msg.body}</p>
-                    <span className="mt-1 self-end text-[10px] text-slate-500 flex items-center gap-1 opacity-80">{format(msg.timestamp * 1000, 'HH:mm')}{msg.fromMe && (<span className="flex items-center">{(!msg.ack || msg.ack === 0) && <Clock className="h-3.5 w-3.5 text-slate-400" />}{msg.ack === 1 && <Check className="h-3.5 w-3.5 text-slate-400" />}{msg.ack === 2 && <CheckCheck className="h-3.5 w-3.5 text-slate-400" />}{msg.ack >= 3 && <CheckCheck className="h-3.5 w-3.5 text-blue-500" />}</span>)}</span>
-                  </div>
+                    <div
+                        key={msg.id}
+                        className={cn(
+                        "group flex flex-col max-w-[75%] relative animate-in fade-in zoom-in-95 duration-300",
+                        msg.fromMe ? "ml-auto items-end" : "mr-auto items-start"
+                        )}
+                    >
+                        {!msg.fromMe && (
+                            <button 
+                                onClick={() => setReplyingTo({ messageId: msg.messageId || msg.id, body: msg.body })}
+                                className="absolute -right-8 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-primary"
+                            >
+                                <CornerUpLeft className="h-4 w-4" />
+                            </button>
+                        )}
+                        <div className={cn(
+                            "px-4 py-2 rounded-xl text-sm shadow-sm border",
+                            msg.fromMe 
+                                ? "bg-[#d9fdd3] text-slate-800 rounded-tr-none border-green-200" 
+                                : "bg-white text-slate-800 rounded-tl-none border-slate-200"
+                        )}>
+                            {msg.sentBy === 'EJECUTIVO_IA' && (
+                                <div className="flex items-center gap-1.5 mb-1.5 pb-1 border-b border-green-300/30 text-[9px] font-black text-green-700 uppercase tracking-tighter">
+                                    <Zap className="h-2.5 w-2.5" /> Robot Salva (AI)
+                                </div>
+                            )}
+                            {msg.quotedBody && (
+                                <div className="mb-2 p-2 bg-black/5 rounded-lg border-l-4 border-primary text-[10px] italic line-clamp-2 text-slate-500 bg-muted/50">
+                                    {msg.quotedBody}
+                                </div>
+                            )}
+                            <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
+                            <div className="flex items-center justify-end gap-1.5 mt-1.5 opacity-50">
+                                <span className="text-[9px] font-bold tabular-nums">
+                                    {format(msg.timestamp * 1000, 'HH:mm')}
+                                </span>
+                                {msg.fromMe && <CheckCheck className="h-3 w-3" />}
+                            </div>
+                        </div>
+                    </div>
                 ))}
-                <div ref={messagesEndRef} className="h-4 shrink-0" />
+                <div ref={messagesEndRef} />
               </div>
             </ScrollArea>
 
-            <div className="bg-white p-4 border-t space-y-3 shadow-lg shrink-0">
-              {replyingTo && (<div className="bg-slate-50 border-l-4 border-primary p-2 rounded-r-md flex justify-between items-start animate-in slide-in-from-bottom-2"><div className="flex-1 min-w-0"><p className="text-[10px] font-bold text-primary uppercase mb-0.5">Respondiendo a:</p><p className="text-xs text-slate-600 truncate italic">{replyingTo.body}</p></div><button onClick={() => setReplyingTo(null)} className="text-slate-400 hover:text-destructive p-0.5"><X className="h-4 w-4" /></button></div>)}
-              {attachedFile && (<div className="bg-slate-50 border-l-4 border-blue-500 p-3 rounded-r-md flex justify-between items-center animate-in zoom-in-95 duration-200"><div className="flex items-center gap-3 overflow-hidden">{filePreview ? (<div className="relative h-12 w-12 rounded border overflow-hidden shrink-0"><img src={filePreview} alt="Preview" className="h-full w-full object-cover" /></div>) : (<div className="h-12 w-12 rounded border bg-white flex items-center justify-center shrink-0"><FileIcon className="h-6 w-6 text-blue-500" /></div>)}<div className="min-w-0"><p className="text-[10px] font-bold text-blue-500 uppercase mb-0.5">Adjunto:</p><p className="text-xs text-slate-600 truncate font-medium">{attachedFile.name}</p></div></div><Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-destructive" onClick={handleRemoveAttachment}><X className="h-4 w-4" /></Button></div>)}
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-1"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => applyFormat('*')} title="Negrita"><Bold className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => applyFormat('_')} title="Cursiva"><Italic className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => applyFormat('~')} title="Tachado"><Strikethrough className="h-4 w-4" /></Button><Separator orientation="vertical" className="h-4 mx-1" /><Popover><PopoverTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" title="Emojis"><Smile className="h-4 w-4" /></Button></PopoverTrigger><PopoverContent className="w-auto p-0 border-0" side="top" align="start"><EmojiPicker onEmojiClick={onEmojiClick} /></PopoverContent></Popover><Separator orientation="vertical" className="h-4 mx-1" /><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => fileInputRef.current?.click()} title="Adjuntar"><Paperclip className="h-4 w-4" /></Button><input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" /></div>
-                <div className="flex items-center gap-2"><Zap className="h-3.5 w-3.5 text-amber-500 animate-pulse" /><Select onValueChange={handleQuickResponseSelect}><SelectTrigger className="h-8 w-48 text-[10px] uppercase font-bold bg-amber-50 border-amber-200 text-amber-700"><SelectValue placeholder="Respuestas Rápidas" /></SelectTrigger><SelectContent>{quickResponses.map((qr) => (<SelectItem key={qr.id} value={qr.id} className="text-xs uppercase font-medium">{qr.titulo}</SelectItem>))}</SelectContent></Select></div>
-              </div>
-              <div className="flex gap-2">
-                <textarea ref={inputRef} placeholder={replyingTo ? "Respuesta..." : "Mensaje..."} className="flex-1 min-h-[44px] max-h-[150px] p-3 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 bg-white resize-none text-sm normal-case placeholder:normal-case" value={outboundText} onChange={(e) => setOutboundText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }} onPaste={handlePaste} disabled={isSending || isUploading} />
-                <Button size="icon" className="h-11 w-11 shrink-0" onClick={handleSendMessage} disabled={(!outboundText.trim() && !attachedFile) || isSending || isUploading}>{isSending || isUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}</Button>
-              </div>
+            {/* ÁREA DE ENTRADA */}
+            <div className="p-4 bg-background border-t space-y-3 shrink-0 shadow-[0_-4px_10px_rgba(0,0,0,0.02)]">
+                {/* Herramientas Rápidas */}
+                <div className="flex items-center gap-3">
+                    <Select onValueChange={handleQuickResponseSelect}>
+                        <SelectTrigger className="w-56 h-8 text-[11px] font-bold uppercase border-primary/20 bg-primary/5 text-primary">
+                            <Zap className="h-3.5 w-3.5 mr-2" />
+                            <SelectValue placeholder="Respuestas Rápidas" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {quickResponses.map(r => (
+                                <SelectItem key={r.id} value={r.id} className="text-xs uppercase font-medium">{r.titulo}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                {replyingTo && (
+                    <div className="flex justify-between items-center bg-muted/30 p-2 px-4 rounded-xl border border-primary/10 animate-in slide-in-from-bottom-2">
+                        <div className="flex items-center gap-2 overflow-hidden">
+                            <CornerUpLeft className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <p className="text-[11px] italic text-muted-foreground truncate">
+                                Respondiendo a: {replyingTo.body}
+                            </p>
+                        </div>
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setReplyingTo(null)}>
+                            <X className="h-4 w-4" />
+                        </Button>
+                    </div>
+                )}
+
+                <div className="flex gap-3 items-end">
+                    <div className="flex-1 relative border rounded-2xl bg-slate-50 focus-within:ring-2 focus-within:ring-primary/20 transition-all">
+                        <textarea
+                            ref={inputRef}
+                            value={outboundText}
+                            onChange={(e) => setOutboundText(e.target.value)}
+                            placeholder="Escribe un mensaje..."
+                            className="w-full bg-transparent p-4 pr-12 min-h-[44px] max-h-32 text-sm border-0 focus:outline-none resize-none no-scrollbar"
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                    e.preventDefault();
+                                    handleSendMessage();
+                                }
+                            }}
+                        />
+                        <div className="absolute right-3 bottom-3 flex items-center gap-2">
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400">
+                                <Smile className="h-5 w-5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400">
+                                <Paperclip className="h-5 w-5" />
+                            </Button>
+                        </div>
+                    </div>
+                    <Button 
+                        onClick={handleSendMessage} 
+                        disabled={isSending || (!outboundText.trim() && !attachedFile)} 
+                        className="h-11 w-11 rounded-full bg-primary shadow-lg hover:shadow-primary/20 transition-all shrink-0"
+                    >
+                        {isSending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
+                    </Button>
+                </div>
             </div>
           </>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center text-slate-400"><MessageSquare className="mb-4 h-16 w-16 opacity-20" /><p>Selecciona una conversación</p></div>
+          <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground p-12 text-center space-y-4">
+             <div className="p-6 bg-background rounded-full shadow-inner">
+                <MessageCircle className="h-16 w-16 opacity-10" />
+             </div>
+             <div className="space-y-1">
+                <h3 className="text-xl font-black text-slate-400 uppercase tracking-tighter">Central de Mensajería</h3>
+                <p className="text-sm">Selecciona una conversación para iniciar la gestión operativa.</p>
+             </div>
+          </div>
         )}
       </div>
 
-      {/* --- PANEL DERECHO: FICHA CLIENTE (Sincronizada con Directorio) --- */}
-      <div className={cn("w-1/4 flex flex-col border-l bg-slate-50 transition-all min-w-[280px]", !selectedChatId && "hidden")}>
-        <div className="p-4 border-b bg-white shrink-0">
-          <h2 className="text-lg font-bold flex items-center gap-2 text-slate-800">
-            <User className="h-5 w-5 text-primary" />
-            Ficha Cliente
+      {/* PANEL DERECHO: FICHA CLIENTE */}
+      <div className="w-1/4 border-l bg-background flex flex-col">
+        <div className="p-4 border-b bg-muted/10 shrink-0">
+          <h2 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
+            <ShieldCheck className="h-3.5 w-3.5" /> Ficha de Identidad
           </h2>
         </div>
-        <ScrollArea className="flex-1 p-6">
-          <div className="space-y-6">
-            <div className="space-y-2">
-              <Label className="text-[10px] uppercase text-slate-500 font-bold ml-1">Nombre Completo</Label>
-              <Input 
-                placeholder="JUAN PEREZ" 
-                className="bg-white font-bold uppercase" 
-                value={contactForm.name || ''} 
-                onChange={(e) => setContactForm({...contactForm, name: e.target.value.toUpperCase()})} 
-              />
+
+        {selectedChatId ? (
+            <ScrollArea className="flex-1 p-6">
+                <div className="space-y-8 pb-10">
+                    {/* Identificación de Chat */}
+                    <div className="space-y-3">
+                        <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Referencia de Chat (LID)</Label>
+                        <div className="p-3 bg-slate-50 border rounded-xl font-mono text-[11px] break-all leading-relaxed text-slate-500">
+                            {selectedChatId}
+                        </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Formulario Editable */}
+                    <div className="space-y-6">
+                        <div className="space-y-2">
+                            <Label htmlFor="name" className="text-[10px] uppercase font-bold text-primary ml-1">Nombre Completo</Label>
+                            <div className="relative">
+                                <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <Input 
+                                    id="name" 
+                                    className="pl-9 font-bold uppercase bg-slate-50/50 focus:bg-white transition-colors"
+                                    placeholder="N/A"
+                                    value={contactForm.name}
+                                    onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="phone" className="text-[10px] uppercase font-bold text-primary ml-1">Teléfono Real</Label>
+                            <div className="relative">
+                                <Phone className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <Input 
+                                    id="phone" 
+                                    className="pl-9 font-mono bg-slate-50/50 focus:bg-white transition-colors"
+                                    placeholder="569XXXXXXXX"
+                                    value={contactForm.phone}
+                                    onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="email" className="text-[10px] uppercase font-bold text-primary ml-1">Correo Electrónico</Label>
+                            <div className="relative">
+                                <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <Input 
+                                    id="email" 
+                                    type="email"
+                                    className="pl-9 lowercase bg-slate-50/50 focus:bg-white transition-colors"
+                                    placeholder="cliente@email.com"
+                                    value={contactForm.email}
+                                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                                />
+                            </div>
+                        </div>
+
+                        <Button 
+                            className="w-full bg-primary hover:bg-primary/90 font-black h-12 shadow-lg"
+                            onClick={handleSaveContact}
+                            disabled={isSavingContact}
+                        >
+                            {isSavingContact ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Save className="mr-2 h-4 w-4" /> Guardar y Sincronizar</>}
+                        </Button>
+                    </div>
+
+                    <Separator />
+
+                    {/* Acciones de Contexto */}
+                    <div className="space-y-3">
+                         <Button variant="outline" className="w-full h-11 justify-start gap-3 border-slate-200 text-slate-600 font-bold hover:bg-slate-50 group">
+                             <div className="p-1.5 rounded-lg bg-slate-100 group-hover:bg-primary/10 transition-colors">
+                                <ActivityIcon className="h-4 w-4 text-slate-500 group-hover:text-primary" />
+                             </div>
+                             <span className="text-xs uppercase tracking-tight">Ver Historial de Servicios</span>
+                         </Button>
+                         <Button variant="outline" className="w-full h-11 justify-start gap-3 border-slate-200 text-slate-600 font-bold hover:bg-slate-50 group">
+                             <div className="p-1.5 rounded-lg bg-slate-100 group-hover:bg-primary/10 transition-colors">
+                                <MilestoneIcon className="h-4 w-4 text-slate-500 group-hover:text-primary" />
+                             </div>
+                             <span className="text-xs uppercase tracking-tight">Vincular con Expediente</span>
+                         </Button>
+                    </div>
+                </div>
+            </ScrollArea>
+        ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground italic">
+                <User className="h-12 w-12 mb-2 opacity-10" />
+                <p className="text-xs">Ficha no disponible</p>
             </div>
-            <div className="space-y-2">
-              <Label className="text-[10px] uppercase text-slate-500 font-bold ml-1">Teléfono Real</Label>
-              <Input 
-                placeholder="Ej: 56912345678" 
-                className="bg-white font-mono" 
-                value={contactForm.phone || ''} 
-                onChange={(e) => setContactForm({...contactForm, phone: e.target.value})} 
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-[10px] uppercase text-slate-500 font-bold ml-1">Correo Electrónico</Label>
-              <Input 
-                placeholder="cliente@ejemplo.com" 
-                className="bg-white lowercase" 
-                value={contactForm.email || ''} 
-                onChange={(e) => setContactForm({...contactForm, email: e.target.value.toLowerCase()})} 
-              />
-            </div>
-            <Separator />
-            <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
-              <h4 className="text-[10px] font-black text-blue-700 flex items-center gap-1 mb-2 uppercase tracking-widest">
-                <Clock className="h-3 w-3" />
-                ID de Chat (LID)
-              </h4>
-              <p className="text-[10px] text-blue-600 font-mono break-all leading-tight">
-                {selectedChatId}
-              </p>
-            </div>
-          </div>
-        </ScrollArea>
-        <div className="p-4 bg-white border-t mt-auto shrink-0">
-          <Button 
-            className="w-full h-12 text-base font-bold shadow-md gap-2" 
-            onClick={handleSaveContact} 
-            disabled={isSavingContact || !contactForm.name || !contactForm.phone}
-          >
-            {isSavingContact ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Sincronizar Ficha
-          </Button>
-        </div>
+        )}
       </div>
     </div>
   );
 }
 
-export default function WhatsAppCRMPage() {
+const cleanPhoneNumber = (id: string) => {
+  if (!id) return 'Desconocido';
+  return id.split('@')[0]; 
+};
+
+function ActivityIcon(props: any) {
   return (
-    <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-white"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>}>
-        <ChatPageContent />
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </svg>
+  )
+}
+
+function MilestoneIcon(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M18 6H5a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h13l4-3.5L18 6Z" />
+      <path d="M12 13v8" />
+      <path d="M12 3v3" />
+    </svg>
+  )
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>}>
+      <ChatPageContent />
     </Suspense>
   );
 }
