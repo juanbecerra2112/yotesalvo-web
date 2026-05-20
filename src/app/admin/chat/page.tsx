@@ -12,6 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { 
   Dialog,
   DialogContent,
@@ -39,7 +40,8 @@ import {
   User, 
   Mail,
   Phone, 
-  MessageSquare, 
+  MessageSquare,
+  MessageCircle,
   CheckCheck,
   Check,
   Loader2,
@@ -903,11 +905,6 @@ function ChatPageContent() {
     </div>
   );
 }
-
-const cleanPhoneNumber = (id: string) => {
-  if (!id) return 'Desconocido';
-  return id.split('@')[0]; 
-};
 
 function ActivityIcon(props: any) {
   return (
