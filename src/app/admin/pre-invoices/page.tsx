@@ -189,7 +189,7 @@ export default function PreInvoicesPage() {
                 if (startDate && serviceDate < startOfDay(startDate)) return false;
                 if (endDate && serviceDate > endOfDay(endDate)) return false;
 
-                // Company filter
+                // Company filter (Selection Multiple)
                 if (selectedCompanies.length > 0) {
                     const serviceCompanyName = (s.companyName || s.client.company || '').toUpperCase();
                     if (!serviceCompanyName) return false;
@@ -197,7 +197,7 @@ export default function PreInvoicesPage() {
                     if (!serviceCompanyId || !selectedCompanies.includes(serviceCompanyId)) return false;
                 }
                 
-                // Service Type filter
+                // Service Type filter (Selection Multiple)
                 if (selectedServiceTypes.length > 0 && !selectedServiceTypes.includes(s.serviceTypeId)) return false;
 
                 // Value filter
