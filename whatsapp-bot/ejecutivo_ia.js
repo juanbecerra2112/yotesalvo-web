@@ -5,7 +5,8 @@
  */
 
 const admin = require('firebase-admin');
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+// 🔥 Añadimos HarmCategory y HarmBlockThreshold para controlar los filtros
+const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require("@google/generative-ai");
 
 // 1. INICIALIZACIÓN DE SERVICIOS
 if (!admin.apps.length) {
@@ -126,7 +127,7 @@ messagesRef.on('child_added', async (snapshot) => {
             historialTexto = "No hay historial previo. Esta es una conversación nueva.";
         }
 
-   // 6. CONSTRUCCIÓN DEL CONTEXTO (Enterprise Prompting con Inyección de Datos y Entorno)
+        // 6. CONSTRUCCIÓN DEL CONTEXTO (Enterprise Prompting con Inyección de Datos y Entorno)
         
         // ============================================================================
         // ⏱️ RELOJ INTERNO, CLIMA Y CONTEXTO DEL DÍA (SANTIAGO DE CHILE)
@@ -194,7 +195,26 @@ ${config.prompt_reglas || 'Sé profesional. NUNCA inventes nombres, patentes o s
                 temperature: config.temperatura ?? 0.2, // Temperatura baja = Cero alucinaciones
                 topP: 0.95,
                 maxOutputTokens: 1024,
-            }
+            },
+            // 🔥 APAGADO DE FILTROS DE SEGURIDAD PARA LOGÍSTICA
+            safetySettings: [
+                {
+                    category: HarmCategory.HARM_CATEGORY_HARASSMENT,
+                    threshold: HarmBlockThreshold.BLOCK_NONE,
+                },
+                {
+                    category: HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                    threshold: HarmBlockThreshold.BLOCK_NONE,
+                },
+                {
+                    category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                    threshold: HarmBlockThreshold.BLOCK_NONE,
+                },
+                {
+                    category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+                    threshold: HarmBlockThreshold.BLOCK_NONE,
+                },
+            ]
         });
 
         // 🧩 INYECCIÓN DEL HISTORIAL EN EL PROMPT FINAL

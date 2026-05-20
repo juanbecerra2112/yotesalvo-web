@@ -563,17 +563,54 @@ function ChatPageContent() {
     }
   };
 
-  const handleStartNewChat = () => {
-    if (!newChatPhone.trim() || !newChatMessage.trim()) return;
+  /**
+   * Maneja la creación de un nuevo chat y el envío del primer mensaje.
+   * Realiza normalización de JID y pre-vinculación de identidad.
+   */
+  const handleStartNewChat = async () => {
+    if (!newChatPhone.trim() || !newChatMessage.trim() || !db) return;
+    
+    // Normalización estricta del número
     const cleanPhone = newChatPhone.replace(/\D/g, '');
-    push(dbRef(db, 'whatsapp/outbox'), {
-      phone: cleanPhone,
-      message: newChatMessage
-    });
-    setSelectedChatId(cleanPhone);
-    setIsNewChatOpen(false);
-    setNewChatPhone('');
-    setNewChatMessage('');
+    const jid = cleanPhone.includes('@') ? cleanPhone : `${cleanPhone}@s.whatsapp.net`;
+
+    try {
+      // Pre-vinculación de seguridad (atómica)
+      await update(dbRef(db), {
+        [`enlaces_lid/${jid}`]: cleanPhone,
+        [`clientes/${cleanPhone}`]: {
+          telefono: cleanPhone,
+          requiere_humano: true,
+          origen: 'iniciado_desde_panel',
+          actualizadoEn: Date.now()
+        }
+      });
+
+      // Envío del primer mensaje a la cola outbox
+      await push(dbRef(db, 'whatsapp/outbox'), {
+        phone: jid,
+        message: newChatMessage,
+        timestamp: Date.now()
+      });
+
+      // Actualizar UI
+      setSelectedChatId(cleanPhone);
+      setIsNewChatOpen(false);
+      setNewChatPhone('');
+      setNewChatMessage('');
+      
+      toast({ 
+        title: 'Chat Iniciado', 
+        description: 'El mensaje ha sido enviado y el cliente ha sido vinculado automáticamente.' 
+      });
+    } catch (err: any) {
+      console.error("Error al iniciar nuevo chat:", err);
+      toast({ 
+        variant: 'destructive', 
+        title: 'Error al iniciar chat', 
+        description: err.message 
+      });
+    }
   };
 
   const handleCreateNewClient = async () => {
