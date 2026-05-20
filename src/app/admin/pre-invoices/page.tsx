@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, ChevronDown, Pencil, Check, X, Building2 } from 'lucide-react';
+import { Download, FileText, Loader2, ChevronDown, Pencil, Check, X, Building2, MapPin } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
@@ -578,7 +578,17 @@ export default function PreInvoicesPage() {
                                                     </div>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
+                                            <TableCell className="whitespace-nowrap">
+                                                <div className="font-medium">{service.serviceType.name}</div>
+                                                {(service.origin || service.destination) && (
+                                                    <div className="flex items-center gap-1 text-[10px] text-slate-400 leading-tight mt-1 font-normal max-w-[200px] truncate">
+                                                        <MapPin className="h-3 w-3 flex-shrink-0" />
+                                                        <span className="truncate">{service.origin || 'N/A'}</span>
+                                                        <span className="opacity-50">→</span>
+                                                        <span className="truncate">{service.destination || 'N/A'}</span>
+                                                    </div>
+                                                )}
+                                            </TableCell>
                                             <TableCell>
                                                 <Badge variant="outline" className={cn("text-[10px] font-bold uppercase", statusColors[service.status])}>
                                                     {service.status}
@@ -655,7 +665,7 @@ export default function PreInvoicesPage() {
                 <DialogHeader>
                     <DialogTitle>Generar Factura</DialogTitle>
                     <DialogDescription>
-                        Asigna un número de prefactura, factura y sube el archivo para los {selectedServices.length} servicios seleccionados.
+                        Asigna un número de prefactura, factura y suber el archivo para los {selectedServices.length} servicios seleccionados.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4 py-4">
