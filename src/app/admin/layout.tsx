@@ -57,6 +57,7 @@ import {
   Upload,
   ChevronRight,
   Brain,
+  Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -123,6 +124,7 @@ const menuGroups = [
         title: "Directorio",
         icon: Users,
         items: [
+            { href: '/admin/contacts', icon: Search, label: 'Directorio WhatsApp' },
             { href: '/admin/clients', icon: Users, label: 'Clientes' },
             { href: '/admin/vehicles', icon: Car, label: 'Vehículos' },
             { href: '/admin/drivers', icon: UserRound, label: 'Colaboradores' },
