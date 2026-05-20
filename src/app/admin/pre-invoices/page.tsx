@@ -178,9 +178,21 @@ export default function PreInvoicesPage() {
                 return true;
             })
             .sort((a, b) => {
-                if (a.isInvoiceGenerated && !b.isInvoiceGenerated) return 1;
-                if (!a.isInvoiceGenerated && b.isInvoiceGenerated) return -1;
-                return new Date(a.scheduledStartTime).getTime() - new Date(b.scheduledStartTime).getTime();
+                // Lógica de ordenamiento solicitada: Doble nivel basado en prestacionIdentifier
+                // Formato esperado: "Prefijo-Numero" (ej: 123-1)
+                const idA = a.prestacionIdentifier || '';
+                const idB = b.prestacionIdentifier || '';
+
+                const [prefA, numA] = idA.split('-').map(v => parseInt(v, 10) || 0);
+                const [prefB, numB] = idB.split('-').map(v => parseInt(v, 10) || 0);
+
+                // Orden Primario: Prefijo (Parte 0)
+                if (prefA !== prefB) {
+                    return prefA - prefB;
+                }
+
+                // Orden Secundario: Nº Expediente (Parte 1)
+                return numA - numB;
             });
 
     }, [services, startDate, endDate, selectedCompanies, selectedServiceTypes, minValue, maxValue, clientMap, serviceTypeMap, companyNameToIdMap, resolvedVehiclesMap]);
