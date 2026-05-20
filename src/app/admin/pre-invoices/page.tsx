@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser, useDoc } from '@/firebase';
-import { collection, writeBatch, doc, query } from 'firebase/firestore';
+import { collection, writeBatch, doc, query, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { startOfMonth, endOfMonth, format, startOfDay, endOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -10,7 +10,7 @@ import * as XLSX from 'xlsx';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
-import type { Service, Client, ServiceType, Company, Vehicle, VehicleManufacturer, VehicleModel, Driver } from '@/lib/types';
+import type { Service, Client, ServiceType, Company, Vehicle, VehicleManufacturer, VehicleModel, Driver, ServiceStatus } from '@/lib/types';
 
 // Components
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -18,11 +18,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, ChevronDown } from 'lucide-react';
+import { Download, FileText, Loader2, ChevronDown, Pencil, Check, X } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu';
+import { Badge } from '@/components/ui/badge';
 
 // Raw types from firestore
 type RawService = Omit<Service, 'id' | 'client' | 'driver' | 'vehicle' | 'serviceType'> & {
@@ -49,6 +50,20 @@ type FullService = RawService & {
     client: Client;
     serviceType: ServiceType;
     vehicle: FullVehicle;
+};
+
+const statusColors: Record<ServiceStatus, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
+    'CERRADO': 'bg-green-100 text-green-800 border-green-200',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200',
+    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200',
+    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+    'ANULADO': 'bg-red-100 text-red-800 border-red-200',
+    'FALLIDO': 'bg-red-100 text-red-800 border-red-200',
+    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200',
+    'PENDIENTE REVISION TAXI': 'bg-gray-100 text-gray-800 border-gray-200',
+    'SOLICITADO': 'bg-gray-100 text-gray-800 border-gray-200',
+    'SOLICITADU': 'bg-gray-100 text-gray-800 border-gray-200',
 };
 
 
@@ -78,6 +93,11 @@ export default function PreInvoicesPage() {
     const [invoiceNumber, setInvoiceNumber] = useState('');
     const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
+
+    // State for Inline Editing
+    const [editingRowId, setEditingRowId] = useState<string | null>(null);
+    const [editValues, setEditValues] = useState<{ number: string, price: string }>({ number: '', price: '' });
+    const [isSavingInline, setIsSavingInline] = useState(false);
 
     useEffect(() => {
         setIsClient(true);
@@ -178,20 +198,11 @@ export default function PreInvoicesPage() {
                 return true;
             })
             .sort((a, b) => {
-                // Lógica de ordenamiento solicitada: Doble nivel basado en prestacionIdentifier
-                // Formato esperado: "Prefijo-Numero" (ej: 123-1)
                 const idA = a.prestacionIdentifier || '';
                 const idB = b.prestacionIdentifier || '';
-
                 const [prefA, numA] = idA.split('-').map(v => parseInt(v, 10) || 0);
                 const [prefB, numB] = idB.split('-').map(v => parseInt(v, 10) || 0);
-
-                // Orden Primario: Prefijo (Parte 0)
-                if (prefA !== prefB) {
-                    return prefA - prefB;
-                }
-
-                // Orden Secundario: Nº Expediente (Parte 1)
+                if (prefA !== prefB) return prefA - prefB;
                 return numA - numB;
             });
 
@@ -311,6 +322,41 @@ export default function PreInvoicesPage() {
                 return prev.filter(item => item !== id);
             }
         });
+    };
+
+    // Inline Editing Handlers
+    const handleStartEdit = (service: FullService) => {
+        const parts = (service.prestacionIdentifier || '').split('-');
+        const num = parts.length > 1 ? parts.slice(1).join('-') : (service.clientInternalId || service.id.substring(0, 7));
+        setEditingRowId(service.id);
+        setEditValues({
+            number: String(num),
+            price: String(service.totalPrice || 0)
+        });
+    };
+
+    const handleSaveInline = async (service: FullService) => {
+        if (!firestore) return;
+        setIsSavingInline(true);
+        try {
+            const parts = (service.prestacionIdentifier || '').split('-');
+            const prefix = parts[0] || 'SRV';
+            const newIdentifier = `${prefix}-${editValues.number}`;
+            
+            const serviceRef = doc(firestore, 'services', service.id);
+            await updateDoc(serviceRef, {
+                prestacionIdentifier: newIdentifier,
+                totalPrice: parseFloat(editValues.price) || 0
+            });
+            
+            toast({ title: "Registro actualizado" });
+            setEditingRowId(null);
+        } catch (error: any) {
+            console.error("Error updating service inline:", error);
+            toast({ variant: 'destructive', title: "Error", description: error.message });
+        } finally {
+            setIsSavingInline(false);
+        }
     };
 
     return (
@@ -450,6 +496,7 @@ export default function PreInvoicesPage() {
                                 <TableHead>Prefijo</TableHead>
                                 <TableHead>Nº Expediente</TableHead>
                                 <TableHead>Servicio</TableHead>
+                                <TableHead>Estado</TableHead>
                                 <TableHead>Cliente</TableHead>
                                 <TableHead>Marca</TableHead>
                                 <TableHead>Matricula</TableHead>
@@ -463,13 +510,14 @@ export default function PreInvoicesPage() {
                         <TableBody>
                             {isLoading ? (
                                 Array.from({length: 5}).map((_, i) => (
-                                    <TableRow key={i}><TableCell colSpan={13}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
+                                    <TableRow key={i}><TableCell colSpan={14}><Skeleton className="h-5 w-full" /></TableCell></TableRow>
                                 ))
                             ) : filteredServices.length > 0 ? (
                                 filteredServices.map(service => {
                                     const parts = (service.prestacionIdentifier || '').split('-');
-                                    const prefix = parts[0] || '---';
+                                    const prefix = parts[0] || 'SRV';
                                     const number = parts.length > 1 ? parts.slice(1).join('-') : (service.clientInternalId || service.id.substring(0, 7));
+                                    const isEditing = editingRowId === service.id;
 
                                     return (
                                         <TableRow key={service.id} 
@@ -489,26 +537,68 @@ export default function PreInvoicesPage() {
                                                     disabled={!!service.isInvoiceGenerated}
                                                 />
                                             </TableCell>
-                                            <TableCell>{format(new Date(service.scheduledStartTime), 'dd-MM-yyyy')}</TableCell>
+                                            <TableCell className="whitespace-nowrap">{format(new Date(service.scheduledStartTime), 'dd-MM-yyyy')}</TableCell>
                                             <TableCell className="font-bold text-primary">{prefix}</TableCell>
-                                            <TableCell className="font-mono text-xs">{number}</TableCell>
-                                            <TableCell>{service.serviceType.name}</TableCell>
-                                            <TableCell>{service.client.name}</TableCell>
+                                            <TableCell>
+                                                {isEditing ? (
+                                                    <div className="flex items-center gap-1">
+                                                        <Input 
+                                                            className="h-8 w-20 font-mono text-xs" 
+                                                            value={editValues.number} 
+                                                            onChange={e => setEditValues({...editValues, number: e.target.value})}
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex items-center gap-2 group cursor-pointer" onClick={() => handleStartEdit(service)}>
+                                                        <span className="font-mono text-xs">{number}</span>
+                                                        <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-50 transition-opacity" />
+                                                    </div>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap">{service.serviceType.name}</TableCell>
+                                            <TableCell>
+                                                <Badge variant="outline" className={cn("text-[10px] font-bold uppercase", statusColors[service.status])}>
+                                                    {service.status}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap">{service.client.name}</TableCell>
                                             <TableCell>{service.vehicle.model.manufacturer.name}</TableCell>
-                                            <TableCell>{service.vehicle.plateNumber}</TableCell>
+                                            <TableCell className="font-mono">{service.vehicle.plateNumber}</TableCell>
                                             <TableCell>{service.vehicle.model.name}</TableCell>
                                             <TableCell>{service.actualStartTime?.toDate ? format(service.actualStartTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
                                             <TableCell>{service.actualEndTime?.toDate ? format(service.actualEndTime.toDate(), 'HH:mm') : 'N/A'}</TableCell>
                                             <TableCell>{service.kmsRecorridos ?? 'N/A'}</TableCell>
-                                            <TableCell className="text-right font-mono">
-                                                {(service.totalPrice || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                            <TableCell className="text-right">
+                                                {isEditing ? (
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <Input 
+                                                            className="h-8 w-24 text-right font-mono" 
+                                                            type="number"
+                                                            value={editValues.price} 
+                                                            onChange={e => setEditValues({...editValues, price: e.target.value})}
+                                                        />
+                                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-green-600" onClick={() => handleSaveInline(service)} disabled={isSavingInline}>
+                                                            {isSavingInline ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-4 w-4" />}
+                                                        </Button>
+                                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-red-600" onClick={() => setEditingRowId(null)}>
+                                                            <X className="h-4 w-4" />
+                                                        </Button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex items-center justify-end gap-2 group cursor-pointer" onClick={() => handleStartEdit(service)}>
+                                                        <span className="font-mono font-bold">
+                                                            {(service.totalPrice || 0).toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                                        </span>
+                                                        <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-50 transition-opacity" />
+                                                    </div>
+                                                )}
                                             </TableCell>
                                         </TableRow>
                                     );
                                 })
                             ) : (
                                 <TableRow>
-                                    <TableCell colSpan={13} className="text-center text-muted-foreground py-10">
+                                    <TableCell colSpan={14} className="text-center text-muted-foreground py-10">
                                         No se encontraron servicios con los filtros seleccionados.
                                     </TableCell>
                                 </TableRow>
