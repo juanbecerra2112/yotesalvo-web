@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useStorage, useUser, useDoc } from '@/firebase';
 import { collection, writeBatch, doc, query, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { startOfMonth, endOfMonth, format, startOfDay, endOfDay } from 'date-fns';
+import { startOfMonth, endOfMonth, format, startOfDay, endOfDay, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 import * as XLSX from 'xlsx';
 import { useToast } from '@/hooks/use-toast';
@@ -319,20 +319,36 @@ export default function PreInvoicesPage() {
     }, [selectedServices, isAllSelected]);
 
     const handleExport = () => {
-        const dataToExport = filteredServices.map(s => ({
-            'Fecha': format(new Date(s.scheduledStartTime), 'dd-MM-yyyy'),
-            'Empresa': (s.companyName || s.client.company || 'PARTICULAR').toUpperCase(),
-            'Expediente': s.expedienteId || s.id,
-            'Servicio': s.serviceType.name,
-            'Cliente': s.client.name,
-            'Marca': s.vehicle.model.manufacturer.name,
-            'Matricula': s.vehicle.plateNumber,
-            'Modelo': s.vehicle.model.name,
-            'HORA LLEGADA': s.actualStartTime?.toDate ? format(s.actualStartTime.toDate(), 'HH:mm') : 'N/A',
-            'HORA TERMINO': s.actualEndTime?.toDate ? format(s.actualEndTime.toDate(), 'HH:mm') : 'N/A',
-            'KMS Recorridos': s.kmsRecorridos ?? 'N/A',
-            'Costo Servicio NETO': s.totalPrice || 0,
-        }));
+        const dataToExport = filteredServices.map(s => {
+            const idParts = (s.prestacionIdentifier || '').split('-');
+            
+            const safeTime = (val: any) => {
+                if (!val || val === 'N/A') return '00:00';
+                try {
+                    const date = val.toDate ? val.toDate() : new Date(val);
+                    if (!isValid(date)) return '00:00';
+                    return format(date, 'HH:mm');
+                } catch {
+                    return '00:00';
+                }
+            };
+
+            return {
+                'Fecha': format(new Date(s.scheduledStartTime), 'dd-MM-yyyy'),
+                'Empresa': (s.companyName || s.client.company || 'PARTICULAR').toUpperCase(),
+                'Prefijo': idParts[0] || '',
+                'Nº Expediente': idParts[1] || '',
+                'Servicio': s.serviceType.name,
+                'Cliente': s.client.name,
+                'Marca': s.vehicle.model.manufacturer.name,
+                'Matricula': s.vehicle.plateNumber,
+                'Modelo': s.vehicle.model.name,
+                'Hora Llegada': safeTime(s.actualStartTime),
+                'Hora Termino': safeTime(s.actualEndTime),
+                'KMS Recorridos': Number(s.kmsRecorridos) || 0,
+                'Costo Servicio NETO': s.totalPrice || 0,
+            };
+        });
 
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
