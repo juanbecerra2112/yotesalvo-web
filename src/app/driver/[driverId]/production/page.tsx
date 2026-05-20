@@ -19,7 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft, Edit2, History, Car, Clock, Flag, MapPin, User, Activity } from 'lucide-react';
+import { Download, FileText, Loader2, DollarSign, Calendar, ArrowLeft, Edit2, History, Car, Clock, Flag, MapPin, User, Activity, Wrench } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
