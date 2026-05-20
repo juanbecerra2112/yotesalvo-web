@@ -90,8 +90,11 @@ export default function PreInvoicesPage() {
     // Filters
     const [startDate, setStartDate] = useState<Date | undefined>();
     const [endDate, setEndDate] = useState<Date | undefined>();
+    
+    // Persistent Filter State
     const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
     const [selectedServiceTypes, setSelectedServiceTypes] = useState<string[]>([]);
+    
     const [minValue, setMinValue] = useState('');
     const [maxValue, setMaxValue] = useState('');
 
@@ -108,12 +111,42 @@ export default function PreInvoicesPage() {
     const [editValues, setEditValues] = useState<{ number: string, price: string }>({ number: '', price: '' });
     const [isSavingInline, setIsSavingInline] = useState(false);
 
+    // Mount logic: Load saved filters and set dates
     useEffect(() => {
         setIsClient(true);
         const now = new Date();
         setStartDate(startOfMonth(now));
         setEndDate(endOfMonth(now));
+
+        // Persistence Restoration
+        if (typeof window !== 'undefined') {
+            const savedCompanies = localStorage.getItem('preInvoices_selectedCompanies');
+            const savedTypes = localStorage.getItem('preInvoices_selectedServiceTypes');
+
+            if (savedCompanies) {
+                try {
+                    setSelectedCompanies(JSON.parse(savedCompanies));
+                } catch (e) {
+                    console.error("Error parsing saved companies:", e);
+                }
+            }
+            if (savedTypes) {
+                try {
+                    setSelectedServiceTypes(JSON.parse(savedTypes));
+                } catch (e) {
+                    console.error("Error parsing saved service types:", e);
+                }
+            }
+        }
     }, []);
+
+    // Save to localStorage when filters change
+    useEffect(() => {
+        if (isClient && typeof window !== 'undefined') {
+            localStorage.setItem('preInvoices_selectedCompanies', JSON.stringify(selectedCompanies));
+            localStorage.setItem('preInvoices_selectedServiceTypes', JSON.stringify(selectedServiceTypes));
+        }
+    }, [selectedCompanies, selectedServiceTypes, isClient]);
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
