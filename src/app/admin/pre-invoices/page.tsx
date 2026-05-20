@@ -94,6 +94,7 @@ export default function PreInvoicesPage() {
     // Persistent Filter State
     const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
     const [selectedServiceTypes, setSelectedServiceTypes] = useState<string[]>([]);
+    const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
     
     const [minValue, setMinValue] = useState('');
     const [maxValue, setMaxValue] = useState('');
@@ -122,6 +123,7 @@ export default function PreInvoicesPage() {
         if (typeof window !== 'undefined') {
             const savedCompanies = localStorage.getItem('preInvoices_selectedCompanies');
             const savedTypes = localStorage.getItem('preInvoices_selectedServiceTypes');
+            const savedStatuses = localStorage.getItem('preInvoices_selectedStatuses');
 
             if (savedCompanies) {
                 try {
@@ -137,6 +139,13 @@ export default function PreInvoicesPage() {
                     console.error("Error parsing saved service types:", e);
                 }
             }
+            if (savedStatuses) {
+                try {
+                    setSelectedStatuses(JSON.parse(savedStatuses));
+                } catch (e) {
+                    console.error("Error parsing saved statuses:", e);
+                }
+            }
         }
     }, []);
 
@@ -145,8 +154,9 @@ export default function PreInvoicesPage() {
         if (isClient && typeof window !== 'undefined') {
             localStorage.setItem('preInvoices_selectedCompanies', JSON.stringify(selectedCompanies));
             localStorage.setItem('preInvoices_selectedServiceTypes', JSON.stringify(selectedServiceTypes));
+            localStorage.setItem('preInvoices_selectedStatuses', JSON.stringify(selectedStatuses));
         }
-    }, [selectedCompanies, selectedServiceTypes, isClient]);
+    }, [selectedCompanies, selectedServiceTypes, selectedStatuses, isClient]);
 
     // Data fetching
     const servicesQuery = useMemoFirebase(() => {
@@ -179,6 +189,13 @@ export default function PreInvoicesPage() {
 
     const modelMap = useMemo(() => new Map(models?.map((m) => [m.id, m])), [models]);
     const manufacturerMap = useMemo(() => new Map(manufacturers?.map((m) => [m.id, m])),[manufacturers]);
+    
+    const uniqueStatuses = useMemo(() => {
+        if (!services) return [];
+        const statusSet = new Set(services.map(s => s.status));
+        return Array.from(statusSet).sort();
+    }, [services]);
+
     const resolvedVehiclesMap = useMemo(() => {
         const map = new Map<string, FullVehicle>();
         if (vehicles && modelMap.size > 0 && manufacturerMap.size > 0) {
@@ -233,6 +250,9 @@ export default function PreInvoicesPage() {
                 // Service Type filter (Selection Multiple)
                 if (selectedServiceTypes.length > 0 && !selectedServiceTypes.includes(s.serviceTypeId)) return false;
 
+                // Status filter (Selection Multiple)
+                if (selectedStatuses.length > 0 && !selectedStatuses.includes(s.status)) return false;
+
                 // Value filter
                 const serviceValue = s.totalPrice || 0;
                 if (serviceValue < min || serviceValue > max) return false;
@@ -259,7 +279,7 @@ export default function PreInvoicesPage() {
                 return numA - numB;
             });
 
-    }, [services, startDate, endDate, selectedCompanies, selectedServiceTypes, minValue, maxValue, clientMap, serviceTypeMap, companyNameToIdMap, resolvedVehiclesMap]);
+    }, [services, startDate, endDate, selectedCompanies, selectedServiceTypes, selectedStatuses, minValue, maxValue, clientMap, serviceTypeMap, companyNameToIdMap, resolvedVehiclesMap]);
     
     const totals = useMemo(() => {
         const neto = filteredServices.reduce((acc, service) => acc + (service.totalPrice || 0), 0);
@@ -439,7 +459,7 @@ export default function PreInvoicesPage() {
             <CardHeader>
                 <CardTitle>Filtros</CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <div className="space-y-2 col-span-1 lg:col-span-2 grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                         <Label>Fecha de Inicio</Label>
@@ -504,6 +524,28 @@ export default function PreInvoicesPage() {
                                     onCheckedChange={(checked) => handleMultiSelectChange(setSelectedServiceTypes)(st.id, !!checked)}
                                 >
                                     {st.name}
+                                </DropdownMenuCheckboxItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+                <div className="space-y-2">
+                    <Label>Estado</Label>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" className="w-full justify-between">
+                                <span>{selectedStatuses.length > 0 ? `${selectedStatuses.length} seleccionado(s)` : 'Todos los estados'}</span>
+                                <ChevronDown className="h-4 w-4 opacity-50" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
+                             {uniqueStatuses.map(status => (
+                                <DropdownMenuCheckboxItem
+                                    key={status}
+                                    checked={selectedStatuses.includes(status)}
+                                    onCheckedChange={(checked) => handleMultiSelectChange(setSelectedStatuses)(status, !!checked)}
+                                >
+                                    {status}
                                 </DropdownMenuCheckboxItem>
                             ))}
                         </DropdownMenuContent>
