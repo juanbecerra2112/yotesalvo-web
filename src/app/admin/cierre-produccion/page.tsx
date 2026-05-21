@@ -24,11 +24,23 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Combobox } from '@/components/ui/combobox';
 import { CreditCard, DollarSign, Calendar, FileText, Loader2, Save, Send, Download } from 'lucide-react';
 import type { Service, Driver } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 const RETENTION_RATE = 0.1525; // 15.25% para 2026 en Chile
 
 const formatCurrency = (value: number) => {
     return value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' });
+};
+
+const statusColors: Record<string, string> = {
+    'FINALIZADO': 'bg-green-100 text-green-800 border-green-200',
+    'CERRADO': 'bg-green-100 text-green-800 border-green-200',
+    'EN CURSO': 'bg-blue-100 text-blue-800 border-blue-200',
+    'ASIGNADO': 'bg-sky-100 text-sky-800 border-sky-200',
+    'POR ASIGNAR': 'bg-yellow-100 text-yellow-800 border-yellow-200',
+    'ANULADO': 'bg-red-100 text-red-800 border-red-200',
+    'FALLIDO': 'bg-red-100 text-red-800 border-red-200',
+    'PENDIENTE REVISION': 'bg-gray-100 text-gray-800 border-gray-200',
 };
 
 export default function CierreProduccionPage() {
@@ -397,12 +409,13 @@ export default function CierreProduccionPage() {
                                     <TableHead>Prestación</TableHead>
                                     <TableHead>Vehículo</TableHead>
                                     <TableHead>Origen</TableHead>
+                                    <TableHead>Estado</TableHead>
                                     <TableHead className="text-right">Monto ($)</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {isLoadingServices || isLoadingManual ? (
-                                    <TableRow><TableCell colSpan={6}><Skeleton className="h-20 w-full" /></TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={7}><Skeleton className="h-20 w-full" /></TableCell></TableRow>
                                 ) : filteredServices.map((s: any) => (
                                     <TableRow key={s.id} className="group">
                                         <TableCell className="text-xs">
@@ -416,6 +429,11 @@ export default function CierreProduccionPage() {
                                             <p className="text-muted-foreground">{s.vehicleManufacturerName} {s.vehicleModelName}</p>
                                         </TableCell>
                                         <TableCell className="text-[10px] max-w-[150px] truncate">{s.origin || 'N/A'}</TableCell>
+                                        <TableCell>
+                                            <Badge variant="outline" className={cn("text-[10px] font-bold uppercase", statusColors[s.status || 'FINALIZADO'])}>
+                                                {s.status || 'FINALIZADO'}
+                                            </Badge>
+                                        </TableCell>
                                         <TableCell className="text-right">
                                             {editingServiceId === s.id ? (
                                                 <Input 

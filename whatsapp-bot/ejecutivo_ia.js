@@ -1,14 +1,17 @@
 /**
  * @fileOverview Ejecutivo Virtual IA - "Salva" (Versión Atómica Basada en Datos + Memoria)
  * Microservicio independiente encargado de la lógica cognitiva del chatbot.
- * Escucha mensajes, extrae la ficha del cliente, recupera historial, consulta a Gemini 2.5 Flash y gestiona outbox.
+ * Escucha mensajes, extrae la ficha del cliente, recupera historial, consulta a Gemini y gestiona outbox.
  */
 
 const admin = require('firebase-admin');
-// 🔥 Añadimos HarmCategory y HarmBlockThreshold para controlar los filtros
 const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require("@google/generative-ai");
+const http = require('http'); // Requisito para que Cloud Run no mate el contenedor
 
+
+// ============================================================================
 // 1. INICIALIZACIÓN DE SERVICIOS
+// ============================================================================
 if (!admin.apps.length) {
     admin.initializeApp({
         databaseURL: process.env.FIREBASE_DATABASE_URL
@@ -116,19 +119,21 @@ messagesRef.on('child_added', async (snapshot) => {
                 }
             });
 
-            // Orden cronológico
-            mensajesPrevios.sort((a, b) => a.timestamp - b.timestamp);
+          // Orden cronológico
+          mensajesPrevios.sort((a, b) => a.timestamp - b.timestamp);
 
-            historialTexto = mensajesPrevios.map(m => {
-                const autor = m.fromMe ? "Salva (Tú)" : "Cliente";
-                return `${autor}: ${m.body}`;
-            }).join("\n");
-        } else {
-            historialTexto = "No hay historial previo. Esta es una conversación nueva.";
-        }
+          historialTexto = mensajesPrevios.map(m => {
+              // Diferenciamos si el mensaje lo envió un humano desde el panel o fue Salva
+              let autor = "Cliente";
+              if (m.fromMe) {
+                  autor = (m.sentBy === 'EJECUTIVO_IA') ? "Salva (Tú)" : "Ejecutivo Humano (Juan Ignacio/Equipo)";
+              }
+              return `${autor}: ${m.body}`;
+          }).join("\n");
+      } else {
+          historialTexto = "No hay historial previo. Esta es una conversación nueva.";
+      }
 
-        // 6. CONSTRUCCIÓN DEL CONTEXTO (Enterprise Prompting con Inyección de Datos y Entorno)
-        
         // ============================================================================
         // ⏱️ RELOJ INTERNO, CLIMA Y CONTEXTO DEL DÍA (SANTIAGO DE CHILE)
         // ============================================================================
@@ -138,20 +143,20 @@ messagesRef.on('child_added', async (snapshot) => {
         const fechaHoy = ahora.toLocaleDateString('es-CL', { ...opcionesFecha, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
         const horaHoy = ahora.toLocaleTimeString('es-CL', { ...opcionesFecha, hour: '2-digit', minute: '2-digit' });
 
-        // 1. Lógica de Fin de Semana
+        // Lógica de Fin de Semana
         const diaSemana = ahora.getDay(); // 0 = Domingo, 6 = Sábado
         let contextoDia = (diaSemana === 0 || diaSemana === 6) 
             ? "Es fin de semana. Adopta un tono un poco más relajado y deséale al cliente un excelente descanso." 
             : "Es día hábil de semana. Mantén un ritmo ejecutivo, ágil y resolutivo.";
 
-        // 2. Lógica de Feriados Chilenos (Lista de fechas inamovibles y principales)
+        // Lógica de Feriados Chilenos
         const mesDia = ahora.toLocaleDateString('en-US', { ...opcionesFecha, month: '2-digit', day: '2-digit' }).replace('/', '-');
         const feriadosChile = ['01-01', '05-01', '05-21', '06-21', '07-16', '08-15', '09-18', '09-19', '10-31', '11-01', '12-08', '12-25']; 
         if (feriadosChile.includes(mesDia)) {
             contextoDia += " Además, ¡HOY ES FERIADO EN CHILE! Tenlo en cuenta para tu empatía y desearle un buen día festivo.";
         }
 
-        // 3. Consulta rápida del clima en tiempo real (Coordenadas sector Pudahuel/Aeropuerto)
+        // Consulta rápida del clima (Aeropuerto)
         let climaTexto = "";
         try {
             const resClima = await fetch('https://api.open-meteo.com/v1/forecast?latitude=-33.4352&longitude=-70.7936&current_weather=true');
@@ -164,14 +169,14 @@ messagesRef.on('child_added', async (snapshot) => {
             console.log("[SISTEMA IA] Clima temporalmente no disponible.");
         }
 
-        // 4. Armado final del Prompt del Sistema
+        // 6. CONSTRUCCIÓN DEL CONTEXTO (Enterprise Prompting)
         const systemInstruction = `
 [CONTEXTO ESPACIO-TEMPORAL DEL SISTEMA]
 Hoy es ${fechaHoy}. La hora actual es ${horaHoy} (Hora de Santiago de Chile). 
 ${climaTexto}
 CONTEXTO DEL ÁNIMO DIARIO: ${contextoDia}
 
-Utiliza obligatoriamente esta fecha como tu "hoy" para calcular si los servicios de la ficha técnica son para hoy, mañana o días futuros. Si es relevante para el viaje, puedes mencionar el clima de forma natural y cortés (ej: sugerir abrigo si hace mucho frío).
+Utiliza obligatoriamente esta fecha como tu "hoy" para calcular si los servicios de la ficha técnica son para hoy, mañana o días futuros. Si es relevante para el viaje, puedes mencionar el clima de forma natural y cortés.
 
 ${config.prompt_identidad || 'Eres Salva, el ejecutivo virtual de YoTeSalvo.cl.'}
 
@@ -185,35 +190,24 @@ REGLAS DE ORO:
 ${config.prompt_reglas || 'Sé profesional. NUNCA inventes nombres, patentes o servicios que no estén en la ficha técnica.'}
         `.trim();
 
-        // 7. PROCESAMIENTO CON GEMINI 2.5 FLASH
+        // 7. PROCESAMIENTO CON GEMINI
         console.log(`[IA-THINK] Analizando datos reales e historial para ${phone}...`);
         
+        // Uso de gemini-1.5-flash (El endpoint más estable de la API de Node actual)
         const model = genAI.getGenerativeModel({ 
-            model: "gemini-2.5-flash",
+            model: "gemini-3.5-flash",
             systemInstruction: systemInstruction,
             generationConfig: {
-                temperature: config.temperatura ?? 0.2, // Temperatura baja = Cero alucinaciones
+                temperature: config.temperatura ?? 0.2, 
                 topP: 0.95,
-                maxOutputTokens: 1024,
+                maxOutputTokens: 2000, 
+                stopSequences: [], // LIMPIO: Para que NO corte los mensajes
             },
-            // 🔥 APAGADO DE FILTROS DE SEGURIDAD PARA LOGÍSTICA
             safetySettings: [
-                {
-                    category: HarmCategory.HARM_CATEGORY_HARASSMENT,
-                    threshold: HarmBlockThreshold.BLOCK_NONE,
-                },
-                {
-                    category: HarmCategory.HARM_CATEGORY_HATE_SPEECH,
-                    threshold: HarmBlockThreshold.BLOCK_NONE,
-                },
-                {
-                    category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
-                    threshold: HarmBlockThreshold.BLOCK_NONE,
-                },
-                {
-                    category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
-                    threshold: HarmBlockThreshold.BLOCK_NONE,
-                },
+                { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+                { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
+                { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_NONE },
+                { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_NONE },
             ]
         });
 
@@ -231,6 +225,13 @@ INSTRUCCIÓN: Responde de forma natural al "[NUEVO MENSAJE DEL CLIENTE AHORA]". 
 
         const result = await model.generateContent(promptConMemoria);
         const response = await result.response;
+        
+        // Control de errores de corte
+        const candidate = response.candidates[0];
+        if (candidate.finishReason !== "STOP") {
+            console.warn(`[IA-WARNING] La respuesta se cortó por la razón: ${candidate.finishReason}`);
+        }
+
         const aiResponseText = response.text();
 
         if (aiResponseText && aiResponseText.trim()) {
