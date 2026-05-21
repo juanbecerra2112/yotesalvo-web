@@ -8,7 +8,6 @@ const admin = require('firebase-admin');
 const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require("@google/generative-ai");
 const http = require('http'); // Requisito para que Cloud Run no mate el contenedor
 
-
 // ============================================================================
 // 1. INICIALIZACIÓN DE SERVICIOS
 // ============================================================================
@@ -195,7 +194,7 @@ ${config.prompt_reglas || 'Sé profesional. NUNCA inventes nombres, patentes o s
         
         // Uso de gemini-1.5-flash (El endpoint más estable de la API de Node actual)
         const model = genAI.getGenerativeModel({ 
-            model: "gemini-3.5-flash",
+            model: "gemini-1.5-flash",
             systemInstruction: systemInstruction,
             generationConfig: {
                 temperature: config.temperatura ?? 0.2, 

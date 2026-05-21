@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
 import { collection, doc, query, where, updateDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -22,11 +22,28 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Combobox } from '@/components/ui/combobox';
-import { CreditCard, DollarSign, Calendar, FileText, Loader2, Save, Send, Download } from 'lucide-react';
+import { CreditCard, DollarSign, Calendar, FileText, Loader2, Save, Send, Download, ChevronDown, Check } from 'lucide-react';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuCheckboxItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { Service, Driver } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const RETENTION_RATE = 0.1525; // 15.25% para 2026 en Chile
+
+const AVAILABLE_STATUSES = [
+    'POR ASIGNAR', 
+    'ASIGNADO', 
+    'EN CURSO', 
+    'FINALIZADO', 
+    'FALLIDO', 
+    'ANULADO', 
+    'CERRADO', 
+    'PENDIENTE REVISION'
+];
 
 const formatCurrency = (value: number) => {
     return value.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' });
@@ -52,6 +69,7 @@ export default function CierreProduccionPage() {
     // Filtros
     const [selectedMonth, setSelectedMonth] = useState(startOfMonth(new Date()));
     const [selectedDriverId, setSelectedDriverId] = useState('');
+    const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
     
     // Estados de ajustes manuales
     const [anticipos, setAnticipos] = useState(0);
@@ -62,6 +80,26 @@ export default function CierreProduccionPage() {
     const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
     const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
     const [paymentFile, setInvoiceFile] = useState<File | null>(null);
+    const [isMounted, setIsClient] = useState(false);
+
+    // Lógica de Persistencia para Filtros
+    useEffect(() => {
+        setIsClient(true);
+        const savedStatuses = localStorage.getItem('cierreProd_selectedStatuses');
+        if (savedStatuses) {
+            try {
+                setSelectedStatuses(JSON.parse(savedStatuses));
+            } catch (e) {
+                console.error("Error al cargar estados persistidos");
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        if (isMounted) {
+            localStorage.setItem('cierreProd_selectedStatuses', JSON.stringify(selectedStatuses));
+        }
+    }, [selectedStatuses, isMounted]);
 
     // Consultas Firebase
     const driversQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'drivers') : null, [firestore, user]);
@@ -85,18 +123,23 @@ export default function CierreProduccionPage() {
     }, [firestore, selectedDriverId]);
     const { data: manualProductions, isLoading: isLoadingManual } = useCollection<any>(manualProdQuery);
 
-    // Procesamiento de datos combinado
+    // Procesamiento de datos combinado con filtro de estado reactivo
     const filteredServices = useMemo(() => {
         const monthStart = selectedMonth;
         const monthEnd = endOfMonth(selectedMonth);
 
+        const filterByStatus = (s: any) => {
+            if (selectedStatuses.length === 0) return true;
+            return selectedStatuses.includes(s.status);
+        };
+
         const appServices = (rawServices || [])
             .filter(s => {
-                if (s.status === 'ANULADO') return false;
                 if (!s.scheduledStartTime) return false;
                 const serviceDate = parseISO(s.scheduledStartTime);
                 return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
             })
+            .filter(filterByStatus)
             .map(s => ({ ...s, isManual: false }));
 
         const manualServices = (manualProductions || [])
@@ -105,11 +148,12 @@ export default function CierreProduccionPage() {
                 const serviceDate = parseISO(s.scheduledStartTime);
                 return isWithinInterval(serviceDate, { start: monthStart, end: monthEnd });
             })
+            .filter(filterByStatus)
             .map(s => ({ ...s, isManual: true }));
 
         return [...appServices, ...manualServices]
             .sort((a, b) => parseISO(a.scheduledStartTime).getTime() - parseISO(b.scheduledStartTime).getTime());
-    }, [rawServices, manualProductions, selectedMonth]);
+    }, [rawServices, manualProductions, selectedMonth, selectedStatuses]);
 
     const totals = useMemo(() => {
         const bruto = filteredServices.reduce((acc, s) => acc + (s.valorColaborador || s.amount || 0), 0);
@@ -309,6 +353,13 @@ export default function CierreProduccionPage() {
         }
     };
 
+    const handleStatusChange = (status: string, checked: boolean) => {
+        setSelectedStatuses(prev => {
+            if (checked) return [...prev, status];
+            return prev.filter(s => s !== status);
+        });
+    };
+
     return (
         <div className="flex flex-col gap-6 p-4">
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -343,6 +394,32 @@ export default function CierreProduccionPage() {
                                 onChange={setSelectedDriverId} 
                                 placeholder="Seleccionar conductor..." 
                             />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Estado Prestación</Label>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="outline" className="w-full justify-between h-10 font-normal">
+                                        <span className="truncate">
+                                            {selectedStatuses.length > 0 
+                                                ? `${selectedStatuses.length} seleccionado(s)` 
+                                                : "Todos los estados"}
+                                        </span>
+                                        <ChevronDown className="h-4 w-4 opacity-50" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent className="w-[--radix-popover-trigger-width]">
+                                    {AVAILABLE_STATUSES.map(status => (
+                                        <DropdownMenuCheckboxItem
+                                            key={status}
+                                            checked={selectedStatuses.includes(status)}
+                                            onCheckedChange={(checked) => handleStatusChange(status, !!checked)}
+                                        >
+                                            {status}
+                                        </DropdownMenuCheckboxItem>
+                                    ))}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
                         </div>
                     </CardContent>
                 </Card>
@@ -388,7 +465,7 @@ export default function CierreProduccionPage() {
                 <CardHeader className="flex flex-row items-center justify-between">
                     <div>
                         <CardTitle>Listado de Prestaciones</CardTitle>
-                        <CardDescription>Servicios realizados y cargas manuales (excluye anulados).</CardDescription>
+                        <CardDescription>Servicios realizados y cargas manuales.</CardDescription>
                     </div>
                     <div className="flex gap-2">
                         <Button variant="outline" onClick={handleDownloadPDF} disabled={filteredServices.length === 0}>
