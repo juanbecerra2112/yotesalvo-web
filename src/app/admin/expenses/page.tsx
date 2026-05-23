@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -19,6 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Separator } from '@/components/ui/separator';
 import {
     Dialog,
     DialogContent,
@@ -47,7 +47,6 @@ import {
     CheckCircle2,
     Mail,
     X,
-    Separator
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Driver } from '@/lib/types';
@@ -385,7 +384,7 @@ export default function AdminExpensesPage() {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="py-6 space-y-6">
+                    <div className="py-6 space-y-6" onPaste={handlePaste}>
                         <div className="bg-slate-900 text-white p-6 rounded-xl text-center shadow-inner">
                             <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">Monto Total a Transferir</p>
                             <p className="text-4xl font-black tabular-nums">{formatCurrency(totalToRefund)}</p>
@@ -397,10 +396,7 @@ export default function AdminExpensesPage() {
                                     <Paperclip className="h-4 w-4" />
                                     Comprobante de Transferencia
                                 </Label>
-                                <div 
-                                    className="border-2 border-dashed rounded-xl p-4 transition-colors hover:bg-muted/50 group relative"
-                                    onPaste={handlePaste}
-                                >
+                                <div className="border-2 border-dashed rounded-xl p-4 transition-colors hover:bg-muted/50 group relative">
                                     {!receiptPreview ? (
                                         <div className="flex flex-col items-center justify-center py-4 gap-2 text-muted-foreground">
                                             <p className="text-xs font-medium">Sube un archivo o presiona <kbd className="bg-muted px-1 rounded border">Ctrl+V</kbd> para pegar</p>
@@ -459,14 +455,14 @@ export default function AdminExpensesPage() {
 
                     <DialogFooter className="gap-2 sm:gap-0 pt-4 border-t">
                         <DialogClose asChild>
-                            <Button variant="ghost" disabled={isSubmittingPayment}>Cancelar</Button>
+                            <Button variant="ghost" disabled={isSubmitting}>Cancelar</Button>
                         </DialogClose>
                         <Button 
                             className="bg-green-600 hover:bg-green-700 font-bold px-8 h-12"
                             onClick={handleConfirmPayment}
-                            disabled={isSubmittingPayment || !transferReceipt}
+                            disabled={isSubmitting || !transferReceipt}
                         >
-                            {isSubmittingPayment ? (
+                            {isSubmitting ? (
                                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Procesando Pago...</>
                             ) : (
                                 "Confirmar y Notificar Pago"
