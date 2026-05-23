@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { ArrowRight, Clock, Car, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell, MapPin } from 'lucide-react';
+import { ArrowRight, Clock, Car, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell, MapPin, DollarSign } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
 import { format, startOfDay, isBefore } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -26,6 +26,7 @@ import CoordinatorDashboard from '../components/CoordinatorDashboard';
 import { StatusBar } from '@/components/ui/status-bar';
 import NotificationButton from '@/components/ui/NotificationButton';
 import DriverNotificationCenter from '@/components/ui/DriverNotificationCenter';
+import RendicionGastosDialog from '../components/RendicionGastosDialog';
 
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -100,6 +101,7 @@ export default function DriverDashboard() {
 
     const [isSharingLocation, setIsSharingLocation] = useState(false);
     const [locationError, setLocationError] = useState<string | null>(null);
+    const [isRendicionOpen, setIsRendicionOpen] = useState(false);
     const watchIdRef = useRef<number | null>(null);
 
     // Hardcoded Coordinator UID
@@ -436,13 +438,13 @@ export default function DriverDashboard() {
             </CardContent>
         </Card>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card>
-                <CardHeader>
+                <CardHeader className="p-4">
                     <CardTitle className="flex items-center gap-2 text-base"><BarChart className="h-5 w-5 text-primary" />Producción</CardTitle>
                 </CardHeader>
-                <CardContent>
-                    <Button asChild className="w-full">
+                <CardContent className="p-4 pt-0">
+                    <Button asChild className="w-full" size="sm">
                         <Link href={`/driver/${driverId}/production`}>
                             Ver Resumen
                             <ArrowRight className="ml-2 h-4 w-4" />
@@ -451,15 +453,26 @@ export default function DriverDashboard() {
                 </CardContent>
             </Card>
             <Card>
-                <CardHeader>
+                <CardHeader className="p-4">
                     <CardTitle className="flex items-center gap-2 text-base"><User className="h-5 w-5 text-primary" />Mis Datos</CardTitle>
                 </CardHeader>
-                <CardContent>
-                    <Button asChild className="w-full">
+                <CardContent className="p-4 pt-0">
+                    <Button asChild className="w-full" size="sm" variant="outline">
                         <Link href={`/driver/${driverId}/profile`}>
                             Actualizar
                             <ArrowRight className="ml-2 h-4 w-4" />
                         </Link>
+                    </Button>
+                </CardContent>
+            </Card>
+            <Card className="border-blue-200 bg-blue-50/50">
+                <CardHeader className="p-4">
+                    <CardTitle className="flex items-center gap-2 text-base"><DollarSign className="h-5 w-5 text-blue-600" />Gastos</CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-0">
+                    <Button onClick={() => setIsRendicionOpen(true)} className="w-full bg-blue-600 hover:bg-blue-700" size="sm">
+                        Rendición de Gastos
+                        <PlusCircle className="ml-2 h-4 w-4" />
                     </Button>
                 </CardContent>
             </Card>
@@ -480,6 +493,12 @@ export default function DriverDashboard() {
                 </TabsContent>
             </Tabs>
         </section>
+
+        <RendicionGastosDialog 
+            isOpen={isRendicionOpen} 
+            setIsOpen={setIsRendicionOpen} 
+            driverId={driverId} 
+        />
       </div>
     );
     
