@@ -244,7 +244,8 @@ function ChatPageContent() {
   }, [searchParams, db, toast]);
 
   useEffect(() => {
-    const msgsQuery = query(dbRef(db, 'whatsapp/messages'), limitToLast(200));
+    // Aumento del límite de mensajes a 1000 para cargar un historial más extenso en la barra lateral
+    const msgsQuery = query(dbRef(db, 'whatsapp/messages'), limitToLast(1000));
     return onValue(msgsQuery, (snapshot) => {
       const data = snapshot.val();
       if (data) {
@@ -289,7 +290,7 @@ function ChatPageContent() {
     if (!selectedChatId || !db) return;
 
     const cleanPhone = selectedChatId.replace(/\D/g, '');
-    const humanModeRef = dbRef(db, `clientes/${cleanPhone}/requiere_humano`);
+    const humanModeRef = dbRef(db, `clientes/${cleanPhone}/requiere_human`);
     const vipRef = dbRef(db, `enlaces_lid/${selectedChatId}`);
 
     const unsubHuman = onValue(humanModeRef, (snapshot) => {
@@ -541,7 +542,7 @@ function ChatPageContent() {
     if (!selectedChatId || !db) return;
     const cleanPhone = selectedChatId.replace(/\D/g, '');
     try {
-        await set(dbRef(db, `clientes/${cleanPhone}/requiere_humano`), checked);
+        await set(dbRef(db, `clientes/${cleanPhone}/requiere_human`), checked);
         toast({ 
             title: checked ? 'Modo Humano Activado' : 'Modo IA Activado',
             description: checked ? 'Salva ha sido silenciado para este chat.' : 'Salva volverá a responder automáticamente.'
@@ -630,7 +631,8 @@ function ChatPageContent() {
                         {contact?.name || cleanPhoneNumber(chat.chatId)}
                       </p>
                       <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                        {format(chat.timestamp * 1000, 'HH:mm')}
+                        {/* Formato de tiempo actualizado para mostrar día/mes y hora */}
+                        {format(chat.timestamp * 1000, 'dd/MM HH:mm')}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground line-clamp-1">
