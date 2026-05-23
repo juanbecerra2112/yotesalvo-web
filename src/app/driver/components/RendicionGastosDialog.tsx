@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useUser, useStorage, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, where, addDoc, serverTimestamp, orderBy } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { startOfMonth, endOfMonth, format, parseISO } from 'date-fns';
+import { startOfMonth, endOfMonth, format, parseISO, subDays } from 'date-fns';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,23 +37,30 @@ export default function RendicionGastosDialog({ isOpen, setIsOpen, driverId }: R
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
-  // Consulta de servicios del mes en curso (Finalizados o Fallidos)
+  // Consulta de servicios de los últimos 30 días (Finalizados o Fallidos)
   const servicesQuery = useMemoFirebase(() => {
     if (!firestore || !driverId) return null;
-    const now = new Date();
-    const start = startOfMonth(now).toISOString();
-    const end = endOfMonth(now).toISOString();
+    
+    // Hace exactamente 30 días desde el momento actual
+    const start = subDays(new Date(), 30).toISOString();
 
     return query(
       collection(firestore, 'services'),
       where('driverId', '==', driverId),
       where('status', 'in', ['FINALIZADO', 'FALLIDO']),
-      where('scheduledStartTime', '>=', start),
-      where('scheduledStartTime', '<=', end)
+      where('scheduledStartTime', '>=', start)
     );
   }, [firestore, driverId]);
 
-  const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+  const { data: rawServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+
+  // Ordenamiento descendente en frontend (más reciente primero)
+  const services = useMemo(() => {
+    if (!rawServices) return null;
+    return [...rawServices].sort((a, b) => 
+      parseISO(b.scheduledStartTime).getTime() - parseISO(a.scheduledStartTime).getTime()
+    );
+  }, [rawServices]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
@@ -122,7 +129,7 @@ export default function RendicionGastosDialog({ isOpen, setIsOpen, driverId }: R
         <DialogHeader>
           <DialogTitle className="text-xl font-bold">Rendición de Gastos</DialogTitle>
           <DialogDescription>
-            Registra los gastos asociados a tus servicios del mes.
+            Registra los gastos asociados a tus servicios. Se muestran servicios de los últimos 30 días.
           </DialogDescription>
         </DialogHeader>
 
@@ -136,7 +143,7 @@ export default function RendicionGastosDialog({ isOpen, setIsOpen, driverId }: R
               <SelectContent>
                 {services?.map(s => (
                   <SelectItem key={s.id} value={s.id}>
-                    {format(parseISO(s.scheduledStartTime), 'dd/MM')} - {s.serviceTypeName} ({s.vehiclePlateNumber})
+                    {format(parseISO(s.scheduledStartTime), 'dd/MM HH:mm')} - {s.serviceTypeName} ({s.vehiclePlateNumber})
                   </SelectItem>
                 ))}
                 {services?.length === 0 && <SelectItem value="none" disabled>No hay servicios disponibles</SelectItem>}
