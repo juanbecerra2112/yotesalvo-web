@@ -718,7 +718,7 @@ function ChatPageContent() {
                             <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
                             <div className="flex items-center justify-end gap-1.5 mt-1.5 opacity-50">
                                 <span className="text-[9px] font-bold tabular-nums">
-                                    {format(msg.timestamp * 1000, 'HH:mm')}
+                                    {format(msg.timestamp * 1000, 'dd/MM HH:mm')}
                                 </span>
                                 {msg.fromMe && <CheckCheck className="h-3 w-3" />}
                             </div>
