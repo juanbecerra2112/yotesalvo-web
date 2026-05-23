@@ -123,7 +123,7 @@ export default function AdminExpensesPage() {
             from: "Notificaciones yotesalvo.cl <notificacion@yotesalvo.cl>",
             to: driver?.email || 'N/A',
             subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
-            body: `Hola ${driver?.name || 'Colaborador'},\n\nTe informamos que se ha procesado el reembolso de los siguientes gastos:\n\n${list}\n\nTotal Reembolsado: ${formatCurrency(totalToRefund)}\n\n[Link al Comprobante]`
+            body: `Hola ${driver?.name || 'Colaborador'},\n\nTe informamos que se ha procesado el reembolso de los siguientes gastos:\n\n${list}\n\nTotal Reembolsado: ${formatCurrency(totalToRefund)}\n\n[Logotipo Corporativo Incluido]\n[Link al Comprobante]`
         };
     }, [selectedGastoIds, gastos, totalToRefund, driverMap]);
 
@@ -202,6 +202,9 @@ export default function AdminExpensesPage() {
                 const servicesList = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('<br>');
                 const htmlContent = `
                     <div style="font-family: sans-serif; color: #333; line-height: 1.6;">
+                        <div style="text-align: center; margin-bottom: 25px;">
+                            <img src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="yotesalvo.cl" style="max-width: 200px; height: auto;">
+                        </div>
                         <div style="text-align: center; margin-bottom: 30px;">
                             <h2 style="color: #1a237e; border-bottom: 2px solid #1a237e; display: inline-block; padding-bottom: 5px;">Reembolso Procesado</h2>
                         </div>
@@ -233,7 +236,6 @@ export default function AdminExpensesPage() {
                     console.log(`✅ [EMAIL-DIRECT] Notificación enviada a ${driver.email}`);
                 } catch (emailErr) {
                     console.error("❌ [EMAIL-DIRECT-ERROR] Falló el envío directo:", emailErr);
-                    // Notificamos al admin que los datos se guardaron pero el correo falló
                     toast({ 
                         variant: 'warning', 
                         title: 'Pago Guardado', 
@@ -459,6 +461,9 @@ export default function AdminExpensesPage() {
                         <div className="space-y-2">
                             <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Vista Previa del Correo</Label>
                             <div className="bg-slate-100 rounded-lg p-4 text-[11px] font-mono text-slate-600 border space-y-3 max-h-48 overflow-y-auto">
+                                <div style={{ marginBottom: '10px', textAlign: 'center' }}>
+                                    <img src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="Logo" style={{ maxWidth: '120px' }}></img>
+                                </div>
                                 <div>
                                     <span className="font-bold text-slate-900">De:</span> {emailPreview?.from}
                                 </div>
