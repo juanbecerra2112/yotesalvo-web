@@ -6,8 +6,8 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription }
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { ArrowRight, Clock, Car, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell, MapPin, DollarSign, PlusCircle } from 'lucide-react';
-import type { ServiceStatus, Driver, Service, ServiceType } from '@/lib/types';
-import { format, startOfDay, isBefore } from 'date-fns';
+import type { ServiceStatus, Driver, Service, Expense } from '@/lib/types';
+import { format, startOfDay, isBefore, startOfMonth, endOfMonth } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams, useRouter } from 'next/navigation';
 import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useAuth } from '@/firebase';
@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@radix-ui/react-tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { signOut } from 'firebase/auth';
 import { BotonRastrearVuelo } from '../components/flight-status-card';
 import { Separator } from '@/components/ui/separator';
@@ -27,6 +27,7 @@ import { StatusBar } from '@/components/ui/status-bar';
 import NotificationButton from '@/components/ui/NotificationButton';
 import DriverNotificationCenter from '@/components/ui/DriverNotificationCenter';
 import RendicionGastosDialog from '../components/RendicionGastosDialog';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 
 const statusColors: Record<ServiceStatus, string> = {
@@ -143,6 +144,26 @@ export default function DriverDashboard() {
         );
     }, [firestore, user?.uid]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
+
+    // Consulta de Gastos del Mes Actual
+    const expensesQuery = useMemoFirebase(() => {
+        if (!firestore || !driverId) return null;
+        const start = startOfMonth(new Date());
+        const end = endOfMonth(new Date());
+        return query(
+            collection(firestore, 'gastos'),
+            where('conductorUid', '==', driverId),
+            where('fechaRegistro', '>=', start),
+            where('fechaRegistro', '<=', end),
+            orderBy('fechaRegistro', 'desc')
+        );
+    }, [firestore, driverId]);
+    const { data: expenses, isLoading: isLoadingExpenses } = useCollection<any>(expensesQuery);
+
+    const totalRendidoMes = useMemo(() => {
+        if (!expenses) return 0;
+        return expenses.reduce((acc, curr) => acc + (curr.monto || 0), 0);
+    }, [expenses]);
     
     const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole;
 
@@ -471,7 +492,7 @@ export default function DriverDashboard() {
                 </CardHeader>
                 <CardContent className="p-4 pt-0">
                     <Button onClick={() => setIsRendicionOpen(true)} className="w-full bg-blue-600 hover:bg-blue-700" size="sm">
-                        Rendición de Gastos
+                        Rendir Gasto
                         <PlusCircle className="ml-2 h-4 w-4" />
                     </Button>
                 </CardContent>
@@ -481,15 +502,90 @@ export default function DriverDashboard() {
         <section>
             <h2 className="text-xl font-semibold mb-4">{portalTitle}</h2>
             <Tabs defaultValue="pendientes" className="w-full">
-                <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="pendientes">Servicios Pendientes</TabsTrigger>
-                    <TabsTrigger value="finalizados">Servicios Finalizados</TabsTrigger>
+                <TabsList className="grid w-full grid-cols-3">
+                    <TabsTrigger value="pendientes" className="py-2 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-t-md">Servicios Pendientes</TabsTrigger>
+                    <TabsTrigger value="finalizados" className="py-2 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-t-md">Servicios Finalizados</TabsTrigger>
+                    <TabsTrigger value="gastos" className="py-2 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-t-md">Mis Gastos</TabsTrigger>
                 </TabsList>
                 <TabsContent value="pendientes" className="pt-4">
                     {renderServiceList(pendingServices, true)}
                 </TabsContent>
                 <TabsContent value="finalizados" className="pt-4">
                     {renderServiceList(completedServices, false)}
+                </TabsContent>
+                <TabsContent value="gastos" className="pt-4 space-y-4">
+                    <Card className="bg-primary/5 border-primary/20">
+                        <CardContent className="pt-6">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Total Rendido este Mes</p>
+                                    <p className="text-3xl font-black text-primary tabular-nums">
+                                        {totalRendidoMes.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                    </p>
+                                </div>
+                                <div className="p-3 bg-primary/10 rounded-full">
+                                    <DollarSign className="h-8 w-8 text-primary" />
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-lg">Detalle de Gastos del Mes</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-0 sm:p-6">
+                            <div className="overflow-x-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-24">Fecha</TableHead>
+                                            <TableHead>Servicio</TableHead>
+                                            <TableHead>Tipo</TableHead>
+                                            <TableHead className="text-right">Monto</TableHead>
+                                            <TableHead className="text-center">Estado</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {isLoadingExpenses ? (
+                                            Array.from({ length: 3 }).map((_, i) => (
+                                                <TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-8 w-full" /></TableCell></TableRow>
+                                            ))
+                                        ) : expenses && expenses.length > 0 ? (
+                                            expenses.map((expense: any) => (
+                                                <TableRow key={expense.id}>
+                                                    <TableCell className="text-xs">
+                                                        {expense.fechaRegistro ? format(expense.fechaRegistro.toDate(), 'dd/MM/yy', { locale: es }) : '---'}
+                                                    </TableCell>
+                                                    <TableCell className="max-w-[150px] truncate text-[11px] font-medium" title={expense.servicioEtiqueta}>
+                                                        {expense.servicioEtiqueta || 'Gasto General'}
+                                                    </TableCell>
+                                                    <TableCell className="text-xs uppercase font-bold text-muted-foreground">{expense.tipoGasto}</TableCell>
+                                                    <TableCell className="text-right font-mono font-bold">
+                                                        {expense.monto?.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        <Badge className={cn(
+                                                            "text-[10px] font-black uppercase",
+                                                            expense.estadoPago === 'pagado' ? "bg-green-100 text-green-700 border-green-200" : "bg-orange-100 text-orange-700 border-orange-200"
+                                                        )}>
+                                                            {expense.estadoPago || 'pendiente'}
+                                                        </Badge>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))
+                                        ) : (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="h-32 text-center text-muted-foreground italic">
+                                                    No has registrado gastos este mes.
+                                                </TableCell>
+                                            </TableRow>
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </CardContent>
+                    </Card>
                 </TabsContent>
             </Tabs>
         </section>

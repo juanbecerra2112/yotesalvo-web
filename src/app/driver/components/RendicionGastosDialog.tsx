@@ -84,17 +84,24 @@ export default function RendicionGastosDialog({ isOpen, setIsOpen, driverId }: R
 
     setIsSubmitting(true);
     try {
-      // 1. Subida a Storage
+      // 1. Obtener la etiqueta del servicio para persistencia
+      const selectedService = services?.find(s => s.id === selectedServiceId);
+      const label = selectedService 
+        ? `${format(parseISO(selectedService.scheduledStartTime), 'dd/MM HH:mm')} - ${selectedService.serviceTypeName} (${selectedService.vehiclePlateNumber})`
+        : 'Servicio Desconocido';
+
+      // 2. Subida a Storage
       const fileName = `${Date.now()}_${file.name}`;
       const storagePath = `gastos_boletas/${driverId}/${fileName}`;
       const fileRef = ref(storage, storagePath);
       await uploadBytes(fileRef, file);
       const fotoUrl = await getDownloadURL(fileRef);
 
-      // 2. Creación del documento en 'gastos'
+      // 3. Creación del documento en 'gastos'
       await addDoc(collection(firestore, 'gastos'), {
         conductorUid: driverId,
         servicioId: selectedServiceId,
+        servicioEtiqueta: label, // Refuerzo de metadata para el historial
         tipoGasto,
         monto: Number(monto),
         descripcion: descripcion.toUpperCase(),
