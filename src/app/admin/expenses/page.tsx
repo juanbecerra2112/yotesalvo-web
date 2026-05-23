@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import Image from 'next/image';
+import { sendEmail } from '@/services/email';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -119,7 +120,7 @@ export default function AdminExpensesPage() {
         const list = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('\n');
         
         return {
-            from: "notificacion@yotesalvo.cl",
+            from: "Notificaciones yotesalvo.cl <notificacion@yotesalvo.cl>",
             to: driver?.email || 'N/A',
             subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
             body: `Hola ${driver?.name || 'Colaborador'},\n\nTe informamos que se ha procesado el reembolso de los siguientes gastos:\n\n${list}\n\nTotal Reembolsado: ${formatCurrency(totalToRefund)}\n\n[Link al Comprobante]`
@@ -177,14 +178,13 @@ export default function AdminExpensesPage() {
             await uploadBytes(fileRef, transferReceipt);
             const downloadUrl = await getDownloadURL(fileRef);
 
-            // 2. Preparar el Batch
+            // 2. Preparar el Batch de Firestore (Actualización de estados)
             const batch = writeBatch(firestore);
             const selectedGastosData = gastos?.filter(g => selectedGastoIds.includes(g.id)) || [];
             
             const firstGasto = selectedGastosData[0];
             const driver = driverMap.get(firstGasto.conductorUid);
 
-            // Actualizar cada gasto
             selectedGastoIds.forEach(id => {
                 const docRef = doc(firestore, 'gastos', id);
                 batch.update(docRef, {
@@ -194,47 +194,53 @@ export default function AdminExpensesPage() {
                 });
             });
 
-            // 3. Encolar Notificación por Correo (ESTRUCTURA CORREGIDA PARA TRIGGER EMAIL)
-            if (driver?.email) {
-                const mailOutboxRef = doc(collection(firestore, 'mail_outbox'));
-                const servicesList = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('<br>');
-                
-                batch.set(mailOutboxRef, {
-                    to: driver.email,
-                    from: "Notificaciones yotesalvo.cl <notificacion@yotesalvo.cl>",
-                    replyTo: "contacto@yotesalvo.cl",
-                    message: {
-                        subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
-                        html: `
-                            <div style="font-family: sans-serif; color: #333; line-height: 1.6;">
-                                <div style="text-align: center; margin-bottom: 30px;">
-                                    <h2 style="color: #1a237e; border-bottom: 2px solid #1a237e; display: inline-block; padding-bottom: 5px;">Reembolso Procesado</h2>
-                                </div>
-                                <p>Hola <strong>${driver.name}</strong>,</p>
-                                <p>Te informamos que se ha procesado exitosamente el reembolso de los siguientes gastos operativos:</p>
-                                <div style="background-color: #f9f9f9; border-left: 4px solid #1a237e; padding: 20px; margin: 20px 0; border-radius: 4px;">
-                                    <div style="margin-bottom: 15px;">
-                                        ${servicesList}
-                                    </div>
-                                    <hr style="border: 0; border-top: 1px solid #ddd; margin: 15px 0;">
-                                    <p style="font-size: 18px; font-weight: bold; color: #1a237e; margin: 0;">Total Reembolsado: ${formatCurrency(totalToRefund)}</p>
-                                </div>
-                                <p>Puedes descargar el comprobante de transferencia bancaria haciendo clic en el siguiente botón:</p>
-                                <div style="text-align: center; margin: 30px 0;">
-                                    <a href="${downloadUrl}" style="background-color: #1a237e; color: #ffffff; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">DESCARGAR COMPROBANTE</a>
-                                </div>
-                                <p style="font-size: 12px; color: #777; margin-top: 40px; border-top: 1px solid #eee; padding-top: 10px;">
-                                    Este es un mensaje automático generado por el sistema administrativo de yotesalvo.cl. Si tienes dudas, comunícate con la coordinación.
-                                </p>
-                            </div>
-                        `
-                    },
-                    createdAt: serverTimestamp()
-                });
-            }
-
-            // 4. Ejecutar cambios
+            // Ejecutar cambios en la base de datos antes de notificar
             await batch.commit();
+
+            // 3. Envío de Notificación Directa vía SMTP (Server Action)
+            if (driver?.email) {
+                const servicesList = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('<br>');
+                const htmlContent = `
+                    <div style="font-family: sans-serif; color: #333; line-height: 1.6;">
+                        <div style="text-align: center; margin-bottom: 30px;">
+                            <h2 style="color: #1a237e; border-bottom: 2px solid #1a237e; display: inline-block; padding-bottom: 5px;">Reembolso Procesado</h2>
+                        </div>
+                        <p>Hola <strong>${driver.name}</strong>,</p>
+                        <p>Te informamos que se ha procesado exitosamente el reembolso de los siguientes gastos operativos:</p>
+                        <div style="background-color: #f9f9f9; border-left: 4px solid #1a237e; padding: 20px; margin: 20px 0; border-radius: 4px;">
+                            <div style="margin-bottom: 15px;">
+                                ${servicesList}
+                            </div>
+                            <hr style="border: 0; border-top: 1px solid #ddd; margin: 15px 0;">
+                            <p style="font-size: 18px; font-weight: bold; color: #1a237e; margin: 0;">Total Reembolsado: ${formatCurrency(totalToRefund)}</p>
+                        </div>
+                        <p>Puedes descargar el comprobante de transferencia bancaria haciendo clic en el siguiente botón:</p>
+                        <div style="text-align: center; margin: 30px 0;">
+                            <a href="${downloadUrl}" style="background-color: #1a237e; color: #ffffff; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">DESCARGAR COMPROBANTE</a>
+                        </div>
+                        <p style="font-size: 12px; color: #777; margin-top: 40px; border-top: 1px solid #eee; padding-top: 10px;">
+                            Este es un mensaje automático generado por el sistema administrativo de yotesalvo.cl. Si tienes dudas, comunícate con la coordinación.
+                        </p>
+                    </div>
+                `;
+
+                try {
+                    await sendEmail({
+                        to: driver.email,
+                        subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
+                        html: htmlContent
+                    });
+                    console.log(`✅ [EMAIL-DIRECT] Notificación enviada a ${driver.email}`);
+                } catch (emailErr) {
+                    console.error("❌ [EMAIL-DIRECT-ERROR] Falló el envío directo:", emailErr);
+                    // Notificamos al admin que los datos se guardaron pero el correo falló
+                    toast({ 
+                        variant: 'warning', 
+                        title: 'Pago Guardado', 
+                        description: 'Los gastos se actualizaron pero falló el envío del correo de notificación.' 
+                    });
+                }
+            }
 
             toast({ title: 'Reembolso Procesado', description: `Se han pagado ${selectedGastoIds.length} gastos correctamente.` });
             setIsPaymentDialogOpen(false);
