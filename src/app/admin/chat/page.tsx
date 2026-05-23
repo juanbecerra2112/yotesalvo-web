@@ -606,7 +606,7 @@ function ChatPageContent() {
           </div>
         </div>
 
-        <ScrollArea className="flex-1">
+        <div className="flex-1 overflow-y-auto">
           <div className="divide-y">
             {chatList.length === 0 ? (
               <div className="p-8 text-center text-muted-foreground text-sm italic">
@@ -642,7 +642,7 @@ function ChatPageContent() {
               })
             )}
           </div>
-        </ScrollArea>
+        </div>
       </div>
 
       {/* ÁREA PRINCIPAL: CHAT ACTIVO */}
