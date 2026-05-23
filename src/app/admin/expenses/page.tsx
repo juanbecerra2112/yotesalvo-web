@@ -455,14 +455,14 @@ export default function AdminExpensesPage() {
 
                     <DialogFooter className="gap-2 sm:gap-0 pt-4 border-t">
                         <DialogClose asChild>
-                            <Button variant="ghost" disabled={isSubmitting}>Cancelar</Button>
+                            <Button variant="ghost" disabled={isSubmittingPayment}>Cancelar</Button>
                         </DialogClose>
                         <Button 
                             className="bg-green-600 hover:bg-green-700 font-bold px-8 h-12"
                             onClick={handleConfirmPayment}
-                            disabled={isSubmitting || !transferReceipt}
+                            disabled={isSubmittingPayment || !transferReceipt}
                         >
-                            {isSubmitting ? (
+                            {isSubmittingPayment ? (
                                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Procesando Pago...</>
                             ) : (
                                 "Confirmar y Notificar Pago"
