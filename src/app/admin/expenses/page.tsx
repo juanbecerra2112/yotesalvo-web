@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
 import { collection, query, where, doc, writeBatch, serverTimestamp, orderBy } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -44,7 +44,10 @@ import {
     ArrowLeft, 
     ExternalLink,
     AlertCircle,
-    CheckCircle2
+    CheckCircle2,
+    Mail,
+    X,
+    Separator
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Driver } from '@/lib/types';
@@ -77,6 +80,7 @@ export default function AdminExpensesPage() {
     const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
     const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
     const [transferReceipt, setTransferReceipt] = useState<File | null>(null);
+    const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
     // --- CONSULTAS ---
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
@@ -108,6 +112,20 @@ export default function AdminExpensesPage() {
 
     const driverMap = useMemo(() => new Map(drivers?.map(d => [d.id, d])), [drivers]);
 
+    const emailPreview = useMemo(() => {
+        if (selectedGastoIds.length === 0 || !gastos) return null;
+        const selectedGastosData = gastos.filter(g => selectedGastoIds.includes(g.id));
+        const firstGasto = selectedGastosData[0];
+        const driver = driverMap.get(firstGasto?.conductorUid);
+        const list = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('\n');
+        
+        return {
+            to: driver?.email || 'N/A',
+            subject: "Reembolso de Gastos Procesado - YoTeSalvo",
+            body: `Hola ${driver?.name || 'Colaborador'},\n\nTe informamos que se ha procesado el reembolso de los siguientes gastos:\n\n${list}\n\nTotal Reembolsado: ${formatCurrency(totalToRefund)}\n\n[Link al Comprobante]`
+        };
+    }, [selectedGastoIds, gastos, totalToRefund, driverMap]);
+
     // --- MANEJADORES ---
     const handleSelectAll = (checked: boolean) => {
         if (checked) {
@@ -121,6 +139,31 @@ export default function AdminExpensesPage() {
         setSelectedGastoIds(prev => 
             checked ? [...prev, id] : prev.filter(gid => gid !== id)
         );
+    };
+
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (file) {
+            setTransferReceipt(file);
+            if (receiptPreview) URL.revokeObjectURL(receiptPreview);
+            setReceiptPreview(URL.createObjectURL(file));
+        }
+    };
+
+    const handlePaste = (e: React.ClipboardEvent) => {
+        const items = e.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.includes('image')) {
+                const file = items[i].getAsFile();
+                if (file) {
+                    setTransferReceipt(file);
+                    if (receiptPreview) URL.revokeObjectURL(receiptPreview);
+                    setReceiptPreview(URL.createObjectURL(file));
+                    toast({ title: "Imagen pegada", description: "Se ha capturado el comprobante desde el portapapeles." });
+                    break;
+                }
+            }
+        }
     };
 
     const handleConfirmPayment = async () => {
@@ -187,6 +230,7 @@ export default function AdminExpensesPage() {
             setIsPaymentDialogOpen(false);
             setSelectedGastoIds([]);
             setTransferReceipt(null);
+            setReceiptPreview(null);
 
         } catch (err: any) {
             console.error("Error al procesar reembolso:", err);
@@ -242,9 +286,12 @@ export default function AdminExpensesPage() {
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">Todos los conductores</SelectItem>
-                                        {drivers?.map(d => (
-                                            <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1}</SelectItem>
-                                        ))}
+                                        {drivers?.map(d => {
+                                            const pendingCount = gastos?.filter(g => g.conductorUid === d.id).length || 0;
+                                            return (
+                                                <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1} ({pendingCount} pendientes)</SelectItem>
+                                            );
+                                        })}
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -326,8 +373,8 @@ export default function AdminExpensesPage() {
             </div>
 
             {/* --- DIÁLOGO DE PAGO --- */}
-            <Dialog open={isPaymentDialogOpen} onOpenChange={setIsPaymentDialogOpen}>
-                <DialogContent className="max-w-md">
+            <Dialog open={isPaymentDialogOpen} onOpenChange={(open) => { if (!open) setReceiptPreview(null); setIsPaymentDialogOpen(open); }}>
+                <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <CheckCircle2 className="h-6 w-6 text-green-600" />
@@ -348,16 +395,43 @@ export default function AdminExpensesPage() {
                             <div className="space-y-2">
                                 <Label htmlFor="receipt" className="text-sm font-bold flex items-center gap-2">
                                     <Paperclip className="h-4 w-4" />
-                                    Comprobante de Transferencia (PDF/Imagen)
+                                    Comprobante de Transferencia
                                 </Label>
-                                <Input 
-                                    id="receipt" 
-                                    type="file" 
-                                    accept="image/*,application/pdf"
-                                    onChange={(e) => setTransferReceipt(e.target.files?.[0] || null)}
-                                    className="cursor-pointer"
-                                />
-                                <p className="text-[10px] text-muted-foreground italic">Este archivo será enviado al conductor como respaldo de pago.</p>
+                                <div 
+                                    className="border-2 border-dashed rounded-xl p-4 transition-colors hover:bg-muted/50 group relative"
+                                    onPaste={handlePaste}
+                                >
+                                    {!receiptPreview ? (
+                                        <div className="flex flex-col items-center justify-center py-4 gap-2 text-muted-foreground">
+                                            <p className="text-xs font-medium">Sube un archivo o presiona <kbd className="bg-muted px-1 rounded border">Ctrl+V</kbd> para pegar</p>
+                                            <Input 
+                                                id="receipt" 
+                                                type="file" 
+                                                accept="image/*,application/pdf"
+                                                onChange={handleFileChange}
+                                                className="hidden"
+                                            />
+                                            <Button variant="outline" size="sm" type="button" onClick={() => document.getElementById('receipt')?.click()}>
+                                                Seleccionar Archivo
+                                            </Button>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            <div className="relative aspect-video w-full rounded-lg overflow-hidden border bg-black/5">
+                                                <Image src={receiptPreview} alt="Comprobante" fill className="object-contain" />
+                                                <Button 
+                                                    variant="destructive" 
+                                                    size="icon" 
+                                                    className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                    onClick={() => { setTransferReceipt(null); setReceiptPreview(null); }}
+                                                >
+                                                    <X className="h-4 w-4" />
+                                                </Button>
+                                            </div>
+                                            <p className="text-[10px] text-center text-muted-foreground italic truncate">Archivo: {transferReceipt?.name}</p>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -365,12 +439,25 @@ export default function AdminExpensesPage() {
                             <AlertCircle className="h-4 w-4 text-blue-600" />
                             <AlertTitle className="text-xs font-bold text-blue-800 uppercase">Notificación Automática</AlertTitle>
                             <AlertDescription className="text-[11px] text-blue-700 leading-relaxed">
-                                Al confirmar, los gastos cambiarán a estado "Pagado" y se enviará un correo de confirmación al colaborador con el detalle del lote.
+                                Al confirmar, los gastos cambiarán a estado "Pagado" y se enviará un correo de confirmación al colaborador.
                             </AlertDescription>
                         </Alert>
+
+                        <div className="space-y-2">
+                            <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Vista Previa del Correo</Label>
+                            <div className="bg-slate-100 rounded-lg p-4 text-[11px] font-mono text-slate-600 border space-y-3 max-h-48 overflow-y-auto">
+                                <div>
+                                    <span className="font-bold text-slate-900">Asunto:</span> {emailPreview?.subject}
+                                </div>
+                                <Separator />
+                                <div className="whitespace-pre-wrap leading-relaxed">
+                                    {emailPreview?.body}
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogFooter className="gap-2 sm:gap-0 pt-4 border-t">
                         <DialogClose asChild>
                             <Button variant="ghost" disabled={isSubmittingPayment}>Cancelar</Button>
                         </DialogClose>
