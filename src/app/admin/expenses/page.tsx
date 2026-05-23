@@ -1,10 +1,11 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser, useStorage } from '@/firebase';
 import { collection, query, where, doc, writeBatch, serverTimestamp, orderBy } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { format } from 'date-fns';
+import { format, startOfMonth, endOfMonth, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import Image from 'next/image';
@@ -20,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
     Dialog,
     DialogContent,
@@ -48,6 +50,9 @@ import {
     CheckCircle2,
     Mail,
     X,
+    TrendingUp,
+    Trophy,
+    Calendar
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Driver } from '@/lib/types';
@@ -61,7 +66,10 @@ interface Gasto {
     descripcion: string;
     fotoUrl: string;
     fechaRegistro: any;
+    fechaPago?: any;
     estadoPago: string;
+    servicioEtiqueta?: string;
+    urlTransferencia?: string;
 }
 
 const formatCurrency = (value: number) => {
@@ -74,8 +82,13 @@ export default function AdminExpensesPage() {
     const { user } = useUser();
     const { toast } = useToast();
 
-    // --- ESTADOS ---
+    // --- ESTADOS DE FILTRO Y NAVEGACIÓN ---
+    const [activeTab, setActiveTab] = useState('pending');
+    const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
+    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
     const [selectedDriverId, setSelectedDriverId] = useState<string>('all');
+    
+    // --- ESTADOS DE PAGO ---
     const [selectedGastoIds, setSelectedGastoIds] = useState<string[]>([]);
     const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
     const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
@@ -86,7 +99,8 @@ export default function AdminExpensesPage() {
     const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drivers') : null, [firestore]);
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection<Driver>(driversQuery);
 
-    const gastosQuery = useMemoFirebase(() => {
+    // Consulta para Pendientes (Sin filtro de fecha para no perder rendiciones atrasadas)
+    const pendingQuery = useMemoFirebase(() => {
         if (!firestore) return null;
         return query(
             collection(firestore, 'gastos'),
@@ -94,27 +108,75 @@ export default function AdminExpensesPage() {
             orderBy('fechaRegistro', 'desc')
         );
     }, [firestore]);
-    const { data: gastos, isLoading: isLoadingGastos } = useCollection<Gasto>(gastosQuery);
+    const { data: pendingGastos, isLoading: isLoadingPending } = useCollection<Gasto>(pendingQuery);
 
-    // --- FILTRADO Y LÓGICA ---
-    const filteredGastos = useMemo(() => {
-        if (!gastos) return [];
-        if (selectedDriverId === 'all') return gastos;
-        return gastos.filter(g => g.conductorUid === selectedDriverId);
-    }, [gastos, selectedDriverId]);
-
-    const totalToRefund = useMemo(() => {
-        if (!gastos) return 0;
-        return gastos
-            .filter(g => selectedGastoIds.includes(g.id))
-            .reduce((acc, curr) => acc + (curr.monto || 0), 0);
-    }, [gastos, selectedGastoIds]);
+    // Consulta para Reembolsados (Filtrada por periodo de pago)
+    const reimbursedQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        const start = startOfMonth(new Date(parseInt(selectedYear), selectedMonth));
+        const end = endOfMonth(new Date(parseInt(selectedYear), selectedMonth));
+        return query(
+            collection(firestore, 'gastos'),
+            where('estadoPago', '==', 'pagado'),
+            where('fechaPago', '>=', start),
+            where('fechaPago', '<=', end),
+            orderBy('fechaPago', 'desc')
+        );
+    }, [firestore, selectedMonth, selectedYear]);
+    const { data: reimbursedGastos, isLoading: isLoadingReimbursed } = useCollection<Gasto>(reimbursedQuery);
 
     const driverMap = useMemo(() => new Map(drivers?.map(d => [d.id, d])), [drivers]);
 
+    // --- LÓGICA DE DASHBOARD ---
+    const dashboardStats = useMemo(() => {
+        if (!reimbursedGastos) return { total: 0, topConductor: null };
+        const total = reimbursedGastos.reduce((acc, g) => acc + (g.monto || 0), 0);
+        
+        const conductorTotals: Record<string, number> = {};
+        reimbursedGastos.forEach(g => {
+            conductorTotals[g.conductorUid] = (conductorTotals[g.conductorUid] || 0) + (g.monto || 0);
+        });
+        
+        let maxMonto = 0;
+        let topUid = null;
+        Object.entries(conductorTotals).forEach(([uid, monto]) => {
+            if (monto > maxMonto) {
+                maxMonto = monto;
+                topUid = uid;
+            }
+        });
+        
+        const topDriver = topUid ? driverMap.get(topUid) : null;
+        
+        return { 
+            total, 
+            topConductor: topDriver ? { name: `${topDriver.name} ${topDriver.lastName1 || ''}`.trim(), monto: maxMonto } : null 
+        };
+    }, [reimbursedGastos, driverMap]);
+
+    // --- FILTRADO POR CONDUCTOR EN MEMORIA ---
+    const filteredPending = useMemo(() => {
+        if (!pendingGastos) return [];
+        if (selectedDriverId === 'all') return pendingGastos;
+        return pendingGastos.filter(g => g.conductorUid === selectedDriverId);
+    }, [pendingGastos, selectedDriverId]);
+
+    const filteredReimbursed = useMemo(() => {
+        if (!reimbursedGastos) return [];
+        if (selectedDriverId === 'all') return reimbursedGastos;
+        return reimbursedGastos.filter(g => g.conductorUid === selectedDriverId);
+    }, [reimbursedGastos, selectedDriverId]);
+
+    const totalToRefund = useMemo(() => {
+        if (!pendingGastos) return 0;
+        return pendingGastos
+            .filter(g => selectedGastoIds.includes(g.id))
+            .reduce((acc, curr) => acc + (curr.monto || 0), 0);
+    }, [pendingGastos, selectedGastoIds]);
+
     const emailPreview = useMemo(() => {
-        if (selectedGastoIds.length === 0 || !gastos) return null;
-        const selectedGastosData = gastos.filter(g => selectedGastoIds.includes(g.id));
+        if (selectedGastoIds.length === 0 || !pendingGastos) return null;
+        const selectedGastosData = pendingGastos.filter(g => selectedGastoIds.includes(g.id));
         const firstGasto = selectedGastosData[0];
         const driver = driverMap.get(firstGasto?.conductorUid);
         const list = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('\n');
@@ -125,12 +187,12 @@ export default function AdminExpensesPage() {
             subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
             body: `Hola ${driver?.name || 'Colaborador'},\n\nTe informamos que se ha procesado el reembolso de los siguientes gastos:\n\n${list}\n\nTotal Reembolsado: ${formatCurrency(totalToRefund)}\n\n[Logotipo Corporativo Incluido]\n[Link al Comprobante]`
         };
-    }, [selectedGastoIds, gastos, totalToRefund, driverMap]);
+    }, [selectedGastoIds, pendingGastos, totalToRefund, driverMap]);
 
     // --- MANEJADORES ---
     const handleSelectAll = (checked: boolean) => {
         if (checked) {
-            setSelectedGastoIds(filteredGastos.map(g => g.id));
+            setSelectedGastoIds(filteredPending.map(g => g.id));
         } else {
             setSelectedGastoIds([]);
         }
@@ -172,16 +234,13 @@ export default function AdminExpensesPage() {
 
         setIsSubmittingPayment(true);
         try {
-            // 1. Subir Comprobante a Storage
             const fileName = `${Date.now()}_comprobante_transferencia.pdf`;
             const fileRef = ref(storage, `gastos_transferencias/${fileName}`);
             await uploadBytes(fileRef, transferReceipt);
             const downloadUrl = await getDownloadURL(fileRef);
 
-            // 2. Preparar el Batch de Firestore (Actualización de estados)
             const batch = writeBatch(firestore);
-            const selectedGastosData = gastos?.filter(g => selectedGastoIds.includes(g.id)) || [];
-            
+            const selectedGastosData = pendingGastos?.filter(g => selectedGastoIds.includes(g.id)) || [];
             const firstGasto = selectedGastosData[0];
             const driver = driverMap.get(firstGasto.conductorUid);
 
@@ -194,10 +253,8 @@ export default function AdminExpensesPage() {
                 });
             });
 
-            // Ejecutar cambios en la base de datos antes de notificar
             await batch.commit();
 
-            // 3. Envío de Notificación Directa vía SMTP (Server Action)
             if (driver?.email) {
                 const servicesList = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('<br>');
                 const htmlContent = `
@@ -221,50 +278,33 @@ export default function AdminExpensesPage() {
                         <div style="text-align: center; margin: 30px 0;">
                             <a href="${downloadUrl}" style="background-color: #1a237e; color: #ffffff; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">DESCARGAR COMPROBANTE</a>
                         </div>
-                        <p style="font-size: 12px; color: #777; margin-top: 40px; border-top: 1px solid #eee; padding-top: 10px;">
-                            Este es un mensaje automático generado por el sistema administrativo de yotesalvo.cl. Si tienes dudas, comunícate con la coordinación.
-                        </p>
                     </div>
                 `;
 
                 try {
-                    await sendEmail({
-                        to: driver.email,
-                        subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
-                        html: htmlContent
-                    });
-                    console.log(`✅ [EMAIL-DIRECT] Notificación enviada a ${driver.email}`);
+                    await sendEmail({ to: driver.email, subject: "Reembolso de Gastos Procesado - yotesalvo.cl", html: htmlContent });
                 } catch (emailErr) {
-                    console.error("❌ [EMAIL-DIRECT-ERROR] Falló el envío directo:", emailErr);
-                    toast({ 
-                        variant: 'warning', 
-                        title: 'Pago Guardado', 
-                        description: 'Los gastos se actualizaron pero falló el envío del correo de notificación.' 
-                    });
+                    toast({ variant: 'warning', title: 'Pago Guardado', description: 'Los gastos se actualizaron pero falló el envío de correo.' });
                 }
             }
 
-            toast({ title: 'Reembolso Procesado', description: `Se han pagado ${selectedGastoIds.length} gastos correctamente.` });
+            toast({ title: 'Reembolso Procesado', description: `Se han pagado ${selectedGastoIds.length} gastos.` });
             setIsPaymentDialogOpen(false);
             setSelectedGastoIds([]);
             setTransferReceipt(null);
             setReceiptPreview(null);
-
         } catch (err: any) {
-            console.error("Error al procesar reembolso:", err);
             toast({ variant: 'destructive', title: 'Error', description: err.message });
         } finally {
             setIsSubmittingPayment(false);
         }
     };
 
-    if (isLoadingDrivers || isLoadingGastos) {
-        return (
-            <div className="flex flex-col gap-6 p-4">
-                <Skeleton className="h-10 w-64" />
-                <Skeleton className="h-[400px] w-full" />
-            </div>
-        );
+    const months = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+    const years = ["2024", "2025", "2026"];
+
+    if (isLoadingDrivers || isLoadingPending) {
+        return <div className="p-8"><Skeleton className="h-[400px] w-full" /></div>;
     }
 
     return (
@@ -274,227 +314,189 @@ export default function AdminExpensesPage() {
                     <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
                         <DollarSign className="text-primary" /> Administración de Rendiciones
                     </h1>
-                    <p className="text-muted-foreground">Audita y gestiona los reembolsos de gastos de los colaboradores.</p>
+                    <p className="text-muted-foreground">Gestión financiera de gastos operativos.</p>
                 </div>
-                {selectedGastoIds.length > 0 && (
-                    <Button 
-                        size="lg" 
-                        onClick={() => setIsPaymentDialogOpen(true)}
-                        className="bg-green-600 hover:bg-green-700 shadow-lg animate-in fade-in zoom-in"
-                    >
+                {selectedGastoIds.length > 0 && activeTab === 'pending' && (
+                    <Button size="lg" onClick={() => setIsPaymentDialogOpen(true)} className="bg-green-600 hover:bg-green-700 shadow-lg">
                         <FileCheck className="mr-2 h-5 w-5" />
                         Reembolsar Seleccionados ({selectedGastoIds.length})
                     </Button>
                 )}
             </header>
 
-            <div className="grid grid-cols-1 gap-6">
-                <Card>
-                    <CardHeader className="pb-3 border-b bg-muted/20">
-                        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                            <div className="space-y-1">
-                                <CardTitle className="text-lg">Gastos Pendientes</CardTitle>
-                                <CardDescription>Listado de boletas enviadas esperando aprobación de pago.</CardDescription>
-                            </div>
-                            <div className="flex items-center gap-3 w-full sm:w-auto">
-                                <Label className="text-xs font-bold uppercase text-muted-foreground whitespace-nowrap">Filtrar por Conductor:</Label>
-                                <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
-                                    <SelectTrigger className="w-full sm:w-64 bg-white">
-                                        <SelectValue placeholder="Todos los conductores" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">Todos los conductores</SelectItem>
-                                        {drivers?.map(d => {
-                                            const pendingCount = gastos?.filter(g => g.conductorUid === d.id).length || 0;
-                                            return (
-                                                <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1} ({pendingCount} pendientes)</SelectItem>
-                                            );
-                                        })}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
+            {/* --- DASHBOARD --- */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Card className="bg-primary/5 border-primary/10">
+                    <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                            <TrendingUp className="h-4 w-4" /> Total Reembolsado en el Periodo
+                        </CardTitle>
                     </CardHeader>
-                    <CardContent className="p-0">
-                        <div className="overflow-x-auto">
+                    <CardContent>
+                        <p className="text-3xl font-black text-primary">{formatCurrency(dashboardStats.total)}</p>
+                    </CardContent>
+                </Card>
+                <Card className="bg-amber-50 border-amber-100">
+                    <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-bold uppercase tracking-wider text-amber-600 flex items-center gap-2">
+                            <Trophy className="h-4 w-4" /> Mayor Rendición del Periodo
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {dashboardStats.topConductor ? (
+                            <div className="flex justify-between items-baseline">
+                                <p className="text-xl font-bold text-amber-900 uppercase truncate max-w-[200px]">{dashboardStats.topConductor.name}</p>
+                                <p className="text-2xl font-black text-amber-700">{formatCurrency(dashboardStats.topConductor.monto)}</p>
+                            </div>
+                        ) : <p className="text-sm text-muted-foreground italic">No hay datos para este periodo</p>}
+                    </CardContent>
+                </Card>
+            </div>
+
+            {/* --- FILTROS GLOBALES --- */}
+            <Card className="bg-muted/30">
+                <CardContent className="pt-6 flex flex-wrap gap-4 items-end">
+                    <div className="space-y-2">
+                        <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Colaborador</Label>
+                        <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
+                            <SelectTrigger className="w-full sm:w-64 bg-white"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Todos los colaboradores</SelectItem>
+                                {drivers?.map(d => {
+                                    const count = pendingGastos?.filter(g => g.conductorUid === d.id).length || 0;
+                                    return <SelectItem key={d.id} value={d.id}>{d.name} {d.lastName1} ({count} pendientes)</SelectItem>
+                                })}
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Mes de Consulta</Label>
+                        <Select value={selectedMonth.toString()} onValueChange={v => setSelectedMonth(parseInt(v))}>
+                            <SelectTrigger className="w-32 bg-white"><SelectValue /></SelectTrigger>
+                            <SelectContent>{months.map((m, i) => <SelectItem key={i} value={i.toString()}>{m}</SelectItem>)}</SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Año</Label>
+                        <Select value={selectedYear} onValueChange={setSelectedYear}>
+                            <SelectTrigger className="w-24 bg-white"><SelectValue /></SelectTrigger>
+                            <SelectContent>{years.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent>
+                        </Select>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="pending">Pendientes de Pago</TabsTrigger>
+                    <TabsTrigger value="reimbursed">Historial Reembolsados</TabsTrigger>
+                </TabsList>
+                
+                <TabsContent value="pending" className="mt-4">
+                    <Card>
+                        <CardContent className="p-0">
                             <Table>
                                 <TableHeader className="bg-slate-50">
                                     <TableRow>
-                                        <TableHead className="w-12 text-center">
-                                            <Checkbox 
-                                                checked={filteredGastos.length > 0 && selectedGastoIds.length === filteredGastos.length}
-                                                onCheckedChange={handleSelectAll}
-                                            />
-                                        </TableHead>
+                                        <TableHead className="w-12 text-center"><Checkbox checked={filteredPending.length > 0 && selectedGastoIds.length === filteredPending.length} onCheckedChange={handleSelectAll} /></TableHead>
                                         <TableHead>Fecha Reg.</TableHead>
                                         <TableHead>Conductor</TableHead>
+                                        <TableHead>Servicio</TableHead>
                                         <TableHead>Tipo</TableHead>
-                                        <TableHead>Descripción</TableHead>
                                         <TableHead>Monto</TableHead>
                                         <TableHead className="text-center">Boleta</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {filteredGastos.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={7} className="h-32 text-center text-muted-foreground italic">
-                                                No hay gastos pendientes para mostrar.
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        filteredGastos.map((gasto) => {
-                                            const driver = driverMap.get(gasto.conductorUid);
-                                            return (
-                                                <TableRow key={gasto.id} className={cn(selectedGastoIds.includes(gasto.id) && "bg-primary/5")}>
-                                                    <TableCell className="text-center">
-                                                        <Checkbox 
-                                                            checked={selectedGastoIds.includes(gasto.id)}
-                                                            onCheckedChange={(checked) => handleSelectRow(gasto.id, !!checked)}
-                                                        />
-                                                    </TableCell>
-                                                    <TableCell className="text-xs font-medium">
-                                                        {gasto.fechaRegistro ? format(gasto.fechaRegistro.toDate(), 'dd/MM/yyyy HH:mm') : '---'}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-2">
-                                                            <div className="h-6 w-6 rounded-full bg-slate-200 flex items-center justify-center">
-                                                                <User className="h-3 w-3 text-slate-500" />
-                                                            </div>
-                                                            <span className="text-xs font-bold uppercase">{driver?.name} {driver?.lastName1}</span>
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Badge variant="outline" className="text-[10px] uppercase font-black">{gasto.tipoGasto}</Badge>
-                                                    </TableCell>
-                                                    <TableCell className="text-xs max-w-[200px] truncate" title={gasto.descripcion}>
-                                                        {gasto.descripcion}
-                                                    </TableCell>
-                                                    <TableCell className="font-mono font-bold text-slate-900">
-                                                        {formatCurrency(gasto.monto)}
-                                                    </TableCell>
-                                                    <TableCell className="text-center">
-                                                        <Button variant="ghost" size="icon" asChild className="h-8 w-8 text-blue-600 hover:text-blue-800 hover:bg-blue-50">
-                                                            <a href={gasto.fotoUrl} target="_blank" rel="noopener noreferrer">
-                                                                <ExternalLink className="h-4 w-4" />
-                                                            </a>
-                                                        </Button>
-                                                    </TableCell>
-                                                </TableRow>
-                                            );
-                                        })
-                                    )}
+                                    {filteredPending.length === 0 ? <TableRow><TableCell colSpan={7} className="h-32 text-center text-muted-foreground italic">No hay gastos pendientes.</TableCell></TableRow> : filteredPending.map((gasto) => {
+                                        const driver = driverMap.get(gasto.conductorUid);
+                                        return (
+                                            <TableRow key={gasto.id} className={cn(selectedGastoIds.includes(gasto.id) && "bg-primary/5")}>
+                                                <TableCell className="text-center"><Checkbox checked={selectedGastoIds.includes(gasto.id)} onCheckedChange={(c) => handleSelectRow(gasto.id, !!c)} /></TableCell>
+                                                <TableCell className="text-xs">{gasto.fechaRegistro ? format(gasto.fechaRegistro.toDate(), 'dd/MM HH:mm') : '---'}</TableCell>
+                                                <TableCell className="text-[10px] font-bold uppercase">{driver?.name} {driver?.lastName1}</TableCell>
+                                                <TableCell className="text-[10px] max-w-[150px] truncate uppercase">{gasto.servicioEtiqueta || 'Gasto General'}</TableCell>
+                                                <TableCell><Badge variant="outline" className="text-[9px] uppercase">{gasto.tipoGasto}</Badge></TableCell>
+                                                <TableCell className="font-bold">{formatCurrency(gasto.monto)}</TableCell>
+                                                <TableCell className="text-center"><Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600" asChild><a href={gasto.fotoUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a></Button></TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
                                 </TableBody>
                             </Table>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
 
-            {/* --- DIÁLOGO DE PAGO --- */}
-            <Dialog open={isPaymentDialogOpen} onOpenChange={(open) => { if (!open) setReceiptPreview(null); setIsPaymentDialogOpen(open); }}>
+                <TabsContent value="reimbursed" className="mt-4">
+                    <Card>
+                        <CardContent className="p-0">
+                            <Table>
+                                <TableHeader className="bg-emerald-50/50">
+                                    <TableRow>
+                                        <TableHead>Fecha Pago</TableHead>
+                                        <TableHead>Conductor</TableHead>
+                                        <TableHead>Servicio</TableHead>
+                                        <TableHead>Tipo</TableHead>
+                                        <TableHead>Monto</TableHead>
+                                        <TableHead className="text-center">Comprobante</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {isLoadingReimbursed ? <TableRow><TableCell colSpan={6}><Skeleton className="h-20 w-full" /></TableCell></TableRow> : filteredReimbursed.length === 0 ? <TableRow><TableCell colSpan={6} className="h-32 text-center text-muted-foreground italic">No hay registros para este periodo.</TableCell></TableRow> : filteredReimbursed.map((gasto) => {
+                                        const driver = driverMap.get(gasto.conductorUid);
+                                        return (
+                                            <TableRow key={gasto.id}>
+                                                <TableCell className="text-xs font-bold text-emerald-700">{gasto.fechaPago ? format(gasto.fechaPago.toDate(), 'dd/MM/yyyy') : '---'}</TableCell>
+                                                <TableCell className="text-[10px] uppercase">{driver?.name} {driver?.lastName1}</TableCell>
+                                                <TableCell className="text-[10px] uppercase truncate max-w-[150px]">{gasto.servicioEtiqueta}</TableCell>
+                                                <TableCell><Badge variant="secondary" className="text-[9px] uppercase">{gasto.tipoGasto}</Badge></TableCell>
+                                                <TableCell className="font-bold">{formatCurrency(gasto.monto)}</TableCell>
+                                                <TableCell className="text-center"><Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" asChild><a href={gasto.urlTransferencia} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a></Button></TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
+
+            {/* --- DIÁLOGO DE PAGO (TRANSACCIONAL) --- */}
+            <Dialog open={isPaymentDialogOpen} onOpenChange={setIsPaymentDialogOpen}>
                 <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <CheckCircle2 className="h-6 w-6 text-green-600" />
-                            Confirmar Reembolso
-                        </DialogTitle>
-                        <DialogDescription>
-                            Estás a punto de pagar {selectedGastoIds.length} rendiciones de gasto.
-                        </DialogDescription>
+                        <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-6 w-6 text-green-600" />Confirmar Reembolso</DialogTitle>
                     </DialogHeader>
-
                     <div className="py-6 space-y-6" onPaste={handlePaste}>
                         <div className="bg-slate-900 text-white p-6 rounded-xl text-center shadow-inner">
-                            <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">Monto Total a Transferir</p>
+                            <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">Monto Total</p>
                             <p className="text-4xl font-black tabular-nums">{formatCurrency(totalToRefund)}</p>
                         </div>
-
-                        <div className="space-y-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="receipt" className="text-sm font-bold flex items-center gap-2">
-                                    <Paperclip className="h-4 w-4" />
-                                    Comprobante de Transferencia
-                                </Label>
-                                <div className="border-2 border-dashed rounded-xl p-4 transition-colors hover:bg-muted/50 group relative">
-                                    {!receiptPreview ? (
-                                        <div className="flex flex-col items-center justify-center py-4 gap-2 text-muted-foreground">
-                                            <p className="text-xs font-medium">Sube un archivo o presiona <kbd className="bg-muted px-1 rounded border">Ctrl+V</kbd> para pegar</p>
-                                            <Input 
-                                                id="receipt" 
-                                                type="file" 
-                                                accept="image/*,application/pdf"
-                                                onChange={handleFileChange}
-                                                className="hidden"
-                                            />
-                                            <Button variant="outline" size="sm" type="button" onClick={() => document.getElementById('receipt')?.click()}>
-                                                Seleccionar Archivo
-                                            </Button>
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-3">
-                                            <div className="relative aspect-video w-full rounded-lg overflow-hidden border bg-black/5">
-                                                <Image src={receiptPreview} alt="Comprobante" fill className="object-contain" />
-                                                <Button 
-                                                    variant="destructive" 
-                                                    size="icon" 
-                                                    className="absolute top-2 right-2 h-7 w-7"
-                                                    onClick={() => { setTransferReceipt(null); setReceiptPreview(null); }}
-                                                >
-                                                    <X className="h-4 w-4" />
-                                                </Button>
-                                            </div>
-                                            <p className="text-[10px] text-center text-muted-foreground italic truncate">Archivo: {transferReceipt?.name}</p>
-                                        </div>
-                                    )}
-                                </div>
+                        <div className="space-y-2">
+                            <Label className="text-sm font-bold flex items-center gap-2"><Paperclip className="h-4 w-4" />Comprobante de Transferencia</Label>
+                            <div className="border-2 border-dashed rounded-xl p-4 transition-colors hover:bg-muted/50 text-center">
+                                {!receiptPreview ? <><p className="text-xs text-muted-foreground mb-2">Sube un archivo o presiona Ctrl+V para pegar</p><Input id="receipt" type="file" className="hidden" onChange={handleFileChange}/><Button variant="outline" size="sm" onClick={() => document.getElementById('receipt')?.click()}>Seleccionar Archivo</Button></> : <div className="relative aspect-video w-full rounded-lg border bg-black/5"><Image src={receiptPreview} alt="Comprobante" fill className="object-contain" /><Button variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7" onClick={() => setReceiptPreview(null)}><X className="h-4 w-4" /></Button></div>}
                             </div>
                         </div>
-
-                        <Alert className="bg-blue-50 border-blue-200">
-                            <AlertCircle className="h-4 w-4 text-blue-600" />
-                            <AlertTitle className="text-xs font-bold text-blue-800 uppercase">Notificación Automática</AlertTitle>
-                            <AlertDescription className="text-[11px] text-blue-700 leading-relaxed">
-                                Al confirmar, los gastos cambiarán a estado "Pagado" y se enviará un correo de confirmación al colaborador.
-                            </AlertDescription>
-                        </Alert>
-
                         <div className="space-y-2">
-                            <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Vista Previa del Correo</Label>
-                            <div className="bg-slate-100 rounded-lg p-4 text-[11px] font-mono text-slate-600 border space-y-3 max-h-48 overflow-y-auto">
-                                <div style={{ marginBottom: '10px', textAlign: 'center' }}>
-                                    <img src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="Logo" style={{ maxWidth: '120px' }}></img>
-                                </div>
-                                <div>
-                                    <span className="font-bold text-slate-900">De:</span> {emailPreview?.from}
-                                </div>
-                                <div>
-                                    <span className="font-bold text-slate-900">Para:</span> {emailPreview?.to}
-                                </div>
-                                <div>
-                                    <span className="font-bold text-slate-900">Asunto:</span> {emailPreview?.subject}
-                                </div>
-                                <Separator />
-                                <div className="whitespace-pre-wrap leading-relaxed">
-                                    {emailPreview?.body}
-                                </div>
+                            <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Vista Previa de Notificación</Label>
+                            <div className="bg-slate-100 rounded-lg p-4 text-[11px] font-mono text-slate-600 border max-h-48 overflow-y-auto">
+                                <div className="text-center mb-2"><img src="https://firebasestorage.googleapis.com/v0/b/studio-4369444708-bebcc.firebasestorage.app/o/logotipo-header.png?alt=media&token=5716a311-6d48-4d6a-95ad-5ad978337a31" alt="Logo" style={{ maxWidth: '100px' }}/></div>
+                                <p><strong>Para:</strong> {emailPreview?.to}</p>
+                                <p><strong>Asunto:</strong> {emailPreview?.subject}</p>
+                                <Separator className="my-2"/>
+                                <p className="whitespace-pre-wrap">{emailPreview?.body}</p>
                             </div>
                         </div>
                     </div>
-
                     <DialogFooter className="gap-2 sm:gap-0 pt-4 border-t">
-                        <DialogClose asChild>
-                            <Button variant="ghost" disabled={isSubmittingPayment}>Cancelar</Button>
-                        </DialogClose>
-                        <Button 
-                            className="bg-green-600 hover:bg-green-700 font-bold px-8 h-12"
-                            onClick={handleConfirmPayment}
-                            disabled={isSubmittingPayment || !transferReceipt}
-                        >
-                            {isSubmittingPayment ? (
-                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Procesando Pago...</>
-                            ) : (
-                                "Confirmar y Notificar Pago"
-                            )}
+                        <DialogClose asChild><Button variant="ghost" disabled={isSubmittingPayment}>Cancelar</Button></DialogClose>
+                        <Button className="bg-green-600 hover:bg-green-700 font-bold px-8 h-12" onClick={handleConfirmPayment} disabled={isSubmittingPayment || !receiptPreview}>
+                            {isSubmittingPayment ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Procesando Pago...</> : "Confirmar y Notificar Pago"}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
