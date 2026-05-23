@@ -119,8 +119,9 @@ export default function AdminExpensesPage() {
         const list = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('\n');
         
         return {
+            from: "notificacion@yotesalvo.cl",
             to: driver?.email || 'N/A',
-            subject: "Reembolso de Gastos Procesado - YoTeSalvo",
+            subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
             body: `Hola ${driver?.name || 'Colaborador'},\n\nTe informamos que se ha procesado el reembolso de los siguientes gastos:\n\n${list}\n\nTotal Reembolsado: ${formatCurrency(totalToRefund)}\n\n[Link al Comprobante]`
         };
     }, [selectedGastoIds, gastos, totalToRefund, driverMap]);
@@ -180,7 +181,6 @@ export default function AdminExpensesPage() {
             const batch = writeBatch(firestore);
             const selectedGastosData = gastos?.filter(g => selectedGastoIds.includes(g.id)) || [];
             
-            // Unificamos el conductor (asumimos que el filtro de conductor está activo o que los gastos seleccionados pertenecen al mismo para la notificación)
             const firstGasto = selectedGastosData[0];
             const driver = driverMap.get(firstGasto.conductorUid);
 
@@ -194,30 +194,41 @@ export default function AdminExpensesPage() {
                 });
             });
 
-            // 3. Encolar Notificación por Correo
+            // 3. Encolar Notificación por Correo (ESTRUCTURA CORREGIDA PARA TRIGGER EMAIL)
             if (driver?.email) {
                 const mailOutboxRef = doc(collection(firestore, 'mail_outbox'));
                 const servicesList = selectedGastosData.map(g => `- ${g.tipoGasto}: ${formatCurrency(g.monto)}`).join('<br>');
                 
                 batch.set(mailOutboxRef, {
                     to: driver.email,
-                    subject: "Reembolso de Gastos Procesado - YoTeSalvo",
-                    html: `
-                        <div style="font-family: sans-serif; color: #333;">
-                            <h2 style="color: #1a237e;">Reembolso de Gastos Procesado</h2>
-                            <p>Hola <strong>${driver.name}</strong>,</p>
-                            <p>Te informamos que se ha procesado el reembolso de los siguientes gastos:</p>
-                            <div style="background: #f5f5f5; padding: 15px; border-radius: 8px; margin: 20px 0;">
-                                ${servicesList}
-                                <hr style="border: 0; border-top: 1px solid #ddd; margin: 10px 0;">
-                                <p style="font-size: 18px; font-weight: bold; margin: 0;">Total Reembolsado: ${formatCurrency(totalToRefund)}</p>
+                    from: "Notificaciones yotesalvo.cl <notificacion@yotesalvo.cl>",
+                    replyTo: "contacto@yotesalvo.cl",
+                    message: {
+                        subject: "Reembolso de Gastos Procesado - yotesalvo.cl",
+                        html: `
+                            <div style="font-family: sans-serif; color: #333; line-height: 1.6;">
+                                <div style="text-align: center; margin-bottom: 30px;">
+                                    <h2 style="color: #1a237e; border-bottom: 2px solid #1a237e; display: inline-block; padding-bottom: 5px;">Reembolso Procesado</h2>
+                                </div>
+                                <p>Hola <strong>${driver.name}</strong>,</p>
+                                <p>Te informamos que se ha procesado exitosamente el reembolso de los siguientes gastos operativos:</p>
+                                <div style="background-color: #f9f9f9; border-left: 4px solid #1a237e; padding: 20px; margin: 20px 0; border-radius: 4px;">
+                                    <div style="margin-bottom: 15px;">
+                                        ${servicesList}
+                                    </div>
+                                    <hr style="border: 0; border-top: 1px solid #ddd; margin: 15px 0;">
+                                    <p style="font-size: 18px; font-weight: bold; color: #1a237e; margin: 0;">Total Reembolsado: ${formatCurrency(totalToRefund)}</p>
+                                </div>
+                                <p>Puedes descargar el comprobante de transferencia bancaria haciendo clic en el siguiente botón:</p>
+                                <div style="text-align: center; margin: 30px 0;">
+                                    <a href="${downloadUrl}" style="background-color: #1a237e; color: #ffffff; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">DESCARGAR COMPROBANTE</a>
+                                </div>
+                                <p style="font-size: 12px; color: #777; margin-top: 40px; border-top: 1px solid #eee; padding-top: 10px;">
+                                    Este es un mensaje automático generado por el sistema administrativo de yotesalvo.cl. Si tienes dudas, comunícate con la coordinación.
+                                </p>
                             </div>
-                            <p>Puedes descargar el comprobante de transferencia aquí:</p>
-                            <a href="${downloadUrl}" style="display: inline-block; background: #1a237e; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold;">Ver Comprobante</a>
-                            <br><br>
-                            <p style="font-size: 12px; color: #999;">Este es un mensaje automático del sistema administrativo.</p>
-                        </div>
-                    `,
+                        `
+                    },
                     createdAt: serverTimestamp()
                 });
             }
@@ -418,7 +429,7 @@ export default function AdminExpensesPage() {
                                                 <Button 
                                                     variant="destructive" 
                                                     size="icon" 
-                                                    className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                    className="absolute top-2 right-2 h-7 w-7"
                                                     onClick={() => { setTransferReceipt(null); setReceiptPreview(null); }}
                                                 >
                                                     <X className="h-4 w-4" />
@@ -442,6 +453,12 @@ export default function AdminExpensesPage() {
                         <div className="space-y-2">
                             <Label className="text-[10px] uppercase font-bold text-muted-foreground ml-1">Vista Previa del Correo</Label>
                             <div className="bg-slate-100 rounded-lg p-4 text-[11px] font-mono text-slate-600 border space-y-3 max-h-48 overflow-y-auto">
+                                <div>
+                                    <span className="font-bold text-slate-900">De:</span> {emailPreview?.from}
+                                </div>
+                                <div>
+                                    <span className="font-bold text-slate-900">Para:</span> {emailPreview?.to}
+                                </div>
                                 <div>
                                     <span className="font-bold text-slate-900">Asunto:</span> {emailPreview?.subject}
                                 </div>
