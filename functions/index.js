@@ -13,6 +13,32 @@ if (!admin.apps.length) {
 }
 
 /**
+ * Función aislada para obtener posiciones GPS desde el servidor Traccar externo.
+ * Proporciona el flujo de datos para el monitor de administración.
+ */
+exports.getTraccarPositions = functions.https.onCall(async (data, context) => {
+  // Validación básica de administrador (opcional, pero recomendada)
+  // if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Acceso denegado.');
+
+  const authHeader = 'Basic ' + Buffer.from('juan.becerra@yotesalvo.cl:yotesalvo8640').toString('base64');
+  
+  try {
+    const response = await axios.get('http://34.16.91.141:8082/api/positions', {
+      headers: { 
+        'Authorization': authHeader,
+        'Accept': 'application/json'
+      },
+      timeout: 10000
+    });
+    
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching Traccar positions:', error.message);
+    throw new functions.https.HttpsError('internal', 'No se pudo conectar con el servidor GPS.');
+  }
+});
+
+/**
  * Función auxiliar para descargar imágenes y convertirlas en Buffer
  */
 async function getImageBuffer(url) {

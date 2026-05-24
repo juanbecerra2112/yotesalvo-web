@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { GoogleMap, useJsApiLoader, MarkerF, InfoWindowF } from '@react-google-maps/api';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useFirebaseApp } from '@/firebase';
 import { collection, query, where, GeoPoint } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import type { Driver } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDistanceToNow } from 'date-fns';
@@ -30,14 +31,40 @@ const LIBRARIES: ("places" | "drawing" | "geometry" | "localContext" | "visualiz
 
 export default function CollaboratorMap() {
     const firestore = useFirestore();
+    const firebaseApp = useFirebaseApp();
     const { isLoaded, loadError } = useJsApiLoader({
         id: 'google-maps-script',
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         libraries: LIBRARIES,
     });
 
-    const [selectedDriver, setSelectedDriver] = useState<DriverLocation | null>(null);
+    const [selectedDriver, setSelectedDriver] = useState<any | null>(null);
+    const [traccarPositions, setTraccarPositions] = useState<any[]>([]);
 
+    // 1. Polling de Traccar cada 10 segundos
+    useEffect(() => {
+        if (!firebaseApp) return;
+
+        const functions = getFunctions(firebaseApp.firebaseApp);
+        const getPositions = httpsCallable(functions, 'getTraccarPositions');
+
+        const fetchPositions = async () => {
+            try {
+                const result = await getPositions();
+                if (Array.isArray(result.data)) {
+                    setTraccarPositions(result.data);
+                }
+            } catch (err) {
+                console.error("Error al obtener posiciones de Traccar:", err);
+            }
+        };
+
+        fetchPositions();
+        const interval = setInterval(fetchPositions, 10000);
+        return () => clearInterval(interval);
+    }, [firebaseApp]);
+
+    // 2. Consulta de ubicaciones internas (Portal Conductor)
     const locationsQuery = useMemoFirebase(() => 
         firestore ? query(collection(firestore, 'driverLocations'), where('isActive', '==', true)) : null,
         [firestore]
@@ -63,6 +90,7 @@ export default function CollaboratorMap() {
             center={center}
             zoom={11}
         >
+            {/* Renderizar conductores internos (App) */}
             {locations?.map(loc => {
                 const driver = driverMap.get(loc.id);
                 if (!driver) return null;
@@ -71,22 +99,56 @@ export default function CollaboratorMap() {
                     <MarkerF
                         key={loc.id}
                         position={{ lat: loc.location.latitude, lng: loc.location.longitude }}
-                        label={driver.name.charAt(0)}
+                        label={{
+                            text: driver.name.charAt(0).toUpperCase(),
+                            color: 'white',
+                            fontWeight: 'bold'
+                        }}
                         title={`${driver.name} ${driver.lastName1 || ''}`}
-                        onClick={() => setSelectedDriver(loc)}
+                        onClick={() => setSelectedDriver({
+                            id: loc.id,
+                            name: `${driver.name} ${driver.lastName1 || ''}`,
+                            timestamp: loc.timestamp.toDate(),
+                            source: 'App Interna'
+                        })}
                     />
                 )
             })}
 
-            {selectedDriver && driverMap.has(selectedDriver.id) && (
+            {/* Renderizar posiciones de Traccar Externo */}
+            {traccarPositions.map(pos => (
+                <MarkerF
+                    key={`traccar-${pos.id}`}
+                    position={{ lat: pos.latitude, lng: pos.longitude }}
+                    icon={{
+                        url: 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png'
+                    }}
+                    title={`Móvil GPS ID: ${pos.deviceId}`}
+                    onClick={() => setSelectedDriver({
+                        id: pos.deviceId,
+                        name: `Móvil GPS #${pos.deviceId}`,
+                        timestamp: new Date(pos.fixTime),
+                        source: 'Traccar Externo',
+                        speed: `${(pos.speed * 1.852).toFixed(1)} km/h`
+                    })}
+                />
+            ))}
+
+            {selectedDriver && (
                 <InfoWindowF
-                    position={{ lat: selectedDriver.location.latitude, lng: selectedDriver.location.longitude }}
+                    position={
+                        selectedDriver.source === 'Traccar Externo'
+                        ? { lat: traccarPositions.find(p => p.deviceId === selectedDriver.id)?.latitude || 0, lng: traccarPositions.find(p => p.deviceId === selectedDriver.id)?.longitude || 0 }
+                        : { lat: locations?.find(l => l.id === selectedDriver.id)?.location.latitude || 0, lng: locations?.find(l => l.id === selectedDriver.id)?.location.longitude || 0 }
+                    }
                     onCloseClick={() => setSelectedDriver(null)}
                 >
-                    <div className="p-1">
-                        <h3 className="font-bold">{driverMap.get(selectedDriver.id)?.name} {driverMap.get(selectedDriver.id)?.lastName1}</h3>
-                        <p className="text-xs text-muted-foreground">
-                            Última actualización: {formatDistanceToNow(selectedDriver.timestamp.toDate(), { addSuffix: true, locale: es })}
+                    <div className="p-2 min-w-[150px]">
+                        <p className="text-[10px] font-black uppercase text-primary mb-1 tracking-tighter">{selectedDriver.source}</p>
+                        <h3 className="font-bold text-sm">{selectedDriver.name}</h3>
+                        {selectedDriver.speed && <p className="text-xs font-bold text-blue-600">Velocidad: {selectedDriver.speed}</p>}
+                        <p className="text-[10px] text-muted-foreground mt-1 border-t pt-1">
+                            Sincronizado: {formatDistanceToNow(selectedDriver.timestamp, { addSuffix: true, locale: es })}
                         </p>
                     </div>
                 </InfoWindowF>

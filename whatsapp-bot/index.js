@@ -119,6 +119,28 @@ async function connectToWhatsApp() {
             if (!msg.message) continue;
             if (msg.key.remoteJid === 'status@broadcast') continue; 
 
+            // ====================================================================
+            // 🛑 ESCUDO CONTRA MENSAJES DE SISTEMA (EVITA FALSOS POSITIVOS)
+            // ====================================================================
+            if (
+                msg.message?.protocolMessage || 
+                msg.stubType || 
+                msg.message?.senderKeyDistributionMessage
+            ) {
+                console.log("Mensaje de sistema o estado ignorado silenciosamente.");
+                continue; 
+            }
+
+            // Validar si es un mensaje temporal vacío o puramente de protocolo
+            if (msg.message?.ephemeralMessage) {
+                const internalMsg = msg.message.ephemeralMessage.message;
+                if (!internalMsg || internalMsg?.protocolMessage) {
+                    console.log("Aviso de mensaje temporal ignorado.");
+                    continue;
+                }
+            }
+            // ====================================================================
+
             try {
                 const isFromMe = msg.key.fromMe;
                 const rawId = msg.key.remoteJid;
@@ -134,6 +156,12 @@ async function connectToWhatsApp() {
                 else if (msgType === 'videoMessage') bodyText = '[Video] ' + (msg.message.videoMessage.caption || '');
                 else if (msgType === 'audioMessage') bodyText = '[Audio]';
                 else if (msgType === 'documentMessage') bodyText = '[Documento]';
+                else if (msgType === 'ephemeralMessage') {
+                    // Rescate seguro del texto si es un mensaje efímero válido
+                    const internalMsg = msg.message.ephemeralMessage.message;
+                    if (internalMsg.conversation) bodyText = internalMsg.conversation;
+                    else if (internalMsg.extendedTextMessage) bodyText = internalMsg.extendedTextMessage.text;
+                }
                 
                 if (msgType === 'protocolMessage' && msg.message.protocolMessage.type === 0) {
                     const targetId = msg.message.protocolMessage.key.id;

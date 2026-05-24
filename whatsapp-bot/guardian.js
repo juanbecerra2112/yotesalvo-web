@@ -71,7 +71,9 @@ messagesRef.on('child_added', async (snapshot) => {
         const match = body.match(phoneRegex);
 
         if (match) {
-            // EL USUARIO ENVIÓ UN NÚMERO DE TELÉFONO
+            // ====================================================================
+            // OPCIÓN 1: EL USUARIO ENVIÓ UN NÚMERO DE TELÉFONO (CLIENTE ANTIGUO)
+            // ====================================================================
             let rawNumber = match[0].replace(/\D/g, '');
             // Normalizar a 569XXXXXXXX
             if (rawNumber.length === 9) rawNumber = '56' + rawNumber;
@@ -95,11 +97,40 @@ messagesRef.on('child_added', async (snapshot) => {
 
             console.log(`[GUARDIÁN] Resolución Exitosa: ${chatId} vinculado a ${rawNumber}. Ficha base creada.`);
 
-        } else {
-            // EL USUARIO ENVIÓ TEXTO QUE NO ES UN NÚMERO (Primer contacto)
+        } else if (body.toUpperCase() === 'SALVA') {
+            // ====================================================================
+            // OPCIÓN 2: EL USUARIO ESCRIBIÓ "SALVA" (PROSPECTO NUEVO)
+            // ====================================================================
+            const prospectId = chatId; // Usamos su ID de WhatsApp temporalmente
+
+            // A. Crear Enlace LID apuntando a su ID temporal
+            await enlacesRef.child(chatId).set(prospectId);
+
+            // B. Crear Ficha de Prospecto para que Salva pueda leerla y atenderlo
+            await clientesRef.child(prospectId).update({
+                nombre: "Nuevo Prospecto",
+                telefono: "No registrado aún",
+                servicios_activos: "Ninguno - Consultando información",
+                requiere_humano: false, // 🟢 Permiso para que Salva tome el control
+                origen: 'bot_onboarding_info',
+                actualizadoEn: Date.now()
+            });
+
+            // C. Confirmar con un mensaje cálido y pasar el mando a la IA
             await outboxRef.push({
                 phone: chatId,
-                message: "¡Hola! 👋 Bienvenido a yotesalvo.cl.\n\nPara poder gestionar tus solicitudes y ver tus servicios, por favor envíanos tu número de teléfono de contacto (Ejemplo: 56912345678)."
+                message: "¡Excelente! 🤖 Te dejo en las mejores manos. Soy Salva, tu ejecutivo virtual.\n\nCuéntame, ¿qué necesitas saber hoy? ¿Buscas información sobre custodia en aeropuerto, traslados, o quieres cotizar algún otro servicio?"
+            });
+
+            console.log(`[GUARDIÁN] Prospecto Nuevo: ${chatId} vinculado temporalmente. IA Activada.`);
+
+        } else {
+            // ====================================================================
+            // OPCIÓN 3: EL USUARIO ENVIÓ TEXTO CUALQUIERA (MENSAJE DE BIENVENIDA)
+            // ====================================================================
+            await outboxRef.push({
+                phone: chatId,
+                message: "¡Hola! Bienvenido a yotesalvo.cl 🚘✈️\nPara brindarte una mejor atención, por favor indícanos tu situación:\n\n1️⃣ Si ya eres cliente o tienes un servicio agendado: Por favor, responde únicamente con tu **número de teléfono** para enlazar a nuestra base de datos.\n\n2️⃣ Si eres nuevo, buscas cotizar o necesitas información: Escribe la palabra **SALVA** para que nuestro ejecutivo virtual te explique nuestros servicios de inmediato.\n\n*Si necesitas hablar con un humano en cualquier momento lo puedes pedir.*"
             });
             
             console.log(`[GUARDIÁN] Solicitando identificación a chat: ${chatId}`);
