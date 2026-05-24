@@ -20,7 +20,7 @@ exports.getTraccarPositions = functions.https.onCall(async (data, context) => {
   // Validación básica de administrador (opcional, pero recomendada)
   // if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Acceso denegado.');
 
-  const authHeader = 'Basic ' + Buffer.from('juan.becerra@yotesalvo.cl:yotesalvo8640').toString('base64');
+  const authHeader = 'Basic ' + Buffer.from('juan.becerra@yotesalvo.cl:yotesalvo8640.').toString('base64');
   
   try {
     const response = await axios.get('http://34.16.91.141:8082/api/positions', {
