@@ -9,6 +9,8 @@ import type { Driver } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 interface DriverLocation {
     id: string;
@@ -96,7 +98,7 @@ export default function CollaboratorMap() {
     }, [isLoaded, locations, traccarPositions]);
     
     if (loadError) {
-        return <div>Error al cargar el mapa. Revisa la clave de API de Google Maps.</div>;
+        return <div className="p-4 text-red-600 font-bold">Error al cargar el mapa. Revisa la clave de API de Google Maps.</div>;
     }
 
     if (!isLoaded || isLoadingLocations || isLoadingDrivers) {
@@ -124,11 +126,6 @@ export default function CollaboratorMap() {
                     <MarkerF
                         key={loc.id}
                         position={{ lat: loc.location.latitude, lng: loc.location.longitude }}
-                        icon={{
-                            url: '/car-top-view.png',
-                            scaledSize: new google.maps.Size(40, 40),
-                            anchor: new google.maps.Point(20, 20)
-                        }}
                         title={`${driver.name} ${driver.lastName1 || ''}`}
                         onClick={() => setSelectedDriver({
                             id: loc.id,
@@ -151,11 +148,6 @@ export default function CollaboratorMap() {
                     <MarkerF
                         key={`traccar-${pos.id}`}
                         position={{ lat: pos.latitude, lng: pos.longitude }}
-                        icon={{
-                            url: '/car-top-view.png',
-                            scaledSize: new google.maps.Size(40, 40),
-                            anchor: new google.maps.Point(20, 20)
-                        }}
                         title={`GPS Móvil ID: ${pos.deviceId}`}
                         onClick={() => setSelectedDriver({
                             id: pos.deviceId,
@@ -185,9 +177,9 @@ export default function CollaboratorMap() {
                                 </Badge>
                             )}
                         </div>
-                        <h3 className="font-bold text-sm uppercase">{selectedDriver.name}</h3>
+                        <h3 className="font-bold text-sm uppercase text-slate-800">{selectedDriver.name}</h3>
                         {selectedDriver.speed && (
-                            <p className="text-xs font-bold text-blue-700 bg-blue-50 p-1 rounded border border-blue-100 flex justify-between">
+                            <p className="text-xs font-bold text-blue-700 bg-blue-50 p-1.5 rounded border border-blue-100 flex justify-between">
                                 <span>Velocidad Actual:</span>
                                 <span>{selectedDriver.speed} km/h</span>
                             </p>
