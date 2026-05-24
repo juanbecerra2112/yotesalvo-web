@@ -148,10 +148,10 @@ export default function CollaboratorMap() {
                     <MarkerF
                         key={`traccar-${pos.id}`}
                         position={{ lat: pos.latitude, lng: pos.longitude }}
-                        title={`GPS Móvil ID: ${pos.deviceId}`}
+                        title={pos.deviceName || `GPS Móvil ID: ${pos.deviceId}`}
                         onClick={() => setSelectedDriver({
                             id: pos.deviceId,
-                            name: `GPS Móvil #${pos.deviceId}`,
+                            name: pos.deviceName || `GPS Móvil #${pos.deviceId}`,
                             timestamp: new Date(pos.fixTime),
                             source: 'Traccar Externo',
                             speed: speedKmh,

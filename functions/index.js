@@ -13,28 +13,45 @@ if (!admin.apps.length) {
 }
 
 /**
- * Función aislada para obtener posiciones GPS desde el servidor Traccar externo.
- * Proporciona el flujo de datos para el monitor de administración.
+ * Función unificada para obtener posiciones y nombres de dispositivos desde Traccar.
+ * Realiza un cruce de datos (merge) entre /api/positions y /api/devices.
  */
 exports.getTraccarPositions = functions.https.onCall(async (data, context) => {
-  // Validación básica de administrador (opcional, pero recomendada)
-  // if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Acceso denegado.');
-
-  const authHeader = 'Basic ' + Buffer.from('juan.becerra@yotesalvo.cl:yotesalvo8640.').toString('base64');
+  // Credenciales exactas según requerimiento
+  const authHeader = 'Basic ' + Buffer.from('juan.becerra@yotesalvo.cl:yotesalvo8640').toString('base64');
   
   try {
-    const response = await axios.get('http://34.16.91.141:8082/api/positions', {
-      headers: { 
-        'Authorization': authHeader,
-        'Accept': 'application/json'
-      },
-      timeout: 10000
-    });
+    // Realizamos peticiones paralelas para optimizar latencia en Smart TV / Monitor
+    const [positionsRes, devicesRes] = await Promise.all([
+      axios.get('http://34.16.91.141:8082/api/positions', {
+        headers: { 
+          'Authorization': authHeader,
+          'Accept': 'application/json'
+        },
+        timeout: 10000
+      }),
+      axios.get('http://34.16.91.141:8082/api/devices', {
+        headers: { 
+          'Authorization': authHeader,
+          'Accept': 'application/json'
+        },
+        timeout: 10000
+      })
+    ]);
+
+    // Creamos un mapa de nombres indexado por ID de dispositivo
+    const devicesMap = new Map(devicesRes.data.map(d => [d.id, d.name]));
+
+    // Inyectamos el nombre descriptivo (deviceName) en cada posición
+    const mergedData = positionsRes.data.map(pos => ({
+      ...pos,
+      deviceName: devicesMap.get(pos.deviceId) || `Dispositivo ${pos.deviceId}`
+    }));
     
-    return response.data;
+    return mergedData;
   } catch (error) {
-    console.error('Error fetching Traccar positions:', error.message);
-    throw new functions.https.HttpsError('internal', 'No se pudo conectar con el servidor GPS.');
+    console.error('Error fetching Traccar data unifed:', error.message);
+    throw new functions.https.HttpsError('internal', 'No se pudo conectar con el servidor GPS para el cruce de datos.');
   }
 });
 
@@ -917,3 +934,46 @@ exports.syncClosedServiceToChatbot = functions.firestore
     }
     return null;
   });
+
+/**
+ * Función aislada para obtener posiciones y nombres de dispositivos desde Traccar.
+ * Realiza un cruce de datos (merge) entre /api/positions y /api/devices.
+ */
+exports.getTraccarPositions = functions.https.onCall(async (data, context) => {
+  // Credenciales exactas según requerimiento
+  const authHeader = 'Basic ' + Buffer.from('juan.becerra@yotesalvo.cl:yotesalvo8640').toString('base64');
+  
+  try {
+    // Realizamos peticiones paralelas para optimizar latencia
+    const [positionsRes, devicesRes] = await Promise.all([
+      axios.get('http://34.16.91.141:8082/api/positions', {
+        headers: { 
+          'Authorization': authHeader,
+          'Accept': 'application/json'
+        },
+        timeout: 10000
+      }),
+      axios.get('http://34.16.91.141:8082/api/devices', {
+        headers: { 
+          'Authorization': authHeader,
+          'Accept': 'application/json'
+        },
+        timeout: 10000
+      })
+    ]);
+
+    // Creamos un mapa de nombres indexado por ID de dispositivo
+    const devicesMap = new Map(devicesRes.data.map(d => [d.id, d.name]));
+
+    // Inyectamos el nombre descriptivo (deviceName) en cada posición
+    const mergedData = positionsRes.data.map(pos => ({
+      ...pos,
+      deviceName: devicesMap.get(pos.deviceId) || `Dispositivo ${pos.deviceId}`
+    }));
+    
+    return mergedData;
+  } catch (error) {
+    console.error('Error fetching Traccar data unifed:', error.message);
+    throw new functions.https.HttpsError('internal', 'No se pudo conectar con el servidor GPS para el cruce de datos.');
+  }
+});
