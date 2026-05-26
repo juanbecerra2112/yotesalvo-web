@@ -14,7 +14,7 @@ import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin, Clock, Flag, History } from 'lucide-center';
+import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin, Clock, Flag, History } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
