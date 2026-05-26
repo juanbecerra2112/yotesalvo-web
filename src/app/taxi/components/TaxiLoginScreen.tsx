@@ -40,11 +40,11 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
     const movilesQuery = useMemoFirebase(() => {
         if (!firestore || !user) return null;
         
-        // Obtenemos el ID de la coordinadora vinculada a esta cuenta maestra
-        const coordinatorId = FLEET_MAPPING[user.uid];
+        // PARTE B: Obtener el ID de la coordinadora vinculada a esta cuenta maestra
+        const coordinatorIdToSearch = FLEET_MAPPING[user.uid];
         
         // Si el dispositivo no está mapeado, no permitimos la consulta
-        if (!coordinatorId) {
+        if (!coordinatorIdToSearch) {
             console.error("Dispositivo no autorizado para ninguna flota conocida.");
             return null;
         }
@@ -52,7 +52,7 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
         return query(
             collection(firestore, 'taxi_moviles'), 
             where('activo', '==', true),
-            where('coordinatorUid', '==', coordinatorId)
+            where('coordinatorUid', '==', coordinatorIdToSearch)
         );
     }, [firestore, user]);
 
@@ -76,13 +76,12 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
         }
 
         // PERSISTENCIA DE SESIÓN LOCAL (Fleet Isolation)
-        // Guardamos los datos del móvil para mantener el contexto tras la redirección
         localStorage.setItem('activeTaxiMobileId', selectedMovil.id);
         localStorage.setItem('activeTaxiPlate', selectedMovil.patente);
         localStorage.setItem('activeCoordinatorId', selectedMovil.coordinatorUid);
         localStorage.setItem('yotesalvo_movil_verified', 'true');
 
-        // Ejecutar callback de éxito y redirigir físicamente al portal del chofer
+        // PARTE C: Ejecutar callback de éxito y redirigir al portal del conductor
         onLoginSuccess(selectedMovil.id);
         router.push('/taxi/dashboard');
     };

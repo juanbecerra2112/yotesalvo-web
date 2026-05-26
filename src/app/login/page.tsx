@@ -12,6 +12,9 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from 'lucide-react';
 
+// UIDS MAESTROS DE FLOTAS (TABLETS)
+const masterFlotasTaxi = ["MkjVXgR7ohcTjT6GH38olOgzyhO2", "zbf0PtJmKohdewK75qqn31FghSx1"];
+
 function LoginContent() {
     const auth = useAuth();
     const router = useRouter();
@@ -23,14 +26,19 @@ function LoginContent() {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const redirectUrl = searchParams.get('redirect') || '/';
-
-    // Si el usuario ya está autenticado, redirigir al destino o al Home de inmediato
+    // Si el usuario ya está autenticado, manejar la redirección prioritaria
     useEffect(() => {
         if (!isUserLoading && user) {
+            // REGLA CRÍTICA: Cuentas maestras de flota siempre van a /taxi, ignorando redirect
+            if (masterFlotasTaxi.includes(user.uid)) {
+                router.replace('/taxi');
+                return;
+            }
+
+            const redirectUrl = searchParams.get('redirect') || '/';
             router.replace(redirectUrl);
         }
-    }, [user, isUserLoading, router, redirectUrl]);
+    }, [user, isUserLoading, router, searchParams]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -39,8 +47,7 @@ function LoginContent() {
 
         try {
             await signInWithEmailAndPassword(auth, email, password);
-            // Usamos replace para no ensuciar el historial con la página de login exitosa
-            router.replace(redirectUrl);
+            // La redirección se maneja en el useEffect arriba para mayor seguridad
         } catch (err: any) {
             setError('Credenciales inválidas. Por favor, inténtalo de nuevo.');
             toast({

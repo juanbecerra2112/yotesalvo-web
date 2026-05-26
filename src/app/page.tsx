@@ -73,7 +73,7 @@ export default function HomePage() {
           return;
         }
 
-        // 4. Casos especiales por UID (Más seguros que email en Dev)
+        // 4. Casos especiales por UID
         if (user.uid === AUXILIA_UID) {
           router.replace('/client-portal/auxilia/dashboard');
           return;
@@ -91,7 +91,7 @@ export default function HomePage() {
           return;
         }
 
-        // Si no tiene rol pero está logueado, evitar bucle y mostrar error controlado
+        // Si no tiene rol pero está logueado, evitar bucle
         console.warn("Usuario autenticado sin rol asignado:", user.email);
     }
 
