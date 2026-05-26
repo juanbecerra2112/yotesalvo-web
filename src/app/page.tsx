@@ -24,8 +24,11 @@ export default function HomePage() {
 
   const AUXILIA_UID = 'EYluC8V2l6Og9cKVEIOebC1FTRr2';
   
-  // ARREGLO DE COORDINADORAS DE TAXI (REGLA DE ORO)
+  // ARREGLO DE COORDINADORAS DE TAXI
   const coordinadorasTaxi = ["qTIQeKOi2VRF43A6tLCCOgRwZqW2", "4ZAUPI5obGerNmK0bqPAeq8BTSt1"];
+  
+  // UIDS MAESTROS DE FLOTAS (TABLETS)
+  const masterFlotasTaxi = ["MkjVXgR7ohcTjT6GH38olOgzyhO2", "zbf0PtJmKohdewK75qqn31FghSx1"];
 
   // Memoizar referencias de roles
   const adminRoleRef = useMemoFirebase(
@@ -51,28 +54,28 @@ export default function HomePage() {
           return;
         }
 
-        // 1. REGLA DE ORO: Coordinadoras de Taxi (Prioridad Absoluta y Dinámica)
-        // Redirige usando el UID real del usuario autenticado
+        // 1. REGLA PRIORITARIA: UIDs Maestros de Flotas (Tablets)
+        // Redirige inmediatamente a la selección de móvil ignorando otros roles.
+        if (masterFlotasTaxi.includes(user.uid)) {
+          router.replace('/taxi');
+          return;
+        }
+
+        // 2. REGLA DE ORO: Coordinadoras de Taxi (Prioridad Absoluta)
         if (coordinadorasTaxi.includes(user.uid)) {
           router.replace(`/driver/${user.uid}`);
           return;
         }
 
-        // 2. Prioridad: Administradores (Check en roles_admin)
+        // 3. Prioridad: Administradores (Check en roles_admin)
         if (adminRole) {
           router.replace('/admin');
           return;
         }
 
-        // 3. Casos especiales por UID (Más seguros que email en Dev)
+        // 4. Casos especiales por UID (Más seguros que email en Dev)
         if (user.uid === AUXILIA_UID) {
           router.replace('/client-portal/auxilia/dashboard');
-          return;
-        }
-
-        // 4. Caso especial: Portal de Taxis (Generic account)
-        if (user.email === 'moviles@yotesalvo.cl') {
-          router.replace('/taxi');
           return;
         }
 

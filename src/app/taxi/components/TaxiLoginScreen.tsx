@@ -5,6 +5,7 @@ import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebas
 import { collection, query, where } from 'firebase/firestore';
 import type { TaxiMovil } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { useRouter } from 'next/navigation';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ const FLEET_MAPPING: Record<string, string> = {
 export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps) {
     const firestore = useFirestore();
     const { user } = useUser();
+    const router = useRouter();
     const [selectedMovilId, setSelectedMovilId] = useState('');
     const [pin, setPin] = useState('');
     const [error, setError] = useState('');
@@ -80,7 +82,9 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
         localStorage.setItem('activeCoordinatorId', selectedMovil.coordinatorUid);
         localStorage.setItem('yotesalvo_movil_verified', 'true');
 
-        onLoginSuccess(selectedMovilId);
+        // Ejecutar callback de éxito y redirigir físicamente al portal del chofer
+        onLoginSuccess(selectedMovil.id);
+        router.push('/taxi/dashboard');
     };
     
     const sortedMoviles = useMemo(() => {
