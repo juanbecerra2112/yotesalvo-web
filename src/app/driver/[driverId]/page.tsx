@@ -6,12 +6,12 @@ import Image from 'next/image';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { ArrowRight, Clock, Car, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell, MapPin, DollarSign, PlusCircle } from 'lucide-react';
+import { ArrowRight, Clock, Car, AlertTriangle, Phone, User, MessageSquare, Satellite, BarChart, Shield, FileText, LogOut, Plane, Wrench, Calendar, Flag, Navigation, Bell, MapPin, DollarSign, PlusCircle, Loader2 } from 'lucide-react';
 import type { ServiceStatus, Driver, Service, Expense } from '@/lib/types';
 import { format, startOfDay, isBefore, startOfMonth, endOfMonth } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useParams, useRouter } from 'next/navigation';
-import { useFirestore, useDoc, useCollection, useMemoFirebase, useUser, useAuth } from '@/firebase';
+import { useFirestore, useDoc, useMemoFirebase, useUser, useAuth, useCollection } from '@/firebase';
 import { collection, query, where, orderBy, doc, setDoc, serverTimestamp, GeoPoint } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
@@ -124,14 +124,14 @@ export default function DriverDashboard() {
     }, [firestore, driverId]);
 
     const driverRef = useMemoFirebase(() => 
-        firestore && driverId ? doc(firestore, 'drivers', driverId) : null,
-        [firestore, driverId]
+        (firestore && !isUserLoadingAuth && user && driverId) ? doc(firestore, 'drivers', driverId) : null,
+        [firestore, driverId, isUserLoadingAuth, user]
     );
     const { data: driver, isLoading: isLoadingDriver } = useDoc<Driver>(driverRef);
 
     const adminRoleRef = useMemoFirebase(() =>
-        (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
-        [firestore, user]
+        (firestore && !isUserLoadingAuth && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
+        [firestore, user, isUserLoadingAuth]
     );
     const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
     const isAdmin = useMemo(() => !!adminRole, [adminRole]);
@@ -148,7 +148,7 @@ export default function DriverDashboard() {
 
     // Consulta de Gastos del Mes Actual
     const expensesQuery = useMemoFirebase(() => {
-        if (!firestore || isUserLoadingAuth || !driverId) return null;
+        if (!firestore || isUserLoadingAuth || !user || !driverId) return null;
         const start = startOfMonth(new Date());
         const end = endOfMonth(new Date());
         return query(
@@ -158,7 +158,7 @@ export default function DriverDashboard() {
             where('fechaRegistro', '<=', end),
             orderBy('fechaRegistro', 'desc')
         );
-    }, [firestore, driverId, isUserLoadingAuth]);
+    }, [firestore, driverId, isUserLoadingAuth, user]);
     const { data: expenses, isLoading: isLoadingExpenses } = useCollection<any>(expensesQuery);
 
     const totalRendidoMes = useMemo(() => {

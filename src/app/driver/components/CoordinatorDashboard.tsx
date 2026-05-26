@@ -73,7 +73,7 @@ import { cn } from '@/lib/utils';
 import { AddressMapTooltip } from '@/app/admin/monitor/components/address-map-tooltip';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import ServiceLogDialog from './ServiceLogDialog';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import EditContactDialog from './EditContactDialog';
 
 
@@ -221,11 +221,11 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [logServiceId, setLogServiceId] = useState<string | null>(null);
 
-  const movilesQuery = useMemoFirebase(() => (firestore && coordinatorId) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorId)) : null, [firestore, coordinatorId]);
+  const movilesQuery = useMemoFirebase(() => (firestore && !isUserLoading && currentUser && coordinatorId) ? query(collection(firestore, 'taxi_moviles'), where('coordinatorUid', '==', coordinatorId)) : null, [firestore, coordinatorId, isUserLoading, currentUser]);
   const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
   const movilMap = useMemo(() => new Map(moviles?.map(m => [m.id, m])), [moviles]);
 
-  const serviceTypesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'serviceTypes') : null, [firestore]);
+  const serviceTypesQuery = useMemoFirebase(() => (firestore && !isUserLoading && currentUser) ? collection(firestore, 'serviceTypes') : null, [firestore, isUserLoading, currentUser]);
   const { data: serviceTypes, isLoading: isLoadingServiceTypes } = useCollection<ServiceType>(serviceTypesQuery);
 
   const taxiServiceTypeIds = useMemo(() => {
