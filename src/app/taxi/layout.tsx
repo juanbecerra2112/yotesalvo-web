@@ -34,7 +34,8 @@ export default function TaxiLayout({ children }: { children: React.ReactNode }) 
 
     useEffect(() => {
         try {
-            const storedMovilId = localStorage.getItem('yotesalvo_movil_id');
+            // Leemos el ID del móvil persistido (activeTaxiMobileId)
+            const storedMovilId = localStorage.getItem('activeTaxiMobileId');
             const isVerified = localStorage.getItem('yotesalvo_movil_verified') === 'true';
 
             if (storedMovilId && isVerified) {
@@ -49,10 +50,12 @@ export default function TaxiLayout({ children }: { children: React.ReactNode }) 
     const setMovilId = (id: string | null) => {
         setMovilIdState(id);
         if (id) {
-            localStorage.setItem('yotesalvo_movil_id', id);
+            localStorage.setItem('activeTaxiMobileId', id);
             localStorage.setItem('yotesalvo_movil_verified', 'true');
         } else {
-            localStorage.removeItem('yotesalvo_movil_id');
+            localStorage.removeItem('activeTaxiMobileId');
+            localStorage.removeItem('activeTaxiPlate');
+            localStorage.removeItem('activeCoordinatorId');
             localStorage.removeItem('yotesalvo_movil_verified');
         }
     };

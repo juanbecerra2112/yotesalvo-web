@@ -72,6 +72,14 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
             setIsLoggingIn(false);
             return;
         }
+
+        // PERSISTENCIA DE SESIÓN LOCAL (Fleet Isolation)
+        // Guardamos los datos del móvil para mantener el contexto tras la redirección
+        localStorage.setItem('activeTaxiMobileId', selectedMovil.id);
+        localStorage.setItem('activeTaxiPlate', selectedMovil.patente);
+        localStorage.setItem('activeCoordinatorId', selectedMovil.coordinatorUid);
+        localStorage.setItem('yotesalvo_movil_verified', 'true');
+
         onLoginSuccess(selectedMovilId);
     };
     

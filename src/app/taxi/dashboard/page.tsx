@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useTaxiAuth } from '../layout';
 import { useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { signOut } from 'firebase/auth';
@@ -14,17 +14,13 @@ import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin, Clock, Flag, History } from 'lucide-react';
+import { User, LogOut, ArrowRight, AlertTriangle, BarChart, Phone, MessageSquare, Edit, Mail, MapPin, Clock, Flag, History } from 'lucide-center';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import EditContactDialog from '@/app/driver/components/EditContactDialog';
 import { StatusBar } from '@/components/ui/status-bar';
 import ServiceLogDialog from '@/app/driver/components/ServiceLogDialog';
 import NotificationButton from '@/components/ui/NotificationButton';
-
-
-// The generic UID for the moviles@yotesalvo.cl user
-const TAXI_USER_UID = 'MkjVXgR7ohcTjT6GH38olOgzyhO2';
 
 
 export default function TaxiDashboardPage() {
@@ -35,23 +31,34 @@ export default function TaxiDashboardPage() {
     const [isEditContactOpen, setIsEditContactOpen] = useState(false);
     const [isLogOpen, setIsLogOpen] = useState(false);
     const [selectedService, setSelectedService] = useState<Service | null>(null);
+    
+    // ESTADO DE IDENTIDAD LOCAL (Aislamiento Multi-tenant)
+    const [activeTaxiId, setActiveTaxiId] = useState<string | null>(null);
+
+    useEffect(() => {
+        const storedId = localStorage.getItem('activeTaxiMobileId');
+        setActiveTaxiId(storedId || movilId);
+    }, [movilId]);
 
     const movilesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'taxi_moviles'), where('activo', '==', true)) : null, [firestore]);
     const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
 
     const selectedMovil = useMemo(() => {
-        if (!movilId || !moviles) return null;
-        return moviles.find(m => m.id === movilId);
-    }, [movilId, moviles]);
+        const targetId = activeTaxiId || movilId;
+        if (!targetId || !moviles) return null;
+        return moviles.find(m => m.id === targetId);
+    }, [activeTaxiId, movilId, moviles]);
 
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || !movilId) return null;
+        const targetId = activeTaxiId || movilId;
+        if (!firestore || !targetId) return null;
+        
         return query(
             collection(firestore, 'services'),
-            where("assignedMovilId", "==", movilId),
+            where("assignedMovilId", "==", targetId),
             where("status", "in", ["POR ASIGNAR", "ASIGNADO", "EN CURSO"])
         )
-    }, [firestore, movilId]);
+    }, [firestore, activeTaxiId, movilId]);
     
     const { data: services, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
