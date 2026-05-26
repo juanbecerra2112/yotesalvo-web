@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirestore, useUser, useStorage, useDoc, useMemoFirebase } from '@/firebase';
+import { useFirestore, useUser, useStorage, useDoc, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
 import { doc, collection, serverTimestamp, updateDoc, query, orderBy, addDoc, getDoc, GeoPoint, setDoc, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, uploadString, type FirebaseStorage } from 'firebase/storage';
 import type { Service, ServiceFormEntry, ServiceStatus, DamageLogEntry } from '@/lib/types';
@@ -476,8 +476,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
 
   const handleFailedService = async (event: FormEvent) => {
     event.preventDefault();
-    if (!user || !firestore || !storage || !failureReason.trim()) {
-        setError('Debes proporcionar un motivo para el servicio fallido.');
+    if (!user || !firestore || !storage || !failureReason.trim() || failurePhotos.length === 0) {
+        setError('Debes proporcionar un motivo y al menos una fotografía de evidencia para el servicio fallido.');
         return;
     }
     setIsCompleting(true);
@@ -490,18 +490,11 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             return url;
         });
         const photoUrls = await Promise.all(uploadPromises);
+        const validPhotoUrls = photoUrls.filter(u => typeof u === 'string');
 
         const serviceRef = doc(firestore, 'services', service.id);
         const currentValor = service.valorColaborador || 0;
         const newValor = currentValor / 2;
-
-        await updateDoc(serviceRef, {
-            status: 'FALLIDO',
-            failedServiceNotes: failureReason,
-            evidencePhotos: photoUrls.filter(u => typeof u === 'string'),
-            valorColaborador: newValor,
-            updatedAt: serverTimestamp(),
-        });
 
         const logData = { 
             serviceId: service.id, 
@@ -510,16 +503,39 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
             userAvatar: user.photoURL, 
             timestamp: serverTimestamp(), 
             eventType: 'FINISH_SERVICE', 
-            description: `Servicio reportado como FALLIDO. Motivo: ${failureReason}. Pago ajustado al 50%: ${newValor}. Sincronizando con la nube...`, 
+            description: `Servicio reportado como FALLIDO. Motivo: ${failureReason}. Pago ajustado al 50%: ${newValor}.`,
+            attachments: validPhotoUrls.map(url => ({ url, name: 'Evidencia Fallo', type: 'image/jpeg' }))
         };
-        await addDoc(collection(firestore, 'services', service.id, 'logs'), logData);
+
+        // Actualización no bloqueante
+        updateDoc(serviceRef, {
+            status: 'FALLIDO',
+            failedServiceNotes: failureReason,
+            evidencePhotos: validPhotoUrls,
+            valorColaborador: newValor,
+            updatedAt: serverTimestamp(),
+        }).catch(async (error) => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: serviceRef.path,
+                operation: 'update',
+                requestResourceData: { status: 'FALLIDO' }
+            }));
+        });
+
+        addDoc(collection(firestore, 'services', service.id, 'logs'), logData).catch(async (error) => {
+             errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: `services/${service.id}/logs`,
+                operation: 'create',
+                requestResourceData: logData
+            }));
+        });
 
         toast({ title: 'Servicio Fallido Registrado', description: `El servicio ha sido marcado como fallido.` });
         setIsFailedServiceDialogOpen(false);
         router.push(`/driver/${driverId}`);
 
     } catch (e: any) {
-        console.error(e);
+        console.error("Error reporting failed service:", e);
         setError(`Error al reportar servicio fallido: ${e.message}`);
     } finally {
         setIsCompleting(false);
@@ -790,8 +806,8 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
          <DamageReportDrawer isOpen={isDamageDrawerOpen} onOpenChange={setIsDamageDrawerOpen} serviceId={service.id} part={selectedPart} damageType={selectedDamageType} onDamageReported={handleDamageReported} />
          
          <Dialog open={isFailedServiceDialogOpen} onOpenChange={setIsFailedServiceDialogOpen}>
-            <form onSubmit={handleFailedService}>
-                <DialogContent>
+            <DialogContent>
+                <form onSubmit={handleFailedService}>
                     <DialogHeader>
                         <DialogTitle className="text-orange-600 flex items-center gap-2">
                             <AlertOctagon className="h-6 w-6" />
@@ -807,9 +823,9 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                             <Textarea id="failure-reason" value={failureReason} onChange={e => setFailureReason(e.target.value)} placeholder="Ej: El cliente no se encontraba en el domicilio..." required/>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="failure-photos">Fotografías de Evidencia (Requerido)</Label>
+                            <Label htmlFor="failure-photos-input">Fotografías de Evidencia (Requerido)</Label>
                              {failurePhotoPreviews.length > 0 && (
-                                <div className="grid grid-cols-3 gap-2">
+                                <div className="grid grid-cols-3 gap-2 mb-2">
                                     {failurePhotoPreviews.map((src, index) => (
                                         <div key={index} className="relative group">
                                             <Image src={src} alt={`Preview ${index+1}`} width={100} height={100} className="rounded-md object-cover aspect-square w-full" />
@@ -818,31 +834,31 @@ export default function ServiceCompletionForm({ service, driverId }: { service: 
                                     ))}
                                 </div>
                              )}
-                            <Button type="button" variant="outline" asChild className="w-full">
-                                <label htmlFor="failure-photos" className="cursor-pointer flex items-center justify-center gap-2">
+                            <Button type="button" variant="outline" asChild className="w-full h-12">
+                                <label htmlFor="failure-photos-input" className="cursor-pointer flex items-center justify-center gap-2">
                                     <Camera className="h-4 w-4" />
                                     Subir Evidencia
                                 </label>
                             </Button>
-                            <Input id="failure-photos" type="file" multiple accept="image/*" className="hidden" onChange={handleFailurePhotoChange} />
+                            <Input id="failure-photos-input" type="file" multiple accept="image/*" className="hidden" onChange={handleFailurePhotoChange} />
                         </div>
                         <Alert className="bg-orange-50 border-orange-200 text-orange-800">
-                            <Milestone className="h-4 w-4 text-orange-600" />
-                            <AlertTitle className="text-sm font-bold">Aviso de Sincronización</AlertTitle>
-                            <AlertDescription className="text-xs">
-                                Al marcar como fallido, el servicio se sincronizará con la nube para su revisión.
+                            <AlertOctagon className="h-4 w-4 text-orange-600" />
+                            <AlertTitle className="text-sm font-bold uppercase">Sincronización Crítica</AlertTitle>
+                            <AlertDescription className="text-[11px]">
+                                Al marcar como fallido, el servicio se sincronizará con la nube para su revisión y ajuste de pago.
                             </AlertDescription>
                         </Alert>
                     </div>
-                    <DialogFooter>
+                    <DialogFooter className="gap-2">
                         <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
                         <Button type="submit" disabled={isCompleting || !failureReason.trim() || failurePhotos.length === 0} className="bg-orange-600 hover:bg-orange-700">
                             {isCompleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                             Reportar y Sincronizar
                         </Button>
                     </DialogFooter>
-                </DialogContent>
-            </form>
+                </form>
+            </DialogContent>
         </Dialog>
     </>
   );
