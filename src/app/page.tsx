@@ -23,7 +23,9 @@ export default function HomePage() {
   const pathname = usePathname();
 
   const AUXILIA_UID = 'EYluC8V2l6Og9cKVEIOebC1FTRr2';
-  const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
+  
+  // ARREGLO DE COORDINADORAS DE TAXI (REGLA DE ORO)
+  const coordinadorasTaxi = ["qTIQeKOi2VRF43A6tLCCOgRwZqW2", "4ZAUPI5obGerNmK0bqPAeq8BTSt1"];
 
   // Memoizar referencias de roles
   const adminRoleRef = useMemoFirebase(
@@ -49,31 +51,38 @@ export default function HomePage() {
           return;
         }
 
-        // 1. Prioridad: Administradores (Check en roles_admin)
+        // 1. REGLA DE ORO: Coordinadoras de Taxi (Prioridad Absoluta)
+        // Se evalúa antes que el rol Admin para asegurar que vayan al portal correcto.
+        if (coordinadorasTaxi.includes(user.uid)) {
+          router.replace(`/driver/${user.uid}`);
+          return;
+        }
+
+        // 2. Prioridad: Administradores (Check en roles_admin)
         if (adminRole) {
           router.replace('/admin');
           return;
         }
 
-        // 2. Casos especiales por UID (Más seguros que email en Dev)
+        // 3. Casos especiales por UID (Más seguros que email en Dev)
         if (user.uid === AUXILIA_UID) {
           router.replace('/client-portal/auxilia/dashboard');
           return;
         }
 
-        // 3. Caso especial: Portal de Taxis (Generic account)
+        // 4. Caso especial: Portal de Taxis (Generic account)
         if (user.email === 'moviles@yotesalvo.cl') {
           router.replace('/taxi');
           return;
         }
 
-        // 4. Caso especial: Lavadores
+        // 5. Caso especial: Lavadores
         if (user.uid === 'bLcwfbEUDRXYOQF6VCdHkneYr4e2') {
           router.replace(`/washer/${user.uid}`);
           return;
         }
 
-        // 5. Conductores y Coordinadores
+        // 6. Conductores generales
         if (driverRole) {
           router.replace(`/driver/${user.uid}`);
           return;

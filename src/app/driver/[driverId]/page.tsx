@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@radix-ui/react-tabs';
 import { signOut } from 'firebase/auth';
 import { BotonRastrearVuelo } from '../components/flight-status-card';
 import { Separator } from '@/components/ui/separator';
@@ -105,9 +105,9 @@ export default function DriverDashboard() {
     const [isRendicionOpen, setIsRendicionOpen] = useState(false);
     const watchIdRef = useRef<number | null>(null);
 
-    // Hardcoded Coordinator UID
-    const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
-    const isCoordinator = driverId === COORDINATOR_UID;
+    // ARREGLO DE COORDINADORAS DE TAXI
+    const coordinadorasTaxi = ["qTIQeKOi2VRF43A6tLCCOgRwZqW2", "4ZAUPI5obGerNmK0bqPAeq8BTSt1"];
+    const isCoordinator = coordinadorasTaxi.includes(driverId);
 
     useEffect(() => {
         setIsClient(true);
@@ -437,7 +437,7 @@ export default function DriverDashboard() {
                     <Shield className="mr-2 h-4 w-4" />
                     Volver al Portal de Administración
                 </Link>
-            </Button>
+        </Button>
         )}
         <Card>
             <CardHeader>
@@ -598,7 +598,7 @@ export default function DriverDashboard() {
       </div>
     );
     
-    // If user is the coordinator, show their specific dashboard.
+    // If user is a coordinator, show their specific dashboard.
     if (isCoordinator) {
         return (
              <div className="flex flex-col min-h-screen">

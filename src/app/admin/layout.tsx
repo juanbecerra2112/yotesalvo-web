@@ -179,7 +179,8 @@ export default function AdminLayout({
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
 
-  const COORDINATOR_UID = 'qTIQeKOi2VRF43A6tLCCOgRwZqW2';
+  // ARREGLO DE COORDINADORAS DE TAXI CON ACCESO PERMITIDO
+  const coordinadorasTaxi = ["qTIQeKOi2VRF43A6tLCCOgRwZqW2", "4ZAUPI5obGerNmK0bqPAeq8BTSt1"];
 
   const adminRoleRef = useMemoFirebase(
     () => (firestore && user?.uid) ? doc(firestore, 'roles_admin', user.uid) : null,
@@ -187,7 +188,7 @@ export default function AdminLayout({
   );
   const { data: adminRole, isLoading: isLoadingRole } = useDoc(adminRoleRef);
   
-  const isCoordinator = user?.uid === COORDINATOR_UID;
+  const isCoordinator = coordinadorasTaxi.includes(user?.uid || '');
   const coordinatorAllowedPaths = [
     '/admin/internal-service',
     '/admin/taxi-production',

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, orderBy, doc, updateDoc, where, getDocs, writeBatch, addDoc, serverTimestamp, getDoc } from 'firebase/firestore';
 import {
   startOfDay,
@@ -93,14 +93,10 @@ type RawService = Omit<
   assignedMovilDriverName?: string;
 };
 
-type FullVehicle = Vehicle & {
-  model: VehicleModel & { manufacturer: VehicleManufacturer };
-};
-
 type FullService = RawService & {
     client: Client;
     driver: Driver | undefined;
-    vehicle: FullVehicle;
+    vehicle: any;
     serviceType: ServiceType;
 };
 
@@ -211,6 +207,9 @@ const statusColors: Record<ServiceStatus, string> = {
 
 export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId: string }) {
   const firestore = useFirestore();
+  const { user: currentUser } = useUser();
+  const coordinadorasTaxi = ["qTIQeKOi2VRF43A6tLCCOgRwZqW2", "4ZAUPI5obGerNmK0bqPAeq8BTSt1"];
+
   const [dateFrom, setDateFrom] = useState<Date | undefined>(new Date());
   const [dateTo, setDateTo] = useState<Date | undefined>();
   const [searchTerm, setSearchTerm] = useState('');
@@ -242,12 +241,20 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   const servicesQuery = useMemoFirebase(() => {
     if (!firestore || !coordinatorId || !taxiServiceTypeIds || taxiServiceTypeIds.length === 0) return null;
+
+    // CAPA DE SEGURIDAD PARA COORDINADORAS: 
+    // Si quien ve es una de las coordinadoras autorizadas, forzamos que el filtro use su UID propio.
+    let finalCoordinatorId = coordinatorId;
+    if (currentUser && coordinadorasTaxi.includes(currentUser.uid)) {
+        finalCoordinatorId = currentUser.uid;
+    }
+
     return query(
         collection(firestore, 'services'), 
-        where('driverId', '==', coordinatorId), 
+        where('driverId', '==', finalCoordinatorId), 
         where('serviceTypeId', 'in', taxiServiceTypeIds)
     );
-  }, [firestore, coordinatorId, taxiServiceTypeIds]);
+  }, [firestore, coordinatorId, taxiServiceTypeIds, currentUser]);
   
   const { data: rawServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
 
@@ -309,7 +316,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   }, [processedServices, dateFrom, dateTo, searchTerm]);
 
-  // Cálculo de Eficiencia CORREGIDO: Solo sobre terminados
+  // Cálculo de Eficiencia
   const closureStats = useMemo(() => {
     const finishedServices = filteredAndSortedServices.filter(s => 
         ['FINALIZADO', 'FALLIDO', 'CERRADO'].includes(s.status)
@@ -408,7 +415,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
                             {filteredAndSortedServices.length} servicio(s) encontrado(s) para gestionar.
                         </CardDescription>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex wrap items-center gap-2">
                         <Input
                             type="date"
                             className="w-40 h-9 text-xs"
