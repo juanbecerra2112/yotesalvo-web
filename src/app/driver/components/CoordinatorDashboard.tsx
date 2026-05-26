@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -63,7 +64,8 @@ import {
   Clock,
   Edit2,
   Smartphone,
-  MousePointer2
+  MousePointer2,
+  ShieldCheck
 } from 'lucide-react';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
@@ -240,11 +242,9 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
   }, [serviceTypes]);
 
   const servicesQuery = useMemoFirebase(() => {
-    // CRITICAL GUARD: Ensure Auth is ready and User is valid before building the Firestore query
+    // CRITICAL GUARD: Bloqueamos la ejecución de la consulta si la sesión está cargando o no hay usuario
     if (!firestore || isUserLoading || !currentUser || !coordinatorId || !taxiServiceTypeIds || taxiServiceTypeIds.length === 0) return null;
 
-    // CAPA DE SEGURIDAD PARA COORDINADORAS: 
-    // Si quien ve es una de las coordinadoras autorizadas, forzamos que el filtro use su UID propio.
     let finalCoordinatorId = coordinatorId;
     if (coordinadorasTaxi.includes(currentUser.uid)) {
         finalCoordinatorId = currentUser.uid;
@@ -264,7 +264,6 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     return rawServices as FullService[];
   }, [rawServices]);
 
-  // Lógica de conteo para cierres pendientes (Servicios atrasados no terminados)
   const pendingClosuresCount = useMemo(() => {
     const now = new Date();
     const terminalStatuses: ServiceStatus[] = ['FINALIZADO', 'CERRADO', 'FALLIDO', 'ANULADO'];
@@ -317,7 +316,6 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
 
   }, [processedServices, dateFrom, dateTo, searchTerm]);
 
-  // Cálculo de Eficiencia
   const closureStats = useMemo(() => {
     const finishedServices = filteredAndSortedServices.filter(s => 
         ['FINALIZADO', 'FALLIDO', 'CERRADO'].includes(s.status)
@@ -346,7 +344,22 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     return Array.from(grouped.entries());
   }, [filteredAndSortedServices]);
 
-  const isLoading = isLoadingServices || isLoadingMoviles || isLoadingServiceTypes || isUserLoading;
+  const isLoading = isLoadingServices || isLoadingMoviles || isLoadingServiceTypes;
+
+  // EARLY RETURN PARA BLOQUEAR EL RENDERIZADO SI NO HAY SESIÓN
+  if (isUserLoading) {
+      return (
+          <div className="flex flex-col items-center justify-center p-20 gap-4 bg-muted/10 rounded-xl border border-dashed">
+              <Loader2 className="h-10 w-10 animate-spin text-primary" />
+              <div className="text-center">
+                <p className="text-sm font-black text-slate-800 uppercase tracking-tighter">Validando Sesión Despacho</p>
+                <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest">Sincronizando con Firebase Auth...</p>
+              </div>
+          </div>
+      );
+  }
+
+  if (!currentUser) return null;
 
   return (
     <>

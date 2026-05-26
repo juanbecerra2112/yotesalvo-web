@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -136,18 +137,18 @@ export default function DriverDashboard() {
     const isAdmin = useMemo(() => !!adminRole, [adminRole]);
 
     const servicesQuery = useMemoFirebase(() => {
-        if (!firestore || !user?.uid) return null;
+        if (!firestore || isUserLoadingAuth || !user?.uid) return null;
         
         return query(
             collection(firestore, 'services'), 
             where('driverId', '==', user.uid)
         );
-    }, [firestore, user?.uid]);
+    }, [firestore, user?.uid, isUserLoadingAuth]);
     const { data: allServices, isLoading: isLoadingServices } = useCollection<Service>(servicesQuery);
 
     // Consulta de Gastos del Mes Actual
     const expensesQuery = useMemoFirebase(() => {
-        if (!firestore || !driverId) return null;
+        if (!firestore || isUserLoadingAuth || !driverId) return null;
         const start = startOfMonth(new Date());
         const end = endOfMonth(new Date());
         return query(
@@ -157,7 +158,7 @@ export default function DriverDashboard() {
             where('fechaRegistro', '<=', end),
             orderBy('fechaRegistro', 'desc')
         );
-    }, [firestore, driverId]);
+    }, [firestore, driverId, isUserLoadingAuth]);
     const { data: expenses, isLoading: isLoadingExpenses } = useCollection<any>(expensesQuery);
 
     const totalRendidoMes = useMemo(() => {
@@ -165,7 +166,7 @@ export default function DriverDashboard() {
         return expenses.reduce((acc, curr) => acc + (curr.monto || 0), 0);
     }, [expenses]);
     
-    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole;
+    const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole || !isClient;
 
     const pendingServices = useMemo(() => {
         if (!allServices) return [];
@@ -278,7 +279,7 @@ export default function DriverDashboard() {
         }
     };
     
-    if (isLoading && isClient) {
+    if (isLoading) {
         return <FullPageLoader />
     }
 
@@ -286,8 +287,8 @@ export default function DriverDashboard() {
         return <div className="p-4 text-center">Conductor no encontrado o no tienes permiso para ver esta página.</div>
     }
     
-    const displayName = driver?.name || 'Conductor';
-    const displayAvatar = driver?.profilePictureUrl;
+    const displayName = driver?.name || user?.displayName || 'Colaborador';
+    const displayAvatar = driver?.profilePictureUrl || user?.photoURL;
     
     const portalTitle = isAdmin ? `Agenda de ${displayName} (Vista Admin)` : 'Mis Servicios';
 
@@ -598,7 +599,6 @@ export default function DriverDashboard() {
       </div>
     );
     
-    // If user is a coordinator, show their specific dashboard.
     if (isCoordinator) {
         return (
              <div className="flex flex-col min-h-screen">
@@ -608,17 +608,17 @@ export default function DriverDashboard() {
                             <div className="flex items-center gap-4">
                                 <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
                                     <AvatarImage src={displayAvatar} alt={displayName} />
-                                    <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'Co'}</AvatarFallback>
+                                    <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'CO'}</AvatarFallback>
                                 </Avatar>
                                 <div>
-                                    <p className="text-sm opacity-80">Bienvenida,</p>
-                                    <h1 className="text-xl font-bold">{displayName} {driver?.lastName1}</h1>
+                                    <p className="text-sm opacity-80">Sesión Activa:</p>
+                                    <h1 className="text-xl font-bold uppercase tracking-tight">{displayName} {driver?.lastName1 || ''}</h1>
                                 </div>
                             </div>
                             <div className="flex items-center gap-4">
                                 <StatusBar />
                                 <DriverNotificationCenter />
-                                <NotificationButton userId={user.uid} collectionName="drivers" />
+                                <NotificationButton userId={user?.uid || ''} collectionName="drivers" />
                                 <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
                                     <LogOut className="h-5 w-5" />
                                 </Button>
@@ -628,7 +628,7 @@ export default function DriverDashboard() {
                 </header>
                 <main className="flex-1 overflow-y-auto">
                     <div className="w-full max-w-none px-4 lg:px-8 xl:px-12 p-4 space-y-6">
-                        <CoordinatorDashboard coordinatorId={user.uid} />
+                        <CoordinatorDashboard coordinatorId={user?.uid || ''} />
                     </div>
                 </main>
             </div>
@@ -643,17 +643,17 @@ export default function DriverDashboard() {
                         <div className="flex items-center gap-4">
                             <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
                                 <AvatarImage src={displayAvatar} alt={displayName} />
-                                <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'Co'}</AvatarFallback>
+                                <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'CO'}</AvatarFallback>
                             </Avatar>
                             <div>
-                                <p className="text-sm opacity-80">Bienvenido,</p>
-                                <h1 className="text-xl font-bold">{displayName} {driver?.lastName1}</h1>
+                                <p className="text-sm opacity-80">Sesión Activa:</p>
+                                <h1 className="text-xl font-bold uppercase tracking-tight">{displayName} {driver?.lastName1 || ''}</h1>
                             </div>
                         </div>
                         <div className="flex items-center gap-4">
                             <StatusBar />
                             <DriverNotificationCenter />
-                            <NotificationButton userId={user.uid} collectionName="drivers" />
+                            <NotificationButton userId={user?.uid || ''} collectionName="drivers" />
                             <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Cerrar sesión">
                                 <LogOut className="h-5 w-5" />
                             </Button>
