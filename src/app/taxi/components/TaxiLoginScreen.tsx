@@ -17,6 +17,15 @@ interface TaxiLoginScreenProps {
   onLoginSuccess: (movilId: string) => void;
 }
 
+/**
+ * Diccionario de Mapeo de Flotas (Multi-Tenant)
+ * Enlaza el UID Maestro de la tablet con el identificador de la coordinadora dueña de los móviles.
+ */
+const FLEET_MAPPING: Record<string, string> = {
+  "MkjVXgR7ohcTjT6GH38olOgzyhO2": "qTIQeKOi2VRF43A6tLCCOgRwZqW2", // Flota de Ana Tosta
+  "zbf0PtJmKohdewK75qqn31FghSx1": "4ZAUPI5obGerNmK0bqPAeq8BTSt1"  // Flota de Darlys (RG Translogistic)
+};
+
 export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps) {
     const firestore = useFirestore();
     const { user } = useUser();
@@ -25,7 +34,26 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
     const [error, setError] = useState('');
     const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-    const movilesQuery = useMemoFirebase(() => (firestore && user) ? query(collection(firestore, 'taxi_moviles'), where('activo', '==', true)) : null, [firestore, user]);
+    // Consulta dinámica basada en el mapeo de flota del usuario autenticado
+    const movilesQuery = useMemoFirebase(() => {
+        if (!firestore || !user) return null;
+        
+        // Obtenemos el ID de la coordinadora vinculada a esta cuenta maestra
+        const coordinatorId = FLEET_MAPPING[user.uid];
+        
+        // Si el dispositivo no está mapeado, no permitimos la consulta
+        if (!coordinatorId) {
+            console.error("Dispositivo no autorizado para ninguna flota conocida.");
+            return null;
+        }
+
+        return query(
+            collection(firestore, 'taxi_moviles'), 
+            where('activo', '==', true),
+            where('coordinatorUid', '==', coordinatorId)
+        );
+    }, [firestore, user]);
+
     const { data: moviles, isLoading: isLoadingMoviles } = useCollection<TaxiMovil>(movilesQuery);
 
 
@@ -84,6 +112,9 @@ export default function TaxiLoginScreen({ onLoginSuccess }: TaxiLoginScreenProps
                                     {selectedMovilId === movil.id && <Check className="h-5 w-5" />}
                                 </button>
                             ))
+                        )}
+                        {!isLoadingMoviles && sortedMoviles.length === 0 && (
+                            <p className="text-sm text-center text-muted-foreground py-4 italic">No hay móviles registrados para tu flota.</p>
                         )}
                     </div>
                     <div className="space-y-2 flex flex-col items-center">
