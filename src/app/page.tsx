@@ -51,8 +51,8 @@ export default function HomePage() {
           return;
         }
 
-        // 1. REGLA DE ORO: Coordinadoras de Taxi (Prioridad Absoluta)
-        // Se evalúa antes que el rol Admin para asegurar que vayan al portal correcto.
+        // 1. REGLA DE ORO: Coordinadoras de Taxi (Prioridad Absoluta y Dinámica)
+        // Redirige usando el UID real del usuario autenticado
         if (coordinadorasTaxi.includes(user.uid)) {
           router.replace(`/driver/${user.uid}`);
           return;
