@@ -207,7 +207,7 @@ const statusColors: Record<ServiceStatus, string> = {
 
 export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId: string }) {
   const firestore = useFirestore();
-  const { user: currentUser } = useUser();
+  const { user: currentUser, isUserLoading } = useUser();
   const coordinadorasTaxi = ["qTIQeKOi2VRF43A6tLCCOgRwZqW2", "4ZAUPI5obGerNmK0bqPAeq8BTSt1"];
 
   const [dateFrom, setDateFrom] = useState<Date | undefined>(new Date());
@@ -240,12 +240,13 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
   }, [serviceTypes]);
 
   const servicesQuery = useMemoFirebase(() => {
-    if (!firestore || !coordinatorId || !taxiServiceTypeIds || taxiServiceTypeIds.length === 0) return null;
+    // CRITICAL GUARD: Ensure Auth is ready and User is valid before building the Firestore query
+    if (!firestore || isUserLoading || !currentUser || !coordinatorId || !taxiServiceTypeIds || taxiServiceTypeIds.length === 0) return null;
 
     // CAPA DE SEGURIDAD PARA COORDINADORAS: 
     // Si quien ve es una de las coordinadoras autorizadas, forzamos que el filtro use su UID propio.
     let finalCoordinatorId = coordinatorId;
-    if (currentUser && coordinadorasTaxi.includes(currentUser.uid)) {
+    if (coordinadorasTaxi.includes(currentUser.uid)) {
         finalCoordinatorId = currentUser.uid;
     }
 
@@ -254,7 +255,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
         where('driverId', '==', finalCoordinatorId), 
         where('serviceTypeId', 'in', taxiServiceTypeIds)
     );
-  }, [firestore, coordinatorId, taxiServiceTypeIds, currentUser]);
+  }, [firestore, coordinatorId, taxiServiceTypeIds, currentUser, isUserLoading]);
   
   const { data: rawServices, isLoading: isLoadingServices } = useCollection<RawService>(servicesQuery);
 
@@ -345,7 +346,7 @@ export default function CoordinatorDashboard({ coordinatorId }: { coordinatorId:
     return Array.from(grouped.entries());
   }, [filteredAndSortedServices]);
 
-  const isLoading = isLoadingServices || isLoadingMoviles || isLoadingServiceTypes;
+  const isLoading = isLoadingServices || isLoadingMoviles || isLoadingServiceTypes || isUserLoading;
 
   return (
     <>
