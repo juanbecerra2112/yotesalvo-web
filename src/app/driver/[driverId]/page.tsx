@@ -168,6 +168,12 @@ export default function DriverDashboard() {
     
     const isLoading = isLoadingDriver || isLoadingServices || isUserLoadingAuth || isLoadingRole || !isClient;
 
+    const dynamicName = useMemo(() => {
+        if (user?.displayName) return user.displayName.toUpperCase();
+        if (user?.email) return user.email.split('@')[0].toUpperCase();
+        return 'COORDINADOR';
+    }, [user]);
+
     const pendingServices = useMemo(() => {
         if (!allServices) return [];
         
@@ -287,10 +293,8 @@ export default function DriverDashboard() {
         return <div className="p-4 text-center">Conductor no encontrado o no tienes permiso para ver esta página.</div>
     }
     
-    const displayName = driver?.name || user?.displayName || 'Colaborador';
     const displayAvatar = driver?.profilePictureUrl || user?.photoURL;
-    
-    const portalTitle = isAdmin ? `Agenda de ${displayName} (Vista Admin)` : 'Mis Servicios';
+    const portalTitle = isAdmin ? `Agenda de ${dynamicName} (Vista Admin)` : 'Mis Servicios';
 
     const renderServiceList = (services: FullService[], isPending: boolean) => {
         if (services.length === 0) {
@@ -326,7 +330,7 @@ export default function DriverDashboard() {
                         
                         <div className="space-y-3 text-sm">
                             <div className="flex items-center gap-3">
-                                <User className="h-4 w-4 text-muted-foreground" />
+                                <UserIcon className="h-4 w-4 text-muted-foreground" />
                                 <span className="font-medium">{clientName}</span>
                             </div>
                             <div className="flex items-center gap-3">
@@ -355,7 +359,7 @@ export default function DriverDashboard() {
                                 <span className="font-medium">{destination || 'Destino no especificado'}</span>
                             </div>
                              <div className="flex items-center gap-3">
-                                <User className="h-4 w-4 text-muted-foreground" />
+                                <UserIcon className="h-4 w-4 text-muted-foreground" />
                                 <span className="font-medium">Conductor: {service.driverName || 'POR ASIGNAR'}</span>
                             </div>
                             <div className="flex items-center gap-3">
@@ -476,7 +480,7 @@ export default function DriverDashboard() {
             </Card>
             <Card>
                 <CardHeader className="p-4">
-                    <CardTitle className="flex items-center gap-2 text-base"><User className="h-5 w-5 text-primary" />Mis Datos</CardTitle>
+                    <CardTitle className="flex items-center gap-2 text-base"><UserIcon className="h-5 w-5 text-primary" />Mis Datos</CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-0">
                     <Button asChild className="w-full" size="sm" variant="outline">
@@ -607,12 +611,12 @@ export default function DriverDashboard() {
                         <div className="flex items-center justify-between gap-4">
                             <div className="flex items-center gap-4">
                                 <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
-                                    <AvatarImage src={displayAvatar} alt={displayName} />
-                                    <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'CO'}</AvatarFallback>
+                                    <AvatarImage src={displayAvatar} alt={dynamicName} />
+                                    <AvatarFallback>{dynamicName ? dynamicName.substring(0,2).toUpperCase() : 'CO'}</AvatarFallback>
                                 </Avatar>
                                 <div>
-                                    <p className="text-sm opacity-80">Sesión Activa:</p>
-                                    <h1 className="text-xl font-bold uppercase tracking-tight">{displayName} {driver?.lastName1 || ''}</h1>
+                                    <p className="text-sm opacity-80">Bienvenida/o,</p>
+                                    <h1 className="text-xl font-bold uppercase tracking-tight">{dynamicName}</h1>
                                 </div>
                             </div>
                             <div className="flex items-center gap-4">
@@ -642,12 +646,12 @@ export default function DriverDashboard() {
                     <div className="flex items-center justify-between gap-4">
                         <div className="flex items-center gap-4">
                             <Avatar className="h-12 w-12 border-2 border-primary-foreground/50">
-                                <AvatarImage src={displayAvatar} alt={displayName} />
-                                <AvatarFallback>{displayName ? displayName.substring(0,2).toUpperCase() : 'CO'}</AvatarFallback>
+                                <AvatarImage src={displayAvatar} alt={dynamicName} />
+                                <AvatarFallback>{dynamicName ? dynamicName.substring(0,2).toUpperCase() : 'CO'}</AvatarFallback>
                             </Avatar>
                             <div>
-                                <p className="text-sm opacity-80">Sesión Activa:</p>
-                                <h1 className="text-xl font-bold uppercase tracking-tight">{displayName} {driver?.lastName1 || ''}</h1>
+                                <p className="text-sm opacity-80">Bienvenida/o,</p>
+                                <h1 className="text-xl font-bold uppercase tracking-tight">{dynamicName}</h1>
                             </div>
                         </div>
                         <div className="flex items-center gap-4">
@@ -667,4 +671,24 @@ export default function DriverDashboard() {
             </main>
         </div>
     );
+}
+
+function UserIcon(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </svg>
+  )
 }

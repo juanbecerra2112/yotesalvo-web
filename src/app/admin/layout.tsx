@@ -1,9 +1,10 @@
+
 'use client';
 
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { signOut } from 'firebase/auth';
 import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
@@ -199,6 +200,12 @@ export default function AdminLayout({
 
   const isCoordinatorOnAllowedPage = isCoordinator && coordinatorAllowedPaths.some(path => pathname.startsWith(path));
 
+  const dynamicName = useMemo(() => {
+    if (user?.displayName) return user.displayName.toUpperCase();
+    if (user?.email) return user.email.split('@')[0].toUpperCase();
+    return 'COORDINADOR';
+  }, [user]);
+
   useEffect(() => {
     if (isUserLoading || isLoadingRole) return;
 
@@ -229,7 +236,7 @@ export default function AdminLayout({
       <Sidebar collapsible="icon">
         <SidebarHeader className="p-4 border-b">
           <div className="flex flex-col group-data-[state=collapsed]:hidden">
-            <span className="text-sm font-semibold uppercase">{user?.displayName || user?.email}</span>
+            <span className="text-sm font-semibold uppercase">{dynamicName}</span>
             <span className="text-xs text-muted-foreground lowercase">{user?.email}</span>
           </div>
         </SidebarHeader>
@@ -328,6 +335,12 @@ function UserMenu() {
   const router = useRouter();
   const { user } = useUser();
 
+  const dynamicName = useMemo(() => {
+    if (user?.displayName) return user.displayName.toUpperCase();
+    if (user?.email) return user.email.split('@')[0].toUpperCase();
+    return 'COORDINADOR';
+  }, [user]);
+
   const handleLogout = async () => {
     try {
       await signOut(auth);
@@ -352,7 +365,7 @@ function UserMenu() {
       <DropdownMenuContent className="w-56" align="end" forceMount>
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none uppercase">{user?.displayName || user?.email}</p>
+            <p className="text-sm font-medium leading-none uppercase">{dynamicName}</p>
             <p className="text-xs leading-none text-muted-foreground lowercase">
               {user?.email}
             </p>
