@@ -1,7 +1,7 @@
 /**
  * @fileOverview Motor WhatsApp CRM - VERSIÓN YCLOUD (OFICIAL DE META)
  * Reúne: Conexión vía API Oficial, guardado en RTDB, recepción por Webhook,
- * soporte para envíos de texto y multimedia sin depender de un celular físico.
+ * estados de lectura (ACKs), respuestas citadas y auto-registro de clientes.
  */
 
 const express = require('express');
@@ -27,11 +27,11 @@ const messagesRef = db.ref('whatsapp/messages');
 const outboxRef = db.ref('whatsapp/outbox');
 const statusRef = db.ref('whatsapp/status');
 
-console.log('--- Iniciando Motor Oficial Ycloud ---');
+console.log('--- Iniciando Motor Oficial Ycloud Completo ---');
 statusRef.set('CONNECTED_API_OFFICIAL');
 
 // ============================================================================
-// 1. WEBHOOK: RECEPCIÓN DE MENSAJES ENTRANTES (Desde Ycloud)
+// 1. WEBHOOK: RECEPCIÓN DE MENSAJES Y ESTADOS (Desde Ycloud)
 // ============================================================================
 app.post('/webhook/ycloud', async (req, res) => {
     // Ycloud exige responder 200 OK rápido para no reintentar el envío
@@ -40,10 +40,12 @@ app.post('/webhook/ycloud', async (req, res) => {
     try {
         const body = req.body;
         
-        // Validar que sea un mensaje de WhatsApp
+        // Validar que sea un evento de WhatsApp Business
         if (body.object === 'whatsapp_business_account') {
             for (const entry of body.entry) {
                 for (const change of entry.changes) {
+                    
+                    // --- A. GESTIÓN DE MENSAJES ENTRANTES ---
                     if (change.value && change.value.messages) {
                         const msg = change.value.messages[0];
                         const contact = change.value.contacts ? change.value.contacts[0] : null;
@@ -64,7 +66,7 @@ app.post('/webhook/ycloud', async (req, res) => {
                             bodyText = '[Documento recibido]';
                         }
 
-                        // Guardar en Firebase RTDB exactamente igual que antes para no romper tu CRM
+                        // Guardar en Firebase RTDB
                         await messagesRef.push({
                             messageId: msg.id,
                             from: rawId,
@@ -82,6 +84,26 @@ app.post('/webhook/ycloud', async (req, res) => {
                         });
 
                         console.log(`[ENTRANTE OFICIAL] ${localDateTime} - ${contactName} (${rawId}): ${bodyText}`);
+                    }
+
+                    // --- B. GESTIÓN DE ESTADOS DE LECTURA (ACKs) ---
+                    if (change.value && change.value.statuses) {
+                        const statusObj = change.value.statuses[0];
+                        const msgId = statusObj.id;
+                        const statusType = statusObj.status; // 'sent', 'delivered', 'read', 'failed'
+
+                        let ackValue = 1;
+                        if (statusType === 'sent') ackValue = 1;
+                        else if (statusType === 'delivered') ackValue = 2;
+                        else if (statusType === 'read') ackValue = 3;
+                        else if (statusType === 'failed') ackValue = -1;
+
+                        const snapshot = await messagesRef.orderByChild('messageId').equalTo(msgId).once('value');
+                        if (snapshot.exists()) {
+                            snapshot.forEach((child) => {
+                                child.ref.update({ ack: ackValue });
+                            });
+                        }
                     }
                 }
             }
@@ -102,10 +124,26 @@ outboxRef.on('child_added', async (snapshot) => {
     try {
         await snapshot.ref.update({ isProcessing: true });
 
-        // Limpiar el número (Ycloud usa formato internacional limpio, ej. 56912345678)
+        // Limpiar el número a formato internacional (solo dígitos)
         let chatId = String(data.phone).replace(/[^0-9]/g, '');
 
-        // Preparamos el payload (cuerpo de la petición) según la documentación de Ycloud
+        // ====================================================================
+        // 🚀 AUTO-REGISTRO SILENCIOSO (EVITA PREGUNTAS DEL GUARDIÁN)
+        // ====================================================================
+        const enlaceSnap = await db.ref(`enlaces_lid/${chatId}`).once('value');
+
+        if (!enlaceSnap.exists()) {
+            await db.ref(`enlaces_lid/${chatId}`).set(chatId);
+            await db.ref(`clientes/${chatId}`).update({
+                telefono: chatId,
+                origen: 'contacto_manual_ycloud',
+                actualizadoEn: Date.now()
+            });
+            console.log(`[SISTEMA] Registro en enlaces_lid completado para: ${chatId}. Guardián desactivado, IA disponible.`);
+        }
+        // ====================================================================
+
+        // Preparamos el payload base según la documentación de Ycloud
         let ycloudPayload = {
             to: chatId,
             type: "text",
@@ -114,32 +152,37 @@ outboxRef.on('child_added', async (snapshot) => {
             }
         };
 
+        // 🛠️ CONFIGURACIÓN DE RESPUESTA CITADA (Quoted Message)
+        if (data.quotedMessageId) {
+            ycloudPayload.context = {
+                message_id: data.quotedMessageId
+            };
+        }
+
         let finalType = 'text';
         let finalHasMedia = false;
         let finalBodyText = data.message || "";
 
-        // Enrutador de Multimedia (Si tu CRM adjunta imágenes/documentos)
+        // 📷 ENRUTADOR DE MULTIMEDIA VS TEXTO
         if (data.imageUrl) {
-            ycloudPayload = {
-                to: chatId,
-                type: "image",
-                image: { link: data.imageUrl, caption: data.message || "" }
-            };
+            ycloudPayload.type = "image";
+            ycloudPayload.image = { link: data.imageUrl, caption: data.message || "" };
+            delete ycloudPayload.text; // Removemos el bloque de texto si es imagen
+            
             finalType = 'image';
             finalHasMedia = true;
             finalBodyText = '[Imagen Enviada] ' + (data.message || "");
         } else if (data.documentUrl) {
-            ycloudPayload = {
-                to: chatId,
-                type: "document",
-                document: { link: data.documentUrl, filename: data.fileName || "documento.pdf" }
-            };
+            ycloudPayload.type = "document";
+            ycloudPayload.document = { link: data.documentUrl, filename: data.fileName || "documento.pdf" };
+            delete ycloudPayload.text;
+            
             finalType = 'document';
             finalHasMedia = true;
             finalBodyText = '[Documento Enviado] ' + (data.fileName || "");
         }
 
-        // Enviar petición HTTP POST a Ycloud
+        // 3. ENVIAR PETICIÓN A YCLOUD
         const response = await axios.post('https://api.ycloud.com/v2/whatsapp/messages', ycloudPayload, {
             headers: {
                 'X-API-Key': YCLOUD_API_KEY,
@@ -149,7 +192,7 @@ outboxRef.on('child_added', async (snapshot) => {
 
         console.log(`[ENVIADO OFICIAL] a ${chatId} (ID: ${response.data.id})`);
 
-        // Registrar envío en Firebase para el historial del CRM
+        // 🗓️ 4. GUARDAR HISTORIAL EN CRM
         const now = new Date();
         const outputTimestamp = Math.floor(now.getTime() / 1000);
         const outputDateTime = now.toLocaleString('es-CL', { timeZone: 'America/Santiago' });
@@ -167,15 +210,16 @@ outboxRef.on('child_added', async (snapshot) => {
             type: finalType,
             hasMedia: finalHasMedia,
             ack: 1,
+            quotedMessageId: data.quotedMessageId || null,
             mediaUrl: data.imageUrl || data.documentUrl || null
         });
 
-        // Eliminar de la cola de salida
+        // 5. Destrabar cola
         await snapshot.ref.remove();
 
     } catch (error) {
         console.error(`[ERROR ENVIANDO YCLOUD] a ${data?.phone}:`, error.response ? error.response.data : error.message);
-        await snapshot.ref.remove(); // Sacarlo de la cola para que no trabe el sistema
+        await snapshot.ref.remove(); 
     }
 });
 
